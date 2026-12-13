@@ -824,7 +824,7 @@ public sealed class AccountEndpointTests
             using var document = JsonDocument.Parse(await stale.Content.ReadAsStringAsync());
             Assert.Equal("STALE_VERSION", document.RootElement.GetProperty("errors").GetProperty("code").GetString());
         }
-        // secondSession is the live one: logging in again already revoked firstSession (one session per account).
+        // Both sessions stay live (max 3 concurrent sessions per account) until Admin resets the password.
         using (var stillValid = await RefreshAsync(host.Client, secondSession.Cookie))
             Assert.Equal(HttpStatusCode.OK, stillValid.StatusCode);
 

@@ -1,5 +1,6 @@
+// Lucian UX/UI Prompt #432 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#432
 import { useState, type FormEvent } from 'react'
-import { FileArchive, Upload } from 'lucide-react'
+import { Upload } from 'lucide-react'
 import { Modal } from '../../components/ui/Drawer'
 import { DropOutline } from '../../components/ui/DropOutline'
 import { useFileDrop } from '../../components/ui/file-drop'
@@ -7,6 +8,7 @@ import { buttonClass, labelClass } from '../../components/ui/ui-classes'
 import type { MapAreaOption } from './api/technical'
 import { mappingText, mapUploadFieldErrors } from './technical-format'
 import { useUploadMap } from './technical-hooks'
+import './technical-dialogs.css'
 
 const formatSize = (bytes: number) =>
   bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`
@@ -14,7 +16,9 @@ const formatSize = (bytes: number) =>
 /**
  * "Tải phiên bản mới" on one area: only the .zip, saved as that area's next version. The area is the one pressed, so
  * nothing asks for it; a new area is made by scanning. The server still refuses a package another area already has
- * (same checksum), and its sentence shows under the file.
+ * (same checksum), and its sentence shows under the file. The zone's outline is the shared `DropOutline` (Lucian #032);
+ * what sits inside ports Lucian #432: the chosen file drops in and its ring closes with a check, and while uploading
+ * the ring stays open.
  */
 export function UploadVersionDialog({ area, onClose }: { area: MapAreaOption; onClose: () => void }) {
   const upload = useUploadMap()
@@ -55,25 +59,47 @@ export function UploadVersionDialog({ area, onClose }: { area: MapAreaOption; on
     : errors.dimensionWarning
       ? 'stroke-amber-300'
       : 'stroke-[#b9cde0] group-hover:stroke-[#9cc3de]'
+  const dropState = over ? '' : upload.isPending ? 'is-busy' : packageFile ? 'is-file' : ''
 
   return (
     <Modal open size="md" title={mappingText.uploadVersionTitle} description={area.displayName} onClose={onClose}>
       <form id="upload-version-form" className="grid gap-4 pt-1" onSubmit={submit}>
-        <p className="text-[13px] text-[#334155]">{mappingText.uploadVersionNote}</p>
+        <div className="grid gap-1 text-[13px]">
+          <p className="text-[#334155]">{mappingText.uploadVersionNote}</p>
+          <p className="text-[#475569]">{mappingText.uploadVersionSubtitle}</p>
+        </div>
         <div>
           <span className={labelClass} id="map-package-label">Tệp bản đồ (.zip)</span>
           <label
             htmlFor="map-package"
             {...dropProps}
-            className={`group relative mt-1 grid cursor-pointer justify-items-center gap-1.5 rounded-[14px] px-4 py-[22px] text-center transition-[background-color,transform] duration-300 ease-[cubic-bezier(0.34,1.45,0.64,1)] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[#5b9dc9] motion-reduce:transition-none ${dropFill} ${over ? 'scale-[1.02]' : ''}`}
+            className={`tdlg-dz group relative mt-1 grid min-h-[176px] cursor-pointer content-center justify-items-center gap-1.5 rounded-2xl px-4 py-5 text-center has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[#5b9dc9] ${dropFill} ${over ? 'scale-[1.02]' : ''} ${dropState}`}
           >
-            <DropOutline over={over} radius={14} idle={dropStroke} />
-            <span className={`grid size-10 place-items-center rounded-xl bg-white text-[#2d719e] ring-1 ring-[#d9e9f5] transition-transform duration-300 ease-[cubic-bezier(0.34,1.45,0.64,1)] motion-reduce:transition-none ${over ? '-translate-y-2 scale-110 -rotate-6' : 'group-hover:-translate-y-1'}`}>
-              {packageFile ? <FileArchive size={19} aria-hidden="true" /> : <Upload size={19} aria-hidden="true" />}
-            </span>
+            <DropOutline over={over} radius={16} idle={dropStroke} />
             {packageFile
-              ? <><span className="block max-w-full truncate text-[13.5px] font-semibold text-[#0f172a]">{packageFile.name}</span><span className="text-xs text-[#5b6b7f]">{formatSize(packageFile.size)} · bấm để chọn tệp khác</span></>
-              : <><span className="text-[13.5px] font-semibold text-[#0f172a]">Kéo thả tệp .zip vào đây</span><span className="text-xs text-[#5b6b7f]">hoặc</span><span aria-hidden="true" className={buttonClass('secondary', 'sm')}>Chọn tệp bản đồ</span></>}
+              ? <>
+                <span aria-hidden="true" className="relative mb-1 grid size-[76px] place-items-center">
+                  <svg viewBox="0 0 100 100" className="absolute inset-0 size-full -rotate-90">
+                    <circle cx="50" cy="50" r="46" fill="none" stroke="#e2e8f0" strokeWidth="4" />
+                    <circle className="tdlg-dz-ring" cx="50" cy="50" r="46" fill="none" stroke="#2d719e" strokeWidth="4" strokeLinecap="round" />
+                  </svg>
+                  <svg key={`${packageFile.name}-${packageFile.size}`} viewBox="0 0 50 62" className="tdlg-dz-doc relative h-[38px] w-[31px]">
+                    <path d="M4 2h30l12 12v44a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z" fill="#fff" stroke="#cbd5e1" strokeWidth="1.4" />
+                    <rect x="8" y="40" width="26" height="12" rx="3" fill="#2d719e" />
+                    <text x="21" y="49" textAnchor="middle" fontSize="8.5" fontWeight="800" fill="#fff" fontFamily="system-ui">ZIP</text>
+                  </svg>
+                  <span className="tdlg-dz-ok absolute -right-0.5 -bottom-0.5 grid size-6 place-items-center rounded-full bg-[#15803d] text-white ring-2 ring-white">
+                    <svg viewBox="0 0 16 16" className="size-3.5 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]"><path d="M3.5 8.4l3 3 6-6.4" /></svg>
+                  </span>
+                </span>
+                <span className="block max-w-full truncate text-[13.5px] font-semibold text-[#0f172a]">{packageFile.name}</span>
+                <span className="text-xs text-[#5b6b7f]">{formatSize(packageFile.size)} · bấm để chọn tệp khác</span>
+              </>
+              : <>
+                <span aria-hidden="true" className="tdlg-dz-arrow mb-1 grid size-[46px] place-items-center rounded-[14px] bg-white text-[#2d719e] shadow-[0_0_0_1px_#d9e9f5,0_10px_22px_-12px_rgba(15,23,42,0.3)]"><Upload size={20} /></span>
+                <span className="text-[13.5px] font-semibold text-[#0f172a]">{over ? 'Thả tệp để chọn' : 'Kéo thả tệp .zip vào đây'}</span>
+                <span className="text-xs text-[#5b6b7f]">hoặc bấm để chọn tệp</span>
+              </>}
             <input id="map-package" aria-labelledby="map-package-label" aria-describedby="map-package-help" aria-invalid={Boolean(errors.package)} className="sr-only" required type="file" accept=".zip,application/zip" onChange={event => pickFile(event.target.files?.[0])} />
           </label>
           {errors.package && <p role="alert" className="mt-1 text-xs text-[#b23e31]">{errors.package}</p>}
@@ -96,6 +122,7 @@ export function UploadVersionDialog({ area, onClose }: { area: MapAreaOption; on
         {formError && <p role="alert" className="rounded-lg bg-[#fff4f2] px-3 py-2 text-[13px] font-semibold text-[#b23e31]">{formError}</p>}
         <div className="flex flex-wrap items-center justify-end gap-3 border-t border-[#f1f5f9] pt-3.5">
           {!packageFile && <p className="mr-auto text-xs text-[#5b6b7f]">Chọn tệp bản đồ (.zip).</p>}
+          <button type="button" className={buttonClass('secondary')} onClick={onClose}>Quay lại</button>
           <button type="submit" className={buttonClass('primary')} disabled={!packageFile || upload.isPending || (Boolean(errors.dimensionWarning) && !confirmDimensionMismatch)}>
             {upload.isPending ? mappingText.uploadingAction : mappingText.uploadAction}
           </button>

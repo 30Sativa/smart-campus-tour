@@ -10,7 +10,7 @@ import { useAuthStore } from '../../stores/auth-store'
 import type { PhysicalRobotOption, RobotCredentialView } from './api/technical'
 import type { MappingSessionView } from './api/mapping-sessions'
 import type { TechnicalDashboard } from './api/diagnostics-api'
-import { mappingText, setupText } from './technical-format'
+import { mapText, mappingStartBlockText, mappingText, setupText } from './technical-format'
 import { formatTime } from '../../components/ui/date-time'
 
 const rasterCalls = vi.hoisted(() => [] as Array<string | null | undefined>)
@@ -153,14 +153,15 @@ describe('ADR-0092 robot mapping on the web', () => {
       robots = [scanning]
       renderAt('/technical/robots?robot=robot-5')
       const dialog = within(await screen.findByRole('dialog', { name: 'Robot 5' }))
-      const section = within(dialog.getByRole('region', { name: setupText.mapTitle }))
+      // 11/12 (scene S5): the scan note sits on the one setup list, above its five steps.
+      const section = within(dialog.getByRole('region', { name: setupText.setupTitle }))
       expect(await section.findByText(/^Đang quét khu vực Tầng 6 thử từ \d\d:\d\d$/)).toBeInTheDocument()
       expect(section.getByRole('link', { name: mappingText.openSession })).toHaveAttribute('href', '/technical/maps/scans/scan-1')
       const assign = await within(section.getByRole('region', { name: 'Bản đồ' })).findByRole('button', { name: 'Gán bản đồ' })
       expect(assign).toBeDisabled()
       expect(section.getByText(mappingText.assignLocked)).toBeInTheDocument()
-      // The setup itself is finished: connected without a map.
-      expect(within(dialog.getByRole('region', { name: setupText.setupTitle })).getByText('Đã thiết lập xong (3/3)')).toBeInTheDocument()
+      // Connected without a map: steps 1 to 3 are done, the map (step 4) waits for the scan.
+      expect(section.getByText('3/5 bước')).toBeInTheDocument()
       expect(dialog.getByRole('region', { name: 'Trạng thái sẵn sàng' })).toHaveTextContent(setupText.mainLine.scanning)
     })
 
@@ -178,10 +179,10 @@ describe('ADR-0092 robot mapping on the web', () => {
       fireEvent.click(await within(dialog.getByRole('region', { name: 'Bản đồ' })).findByRole('button', { name: 'Gán bản đồ' }))
       const assignModal = within(await screen.findByRole('dialog', { name: 'Bản đồ của amr_05' }))
       expect(assignModal.getByText(/Có thể gán trước khi bản đồ có kiểm tra triển khai đạt, nhưng robot chỉ sẵn sàng nhận Tour khi đã kiểm tra triển khai đạt trên đúng phiên bản này\./)).toBeInTheDocument()
-      await assignModal.findByRole('option', { name: 'Tầng 6 thử' })
-      fireEvent.change(assignModal.getByLabelText('Khu vực'), { target: { value: 'tang-6-thu' } })
-      expect(assignModal.getByRole('option', { name: /Phiên bản 2 \(mới nhất\) .* \(chưa kiểm\)/ })).toBeInTheDocument()
-      expect(assignModal.getByRole('option', { name: /Phiên bản 1 .* \(đã kiểm · amr_03\)/ })).toBeInTheDocument()
+      // 11/12 (scene S3): area and version are radio cards; each version card carries its check status.
+      fireEvent.click(await assignModal.findByRole('radio', { name: /^Tầng 6 thử/ }))
+      expect(assignModal.getByRole('radio', { name: /^Phiên bản 2.*mới nhất.*chưa kiểm/i })).toBeInTheDocument()
+      expect(assignModal.getByRole('radio', { name: /^Phiên bản 1.*đã kiểm · amr_03/i })).toBeInTheDocument()
     })
   })
 
@@ -217,7 +218,7 @@ describe('ADR-0092 robot mapping on the web', () => {
       fireEvent.click(screen.getByRole('button', { name: mappingText.scanWithRobot }))
       const panel = within(scanDialog()!)
       expect(panel.queryByText('Nguồn')).not.toBeInTheDocument()
-      expect(panel.queryByRole('combobox')).not.toBeInTheDocument()
+      expect(panel.getByRole('combobox', { name: 'Khu vực' })).toBeInTheDocument()
       expect(panel.queryByRole('radio', { name: 'Tải tệp .zip' })).not.toBeInTheDocument()
       expect(panel.queryByLabelText('Tệp bản đồ (.zip)')).not.toBeInTheDocument()
       expect(panel.getByText(mappingText.scanGuide)).toBeInTheDocument()
@@ -231,28 +232,28 @@ describe('ADR-0092 robot mapping on the web', () => {
       renderAt('/technical/maps')
       const figures = within(await screen.findByRole('group', { name: 'Tình trạng bản đồ' }))
       expect(figures.getByRole('button', { name: 'Tất cả phiên bản: 2' })).toBeInTheDocument()
-      expect(figures.getByRole('button', { name: 'Chưa kiểm: 1' })).toBeInTheDocument()
+      expect(figures.getByRole('button', { name: 'Chưa kiểm triển khai: 1' })).toBeInTheDocument()
     })
 
     it('header "Quét bằng robot" only creates a new area with auto-generated locked key and duplicate checks', async () => {
       mapVersions = [mapA, mapScanUnchecked, mapScanOldChecked]
       robots = [live(connected)]
       const panel = await openScan()
-      expect(panel.queryByRole('combobox')).not.toBeInTheDocument()
+      expect(panel.getByRole('combobox', { name: 'Khu vực' })).toBeInTheDocument()
       const key = panel.getByLabelText('Mã khu vực')
       expect(key).toHaveAttribute('readonly')
-      fireEvent.change(panel.getByLabelText('Tên khu vực'), { target: { value: 'Khu Mới 1' } })
+      fireEvent.change(panel.getByLabelText('Khu vực'), { target: { value: 'Khu Mới 1' } })
       expect(key).toHaveValue('khu-moi-1')
 
       await waitFor(() => expect(panel.queryByText('Đang tải danh sách khu vực…')).not.toBeInTheDocument())
-      fireEvent.change(panel.getByLabelText('Tên khu vực'), { target: { value: ' sảnh a ' } })
-      expect(panel.getByRole('alert')).toHaveTextContent('Đã có khu vực tên Sảnh A (sanh-a).')
-      fireEvent.change(panel.getByLabelText('Tên khu vực'), { target: { value: 'Kho C.' } })
+      fireEvent.change(panel.getByLabelText('Khu vực'), { target: { value: 'Sảnh A' } })
+      expect(panel.getByText('Khu vực có sẵn (quét lại).')).toBeInTheDocument()
+      fireEvent.change(panel.getByLabelText('Khu vực'), { target: { value: 'Kho C.' } })
       expect(panel.getByRole('alert')).toHaveTextContent('Mã kho-c đã thuộc khu vực Kho C.')
       fireEvent.click(await panel.findByRole('radio', { name: /amr_05/ }))
       expect(panel.getByRole('button', { name: mappingText.start })).toBeDisabled()
 
-      fireEvent.change(panel.getByLabelText('Tên khu vực'), { target: { value: 'Khu Mới 1' } })
+      fireEvent.change(panel.getByLabelText('Khu vực'), { target: { value: 'Khu Mới 1' } })
       expect(panel.getByRole('button', { name: mappingText.start })).toBeEnabled()
     })
 
@@ -265,8 +266,8 @@ describe('ADR-0092 robot mapping on the web', () => {
       fireEvent.click(await screen.findByRole('button', { name: /^Thao tác khác cho Sảnh A( · sanh-a)? · v\d+$/ }))
       const blocked = within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Quét lại' })
       expect(blocked).toBeDisabled()
-      expect(blocked).toHaveAttribute('title', 'Bỏ gán amr_01 trước khi quét lại')
-      expect(screen.getByText('Bỏ gán amr_01 trước khi quét lại')).toBeInTheDocument()
+      expect(blocked).toHaveAttribute('title', 'đang gán bản đã kiểm, gỡ gán trước')
+      expect(screen.getByText('đang gán bản đã kiểm, gỡ gán trước')).toBeInTheDocument()
       fireEvent.click(blocked)
       expect(rescanDialog()).not.toBeInTheDocument()
       fireEvent.keyDown(blocked, { key: 'Escape' })
@@ -308,6 +309,51 @@ describe('ADR-0092 robot mapping on the web', () => {
       expect(within(robotRow(panel, /amr_06/)).getByRole('button', { name: 'Bỏ gán amr_06' })).toBeInTheDocument()
     })
 
+    it('lists every reason a robot cannot scan, joined with " · " in order, with Bỏ gán right after the map', async () => {
+      const offlineSince = polled(120_000)
+      robots = [
+        live(connected),
+        { ...live(assigned), credentialStatus: 'NOT_ISSUED', lastPollAt: offlineSince, currentTourId: 'tour-1', currentTourName: 'Tour 1', currentTourState: 'RUNNING' },
+      ]
+      const panel = await openScan()
+      expect(await panel.findByRole('radio', { name: /amr_06/ })).toBeDisabled()
+      const row = robotRow(panel, /amr_06/)
+      expect(row).toHaveTextContent(`chưa cấp khóa · mất kết nối từ ${formatTime(offlineSince)} · đang gán bản đồ Sảnh A · v1${mappingText.unassign} · đang trong Tour`)
+      expect(within(row).getByRole('button', { name: 'Bỏ gán amr_06' })).toBeInTheDocument()
+    })
+
+    it('reads the robots again every 5 s while the popup is open, so a robot back online lights up by itself', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      try {
+        robots = [{ ...live(connected), lastPollAt: polled(120_000) }]
+        const panel = await openRescan()
+        expect(await panel.findByRole('radio', { name: /amr_05/ })).toBeDisabled()
+        const before = robotReads()
+        robots = [live(connected)]
+        act(() => { vi.advanceTimersByTime(5_100) })
+        await waitFor(() => expect(robotReads()).toBeGreaterThan(before))
+        await waitFor(() => expect(panel.getByRole('radio', { name: /amr_05/ })).toBeEnabled())
+        expect(robotRow(panel, /amr_05/)).toHaveTextContent(/online \d+ giây trước/)
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('after Bỏ gán on an offline robot, shows the remaining reason at once with "Robot sẽ nhận lệnh bỏ gán khi kết nối lại"', async () => {
+      const offlineSince = polled(120_000)
+      robots = [{ ...live(assigned), lastPollAt: offlineSince }]
+      const panel = await openRescan()
+      expect(await panel.findByRole('radio', { name: /amr_06/ })).toBeDisabled()
+      expect(robotRow(panel, /amr_06/)).toHaveTextContent(`mất kết nối từ ${formatTime(offlineSince)} · đang gán bản đồ Sảnh A · v1`)
+      fireEvent.click(await panel.findByRole('button', { name: 'Bỏ gán amr_06' }))
+      const confirm = within(await screen.findByRole('dialog', { name: 'Bỏ gán Sảnh A · v1 khỏi amr_06?' }))
+      fireEvent.click(confirm.getByRole('button', { name: mappingText.unassign }))
+      await waitFor(() => expect(robotRow(panel, /amr_06/)).toHaveTextContent(mappingText.unassignPending))
+      expect(robotRow(panel, /amr_06/)).toHaveTextContent(`mất kết nối từ ${formatTime(offlineSince)}`)
+      expect(robotRow(panel, /amr_06/)).not.toHaveTextContent('đang gán bản đồ')
+      expect(panel.getByRole('radio', { name: /amr_06/ })).toBeDisabled()
+    })
+
     it('greys a robot once its last poll is older than 30 s, saying since when, re-reading the clock every second', async () => {
       vi.useFakeTimers({ shouldAdvanceTime: true })
       try {
@@ -347,13 +393,19 @@ describe('ADR-0092 robot mapping on the web', () => {
       expect(posted).toEqual([])
     })
 
+    it('says "chưa kết nối lần nào" when a robot has never polled instead of untimed "mất kết nối"', () => {
+      expect(mappingText.scanReason.offline(null)).toBe('chưa kết nối lần nào')
+      expect(mappingText.scanReason.offline('09:30')).toBe('mất kết nối từ 09:30')
+      expect(mappingStartBlockText('ROBOT_OFFLINE', null)).toBe('Robot chưa kết nối lần nào. Kiểm robot fleet status trên MiniPC.')
+      expect(mappingStartBlockText('ROBOT_OFFLINE', '2 phút trước')).toBe('Robot mất kết nối (lần cuối 2 phút trước). Kiểm robot fleet status trên MiniPC.')
+    })
+
     it('supports inline Bỏ gán without closing the box, and "Quét lại" on an area asks only for the robot and opens the scan screen', async () => {
       robots = [live(assigned)]
       const panel = await openRescan()
       expect(panel.getByText('Sảnh A')).toBeInTheDocument()
-      expect(panel.queryByRole('combobox')).not.toBeInTheDocument()
-      expect(panel.queryByLabelText('Tên khu vực')).not.toBeInTheDocument()
-      expect(panel.queryByLabelText('Mã khu vực')).not.toBeInTheDocument()
+      expect(panel.getByRole('combobox', { name: 'Khu vực' })).toHaveValue('Sảnh A')
+      expect(panel.getByLabelText('Mã khu vực')).toHaveValue('sanh-a')
       fireEvent.click(await panel.findByRole('button', { name: 'Bỏ gán amr_06' }))
       const confirm = within(await screen.findByRole('dialog', { name: 'Bỏ gán Sảnh A · v1 khỏi amr_06?' }))
       expect(confirm.getByText('Robot sẽ không nhận Tour cho tới khi gán và kiểm lại.')).toBeInTheDocument()
@@ -379,7 +431,7 @@ describe('ADR-0092 robot mapping on the web', () => {
       startReply = () => refused(409, 'ROBOT_MAP_ASSIGNED', 'Robot đang gán bản đồ.')
       const panel = await openScan()
       await waitFor(() => expect(panel.queryByText('Đang tải danh sách khu vực…')).not.toBeInTheDocument())
-      fireEvent.change(panel.getByLabelText('Tên khu vực'), { target: { value: 'Tầng 7 thư viện' } })
+      fireEvent.change(panel.getByLabelText('Khu vực'), { target: { value: 'Tầng 7 thư viện' } })
       fireEvent.click(await panel.findByRole('radio', { name: /amr_05/ }))
       fireEvent.click(panel.getByRole('button', { name: mappingText.start }))
       const start = panel.getByRole('button', { name: mappingText.start })
@@ -445,8 +497,8 @@ describe('ADR-0092 robot mapping on the web', () => {
       fireEvent.click(await screen.findByRole('button', { name: /^Thao tác khác cho Sảnh A( · sanh-a)? · v\d+$/ }))
       const blocked = within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Quét lại' })
       expect(blocked).toBeDisabled()
-      expect(blocked).toHaveAttribute('title', 'Bỏ gán amr_01 trước khi quét lại')
-      expect(screen.getByText('Bỏ gán amr_01 trước khi quét lại')).toBeInTheDocument()
+      expect(blocked).toHaveAttribute('title', 'đang gán bản đã kiểm, gỡ gán trước')
+      expect(screen.getByText('đang gán bản đã kiểm, gỡ gán trước')).toBeInTheDocument()
       fireEvent.click(blocked)
       expect(rescanDialog()).not.toBeInTheDocument()
       fireEvent.keyDown(blocked, { key: 'Escape' })
@@ -461,7 +513,7 @@ describe('ADR-0092 robot mapping on the web', () => {
     describe('"Tải phiên bản mới" on an area', () => {
       const openUpload = async () => {
         renderAt('/technical/maps')
-        await fromMenu('Sảnh A', 'sanh-a', 'Tải phiên bản mới')
+        await fromMenu('Sảnh A', 'sanh-a', 'Tải lên phiên bản đã sửa')
         return within(screen.getByRole('dialog', { name: mappingText.uploadVersionTitle }))
       }
       const pick = (panel: ReturnType<typeof within>) =>
@@ -560,8 +612,12 @@ describe('ADR-0092 robot mapping on the web', () => {
       const panel = within(screen.getByRole('region', { name: 'Phiên quét' }))
       expect(panel.getByText(/^2 phút \d+ giây$/)).toBeInTheDocument()
       expect(panel.getByText('Lái robot bằng teleop trên MiniPC. Bấm Kết thúc khi đã đi hết khu vực.')).toBeInTheDocument()
-      // The picture's time is printed only beside a picture.
-      expect(panel.getByText(mappingText.lastPreview(formatTime('2026-12-09T03:01:02Z')))).toBeInTheDocument()
+      // "Đang quét · ảnh mới … trước" already dates the picture, so the clock time under the panel is not printed twice.
+      expect(panel.getByText(/^Đang quét · ảnh mới /)).toBeInTheDocument()
+      expect(panel.queryByText(/Ảnh mới nhất lúc/)).not.toBeInTheDocument()
+      // The robot's grey picture is repainted in the page's colours by the panel's own SVG filter.
+      expect(image).toHaveStyle({ filter: 'url(#scan-map-palette)' })
+      expect(document.getElementById('scan-map-palette')?.tagName.toLowerCase()).toBe('filter')
       const title = screen.getByRole('heading', { level: 1 })
       expect(title).toHaveTextContent('Quét bản đồ Tầng 6 thử')
       // Robot, area and who started it, each named once under the title (no "Robot Robot 5").
@@ -578,6 +634,8 @@ describe('ADR-0092 robot mapping on the web', () => {
 
     const ago = (ms: number) => new Date(Date.now() - ms).toISOString()
     const sessionPanel = () => within(screen.getByRole('region', { name: 'Phiên quét' }))
+    /** Each scan stage's state in the right-hand column, in order. */
+    const stepStates = async () => within(await screen.findByRole('list', { name: 'Các bước quét' })).getAllByRole('listitem').map(item => item.getAttribute('data-step'))
     /** The value printed beside a fact label in the session panel. */
     const fact = (label: string) => sessionPanel().getByText(label).nextElementSibling as HTMLElement
 
@@ -600,6 +658,8 @@ describe('ADR-0092 robot mapping on the web', () => {
       expect(screen.getByText(mappingText.waitingFirstImageDetail)).toBeInTheDocument()
       expect(screen.queryByRole('img', { name: mappingText.previewAlt('Tầng 6 thử') })).not.toBeInTheDocument()
       expect(screen.queryByText(/Ảnh mới nhất lúc/)).not.toBeInTheDocument()
+      // The stage column: the robot has not taken the command yet, so the first stage spins and the rest wait.
+      expect(await stepStates()).toEqual(['run', 'wait', 'wait', 'wait'])
     })
 
     it('turns the wait to the warning colour after a minute, with the one hint naming robot fleet status as code', async () => {
@@ -650,6 +710,15 @@ describe('ADR-0092 robot mapping on the web', () => {
       expect(fact(mappingText.waitingForRobot)).toHaveTextContent(/^1 phút 1\d giây$/)
     })
 
+    it('prints the picture\'s clock time when the status line says something other than "Đang quét"', async () => {
+      current = session({ startedAt: ago(300_000), firstPreviewAt: ago(120_000), lastPreviewAt: '2026-12-09T03:01:02Z', lastMapChangeAt: ago(45_000), lastPollAt: ago(1_000),
+        startCommand: { status: 'ACCEPTED', failureReason: null, updatedAt: ago(290_000) }, stopCommand: null })
+      renderAt('/technical/maps/scans/scan-1')
+      const panel = within(await screen.findByRole('region', { name: 'Phiên quét' }))
+      expect(await panel.findByText(/^Robot đứng yên quá 30 giây/)).toBeInTheDocument()
+      expect(await panel.findByText(mappingText.lastPreview(formatTime('2026-12-09T03:01:02Z')))).toBeInTheDocument()
+    })
+
     it('reads "Đang quét · ảnh mới … · đã quét X m²" and draws the robot on the picture from robotPose', async () => {
       current = session({ startedAt: ago(300_000), firstPreviewAt: ago(90_000), lastPreviewAt: ago(3_000), lastMapChangeAt: ago(2_000), lastPollAt: ago(1_000),
         startCommand: { status: 'ACCEPTED', failureReason: null, updatedAt: ago(290_000) }, stopCommand: null, knownCells: 40_000, resolution: 0.05,
@@ -662,9 +731,26 @@ describe('ADR-0092 robot mapping on the web', () => {
       expect(marker).toHaveStyle({ left: '20%', top: '60%' })
       expect(marker.querySelector('g')).toHaveAttribute('transform', 'rotate(-90)')
       expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+      // Command taken and first picture in (3 min 30 s after the start), the scan itself is the running stage.
+      expect(await stepStates()).toEqual(['done', 'done', 'run', 'wait'])
+      expect(within(screen.getByRole('list', { name: 'Các bước quét' })).getAllByRole('listitem')[1]).toHaveTextContent(/sau 3 phút 30 giây$/)
     })
 
-    it('Kết thúc sends stop, shows saving, then shows the new version (chưa kiểm) with Gán cho robot để kiểm and Xem phiên bản', async () => {
+    it('opens the Robot page Bản đồ dialog from ?robot=<code>&mapVersion=<id>, listing every area and warning on a same-area change', async () => {
+      mapVersions = [mapA, mapScanUnchecked, mapScanOldChecked]
+      robots = [{ ...assigned, lastPollAt: new Date().toISOString(), mappingStart: { allowed: true, reasonCode: null }, assignedMapVersionId: 'map-old', assignedAreaName: 'Tầng 6 thử', assignedVersionNumber: 1, assignedMapKey: 'tang-6-thu-v1' }]
+      renderAt('/technical/robots?robot=amr_06&mapVersion=map-new')
+      const modal = within(await screen.findByRole('dialog', { name: 'Bản đồ của amr_06' }))
+      await waitFor(() => expect(modal.getByRole('radio', { name: /^Phiên bản 2/ })).toHaveAttribute('aria-checked', 'true'))
+      expect(modal.getByRole('radio', { name: /^Phiên bản 1.*đang gán/ })).toHaveAttribute('aria-checked', 'false')
+      expect(modal.getByRole('radio', { name: /^Tầng 6 thử/ })).toHaveAttribute('aria-checked', 'true')
+      expect(modal.getByRole('radio', { name: /^Sảnh A/ })).toBeEnabled()
+      expect(modal.getByText('POI và tuyến trên v1 sẽ cần xem lại.')).toBeInTheDocument()
+      fireEvent.click(modal.getByRole('radio', { name: /^Phiên bản 1/ }))
+      expect(modal.queryByText('POI và tuyến trên v1 sẽ cần xem lại.')).not.toBeInTheDocument()
+    })
+
+    it('Kết thúc sends stop, shows saving, then shows the new version (chưa kiểm) with Gán robot, Xem phiên bản and Về Bản đồ', async () => {
       mapVersions = [mapScanUnchecked, mapScanOldChecked]
       renderAt('/technical/maps/scans/scan-1')
       fireEvent.click(await screen.findByRole('button', { name: mappingText.finish }))
@@ -678,7 +764,20 @@ describe('ADR-0092 robot mapping on the web', () => {
       expect(result.getByRole('heading', { level: 2 })).toHaveTextContent('Đã tạo phiên bản v2 cho Tầng 6 thử')
       expect(result.getByText(mappingText.doneNext)).toBeInTheDocument()
       expect(result.getByText(mappingText.versionFact).nextElementSibling).toHaveTextContent('v2 · chưa kiểm')
-      expect(result.getByRole('link', { name: 'Xem phiên bản v2' })).toHaveAttribute('href', '/technical/maps?map=map-new')
+      // "Xem phiên bản v2" used to leave for /technical/maps?map=map-new; it now opens the version over this page so the
+      // scan's flow does not jump to another screen (owner's request), with the map, its facts and the next steps.
+      expect(result.queryByRole('link', { name: 'Xem phiên bản v2' })).not.toBeInTheDocument()
+      fireEvent.click(result.getByRole('button', { name: 'Xem phiên bản v2' }))
+      const version = within(screen.getByRole('dialog', { name: 'Xem phiên bản v2' }))
+      expect(screen.getByTestId('location')).toHaveTextContent('/technical/maps/scans/scan-1')
+      expect(version.getByRole('img', { name: 'Bản đồ Tầng 6 thử · v2 (phóng to)' })).toHaveAttribute('src', 'data:image/png;base64,map-new')
+      expect(await version.findByText('tang-6-v2.zip')).toBeInTheDocument()
+      expect(version.getByText('Chưa kiểm triển khai')).toBeInTheDocument()
+      expect(version.getByText('10×10 · 0.05 m/ô')).toBeInTheDocument()
+      expect(version.getByRole('button', { name: mapText.downloadToEdit })).toBeInTheDocument()
+      fireEvent.click(version.getAllByRole('button', { name: 'Đóng' }).at(-1)!)
+      expect(screen.queryByRole('dialog', { name: 'Xem phiên bản v2' })).not.toBeInTheDocument()
+      expect(result.getByRole('link', { name: mappingText.backToMaps })).toHaveAttribute('href', '/technical/maps')
       expect(screen.queryByRole('region', { name: 'Phiên quét' })).not.toBeInTheDocument()
       expect(screen.getByRole('region', { name: 'Bản đồ đã lưu' })).toBeInTheDocument()
       expect(screen.getByRole('img', { name: 'Bản đồ Tầng 6 thử · v2' })).toHaveAttribute('src', 'data:image/png;base64,map-new')
@@ -686,13 +785,12 @@ describe('ADR-0092 robot mapping on the web', () => {
       expect(screen.queryByText(/Ảnh mới nhất lúc/)).not.toBeInTheDocument()
       expect(screen.queryByRole('button', { name: mappingText.finish })).not.toBeInTheDocument()
 
-      // Clicking "Gán cho robot để kiểm" opens the robot's assignment modal with the new version preselected.
-      fireEvent.click(screen.getByRole('button', { name: mappingText.assignToCheck }))
-      const modal = within(await screen.findByRole('dialog', { name: 'Bản đồ của amr_05' }))
+      // Rule C3: "Gán robot" opens the RobotMapAssignmentModal in-place without changing URL.
+      fireEvent.click(screen.getByRole('button', { name: 'Gán robot' }))
+      const modal = within(await screen.findByRole('dialog', { name: 'Gán bản đồ cho robot' }))
       expect(modal.getByText(/Có thể gán trước khi bản đồ có kiểm tra triển khai đạt, nhưng robot chỉ sẵn sàng nhận Tour khi đã kiểm tra triển khai đạt trên đúng phiên bản này\./)).toBeInTheDocument()
-      await waitFor(() => expect(modal.getByLabelText('Phiên bản bản đồ')).toHaveValue('map-new'))
-      expect(modal.getByRole('option', { name: /Phiên bản 2 \(mới nhất\) .* \(chưa kiểm\)/ })).toBeInTheDocument()
-      expect(modal.getByRole('option', { name: /Phiên bản 1 .* \(đã kiểm · amr_03\)/ })).toBeInTheDocument()
+      await waitFor(() => expect(modal.getByRole('radio', { name: /^Phiên bản 2.*mới nhất.*chưa kiểm/i })).toHaveAttribute('aria-checked', 'true'))
+      expect(modal.getByRole('radio', { name: /^Phiên bản 1.*đã kiểm · amr_03/i })).toHaveAttribute('aria-checked', 'false')
     }, 10_000)
 
     it('shows "Bản đồ đã lưu" with the saved version image when opening a COMPLETED session even if /preview returns 404', async () => {
@@ -707,6 +805,25 @@ describe('ADR-0092 robot mapping on the web', () => {
       expect(screen.queryByText(mappingText.noImageAfterEnd)).not.toBeInTheDocument()
       expect(previewCalls).toBe(0)
       expect(rasterCalls).toContain('map-new')
+      // The stage column keeps its place and only completes, with the saved version on its last stage.
+      expect(await stepStates()).toEqual(['done', 'done', 'done', 'done'])
+      expect(within(screen.getByRole('list', { name: 'Các bước quét' })).getAllByRole('listitem')[3]).toHaveTextContent(/v2$/)
+    })
+
+    it('when the new version replaced an unchecked one the robot already loads, the next step is its deployment check, also from the version popup', async () => {
+      mapVersions = [mapScanUnchecked]
+      current = session({ state: 'COMPLETED', endedAt: new Date().toISOString(), resultMapVersionId: 'map-new', resultVersionNumber: 2, robotMapRunning: false,
+        reassignRobotAfterSave: true, reassignedRobotCode: 'amr_05', replacedVersionNumber: 1 })
+      renderAt('/technical/maps/scans/scan-1')
+      const result = within(await screen.findByRole('region', { name: 'Kết quả phiên quét' }))
+      expect(result.getByText('v2 đã thay v1 (chưa kiểm). amr_05 đang nạp v2.')).toBeInTheDocument()
+      expect(result.queryByRole('button', { name: 'Gán robot' })).not.toBeInTheDocument()
+      fireEvent.click(result.getByRole('button', { name: 'Xem phiên bản v2' }))
+      const version = within(screen.getByRole('dialog', { name: 'Xem phiên bản v2' }))
+      fireEvent.click(version.getByRole('button', { name: 'Kiểm tra triển khai' }))
+      expect(screen.queryByRole('dialog', { name: 'Xem phiên bản v2' })).not.toBeInTheDocument()
+      expect(await screen.findByRole('dialog', { name: 'Kiểm tra triển khai · amr_05' })).toBeInTheDocument()
+      expect(screen.getByTestId('location')).toHaveTextContent('/technical/maps/scans/scan-1')
     })
 
     it('Hủy asks first, with a reason, then sends the cancel', async () => {
@@ -738,6 +855,8 @@ describe('ADR-0092 robot mapping on the web', () => {
       expect(alert).toHaveTextContent(mappingText.noVersion)
       expect(alert).toHaveTextContent('Mã lỗi: UPLOAD_FAILED')
       expect(within(alert).getByText('UPLOAD_FAILED')).toHaveClass('font-mono')
+      // The stage column stops where the scan ended: the pictures came, the scan never got saved.
+      expect(await stepStates()).toEqual(['done', 'done', 'stopped', 'wait'])
       // A finished session never asks for its picture (the server dropped it) and prints no picture time.
       expect(previewCalls).toBe(0)
       expect(screen.queryByText(/Ảnh mới nhất lúc/)).not.toBeInTheDocument()

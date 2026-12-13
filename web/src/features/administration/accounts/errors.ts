@@ -1,4 +1,4 @@
-import { ApiError } from '../../../api/client'
+import { ApiError, apiServerErrorText } from '../../../api/client'
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from './password'
 
 export type AccountFormField = 'username' | 'fullName' | 'role' | 'initialPassword'
@@ -44,6 +44,8 @@ function readFieldErrors(value: unknown): AccountFormErrors {
 
 export function accountFormError(error: unknown): { message: string | null; fields: AccountFormErrors } {
   if (!(error instanceof ApiError)) return { message: 'Không thể tạo tài khoản. Vui lòng thử lại.', fields: {} }
+  const server = apiServerErrorText(error)
+  if (server) return { message: server, fields: {} }
 
   const response = readResponseError(error)
   const message = responseMessage(response)

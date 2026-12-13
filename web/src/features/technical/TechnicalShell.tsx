@@ -1,6 +1,6 @@
 import { useLocation } from 'react-router'
 import { useAuthStore } from '../../stores/auth-store'
-import { useLogout } from '../../auth/use-logout'
+import { useLogout, useLogoutAll } from '../../auth/use-logout'
 import { roleLabel } from '../../auth/roles'
 import { useMyAvatarUrl } from '../account/hooks'
 import { RouteView } from '../../components/ui/RouteView'
@@ -29,6 +29,7 @@ export default function TechnicalShell() {
   const user = useAuthStore((state) => state.user)
   const avatarUrl = useMyAvatarUrl(!!user)
   const handleLogout = useLogout()
+  const handleLogoutAll = useLogoutAll()
   const pageTitle = useCurrentPageTitle()
   const current = technicalActivePath(location.pathname)
   const onProfile = location.pathname.startsWith('/technical/profile')
@@ -58,7 +59,7 @@ export default function TechnicalShell() {
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
         <ConsoleHeader crumbs={crumbs} menuOpen={drawer.open} menuControls="technical-navigation" menuLabel="Mở điều hướng kỹ thuật" onMenu={drawer.openDrawer} menuButtonRef={drawer.menuButtonRef}>
           <TechnicalBell />
-          <ConsoleAccountMenu avatarUrl={avatarUrl} name={user?.username || 'Nhân viên kỹ thuật'} role={roleLabel(user?.role)} profilePath="/technical/profile" profileCurrent={onProfile} onLogout={handleLogout} onNavigate={drawer.close} />
+          <ConsoleAccountMenu avatarUrl={avatarUrl} name={user?.username || 'Nhân viên kỹ thuật'} role={roleLabel(user?.role)} profilePath="/technical/profile" profileCurrent={onProfile} onLogout={handleLogout} onLogoutAll={handleLogoutAll} onNavigate={drawer.close} />
         </ConsoleHeader>
         <main id={CONSOLE_MAIN_ID} tabIndex={-1} className={`min-h-0 flex-1 overflow-x-hidden overflow-y-auto focus:outline-none ${softConsoleMain}`}><RouteView /></main>
       </div>

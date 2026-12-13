@@ -8,7 +8,7 @@ import { QueryProvider } from '../../../app/providers/query-provider'
 import StudentTourPage from '../../../routes/student/StudentTourPage'
 import { useAuthStore } from '../../../stores/auth-store'
 import { useStudentStore } from '../student-store'
-import { IDENTITY, MAP_CONFIGS } from '../../digital-twin/map-config'
+import { mapResponse, SCAN_MAP_FIELD } from '../viewer-twin/scan-map-test-support'
 
 // These invitation cases exercise a Tour without a configured livestream.
 vi.mock('../../quest-stream/quest-stream-config', async importOriginal => ({
@@ -792,23 +792,46 @@ describe('the vote for the next POI (ADR-0065)', () => {
   })
 })
 
+describe('the route on the scanned map before and after the Tour (ADR-0099)', () => {
+  // jsdom has no WebGL, so these screens leave the 3D route out and draw the scanned map in its place.
+  const scanned = { ...view, mapKey: 'test-uncalibrated', map: SCAN_MAP_FIELD,
+    stops: view.stops.map((stop, index) => ({ ...stop, position: { x: 1 + index * 2, y: 1, yaw: 0 } })) }
+  const serve = (session: unknown, shown: unknown = scanned) => vi.stubGlobal('fetch', vi.fn(async (url: string) =>
+    url.endsWith('/view') ? response(shown) : url.endsWith('/map') ? mapResponse() : response(session)))
+
+  it('previews the route on the scanned map in the waiting room', async () => {
+    serve(info)
+    mount()
+    const card = await screen.findByRole('region', { name: 'Xem trước tuyến' })
+    await waitFor(() => expect(card.querySelectorAll('[data-stop]')).toHaveLength(2))
+    expect(fetchCalls().some(url => pathOf(url) === `/api/student/tours/${tourId}/map`)).toBe(true)
+  })
+
+  it('asks no map and draws no card for a legacy Tour without one', async () => {
+    serve(info, { ...scanned, map: null })
+    mount()
+    await screen.findByText('Bạn đã vào phòng chờ')
+    await waitFor(() => expect(fetchCalls().some(url => pathOf(url).endsWith('/view'))).toBe(true))
+    await act(async () => { await new Promise(done => setTimeout(done, 50)) })
+    expect(screen.queryByRole('region', { name: 'Xem trước tuyến' })).not.toBeInTheDocument()
+    expect(fetchCalls().some(url => pathOf(url).endsWith('/map'))).toBe(false)
+  })
+})
+
 describe('the stops on the map (ADR-0091)', () => {
   const running = { ...info, tourState: 'RUNNING' }
-  // A map whose 2D drawing was measured, so the stops have a spot on it; no real map has one yet.
-  beforeEach(() => {
-    MAP_CONFIGS['test-measured'] = { mapKey: 'test-measured', scene: { transform: IDENTITY, calibrated: true },
-      student2d: { transform: { a: 10, b: 0, c: 0, d: -10, tx: 50, ty: 50 }, calibrated: true } }
-  })
-  afterEach(() => { delete MAP_CONFIGS['test-measured']; useStudentStore.getState().setActiveTab('stream') })
-  const placed = { mapKey: 'test-measured', progress: { step: 'OBSERVING', currentPoiId: 'p1', lastArrivedPoiId: 'p1', needsAssistance: false, isHeld: false },
+  // ADR-0099: the route has a scanned map, so the 2D tab draws the stops on it; the map has no 3D calibration.
+  afterEach(() => { useStudentStore.getState().setActiveTab('stream') })
+  const placed = { mapKey: 'test-uncalibrated', map: SCAN_MAP_FIELD, progress: { step: 'OBSERVING', currentPoiId: 'p1', lastArrivedPoiId: 'p1', needsAssistance: false, isHeld: false },
     stops: view.stops.map((stop, index) => ({ ...stop, position: { x: index * 2, y: 1, yaw: 0 } })) }
-  const serve = (session: unknown) => vi.stubGlobal('fetch', vi.fn(async (url: string) => url.endsWith('/view') ? response(placed) : response(session)))
+  const serve = (session: unknown) => vi.stubGlobal('fetch', vi.fn(async (url: string) =>
+    url.endsWith('/view') ? response(placed) : url.endsWith('/map') ? mapResponse() : response(session)))
 
   it('opens a stop from the 2D map and writes an AI question about it without sending it', async () => {
     serve(running)
     mount()
     fireEvent.click(await screen.findByRole('tab', { name: /Bản đồ 2D/ }))
-    fireEvent.click(screen.getByRole('button', { name: 'AI Lab, xem thông tin điểm' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'AI Lab, xem thông tin điểm' }))
     fireEvent.click(within(screen.getByRole('dialog', { name: 'AI Lab' })).getByRole('button', { name: 'Hỏi AI về điểm này' }))
     expect(screen.getByRole('tab', { name: /Hỏi AI/ })).toHaveAttribute('aria-selected', 'true')
     const box = screen.getByRole('textbox', { name: 'Câu hỏi cho Trợ lý AI' })
@@ -821,7 +844,7 @@ describe('the stops on the map (ADR-0091)', () => {
     serve({ ...running, rowType: 'SHARED_VIEWING' })
     mount()
     fireEvent.click(await screen.findByRole('tab', { name: /Bản đồ 2D/ }))
-    fireEvent.click(screen.getByRole('button', { name: 'AI Lab, xem thông tin điểm' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'AI Lab, xem thông tin điểm' }))
     expect(screen.getByRole('dialog', { name: 'AI Lab' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Hỏi AI về điểm này' })).not.toBeInTheDocument()
   })

@@ -28,5 +28,8 @@ public interface IMapAreaLifecycleRepository
     /// </summary>
     Task<MapAreaDeletion> DeleteAreaAsync(string areaKey, CancellationToken cancellationToken);
 
+    /// <summary>Updates the version that was active when the whole area was retired (or clears it after restore).</summary>
+    Task SetActiveVersionIdAtRetireAsync(string areaKey, Guid? activeVersionId, CancellationToken cancellationToken);
+
     void AddAuditLog(AuditLog auditLog);
 }

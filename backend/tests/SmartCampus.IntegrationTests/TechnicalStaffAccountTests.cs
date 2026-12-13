@@ -50,19 +50,25 @@ public sealed class TechnicalStaffAccountTests
     }
 
     [Fact]
-    public async Task Login_RevokesEarlierRefreshTokensSoOnlyTheNewestSessionRefreshes()
+    public async Task Login_KeepsUpToThreeRefreshTokens_AndFourthRevokesTheOldest()
     {
         var repository = new Accounts();
         repository.Seed(true, ["STAFF"]);
         var tokens = TokenService();
-        var first = await Login(repository, tokens).Handle(new("test.user", Password), default);
-        var second = await Login(repository, tokens).Handle(new("test.user", Password), default);
+        var handler = Login(repository, tokens);
+        var first = await handler.Handle(new("test.user", Password), default);
+        var second = await handler.Handle(new("test.user", Password), default);
+        var third = await handler.Handle(new("test.user", Password), default);
+        var fourth = await handler.Handle(new("test.user", Password), default);
 
-        Assert.Single(repository.User!.RefreshTokens, token => token.RevokedAt is null);
+        Assert.Equal(3, repository.User!.RefreshTokens.Count(token => token.RevokedAt is null));
         await Assert.ThrowsAsync<UnauthorizedException>(() =>
             new RefreshSessionQueryHandler(repository, tokens, TimeProvider.System).Handle(new(first.RefreshToken), default));
-        Assert.Equal(second.RefreshToken, (await new RefreshSessionQueryHandler(repository, tokens, TimeProvider.System)
-            .Handle(new(second.RefreshToken), default)).RefreshToken);
+        foreach (var active in new[] { second, third, fourth })
+        {
+            Assert.Equal(active.RefreshToken, (await new RefreshSessionQueryHandler(repository, tokens, TimeProvider.System)
+                .Handle(new(active.RefreshToken), default)).RefreshToken);
+        }
     }
 
     [Theory]

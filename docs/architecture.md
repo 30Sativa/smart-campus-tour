@@ -548,9 +548,10 @@ Integration instructions and separate frontend tasks:
 
 | Endpoint | Request and success | Rejection behavior |
 |---|---|---|
-| `POST /api/auth/login` | JSON `{ "username": "...", "password": "..." }`; HTTP 200 with `accessToken`, `userId`, `username`, and `role`, and sets the refresh cookie. Revokes the account's earlier refresh tokens (one session per account). | Invalid username (empty, over 100 characters, or containing whitespace): 400. Unknown username or incorrect password: 401. Inactive account or invalid role assignment: 403. |
-| `POST /api/auth/refresh` | No body; reads the refresh cookie. HTTP 200 returns the same response fields and re-sets the same refresh token with its stored expiry. Tokens are not rotated. | Missing, unknown, expired, or revoked refresh token: 401. Inactive account or invalid role assignment: 403. Rejected refresh clears the cookie. |
-| `POST /api/auth/logout` | No body; HTTP 204 and clears the cookie. A matching stored token is marked revoked. Missing, unknown, or already revoked tokens are an idempotent no-op. | An unexpected persistence failure uses the common error response and still clears the cookie. |
+| `POST /api/auth/login` | JSON `{ "username": "...", "password": "..." }`; HTTP 200 with `accessToken`, `userId`, `username`, and `role`, and sets the refresh cookie. Keeps up to 3 active refresh tokens per account (e.g. laptop + phone + backup); a 4th login revokes the oldest live token. | Invalid username (empty, over 100 characters, or containing whitespace): 400. Unknown username or incorrect password: 401. Inactive account or invalid role assignment: 403. |
+| `POST /api/auth/refresh` | No body; reads the refresh cookie. HTTP 200 returns the same response fields and re-sets the same refresh token with its stored expiry. Tokens are not rotated. | Missing, unknown, expired, or revoked refresh token: 401. Inactive account or invalid role assignment: 403. Rejected refresh clears the presented cookie only. |
+| `POST /api/auth/logout` | No body; HTTP 204 and clears the cookie. Revokes only the matching stored refresh token; other devices stay signed in. Missing, unknown, or already revoked tokens are an idempotent no-op. | An unexpected persistence failure uses the common error response and still clears the cookie. |
+| `POST /api/auth/logout-all` | No body; requires valid user JWT and allowed origin. HTTP 204, revokes every unrevoked refresh token of the signed-in account, and clears the current cookie. | Missing/invalid JWT: 401. Disallowed origin: 403. |
 
 Login and account creation require usernames to be non-empty, at most 100
 characters, and contain no Unicode whitespace, including leading/trailing
@@ -594,15 +595,22 @@ ProblemDetails shape. Conflict responses that use a feature code expose
 `errors` as `{ code, fields }`; legacy generic conflicts keep `errors: null`
 for existing clients. Login failures do not create a refresh token. Login
 creates a cryptographically random refresh token and stores only its SHA-256
-hash in `RefreshTokens`; it lives for 7 days. One session per account
-(2026-11-16): under the same User lock, a successful login revokes every
-earlier unrevoked refresh token of that account, so the previous browser's
-refresh returns 401 and it is signed out once its access token (at most 15
+hash in `RefreshTokens`; it lives for 7 days. Up to 3 active sessions per
+account (2026-12-11, replacing the 2026-11-16 single-session rule): Technical
+Staff needs to start a check on a laptop and confirm on site from a phone with
+the same account (with one spare slot). Under the same User lock, a 4th login
+revokes the oldest live refresh token (ordered by `CreatedAt`, then `Id`), so
+the evicted device's refresh returns 401 once its access token (at most 15
 minutes) expires; already-issued access tokens are not revoked early. Refresh does not rotate or mutate
 the stored token: it returns the same refresh token and stored expiry while
-issuing a new access token. Logout revokes a matching stored token. The cookie
-is named `campustour.refresh`, with `HttpOnly`, `Secure`, `SameSite=None`, and
-`Path=/api/auth`. Access tokens are 15-minute HS256 JWTs with configured issuer
+issuing a new access token. `POST /api/auth/logout` revokes only the presented
+token; `POST /api/auth/logout-all` revokes every active refresh token of the
+signed-in account (also exposed as "Đăng xuất mọi thiết bị" in the account menu). The cookie
+is named `campustour.refresh`, with `HttpOnly`, `Secure`, `Path=/api/auth`,
+`SameSite=Lax` when `Sec-Fetch-Site` is `same-site` or `same-origin`, and
+`SameSite=None` otherwise. A `/api/auth/refresh` request with no cookie returns
+401 without emitting `Set-Cookie` (so a cookieless bootstrap refresh cannot wipe
+a concurrent login cookie); unknown, revoked, or expired cookies are cleared. Access tokens are 15-minute HS256 JWTs with configured issuer
 and audience (defaults `SmartCampus.Api` and `SmartCampus.Web`); their user
 identity claims are `sub` (GUID) and `role` (`Admin`, `Staff`, `TechnicalStaff`, or
 `Representative`), alongside registered issuer/audience/time claims. They
@@ -941,7 +949,10 @@ the area key): `PUT /api/technical/map-areas/{id}/retire` (optional `{ reason }`
 retires every active version as ADR-0041 does, or answers 409 `AREA_IN_USE` with
 `errors.blockers` (`ROBOT` codes, `TOUR` names) while an active robot holds one or
 a SCHEDULED/READY/RUNNING Tour runs on one; `PUT /api/technical/map-areas/{id}/restore`
-reopens the newest retired version; `DELETE /api/technical/map-areas/{id}` deletes the
+reopens the version saved in `MapAreas.ActiveVersionIdAtRetire` (schema v1.35; when NULL,
+the newest reopenable retired version), skipping versions whose package collides with an
+active version in another area and returning HTTP 200 with `restoredVersion`,
+`restoredVersions`, `skippedVersions`, and `summary` (e.g. `"đã mở: v1; bỏ qua: v2 (trùng gói Betea · v1)"`); `DELETE /api/technical/map-areas/{id}` deletes the
 area, its versions with their packages and its finished scan sessions (with their
 `MAPPING` commands) only when SQL counts find no assignment ever, deployment check, POI,
 route, Tour, running scan or other-area reference, else 409 `AREA_HAS_DATA` with one
@@ -2269,8 +2280,8 @@ counter-clockwise; `headYaw` is the robot yaw plus the ADR-0045 head PAN angle
 one Tour/robot query and the in-memory telemetry store per call. Implementation:
 `Features/StudentTour/GetStudentRobotPositionQuery.cs`, `EfStudentRobotPositionReader`,
 `StudentTourController.RobotPosition`. The web polls it
-every 1–2 s while the tab is visible; map → 3D/2D calibration stays in
-`web/src/features/digital-twin/map-config.ts`. Viewers vote on the Twin through the
+every 1–2 s while the tab is visible; map → 3D calibration stays in
+`web/src/features/digital-twin/map-config.ts` (the 2D map needs none since ADR-0099, below). Viewers vote on the Twin through the
 existing ADR-0065 vote endpoint and never command the robot.
 Web: `web/src/features/student/viewer-twin/` reads only `/view`, `/robot-position`
 and the ADR-0065 ballot/vote of the Viewer's own Tour. A wide capable screen opens
@@ -2284,9 +2295,64 @@ with a link to the map, the page never changes mode when a ballot opens, the bro
 tab reads "(Đang bầu)" while votes are taken, and a device the guard switched to 2D
 can "Thử lại 3D" (ADR-0091 update 2026-12-10; web only, no API change). The waiting
 room offers a folded route preview and the end screen a folded journey replay of the
-visited stops, both with no robot. No map has a calibrated 2D drawing yet
-(`student2d.calibrated`), so the 2D map says its stops and robot cannot be drawn.
+visited stops, both with no robot. Since ADR-0099 the 2D map is the robot's scanned map
+(below); the hand-drawn campus drawing and its `student2d` calibration are retired.
 Performance: `web/docs/digital-twin-performance.md` "Viewer".
+
+**Viewer scanned 2D map — ADR-0099 (implemented 13/12/2026 at the request of team member
+Thanh, pending the owner's acceptance).** Additive, nullable, no schema change: `/view`
+gains `map { width, height, resolution, originX, originY, originYaw, negate,
+occupiedThreshold, freeThreshold, sha256 }`, the ROS map-server settings and the
+package SHA-256 (lowercase hex) of the map version the Tour's route revision runs on
+(`Tours.RouteRevisionId` → `RouteRevisions.MapVersionId`); null for a legacy Tour
+without a route revision. Student `GET /api/student/tours/{tourId}/map` (same Student
+session cookie, exact-origin check and generic 401 as `/view`) returns only that map
+version's PGM image (`image/x-portable-graymap`), never the YAML or the package; any
+Tour state and any row, shared rooms included. `ETag` = the quoted SHA-256,
+`Cache-Control: private, max-age=86400, immutable`, `Vary: Accept-Encoding`, 304 on a
+matching `If-None-Match`, gzip when the request accepts it. 404 `MAP_NOT_AVAILABLE` for
+a legacy Tour or a package whose image cannot be read. Implementation:
+`Features/StudentTour/Queries/GetStudentTourMap/`, `EfStudentTourMapReader`,
+`MapPackageImage.ReadPgm`, `StudentTourController.Map`. Web:
+`web/src/features/student/viewer-twin/scan-map.ts` reads `map`, downloads the image
+once per SHA-256 and thresholds it as ROS `trinary`; `ScanMap2D.tsx` draws the stops
+at `stops[].position` with their ADR-0065 states, the robot only when the
+`/robot-position` `mapKey` equals the view's `mapKey`, and its `plannedPath`. The
+running Tour's 2D tab always shows it (3D unchanged); the waiting room and the end
+screen show it as a 2D route card wherever the 3D preview is left out.
+
+**Uploaded 3D map models — ADR-0100 (implemented 13/12/2026 at the request of team member
+Thanh, pending the owner's acceptance; schema v1.37).** Technical Staff attach one optional
+`.glb` per map version, stored on Cloudinary, with a similarity fit
+`plan = scale · R(theta) · (x, y) + (x0, y0)` from the ROS `map` frame to the model plan
+(model point (x, z) is plan (x, −z)). Endpoints (Technical Staff):
+`POST /api/technical/map-versions/{id}/model-upload` signs one direct browser upload
+(`allowed_formats=glb`, random `public_id` under `smartcampus/map-models/`) and returns
+`{ uploadUrl, fields, storedUrl, maxBytes, budgetBytes }` (10 MB, 4 MB); 404, 409
+`MAP_VERSION_RETIRED`, 503 `MAP_MODEL_UPLOAD_UNAVAILABLE`.
+`POST /api/technical/map-versions/{id}/model` with `{ requestId, modelUrl, sha256,
+sizeBytes, fitMethod, landmarks }` saves it: `modelUrl` must be a delivery URL of this
+cloud under `smartcampus/map-models/` (422 `MAP_MODEL_URL_INVALID`); `IDENTITY` (no
+landmarks, the identity fit) or `LANDMARKS` with 3..12 pairs `{ mapX, mapY, modelX, modelZ }`,
+from which the **server** solves the least-squares fit and its median and maximum residual
+(422 `MAP_MODEL_LANDMARKS_INVALID` for points too close to a line or a scale outside
+0.5..2). Saving replaces the active model in the same transaction (the old row is kept as
+removed); idempotent per caller and `requestId` (409 `IDEMPOTENCY_CONFLICT` for another
+body); audited `MAP_MODEL_SAVED`. `DELETE /api/technical/map-versions/{id}/model` returns
+`{ mapVersionId, removed }`, allowed on a retired version, audited `MAP_MODEL_REMOVED`.
+Read fields (additive, nullable): `GET /api/maps/versions` and `GET /api/maps/versions/{id}`
+items gain `model { id, mapVersionId, url, sha256, sizeBytes, fitMethod, theta, scale, x0,
+y0, landmarks, medianResidualMeters, maxResidualMeters, uploadedAt }`; Student `/view` gains
+`model { url, theta, scale, x0, y0 }` for the Tour's route revision's map version, null
+without one. The backend never receives the model bytes and Cloudinary files are never
+deleted; the model is public by its random URL (ADR-0100 Decision 9). Deleting a map area
+deletes its versions' model rows. Implementation: `Features/MapPoi/MapModels/`,
+`EfMapVersionModelRepository`, `MapVersionsController`. Web: the version detail of Map
+Management opens `web/src/features/technical/map-model/MapModelDialog.tsx` (pick or reuse a
+model, fit, preview over the scan, save, remove); the Viewer Twin
+(`web/src/features/digital-twin/use-uploaded-model.ts`) keeps a calibrated `map-config.ts`
+entry first and otherwise loads the uploaded model and applies its fit. The Staff Live Twin
+still uses only `map-config.ts` (follow-up).
 
 Anonymous GET /api/narration-audio/{narrationRevisionId} (ADR-0081) returns an
 APPROVED or SUPERSEDED narration revision's text read by the one configured
@@ -3393,3 +3459,11 @@ with `?mapVersionId=<id>` for the newest active version in the same area, only w
 eligibility and at least one usable POI with approved narration. The draft keeps the route name/description/voting flag,
 clears old-map stops and start/end coordinates, and requires Staff to review and explicitly save a new revision.
 A newer ineligible map is explained rather than replaced silently by an older one. Existing Tours keep their revision.
+
+---
+
+## Addendum (2026-12-13): Maps flow after scan & initial pose from web (schema v1.36, ADR-0099, ADR-0100)
+
+- **Replace vs Add rule (ADR-0099):** Creating a new `MapVersion` `vN` for area X (from `UploadScannedMapPackage`, `CreateMapVersion`, or `UploadEditedMapPackage`) replaces an active assigned version `vM` in the same transaction when `vM` has no `PASS` deployment check: robot switches to `vN`, `LoadMap(vN)` is queued, `vM` is retired with `RetirementReason = "replaced_by vN"`, and `AuditLogs` records `MAP_VERSION_REPLACED_UNCHECKED` (`"<robotCode> chuyển vM → vN (vM chưa kiểm)"`). Response DTOs return optional `ReplacedVersionNumber`, `ReassignedRobotId`, `ReassignedRobotCode`. Checked (`PASS`) versions are never replaced automatically.
+- **Rescan area holding unchecked version (ADR-0099):** `POST /api/technical/mapping-sessions` accepts the robot holding an unchecked version of the target area, auto-unassigns it, queues unload `LoadMap(null)`, stores `MappingSessions.ReassignRobotAfterSave = 1` and `ReplacedMapVersionId = vM.Id` with `StartCommandId = NULL`, and queues `StartMapping` once unload closes or after 60 s.
+- **SetInitialPose endpoint (ADR-0100):** `POST /api/technical/physical-robots/{id}/initial-pose` (`TechnicalStaff` role) accepts `{ x, y, yawDeg }`, requires `navActive == true`, assigned map, no open `PoiCheckRun`/`RouteTestRun`, validates `(x, y)` inside assigned map bounds, and enqueues `RobotCommand` (`Kind = "SetInitialPose"`, `Purpose = "NAV"`, `MapKey`, `FrameId`, `X`, `Y`, `Yaw`). Wire fixture: `docs/contracts/fleet-commands/v1/poll-response-setinitialpose.json`. Delivered before the telemetry stream check without mutating `Robots.NavActive`. Robot `fleet_bridge` publishes `geometry_msgs/PoseWithCovarianceStamped` on relative topic `initialpose` (`frame_id = "map"`, RViz covariance `x,y = 0.25`, `yaw = 0.068`).

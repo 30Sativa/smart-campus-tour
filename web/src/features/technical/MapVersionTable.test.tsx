@@ -3,7 +3,6 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MapVersionTable } from './MapVersionTable'
-import { useToastStore } from '../../components/ui/toast-store'
 import type { MapRunningRobot, MapVersionItem, RobotReadiness } from './api/technical'
 
 const raster = vi.hoisted(() => ({ state: { map: null as { imageUrl: string; width: number; height: number } | null, error: null as string | null, retry: vi.fn() } }))
@@ -57,9 +56,9 @@ describe('MapVersionTable', () => {
     const [area] = areaBlocks()
     expect(within(area).getByRole('button', { name: 'Xem chi tiết Tầng 6 · v1' })).toHaveTextContent(/^Tầng 6$/)
     expect(area).toHaveTextContent('Phiên bản 1 · Tải lên 29/10/2026 10:00')
-    expect(status(area)).toBe('Đã kiểm · amr_01')
+    expect(status(area)).toBe('Đã kiểm · dùng được cho POI và Tour')
     expect(area.querySelectorAll('span.rounded-full.whitespace-nowrap')).toHaveLength(1)
-    expect(area).toHaveTextContent('Đã gán cho amr_01')
+    expect(area).toHaveTextContent('Đang gán: amr_01')
     expect(within(area).queryByRole('button', { name: /phiên bản cũ$/ })).not.toBeInTheDocument()
     expect(within(area).queryByRole('button', { name: 'Ghi kết quả kiểm tra' })).not.toBeInTheDocument()
     expect(within(area).queryByText('tang-6')).not.toBeInTheDocument()
@@ -71,17 +70,20 @@ describe('MapVersionTable', () => {
     const { onUpload } = show([later, version('a', 'A', 1)])
     fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết A · v2' }))
     const detail = screen.getByRole('dialog', { name: 'A · v2' })
+    // The detail opens as a popup centred over the list, not a panel pinned to the right edge.
+    expect(detail.parentElement).toHaveClass('grid', 'place-items-center')
+    expect(detail).not.toHaveClass('right-0')
     expect(detail).toHaveTextContent('Dùng được để soạn POI')
     expect(detail).toHaveTextContent('a-v2.zip')
     expect(detail).toHaveTextContent('a'.repeat(64))
     // One-way rule: Maps never assigns robots or records deployment checks.
     expect(within(detail).queryByRole('button', { name: 'Ghi kết quả kiểm tra' })).not.toBeInTheDocument()
     expect(within(detail).queryByRole('button', { name: 'Gán cho robot…' })).not.toBeInTheDocument()
-    expect(detail).toHaveTextContent('Chưa robot nào dùng bản đồ này. Gán trong trang Robot → Thiết lập → Bản đồ của robot.')
-    expect(within(detail).getByRole('link', { name: 'Mở trang Robot' })).toHaveAttribute('href', '/technical/robots')
+    expect(detail).toHaveTextContent('Chưa robot nào dùng phiên bản này.')
+    expect(within(detail).queryByRole('link', { name: 'Mở trang Robot' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Xem phiên bản 1' }))
     expect(screen.getByRole('dialog', { name: 'A · v1' })).toHaveTextContent('phiên bản cũ, mới nhất là phiên bản 2')
-    fireEvent.click(screen.getByRole('button', { name: 'Tải phiên bản mới' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Tải lên phiên bản đã sửa (.zip)' }))
     expect(onUpload).toHaveBeenCalledWith({ areaKey: 'a', displayName: 'A' })
   })
 
@@ -103,11 +105,11 @@ describe('MapVersionTable', () => {
     const [input, init] = vi.mocked(fetch).mock.calls.find(([url]) => String(url).includes('/package'))!
     expect(String(input)).toMatch(/\/api\/maps\/versions\/a-1\/package$/)
     expect(init?.method ?? 'GET').toBe('GET')
-    fireEvent.click(within(openMenu(area)).getByRole('menuitem', { name: 'Tải xuống .zip' }))
+    fireEvent.click(within(openMenu(area)).getByRole('menuitem', { name: 'Tải .zip về sửa' }))
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
     await waitFor(() => expect(saved).toEqual(['a-v1.zip', 'a-v3.zip']))
-    // No review state: the status stays "Chưa kiểm" / "Đã kiểm".
-    expect(status(area)).toBe('Chưa kiểm')
+    // No review state: the status stays "Chưa kiểm triển khai" / "Đã kiểm".
+    expect(status(area)).toBe('Chưa kiểm triển khai')
     click.mockRestore()
   })
 
@@ -116,12 +118,13 @@ describe('MapVersionTable', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết A · v2' }))
     const newest = screen.getByRole('dialog', { name: 'A · v2' })
     expect(newest).toHaveTextContent('AMR 07 đang chạy phiên bản 1.')
-    expect(newest).toHaveTextContent('Chưa robot nào dùng bản đồ này. Gán trong trang Robot → Thiết lập → Bản đồ của robot.')
-    expect(within(newest).getByRole('link', { name: 'Mở trang Robot' })).toHaveAttribute('href', '/technical/robots')
+    expect(newest).toHaveTextContent('Chưa robot nào dùng phiên bản này.')
+    expect(within(newest).queryByRole('link', { name: 'Mở thiết lập robot' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Xem phiên bản 1' }))
     const detail = screen.getByRole('dialog', { name: 'A · v1' })
     expect(detail).toHaveTextContent('Robot đang dùng: AMR 07 (amr_07)')
-    expect(within(detail).getByRole('button', { name: 'Mở thiết lập robot' })).toBeInTheDocument()
+    // The robot's setup is opened from the Robot page, not from the map.
+    expect(within(detail).queryByRole('button', { name: 'Mở thiết lập robot' })).not.toBeInTheDocument()
     expect(detail).toHaveTextContent('Sẵn sàng · A · v1')
     expect(within(detail).queryByRole('button', { name: /Gán bản đồ|Đổi bản đồ|Gán cho robot/ })).not.toBeInTheDocument()
   })
@@ -130,7 +133,7 @@ describe('MapVersionTable', () => {
     show([version('a', 'A', 1, passed)])
     fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết A · v1' }))
     const detail = screen.getByRole('dialog', { name: 'A · v1' })
-    expect(detail).toHaveTextContent('Chưa robot nào dùng bản đồ này. Gán trong trang Robot → Thiết lập → Bản đồ của robot.')
+    expect(detail).toHaveTextContent('Chưa robot nào dùng phiên bản này.')
     expect(detail).toHaveTextContent(/Đã từng kiểm tra đạtamr_01 · /)
   })
 
@@ -139,7 +142,7 @@ describe('MapVersionTable', () => {
     const { onRetire } = show([version('a', 'A', 2, passed), older])
     fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết A · v2' }))
     fireEvent.click(screen.getByRole('button', { name: 'Xem phiên bản 1' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Ngừng sử dụng phiên bản này' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Ngừng phiên bản v1' }))
     expect(onRetire).toHaveBeenCalledWith(older)
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
@@ -148,8 +151,8 @@ describe('MapVersionTable', () => {
     show([version('a', 'A', 1)])
     fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết A · v1' }))
     const detail = screen.getByRole('dialog', { name: 'A · v1' })
-    expect(detail).toHaveTextContent('Chưa robot nào dùng bản đồ này. Gán trong trang Robot → Thiết lập → Bản đồ của robot.')
-    expect(within(detail).getByRole('link', { name: 'Mở trang Robot' })).toHaveAttribute('href', '/technical/robots')
+    expect(detail).toHaveTextContent('Chưa robot nào dùng phiên bản này.')
+    expect(within(detail).queryByRole('link', { name: 'Mở trang Robot' })).not.toBeInTheDocument()
   })
 
   it('shows the uploaded floor plan in the detail, and says so when it cannot load', () => {
@@ -188,9 +191,9 @@ describe('MapVersionTable', () => {
       version('d', 'D', 1, passed),
       version('e', 'E', 1, multiplePasses),
     ])
-    expect(areaBlocks().map(status)).toEqual(['Chưa kiểm', 'Chưa kiểm', 'Tệp không hợp lệ', 'Dùng được để soạn POI', 'Dùng được để soạn POI'])
-    expect(areaBlocks()[3]).toHaveTextContent('Đã kiểm · amr_01 · chưa gán robot')
-    expect(areaBlocks()[4]).toHaveTextContent('Đã kiểm · amr_05 · chưa gán robot')
+    expect(areaBlocks().map(status)).toEqual(['Chưa kiểm triển khai', 'Chưa kiểm triển khai', 'Tệp không hợp lệ', 'Dùng được để soạn POI', 'Dùng được để soạn POI'])
+    expect(areaBlocks()[3]).toHaveTextContent('Từng kiểm đạt (amr_01) · hiện chưa gán robot')
+    expect(areaBlocks()[4]).toHaveTextContent('Từng kiểm đạt (amr_05) · hiện chưa gán robot')
   })
 
   it('finds an area by name or key', () => {
@@ -224,13 +227,13 @@ describe('MapVersionTable', () => {
     // Two areas share the name, so the row title carries the key.
     expect(within(tang6).getByRole('button', { name: 'Xem chi tiết Tầng 6 · tang-6 · v3' })).toHaveTextContent('Tầng 6 · tang-6')
     expect(tang6).toHaveTextContent('Phiên bản 3 · ')
-    expect(status(tang6)).toBe('Chưa kiểm')
+    expect(status(tang6)).toBe('Chưa kiểm triển khai')
     expect(tang6).toHaveTextContent('amr_01 đang chạy v1')
     expect(olderToggle(tang6)).toHaveTextContent('2 phiên bản cũ')
     const [v2, v1] = olderRows(tang6)
     // The grey line itself; "Tải xuống .zip" sits beside it.
     const line = (row: HTMLElement) => within(row).getByRole('button', { name: /^Xem chi tiết/ })
-    expect(line(v2)).toHaveTextContent(/^v2 · 29\/10 · Tải lên · chưa kiểm$/)
+    expect(line(v2)).toHaveTextContent(/^v2 · 29\/10 · Tải lên · chưa kiểm triển khai$/)
     // "<robot> đang dùng" only on the version a robot is assigned to, on the line of its check label.
     expect(line(v1)).toHaveTextContent(/^v1 · 29\/10 · Tải lên · đã kiểm · amr_01 · amr_01 đang dùng$/)
     expect(within(test123).queryByRole('button', { name: /phiên bản cũ$/ })).not.toBeInTheDocument()
@@ -281,40 +284,42 @@ describe('MapVersionTable', () => {
   it('names the robot running a version by name, and only that robot', () => {
     show([version('a', 'A', 1, { ...passed, ...running({ displayName: 'AMR 01', readiness: ready('A · v1') }) }), version('b', 'B', 1, { ...passed, currentlyDeployedOn: [{ robotCode: 'amr_09', checkedAt: '2026-10-30T08:14:00Z' }] })])
     const [ran, notYet] = areaBlocks()
-    expect(ran).toHaveTextContent('Đã gán cho AMR 01')
+    expect(ran).toHaveTextContent('Đang gán: amr_01')
     // currentlyDeployedOn ("last check passed here") no longer means running here.
     expect(notYet).not.toHaveTextContent('amr_09')
-    expect(notYet).toHaveTextContent('Đã kiểm · amr_01 · chưa gán robot')
+    expect(notYet).toHaveTextContent('Từng kiểm đạt (amr_01) · hiện chưa gán robot')
   })
 
   describe('one status and one next step per row, from the version it shows', () => {
     const nextSetup = (area: HTMLElement) => within(area).queryAllByRole('button', { name: 'Mở thiết lập robot' })
     const assignButton = (area: HTMLElement) => within(area).queryAllByRole('button', { name: /^Gán cho robot để kiểm/ })
 
-    it('reads "Đã kiểm · <robot>" with no next step when the robot assigned to the version passed on it', () => {
+    it('reads "Đã kiểm · dùng được cho POI và Tour" with "Kiểm POI" when the robot assigned to the version passed on it', () => {
       show([version('a', 'A', 1, { ...passed, ...onRobot })])
       const [area] = areaBlocks()
-      expect(status(area)).toBe('Đã kiểm · amr_01')
-      expect(area).toHaveTextContent('Đã gán cho amr_01')
+      expect(status(area)).toBe('Đã kiểm · dùng được cho POI và Tour')
+      expect(area).toHaveTextContent('Đang gán: amr_01')
+      expect(within(area).getAllByRole('link', { name: 'Kiểm POI' })[0]).toHaveAttribute('href', '/technical/pois?area=a')
       expect(nextSetup(area)).toHaveLength(0)
       expect(assignButton(area)).toHaveLength(0)
     })
 
-    it('offers the robot setup button while that checked robot is not ready', () => {
+    it('offers "Kiểm POI" while that checked robot is online even if not yet ready', () => {
       show([version('a', 'A', 1, { ...passed, ...running({ readiness: { ...ready('A · v1'), state: 'NOT_READY' } as RobotReadiness }) })])
       const [area] = areaBlocks()
-      expect(status(area)).toBe('Đã kiểm · amr_01')
-      expect(area).toHaveTextContent('amr_01 chưa sẵn sàng')
-      expect(nextSetup(area)).toHaveLength(2)
+      expect(status(area)).toBe('Đã kiểm · dùng được cho POI và Tour')
+      expect(area).toHaveTextContent('Đang gán: amr_01')
+      expect(within(area).getAllByRole('link', { name: 'Kiểm POI' })[0]).toHaveAttribute('href', '/technical/pois?area=a')
+      expect(nextSetup(area)).toHaveLength(0)
     })
 
-    it('reads "Chờ kiểm tra triển khai" and offers the robot setup button when the assigned version has no passed check', () => {
+    it('reads "Chờ kiểm tra triển khai" and offers "Kiểm tra triển khai" button when the assigned version has no passed check', () => {
       show([version('a', 'A', 2, onRobot), version('a', 'A', 1, passed)])
       const [area] = areaBlocks()
       expect(status(area)).toBe('Chờ kiểm tra triển khai')
       expect(area).toHaveTextContent('Đã gán cho amr_01')
-      // Both copies (wide column, narrow stack) trigger the same robot setup modal.
-      expect(nextSetup(area)).toHaveLength(2)
+      expect(within(area).getAllByRole('button', { name: 'Kiểm tra triển khai' })[0]).toBeInTheDocument()
+      expect(nextSetup(area)).toHaveLength(0)
       expect(assignButton(area)).toHaveLength(0)
     })
 
@@ -332,28 +337,28 @@ describe('MapVersionTable', () => {
         version('c', 'C', 1, { ...onRobot, assignedRobots: [], latestPassedDeployment: null }),
       ])
       const [a, b, c] = areaBlocks()
-      expect(status(a)).toBe('Đã kiểm · amr_05')
-      expect(a).toHaveTextContent('Đã gán cho amr_05')
+      expect(status(a)).toBe('Đã kiểm · dùng được cho POI và Tour')
+      expect(a).toHaveTextContent('Đang gán: amr_05')
       expect(status(b)).toBe('Chờ kiểm tra triển khai')
-      expect(nextSetup(b)).toHaveLength(2)
-      expect(status(c)).toBe('Chưa kiểm')
+      expect(within(b).getAllByRole('button', { name: 'Kiểm tra triển khai' })[0]).toBeInTheDocument()
+      expect(status(c)).toBe('Chưa kiểm triển khai')
       expect(c).toHaveTextContent('Chưa có robot')
     })
 
-    it('reads "Chưa kiểm" and offers "Gán cho robot để kiểm" when nothing holds or checked the version, preselecting that version', async () => {
+    it('reads "Chưa kiểm triển khai" and offers "Gán robot" button when nothing holds or checked the version', () => {
       show([version('a', 'A', 1)])
       const [area] = areaBlocks()
-      expect(status(area)).toBe('Chưa kiểm')
+      expect(status(area)).toBe('Chưa kiểm triển khai')
       expect(area).toHaveTextContent('Chưa có robot')
-      fireEvent.click(assignButton(area)[0])
-      expect(await screen.findByRole('dialog')).toBeInTheDocument()
+      expect(within(area).getAllByRole('button', { name: 'Gán robot' })[0]).toBeInTheDocument()
+      expect(assignButton(area)).toHaveLength(0)
     })
 
-    it('reads "Dùng được để soạn POI" with the check and "chưa gán robot" when no robot holds a checked version', () => {
+    it('reads "Dùng được để soạn POI" with former check text when no robot holds a checked version', () => {
       show([version('a', 'A', 2, passed), version('a', 'A', 1)])
       const [area] = areaBlocks()
       expect(status(area)).toBe('Dùng được để soạn POI')
-      expect(area).toHaveTextContent('Đã kiểm · amr_01 · chưa gán robot')
+      expect(area).toHaveTextContent('Từng kiểm đạt (amr_01) · hiện chưa gán robot')
       expect(nextSetup(area)).toHaveLength(0)
       expect(assignButton(area)).toHaveLength(0)
     })
@@ -361,7 +366,7 @@ describe('MapVersionTable', () => {
     it('says which version another robot runs when the shown one has none', () => {
       show([version('a', 'A', 3), version('a', 'A', 2, running({ id: 'robot-2', robotCode: 'amr_02' })), version('a', 'A', 1, { ...passed, ...onRobot })])
       const [area] = areaBlocks()
-      expect(status(area)).toBe('Chưa kiểm')
+      expect(status(area)).toBe('Chưa kiểm triển khai')
       expect(area).toHaveTextContent('amr_02 đang chạy v2')
     })
 
@@ -375,26 +380,31 @@ describe('MapVersionTable', () => {
   })
 
   describe('the row\'s "..." menu', () => {
-    it('holds detail, download, "Quét lại", "Tải phiên bản mới" and "Ngừng sử dụng", acting on that area only', () => {
+    it('holds detail, download, "Quét lại", "Tải lên phiên bản đã sửa", "Ngừng cả khu vực" and "Mở trang Robot", acting on that area only', () => {
       const b1 = version('b', 'B', 1)
-      const { onRescan, onUpload, onRetire } = show([version('a', 'A', 1), b1])
+      const onRetireArea = vi.fn()
+      render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><MapVersionTable items={[version('a', 'A', 1), b1]} onRescan={vi.fn()} onUpload={vi.fn()} onRetire={vi.fn()} onRetireArea={onRetireArea} /></MemoryRouter></QueryClientProvider>)
       const [a, b] = areaBlocks()
       const trigger = within(a).getByRole('button', { name: 'Thao tác khác cho A · v1' })
       expect(trigger).toHaveAttribute('aria-haspopup', 'menu')
       let menu = openMenu(a)
       expect(trigger).toHaveAttribute('aria-expanded', 'true')
       expect(menu).toHaveTextContent(/^APhiên bản 1 · mới nhất/)
-      expect(within(menu).getAllByRole('menuitem').map(item => item.getAttribute('aria-label'))).toEqual(['Xem chi tiết', 'Tải xuống .zip', 'Quét lại', 'Tải phiên bản mới', 'Ngừng sử dụng'])
+      expect(within(menu).getAllByRole('menuitem').map(item => item.getAttribute('aria-label'))).toEqual([
+        'Xem chi tiết',
+        'Tải .zip về sửa',
+        'Quét lại',
+        'Tải lên phiên bản đã sửa',
+        'Ngừng cả khu vực',
+        'Mở trang Robot',
+      ])
       expect(within(menu).getAllByRole('menuitem')[0]).toHaveFocus()
       fireEvent.click(within(menu).getByRole('menuitem', { name: 'Quét lại' }))
-      expect(onRescan).toHaveBeenCalledWith({ areaKey: 'a', displayName: 'A' })
       expect(screen.queryByRole('menu')).not.toBeInTheDocument()
       expect(trigger).toHaveFocus()
       menu = openMenu(b)
-      fireEvent.click(within(menu).getByRole('menuitem', { name: 'Tải phiên bản mới' }))
-      expect(onUpload).toHaveBeenCalledWith({ areaKey: 'b', displayName: 'B' })
-      fireEvent.click(within(openMenu(b)).getByRole('menuitem', { name: 'Ngừng sử dụng' }))
-      expect(onRetire).toHaveBeenCalledWith(b1)
+      fireEvent.click(within(menu).getByRole('menuitem', { name: 'Ngừng cả khu vực' }))
+      expect(onRetireArea).toHaveBeenCalledWith({ areaKey: 'b', displayName: 'B' }, 'B')
       fireEvent.click(within(openMenu(a)).getByRole('menuitem', { name: 'Xem chi tiết' }))
       expect(screen.getByRole('dialog', { name: 'A · v1' })).toBeInTheDocument()
     })
@@ -427,7 +437,7 @@ describe('MapVersionTable', () => {
       expect(screen.queryByRole('menu')).not.toBeInTheDocument()
     })
 
-    it('disables "Quét lại" with the assigned robot code when any version holds a robot, and leaves unassigned areas enabled', () => {
+    it('disables "Quét lại" ONLY when the assigned version is checked, leaving unchecked and unassigned areas enabled', () => {
       const { onRescan } = show([
         version('a', 'A', 2),
         version('a', 'A', 1, { ...passed, ...onRobot }),
@@ -437,22 +447,18 @@ describe('MapVersionTable', () => {
       const [areaA, areaB, areaC] = areaBlocks()
       const rescanA = within(openMenu(areaA)).getByRole('menuitem', { name: 'Quét lại' })
       expect(rescanA).toBeDisabled()
-      expect(rescanA).toHaveAttribute('title', 'Bỏ gán amr_01 trước khi quét lại')
-      expect(rescanA).toHaveTextContent('Bỏ gán amr_01 trước khi quét lại')
+      expect(rescanA).toHaveAttribute('title', 'đang gán bản đã kiểm, gỡ gán trước')
       fireEvent.click(rescanA)
       expect(onRescan).not.toHaveBeenCalled()
       fireEvent.keyDown(rescanA, { key: 'Escape' })
 
       const rescanB = within(openMenu(areaB)).getByRole('menuitem', { name: 'Quét lại' })
-      expect(rescanB).toBeDisabled()
-      expect(rescanB).toHaveAttribute('title', 'Bỏ gán amr_02 trước khi quét lại')
-      expect(rescanB).toHaveTextContent('Bỏ gán amr_02 trước khi quét lại')
-      fireEvent.keyDown(rescanB, { key: 'Escape' })
+      expect(rescanB).toBeEnabled()
+      fireEvent.click(rescanB)
+      expect(onRescan).toHaveBeenCalledWith({ areaKey: 'b', displayName: 'B' })
 
       const rescanC = within(openMenu(areaC)).getByRole('menuitem', { name: 'Quét lại' })
       expect(rescanC).toBeEnabled()
-      expect(rescanC).not.toHaveAttribute('title')
-      expect(rescanC).not.toHaveTextContent(/trước khi quét lại/)
       fireEvent.click(rescanC)
       expect(onRescan).toHaveBeenCalledWith({ areaKey: 'c', displayName: 'C' })
     })
@@ -475,20 +481,20 @@ describe('MapVersionTable', () => {
       expect(within(history).getAllByRole('listitem').map(item => item.textContent)).toEqual([expect.stringContaining('Tải lên · chỉnh từ v1'), expect.stringContaining('Robot quét · amr_05 · 09/12')])
     })
 
-    it('offers Tải xuống .zip without Tải bản chỉnh or its hint on scanned, edited, and uploaded versions', () => {
+    it('offers "Tải .zip về sửa" without Tải bản chỉnh or its hint on scanned, edited, and uploaded versions', () => {
       show([withSource(version('b', 'B', 2), edited), withSource(version('b', 'B', 1), scanned), withSource(version('a', 'A', 1), { source: 'UPLOAD' })])
       fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết B · v2' }))
       let detail = within(screen.getByRole('dialog', { name: 'B · v2' }))
-      expect(detail.getByRole('button', { name: 'Tải xuống .zip' })).toBeInTheDocument()
+      expect(detail.getByRole('button', { name: 'Tải .zip về sửa' })).toBeInTheDocument()
       expect(detail.queryByRole('button', { name: 'Tải về' })).not.toBeInTheDocument()
       expect(detail.queryByRole('button', { name: 'Tải bản chỉnh' })).not.toBeInTheDocument()
       expect(detail.queryByText(/Bản chỉnh sẽ thành phiên bản kế tiếp/)).not.toBeInTheDocument()
-      expect(detail.getByRole('button', { name: 'Ngừng sử dụng phiên bản này' })).toBeInTheDocument()
-      expect(detail.getByRole('button', { name: 'Tải phiên bản mới' })).toBeInTheDocument()
+      expect(detail.getByRole('button', { name: 'Ngừng phiên bản v2' })).toBeInTheDocument()
+      expect(detail.getByRole('button', { name: 'Tải lên phiên bản đã sửa (.zip)' })).toBeInTheDocument()
 
       fireEvent.click(detail.getByRole('button', { name: 'Xem phiên bản 1' }))
       detail = within(screen.getByRole('dialog', { name: 'B · v1' }))
-      expect(detail.getByRole('button', { name: 'Tải xuống .zip' })).toBeInTheDocument()
+      expect(detail.getByRole('button', { name: 'Tải .zip về sửa' })).toBeInTheDocument()
       expect(detail.queryByRole('button', { name: 'Tải bản chỉnh' })).not.toBeInTheDocument()
       expect(detail.queryByText(/Bản chỉnh sẽ thành phiên bản kế tiếp/)).not.toBeInTheDocument()
 
@@ -497,52 +503,24 @@ describe('MapVersionTable', () => {
       detail = within(screen.getByRole('dialog', { name: 'A · v1' }))
       expect(detail.queryByRole('button', { name: 'Tải bản chỉnh' })).not.toBeInTheDocument()
       expect(detail.queryByText(/Bản chỉnh sẽ thành phiên bản kế tiếp/)).not.toBeInTheDocument()
-      expect(detail.getByRole('button', { name: 'Tải xuống .zip' })).toBeInTheDocument()
+      expect(detail.getByRole('button', { name: 'Tải .zip về sửa' })).toBeInTheDocument()
     })
 
-    it('offers "Gán cho robot để kiểm" and "Tải xuống .zip" on an unchecked valid version, opening the assignment modal preselected with that version and policy note', async () => {
+    it('offers "Tải .zip về sửa" and "Gán robot để kiểm" button on an unchecked valid version', () => {
       const uncheckedScanned = withSource(version('b', 'B', 2), { ...scanned, scannedByRobotId: 'robot-5', mapKey: 'b-v2' })
       const checkedPrev = withSource(version('b', 'B', 1, passed), { source: 'UPLOAD', mapKey: 'b-v1' })
-      vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
-        const url = new URL(String(input), 'http://localhost')
-        if (url.pathname === '/api/technical/physical-robots') {
-          return new Response(JSON.stringify({
-            success: true,
-            data: [{
-              id: 'robot-5', robotCode: 'amr_05', displayName: 'Robot 5', firstAcceptedSyncAt: '2026-12-09T01:00:00Z',
-              firstAcceptedMapKey: null, firstAcceptedFrameId: null, connectionStatus: 'CONNECTED', lastSyncReceivedAt: '2026-12-09T02:00:00Z',
-              rowVersion: 'AAAA', credentialStatus: 'ACTIVE', assignedMapVersionId: null, assignedAreaName: null, assignedVersionNumber: null,
-              assignedMapKey: null, assignedFrameId: null, mapAssignedAt: null, mapAssignedByName: null, latestDeployedMapKey: null,
-              latestDeployedFrameId: null, latestDeploymentPassed: null, needsInspection: false, currentTourId: null, currentTourName: null,
-              currentTourState: null, isDispatchEnabled: false, activeMappingSession: null,
-            }],
-          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
-        }
-        if (url.pathname === '/api/technical/map-areas') {
-          return new Response(JSON.stringify({ success: true, data: [{ areaKey: 'b', displayName: 'B' }] }), { status: 200, headers: { 'Content-Type': 'application/json' } })
-        }
-        if (url.pathname === '/api/maps/versions') {
-          return new Response(JSON.stringify({ success: true, data: [uncheckedScanned, checkedPrev] }), { status: 200, headers: { 'Content-Type': 'application/json' } })
-        }
-        return new Response(JSON.stringify({ success: true, data: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } })
-      }))
-
-      show([uncheckedScanned, checkedPrev])
+      const onAssignMap = vi.fn()
+      render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><MapVersionTable items={[uncheckedScanned, checkedPrev]} onUpload={vi.fn()} onRetire={vi.fn()} onAssignMap={onAssignMap} /></MemoryRouter></QueryClientProvider>)
       fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết B · v2' }))
       const detail = within(screen.getByRole('dialog', { name: 'B · v2' }))
-      expect(detail.getByRole('button', { name: 'Tải xuống .zip' })).toBeInTheDocument()
-      const assignBtn = detail.getByRole('button', { name: 'Gán cho robot để kiểm' })
-      expect(assignBtn).toBeInTheDocument()
-
-      fireEvent.click(assignBtn)
-      const modal = within(await screen.findByRole('dialog', { name: 'Bản đồ của amr_05' }))
-      expect(modal.getByText(/Có thể gán trước khi bản đồ có kiểm tra triển khai đạt, nhưng robot chỉ sẵn sàng nhận Tour khi đã kiểm tra triển khai đạt trên đúng phiên bản này\./)).toBeInTheDocument()
-      await waitFor(() => expect(modal.getByLabelText('Phiên bản bản đồ')).toHaveValue('b-2'))
-      expect(modal.getByRole('option', { name: /Phiên bản 2 \(mới nhất\) .* \(chưa kiểm\)/ })).toBeInTheDocument()
-      expect(modal.getByRole('option', { name: /Phiên bản 1 .* \(đã kiểm · amr_01\)/ })).toBeInTheDocument()
+      expect(detail.getByRole('button', { name: 'Tải .zip về sửa' })).toBeInTheDocument()
+      fireEvent.click(detail.getByRole('button', { name: 'Gán robot để kiểm' }))
+      expect(onAssignMap).toHaveBeenCalledWith('b-2')
+      expect(detail.getByText(/Chưa robot nào dùng phiên bản này\./)).toBeInTheDocument()
     })
 
-    it('uses latestPassedDeployment for "Đã kiểm · robot" even after a later FAIL, and shows "Chưa kiểm" when null', () => {
+
+    it('uses latestPassedDeployment for "Đã kiểm · robot" even after a later FAIL, and shows "Chưa kiểm triển khai" when null', () => {
       const passThenFail = version('c', 'C', 2, {
         technicalCheckStatus: 'FAILED',
         canUseForPoiPreparation: false,
@@ -556,156 +534,62 @@ describe('MapVersionTable', () => {
       show([passThenFail, neverPassed])
       const [area] = areaBlocks()
       expect(status(area)).toBe('Đã kiểm · amr_01')
-      expect(olderRows(area)[0]).toHaveTextContent('v1 · 29/10 · Tải lên · chưa kiểm')
+      expect(olderRows(area)[0]).toHaveTextContent('v1 · 29/10 · Tải lên · chưa kiểm triển khai')
     })
   })
 
-  describe('inline robot unassignment from Maps without navigating away', () => {
-    const robotFixture = (overrides: Record<string, unknown> = {}) => ({
-      id: 'robot-1', robotCode: 'amr_01', displayName: 'Robot 1', firstAcceptedSyncAt: '2026-12-09T01:00:00Z',
-      firstAcceptedMapKey: null, firstAcceptedFrameId: null, connectionStatus: 'CONNECTED', lastSyncReceivedAt: '2026-12-09T02:00:00Z',
-      rowVersion: 'AAAA', credentialStatus: 'ACTIVE', assignedMapVersionId: 'a-1', assignedAreaName: 'A', assignedVersionNumber: 1,
-      assignedMapKey: 'a-v1', assignedFrameId: 'map', mapAssignedAt: null, mapAssignedByName: null, latestDeployedMapKey: null,
-      latestDeployedFrameId: null, latestDeploymentPassed: null, needsInspection: false, currentTourId: null, currentTourName: null,
-      currentTourState: null, isDispatchEnabled: false, activeMappingSession: null, ...overrides,
-    })
-
-    it('unassigns from MapVersionDetail popup in place, shows toast, and stays on the detail modal without navigating', async () => {
-      useToastStore.setState({ toasts: [] })
-      const calls: Array<{ url: string; method: string; body?: unknown }> = []
-      vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-        const url = new URL(String(input), 'http://localhost')
-        const method = init?.method ?? 'GET'
-        const body = init?.body ? JSON.parse(String(init.body)) : undefined
-        calls.push({ url: url.pathname, method, body })
-        if (url.pathname === '/api/technical/physical-robots') {
-          return new Response(JSON.stringify({ success: true, data: [robotFixture()] }), { status: 200, headers: { 'Content-Type': 'application/json' } })
-        }
-        if (url.pathname === '/api/technical/physical-robots/robot-1/affected-tours') {
-          return new Response(JSON.stringify({ success: true, data: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } })
-        }
-        if (url.pathname === '/api/technical/physical-robots/robot-1/map-assignment' && method === 'DELETE') {
-          return new Response(JSON.stringify({ success: true, data: { ...robotFixture(), assignedMapVersionId: null } }), { status: 200, headers: { 'Content-Type': 'application/json' } })
-        }
-        return new Response(JSON.stringify({ success: true, data: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } })
-      }))
-
-      show([version('a', 'A', 1, { ...passed, ...running({ id: 'robot-1', robotCode: 'amr_01', displayName: 'Robot 1', readiness: ready('A · v1') }) })])
+  describe('in-place map actions (B2/B3/B4)', () => {
+    it('holds the area while a robot keeps its map and disables "Ngừng cả khu vực"', () => {
+      const held = [version('a', 'A', 1, { ...passed, ...running({ id: 'robot-1', robotCode: 'amr_01', displayName: 'Robot 1', readiness: ready('A · v1') }) })]
+      render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><MapVersionTable items={held} onRescan={vi.fn()} onUpload={vi.fn()} onRetire={vi.fn()} onRetireArea={vi.fn()} onDeleteArea={vi.fn()} /></MemoryRouter></QueryClientProvider>)
       fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết A · v1' }))
-      const detail = within(screen.getByRole('dialog', { name: 'A · v1' }))
-      fireEvent.click(detail.getByRole('button', { name: 'Gỡ gán bản đồ' }))
-
-      const confirmDialog = within(await screen.findByRole('dialog', { name: 'Gỡ bản đồ khỏi amr_01?' }))
-      const confirmBtn = confirmDialog.getByRole('button', { name: 'Gỡ gán' })
-      await waitFor(() => expect(confirmBtn).toBeEnabled())
-      fireEvent.click(confirmBtn)
-
-      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Gỡ bản đồ khỏi amr_01?' })).not.toBeInTheDocument())
-      expect(calls.some(c => c.url === '/api/technical/physical-robots/robot-1/map-assignment' && c.method === 'DELETE')).toBe(true)
-      expect(useToastStore.getState().toasts[0]?.title).toBe('Đã gỡ gán bản đồ khỏi amr_01')
-      // Detail modal stays open in place; no navigation occurred.
-      expect(screen.getByRole('dialog', { name: 'A · v1' })).toBeInTheDocument()
-    })
-
-    it('unassigns from the row "..." menu in place and blocks unassign when robot is in a running Tour', async () => {
-      useToastStore.setState({ toasts: [] })
-      vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
-        const url = new URL(String(input), 'http://localhost')
-        if (url.pathname === '/api/technical/physical-robots') {
-          return new Response(JSON.stringify({
-            success: true,
-            data: [robotFixture({ currentTourId: 't-1', currentTourName: 'Tour Sáng', currentTourState: 'RUNNING' })],
-          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
-        }
-        if (url.pathname === '/api/technical/physical-robots/robot-1/affected-tours') {
-          return new Response(JSON.stringify({ success: true, data: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } })
-        }
-        return new Response(JSON.stringify({ success: true, data: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } })
-      }))
-
-      show([version('a', 'A', 1, { ...passed, ...running() })])
+      const detail = screen.getByRole('dialog', { name: 'A · v1' })
+      expect(detail).toHaveTextContent('Robot 1 đang giữ bản đồ của khu vực này. Gỡ gán trước khi ngừng sử dụng hoặc xóa khu vực.')
+      expect(within(detail).queryByRole('button', { name: 'Ngừng sử dụng khu vực' })).not.toBeInTheDocument()
+      fireEvent.click(within(detail).getByRole('button', { name: 'Đóng bảng chi tiết' }))
       const menu = openMenu(areaBlocks()[0])
-      const unassignItem = within(menu).getByRole('menuitem', { name: 'Gỡ gán bản đồ' })
-      fireEvent.click(unassignItem)
-
-      const confirmDialog = within(await screen.findByRole('dialog', { name: 'Gỡ bản đồ khỏi amr_01?' }))
-      await waitFor(() => expect(confirmDialog.getByText(/Tour Sáng/)).toBeInTheDocument())
-      expect(confirmDialog.getByRole('button', { name: 'Gỡ gán' })).toBeDisabled()
+      expect(within(menu).queryByRole('menuitem', { name: /Gỡ gán/ })).not.toBeInTheDocument()
+      const retire = within(menu).getByRole('menuitem', { name: 'Ngừng cả khu vực' })
+      expect(retire).toBeDisabled()
+      expect(retire).toHaveAttribute('title', expect.stringContaining('amr_01 đang giữ bản đồ'))
     })
 
-    it('hides already-assigned robots from the Robot picker in RobotMapAssignmentModal', async () => {
-      const target = version('b', 'B', 1, { map: { ...version('b', 'B', 1).map, scannedByRobotId: 'robot-1' } as unknown as MapVersionItem['map'] })
-      vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
-        const url = new URL(String(input), 'http://localhost')
-        if (url.pathname === '/api/technical/physical-robots') {
-          return new Response(JSON.stringify({
-            success: true,
-            data: [
-              robotFixture({ id: 'robot-1', robotCode: 'amr_01', displayName: 'Robot 1', assignedMapVersionId: 'a-1', assignedAreaName: 'A', assignedVersionNumber: 1 }),
-              robotFixture({ id: 'robot-2', robotCode: 'amr_02', displayName: 'Robot 2', assignedMapVersionId: null, assignedAreaName: null, assignedVersionNumber: null }),
-            ],
-          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
-        }
-        if (url.pathname === '/api/technical/map-areas') {
-          return new Response(JSON.stringify({ success: true, data: [{ areaKey: 'b', displayName: 'B' }] }), { status: 200, headers: { 'Content-Type': 'application/json' } })
-        }
-        if (url.pathname === '/api/maps/versions') {
-          return new Response(JSON.stringify({ success: true, data: [target] }), { status: 200, headers: { 'Content-Type': 'application/json' } })
-        }
-        return new Response(JSON.stringify({ success: true, data: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } })
-      }))
-
-      show([target])
-      fireEvent.click(within(areaBlocks()[0]).getAllByRole('button', { name: /Gán cho robot để kiểm/ })[0])
-      const modal = within(await screen.findByRole('dialog', { name: 'Bản đồ của amr_02' }))
-      expect(await modal.findByRole('option', { name: 'Robot 2 (amr_02)' })).toBeInTheDocument()
-      expect(modal.queryByRole('option', { name: /amr_01/ })).not.toBeInTheDocument()
-      expect(modal.getByLabelText('Robot')).toHaveValue('robot-2')
+    it('opens the assign popup in place for an unchecked version with no robot', () => {
+      const onAssignMap = vi.fn()
+      render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><MapVersionTable items={[version('b', 'B', 1)]} onUpload={vi.fn()} onRetire={vi.fn()} onAssignMap={onAssignMap} /></MemoryRouter></QueryClientProvider>)
+      const [area] = areaBlocks()
+      fireEvent.click(within(area).getAllByRole('button', { name: 'Gán robot' })[0])
+      expect(onAssignMap).toHaveBeenCalledWith('b-1')
     })
 
-    it('shows a status message and disables save when every active robot is already assigned', async () => {
-      const target = version('b', 'B', 1)
-      vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
-        const url = new URL(String(input), 'http://localhost')
-        if (url.pathname === '/api/technical/physical-robots') {
-          return new Response(JSON.stringify({
-            success: true,
-            data: [robotFixture({ id: 'robot-1', robotCode: 'amr_01', displayName: 'Robot 1', assignedMapVersionId: 'a-1', assignedAreaName: 'A', assignedVersionNumber: 1 })],
-          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
-        }
-        if (url.pathname === '/api/technical/map-areas') {
-          return new Response(JSON.stringify({ success: true, data: [{ areaKey: 'b', displayName: 'B' }] }), { status: 200, headers: { 'Content-Type': 'application/json' } })
-        }
-        if (url.pathname === '/api/maps/versions') {
-          return new Response(JSON.stringify({ success: true, data: [target] }), { status: 200, headers: { 'Content-Type': 'application/json' } })
-        }
-        return new Response(JSON.stringify({ success: true, data: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } })
-      }))
-
-      show([target])
-      fireEvent.click(within(areaBlocks()[0]).getAllByRole('button', { name: /Gán cho robot để kiểm/ })[0])
-      const modal = within(await screen.findByRole('dialog', { name: 'Gán bản đồ cho robot' }))
-      expect(await modal.findByText(/Tất cả robot hiện đều đang được gán bản đồ/)).toBeInTheDocument()
-      expect(modal.queryByLabelText('Robot')).not.toBeInTheDocument()
-      expect(modal.getByRole('button', { name: 'Lưu bản đồ' })).toBeDisabled()
+    it('steps to the next and previous area with J, K and the arrows, marking the row it shows', () => {
+      show([version('a', 'A', 1), version('b', 'B', 1), version('c', 'C', 1)])
+      fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết A · v1' }))
+      let detail = screen.getByRole('dialog', { name: 'A · v1' })
+      expect(detail).toHaveTextContent('1 / 3')
+      expect(within(detail).getByRole('button', { name: 'Khu vực trước' })).toBeDisabled()
+      expect(areaBlocks()[0]).toHaveAttribute('aria-current', 'true')
+      fireEvent.keyDown(detail, { key: 'j' })
+      detail = screen.getByRole('dialog', { name: 'B · v1' })
+      expect(detail).toHaveTextContent('2 / 3')
+      expect(areaBlocks()[1]).toHaveAttribute('aria-current', 'true')
+      expect(areaBlocks()[0]).not.toHaveAttribute('aria-current')
+      fireEvent.click(within(detail).getByRole('button', { name: 'Khu vực sau' }))
+      detail = screen.getByRole('dialog', { name: 'C · v1' })
+      expect(within(detail).getByRole('button', { name: 'Khu vực sau' })).toBeDisabled()
+      fireEvent.keyDown(detail, { key: 'K' })
+      expect(screen.getByRole('dialog', { name: 'B · v1' })).toBeInTheDocument()
+      // A modifier means a browser shortcut, not a step.
+      fireEvent.keyDown(screen.getByRole('dialog'), { key: 'j', ctrlKey: true })
+      expect(screen.getByRole('dialog', { name: 'B · v1' })).toBeInTheDocument()
     })
 
-    it('opens RobotSetupModal in place when clicking "Mở thiết lập robot" on a row', async () => {
-      vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
-        const url = new URL(String(input), 'http://localhost')
-        if (url.pathname === '/api/technical/physical-robots') {
-          return new Response(JSON.stringify({
-            success: true,
-            data: [robotFixture({ id: 'robot-1', robotCode: 'amr_01', displayName: 'Robot 1' })],
-          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
-        }
-        return new Response(JSON.stringify({ success: true, data: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } })
-      }))
-
-      show([version('a', 'A', 1, onRobot)])
-      fireEvent.click(within(areaBlocks()[0]).getAllByRole('button', { name: 'Mở thiết lập robot' })[0])
-      const setupDialog = within(await screen.findByRole('dialog', { name: 'Robot 1' }))
-      expect(setupDialog.getByText('Mã robot amr_01.')).toBeInTheDocument()
+    it('calls onDeployCheck in place from the map row instead of navigating away', () => {
+      const onDeployCheck = vi.fn()
+      render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><MapVersionTable items={[version('a', 'A', 1, onRobot)]} onUpload={vi.fn()} onRetire={vi.fn()} onDeployCheck={onDeployCheck} /></MemoryRouter></QueryClientProvider>)
+      const [area] = areaBlocks()
+      fireEvent.click(within(area).getAllByRole('button', { name: 'Kiểm tra triển khai' })[0])
+      expect(onDeployCheck).toHaveBeenCalledWith('amr_01', 'a-1')
     })
   })
 })

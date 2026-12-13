@@ -1,0 +1,27 @@
+# ADR-0100: Initial pose from web
+
+- **Status:** Accepted by project lead (2026-12-13)
+- **Schema:** v1.36 (`dbo.RobotCommands` CHECK constraints allow `Kind = 'SetInitialPose'`, `Purpose = 'NAV'`)
+- **Contract:** `docs/contracts/fleet-commands/v1/poll-response-setinitialpose.json`
+- **Related:** ADR-0042, ADR-0094, ADR-0095
+
+## Context
+
+Previously, after starting navigation (`StartNav`, ADR-0094), Technical Staff had to SSH into the MiniPC and run `robot viewer` / RViz 2D Pose Estimate to initialize AMCL before completing Deployment Check on the web.
+
+## Decision
+
+1. **New backend endpoint:** `POST /api/technical/physical-robots/{id}/initial-pose` (`TechnicalStaff` role) accepting `{ x, y, yawDeg }`.
+   - Preconditions (409 otherwise): robot active, `navActive == true` (`NAV_OFF`), map assigned (`NAV_NO_MAP`), no open `PoiCheckRun` (`POI_CHECK_ACTIVE`), no open `RouteTestRun` (`ROUTE_TEST_ACTIVE`), not mapping/in-Tour/busy (`ROBOT_BUSY`).
+   - Validates `(x, y)` lies inside the assigned map's dimensions (400 otherwise).
+   - Supersedes any previous open `SetInitialPose` command so operators can re-place as many times as needed.
+   - Enqueues `RobotCommand` (`Kind = "SetInitialPose"`, `Purpose = "NAV"`, `MapKey`, `FrameId`, `X`, `Y`, `Yaw` in radians).
+2. **Fleet Commands v1 delivery:** Delivered before the telemetry stream check (same path as `StartNav`/`StopNav`, because AMCL may not yet have localized telemetry). Result handling does **not** mutate `Robots.NavActive`.
+3. **Robot `fleet_bridge`:** Parses `SetInitialPose`, builds a `geometry_msgs/PoseWithCovarianceStamped` message on relative topic `initialpose` (matching AMCL and `initialpose_guard`) with `header.frame_id = "map"` (or command `frameId`), planar quaternion from `yaw`, and RViz default covariance (`x = 0.25`, `y = 0.25`, `yaw = 0.068`). Reports `ACCEPTED` then `TERMINAL ARRIVED`.
+4. **Web UI (Deployment Check):** Inside the shared `DeploymentCheckForm` (used on both `/technical/robots` and the in-place popup on `/technical/maps`), Mục 4 offers `"Đặt vị trí ban đầu"` (disabled with `"Bật dẫn đường trước"` when `!navActive`). Clicking enters click-and-drag mode on the embedded map: click sets position, drag sets heading arrow, release converts pixel → ROS map coordinates (Y-axis flipped) via `occupancy-grid.ts` and calls the endpoint. Status reads `"Đã gửi vị trí, chờ robot báo về…"` until telemetry arrives.
+5. **RViz fallback:** RViz (`robot viewer`) remains documented as a fallback/debug tool only.
+
+## Verification
+
+- Unit tests cover 409 gates, bounds validation, Y-flip conversion, wire fixture parity, and robot-side message/covariance construction.
+- End-to-end AMCL convergence on the physical robot / Gazebo requires hardware verification (`READY FOR HARDWARE TEST`).

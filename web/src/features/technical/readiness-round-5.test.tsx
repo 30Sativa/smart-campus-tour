@@ -52,8 +52,18 @@ function renderAt(path: string) {
 
 const setupDialog = async () => within(await screen.findByRole('dialog', { name: 'Robot tham quan' }))
 const DEPLOY_STEP = 'Kiểm tra triển khai'
+/** 11/12 (scene S5): the robot dialog has two tabs; a held robot opens on "Vận hành", any other on "Thiết lập". */
+const openTab = async (name: 'Thiết lập' | 'Vận hành') => {
+  const tab = await screen.findByRole('tab', { name: new RegExp(`^${name}`) })
+  if (tab.getAttribute('aria-selected') !== 'true') fireEvent.click(tab)
+}
+const opsRegion = async (name: string) => {
+  await openTab('Vận hành')
+  return within((await setupDialog()).getByRole('region', { name }))
+}
 /** One step of the setup list, opened ("Xem / đổi" on a done step), once the key status has loaded. */
 const setupStep = async (name: string) => {
+  await openTab('Thiết lập')
   const step = (await setupDialog()).getByRole('region', { name })
   await waitFor(() => expect(screen.queryByText('Đang kiểm tra khóa…')).not.toBeInTheDocument())
   const open = within(step).queryByRole('button', { name: 'Xem / đổi' })
@@ -87,11 +97,10 @@ describe('round 5: a check before the assignment, and a robot running a Tour', (
     const dialog = await setupDialog()
 
     expect((await setupStep(DEPLOY_STEP)).getByText('Lần trước: Đạt, trước lần gán 26/11/2026 14:31. Cần kiểm lại.')).toBeInTheDocument()
-    // The setup (3 steps) is done; the deployment check is the next step, in the map section.
-    expect(within(dialog.getByRole('region', { name: 'Thiết lập robot' })).getByText('Đã thiết lập xong (3/3)')).toBeInTheDocument()
-    const mapSection = within(dialog.getByRole('region', { name: 'Bản đồ của robot' }))
-    expect(mapSection.getByText(DEPLOY_STEP)).toHaveTextContent('bước tiếp theo')
-    expect(mapSection.getByText('1/2 bước')).toBeInTheDocument()
+    // 11/12 (scene S5): one list of five steps; four are done and the deployment check (step 5) is the next one.
+    const checklist = within(dialog.getByRole('region', { name: 'Thiết lập robot' }))
+    expect(checklist.getByText(DEPLOY_STEP)).toHaveTextContent('bước tiếp theo')
+    expect(checklist.getByText('4/5 bước')).toBeInTheDocument()
   })
 
   it('keeps the plain line for a check after the assignment', async () => {
@@ -144,15 +153,14 @@ describe('round 5: a check before the assignment, and a robot running a Tour', (
   it('locks changing the map and deactivating while the robot runs a Tour, but not stopping dispatch', async () => {
     robots = [running]
     renderAt('/technical/robots?robot=robot-1')
-    const dialog = await setupDialog()
 
     const mapStep = await setupStep('Bản đồ')
     expect(mapStep.getByRole('button', { name: 'Đổi bản đồ' })).toBeDisabled()
     expect(mapStep.getByText(runningLine)).toBeInTheDocument()
-    const lifecycle = within(dialog.getByRole('region', { name: 'Trạng thái sử dụng' }))
+    const lifecycle = await opsRegion('Trạng thái sử dụng')
     expect(lifecycle.getByRole('button', { name: 'Ngừng sử dụng' })).toBeDisabled()
     expect(lifecycle.getByText(runningLine)).toBeInTheDocument()
-    expect(within(dialog.getByRole('region', { name: 'Điều phối Tour' })).getByRole('button', { name: 'Tắt điều phối' })).toBeEnabled()
+    expect((await opsRegion('Điều phối Tour')).getByRole('button', { name: 'Tắt điều phối' })).toBeEnabled()
   })
 
   it('locks saving and clearing the map in the map dialog reached by a link', async () => {
@@ -181,7 +189,7 @@ describe('round 5: a check before the assignment, and a robot running a Tour', (
   it('shows the server refusal when an old page tries to deactivate a robot that started a Tour', async () => {
     robots = [readyAmr01]
     renderAt('/technical/robots?robot=robot-1')
-    const lifecycle = within((await setupDialog()).getByRole('region', { name: 'Trạng thái sử dụng' }))
+    const lifecycle = await opsRegion('Trạng thái sử dụng')
     fireEvent.click(lifecycle.getByRole('button', { name: 'Ngừng sử dụng' }))
     const confirm = within(await screen.findByRole('dialog', { name: 'Ngừng sử dụng amr_01?' }))
     fireEvent.change(confirm.getByLabelText(/Lý do ngừng sử dụng/), { target: { value: 'Bảo trì' } })
@@ -202,10 +210,12 @@ describe('round 5: a check before the assignment, and a robot running a Tour', (
     const dialog = await setupDialog()
     const expectLock = (button: HTMLElement) => locked ? expect(button).toBeDisabled() : expect(button).toBeEnabled()
 
+    // Each tab shows the lock line once: on the map step (Thiết lập) and by "Ngừng sử dụng" (Vận hành).
     expectLock((await setupStep('Bản đồ')).getByRole('button', { name: 'Đổi bản đồ' }))
-    expectLock(within(dialog.getByRole('region', { name: 'Trạng thái sử dụng' })).getByRole('button', { name: 'Ngừng sử dụng' }))
-    expect(within(dialog.getByRole('region', { name: 'Điều phối Tour' })).getByRole('button', { name: 'Tắt điều phối' })).toBeEnabled()
-    expect(dialog.queryAllByText(runningLine)).toHaveLength(locked ? 2 : 0)
+    expect(dialog.queryAllByText(runningLine)).toHaveLength(locked ? 1 : 0)
+    expectLock((await opsRegion('Trạng thái sử dụng')).getByRole('button', { name: 'Ngừng sử dụng' }))
+    expect((await opsRegion('Điều phối Tour')).getByRole('button', { name: 'Tắt điều phối' })).toBeEnabled()
+    expect(dialog.queryAllByText(runningLine)).toHaveLength(locked ? 1 : 0)
     fireEvent.click((await setupStep('Danh tính MiniPC')).getByRole('button', { name: 'Mất khóa hoặc thay MiniPC?' }))
     const panel = within(await screen.findByRole('dialog', { name: 'Khóa kết nối MiniPC · amr_01' }))
     expectLock(await panel.findByRole('button', { name: 'Cấp lại khóa' }))

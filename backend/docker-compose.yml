@@ -55,6 +55,8 @@ services:
       Authentication__Jwt__SigningKey: ${JWT_SIGNING_KEY:?Set JWT_SIGNING_KEY in backend/.env}
       Cors__AllowedOrigins__0: ${WEB_ORIGIN:?Set WEB_ORIGIN in backend/.env}
       SimulationPreview__Enabled: "false"
+      FleetCommands__ArrivalToleranceMeters: "${FLEET_COMMANDS_ARRIVAL_TOLERANCE_METERS:-0.7}"
+      FleetCommands__ArrivalToleranceDegrees: "${FLEET_COMMANDS_ARRIVAL_TOLERANCE_DEGREES:-180}"
     volumes:
       - type: bind
         source: ${TLS_CERT_PATH:?Set TLS_CERT_PATH in backend/.env}

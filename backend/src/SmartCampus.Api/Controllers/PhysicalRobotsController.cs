@@ -93,6 +93,14 @@ public sealed class PhysicalRobotsController(ISender sender) : ControllerBase
         Ok(BaseResponse.Ok(await sender.Send(new SetRobotNavCommand(id, User.GetRequiredUserId(), request.Active), ct),
             request.Active ? "StartNav command queued." : "StopNav command queued."));
 
+    [HttpPost("{id:guid}/initial-pose")]
+    [Authorize(Roles = ApplicationRoles.TechnicalStaff)]
+    public async Task<ActionResult<BaseResponse<SetRobotInitialPoseResult>>> SetRobotInitialPose(
+        Guid id, [FromBody] SetRobotInitialPoseRequest request, CancellationToken ct) =>
+        Ok(BaseResponse.Ok(await sender.Send(
+            new SetRobotInitialPoseCommand(id, request.X, request.Y, request.YawDeg, User.GetRequiredUserId()), ct),
+            "SetInitialPose command queued."));
+
     [HttpPost("{id:guid}/credential")]
     [Authorize(Roles = ApplicationRoles.TechnicalStaff)]
     public Task<ActionResult<BaseResponse<RobotCredentialChangeResult>>> IssuePhysicalRobotCredential(

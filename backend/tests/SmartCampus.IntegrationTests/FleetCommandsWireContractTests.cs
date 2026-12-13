@@ -50,6 +50,17 @@ public sealed class FleetCommandsWireContractTests
     }
 
     [Fact]
+    public void SetInitialPose_IsTheSharedFixture()
+    {
+        var command = Command("90000000-0000-4000-8000-000000000001", RobotCommandKinds.SetInitialPose, "2026-12-13T08:00:00Z");
+        command.Purpose = RobotCommandPurposes.Nav;
+        command.MapKey = "room-a-v1";
+        command.FrameId = "map";
+        (command.X, command.Y, command.Yaw) = (1.25m, -0.5m, 1.570796m);
+        AssertPollEquals("poll-response-setinitialpose.json", command, null);
+    }
+
+    [Fact]
     public void GoTo_IsTheSharedFixture()
     {
         var command = Command("0d6c2f4a-8f0e-4b8c-9a51-2c7e4f1a3b01", RobotCommandKinds.GoTo, "2026-11-10T02:00:00Z");
@@ -66,7 +77,7 @@ public sealed class FleetCommandsWireContractTests
     public void Mapping_commands_carry_no_legId_at_all()
     {
         // The field an older bridge read as a UUID for every kind it did not know: absent, not null, on these kinds.
-        foreach (var name in new[] { "poll-response-startmapping.json", "poll-response-stopmapping.json", "poll-response-loadmap.json", "poll-response-startnav.json" })
+        foreach (var name in new[] { "poll-response-startmapping.json", "poll-response-stopmapping.json", "poll-response-loadmap.json", "poll-response-startnav.json", "poll-response-setinitialpose.json" })
             Assert.False(Fixture(name)["data"]!["command"]!.AsObject().ContainsKey("legId"), name);
     }
 

@@ -46,6 +46,16 @@ Exactly one supported role/account. Viewer and Operator are not account roles.
 Only this Technical Staff account foundation is implemented in the present
 slice; current business APIs still have the old ownership shown in the gap register.
 
+**Account session concurrency (updated 2026-12-11).** Each account may keep up
+to **3 active refresh sessions** at the same time (e.g. laptop + phone + backup),
+replacing the earlier single-session rule so Technical Staff can press "Chạy tới
+điểm" on a laptop and confirm on site from a phone using the same account. A 4th
+login revokes the oldest live refresh token (ordered by creation time, then ID);
+the evicted device loses session once its 15-minute access token expires and its
+next refresh returns 401. Normal logout (`POST /api/auth/logout`) revokes only
+the current device's session; "Đăng xuất mọi thiết bị" (`POST /api/auth/logout-all`)
+revokes every active refresh token of the signed-in account.
+
 ## 3. Map, POI, route and content (FR-06–13, FR-28–30/49/50, BR-07–10)
 
 Technical Staff creates maps outside the web, uploads immutable versions with

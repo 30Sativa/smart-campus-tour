@@ -90,9 +90,17 @@ GRANT UPDATE (FirstPreviewAt) ON OBJECT::dbo.MappingSessions TO campus_tour_app;
 -- A backend-db-init image built before these four grants lacks them, so the schema-v1.33 tag is promoted again from a
 -- build that carries them; the deployment smoke test refuses a tool without them (THROW 51012).
 GRANT DELETE ON OBJECT::dbo.MapAreas TO campus_tour_app;
+-- v1.35 (ADR-0097 update): remember the active version when retiring an area so restore reopens it first (column-limited UPDATE).
+GRANT UPDATE (ActiveVersionIdAtRetire) ON OBJECT::dbo.MapAreas TO campus_tour_app;
 GRANT DELETE ON OBJECT::dbo.MapVersions TO campus_tour_app;
 GRANT DELETE ON OBJECT::dbo.MappingSessions TO campus_tour_app;
 GRANT DELETE ON OBJECT::dbo.RobotCommands TO campus_tour_app;
+-- v1.37 (ADR-0100): uploaded 3D models of a map version. A model keeps its file, fit and uploader from INSERT; replacing
+-- or removing it only stamps RemovedAt/RemovedByUserId (column-limited UPDATE). DELETE is used only by the ADR-0097 area
+-- delete, which removes the model rows of the versions it deletes.
+GRANT SELECT, INSERT ON OBJECT::dbo.MapVersionModels TO campus_tour_app;
+GRANT UPDATE (RemovedAt, RemovedByUserId) ON OBJECT::dbo.MapVersionModels TO campus_tour_app;
+GRANT DELETE ON OBJECT::dbo.MapVersionModels TO campus_tour_app;
 -- v1.25 (ADR-0065): Viewers vote for the next POI. A stop visit, vote and lock keep their Tour, stop, voter, locker,
 -- times and reasons from INSERT; runtime closes a ballot and records its choice, changes a vote's choice (NULL when a
 -- lock clears it) and stamps an unlock. Nothing is deleted. RouteRevisions.ViewerChoosesNextStop and

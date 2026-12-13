@@ -1,6 +1,7 @@
 import { Component, Suspense, useEffect, useMemo, type ReactNode } from 'react'
 import { Html } from '@react-three/drei'
 import { useLoader } from '@react-three/fiber'
+import type { Object3D } from 'three'
 import { OBJLoader } from 'three/addons/loaders/OBJLoader.js'
 import { MTLLoader } from 'three/addons/loaders/MTLLoader.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
@@ -71,6 +72,13 @@ class ModelBoundary extends Component<{ children: ReactNode }, { failed: boolean
   }
 }
 
-export function CampusModel({ modelKey = 'legacy', onLoaded }: { modelKey?: CampusModelKey } & Loaded) {
+/** A map version's own model (ADR-0100), loaded and fitted before the scene opens (`useTwinMap`). */
+function UploadedCampus({ object, onLoaded }: { object: Object3D } & Loaded) {
+  useLoaded(onLoaded, object)
+  return <primitive object={object} dispose={null} />
+}
+
+export function CampusModel({ modelKey = 'legacy', uploadedModel, onLoaded }: { modelKey?: CampusModelKey; uploadedModel?: Object3D | null } & Loaded) {
+  if (modelKey === 'uploaded') return uploadedModel ? <UploadedCampus object={uploadedModel} onLoaded={onLoaded} /> : null
   return <ModelBoundary key={modelKey}><Suspense fallback={<Html center><p role="status" className="w-48 rounded-xl bg-white p-4 text-sm text-[#40546f]">Đang tải bản đồ 3D…</p></Html>}>{modelKey === 'nvh-v3' ? <LoadedGlbCampus onLoaded={onLoaded} /> : modelKey === 'fpt-hcm-f1' ? <LoadedFptCampus onLoaded={onLoaded} /> : modelKey === 'fpt-beta' ? <LoadedBetaCampus onLoaded={onLoaded} /> : <LoadedObjCampus onLoaded={onLoaded} />}</Suspense></ModelBoundary>
 }

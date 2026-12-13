@@ -94,6 +94,7 @@ public static class DependencyInjection
 
         services.AddScoped<IMapPoiRequestLock, EfMapPoiRequestLock>();
         services.AddScoped<IMapVersionRepository, EfMapVersionRepository>();
+        services.AddScoped<IMapVersionModelRepository, EfMapVersionModelRepository>();
         services.AddScoped<IMapAreaLifecycleRepository, EfMapAreaLifecycleRepository>();
         services.AddScoped<IPoiProposalRepository, EfPoiProposalRepository>();
         services.AddScoped<IPoiVerificationRepository, EfPoiVerificationRepository>();
@@ -127,6 +128,7 @@ public static class DependencyInjection
         services.AddScoped<IStudentAccessRepository, EfStudentAccessRepository>();
         services.AddScoped<IStudentTourViewReader, EfStudentTourViewReader>();
         services.AddScoped<IStudentRobotPositionReader, EfStudentRobotPositionReader>();
+        services.AddScoped<IStudentTourMapReader, EfStudentTourMapReader>();
         services.AddScoped<ITourVoteRepository, EfTourVoteRepository>();
 
         services.AddScoped<ITourHeadControlReader, EfTourHeadControlReader>();

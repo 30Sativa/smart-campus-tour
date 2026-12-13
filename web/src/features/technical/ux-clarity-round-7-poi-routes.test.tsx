@@ -117,6 +117,20 @@ describe('POI verification for a newcomer (round 7)', () => {
     expect(screen.queryByText('Chưa có robot sẵn sàng trên bản đồ này')).not.toBeInTheDocument()
   })
 
+  it('3.2 shows only the single "chưa bật dẫn đường" message when the assigned robot has nav off', async () => {
+    robots = [{
+      ...readyRobot,
+      assignedMapVersionId: 'map-v1',
+      navActive: false,
+      readiness: { ...readiness, state: 'NOT_READY', reasonCode: 'NAV_OFF', reason: 'Robot trên bản đồ Thư viện v1 chưa bật Nav2.' },
+    }]
+    renderPage(<TechnicalPoisPage />)
+    expect(await screen.findByRole('region', { name: 'Kiểm chứng Cổng thư viện' })).toBeInTheDocument()
+    expect(screen.queryByText('Chưa có robot sẵn sàng')).not.toBeInTheDocument()
+    expect(screen.queryByText('Chưa có robot sẵn sàng trên bản đồ này')).not.toBeInTheDocument()
+    expect(screen.queryByText(/chưa bật Nav2/i)).not.toBeInTheDocument()
+  })
+
   it('3.3 keeps a revision Staff sent again after a FAIL in Chờ kiểm chứng, and the FAIL tab is neutral', async () => {
     poiQueue = [{ ...queueItem, revision: { ...revision, navigationStatus: 'FAIL' } }]
     renderPage(<TechnicalPoisPage />)

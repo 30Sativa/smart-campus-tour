@@ -1,4 +1,4 @@
-import { ApiError, apiErrorDetail } from '../../../api/client'
+import { ApiError, apiErrorDetail, apiServerErrorText } from '../../../api/client'
 import { apiErrorCode, errorText } from '../../technical/technical-format'
 
 type ApiFailure = { message?: unknown; errors?: unknown }
@@ -14,6 +14,8 @@ function readFailure(error: ApiError): ApiFailure | null {
 
 export function poiRequestError(error: unknown, fallback: string): string {
   if (!(error instanceof ApiError)) return fallback
+  const server = apiServerErrorText(error)
+  if (server) return server
   if (error.status === 401) return 'Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.'
   if (error.status === 403) return 'Tài khoản hiện tại không có quyền quản lý POI.'
   const detail = apiErrorDetail(error)

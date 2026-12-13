@@ -1,6 +1,7 @@
 import { useState } from 'react'
+import { notify } from '../../components/ui/toast-store'
 import { technicalApi } from './api/technical'
-import { errorText } from './technical-format'
+import { errorText, mapText } from './technical-format'
 
 /**
  * Fetches a version's stored package and saves it under the name the server sends with it (its stored package file
@@ -21,6 +22,7 @@ export function useMapPackageDownload() {
       link.click()
       link.remove()
       URL.revokeObjectURL(url)
+      notify({ tone: 'info', title: mapText.downloadedToast(fileName) })
       setState({ busy: false, error: null })
     } catch (cause) {
       setState({ busy: false, error: errorText(cause) })

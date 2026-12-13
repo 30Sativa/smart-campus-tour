@@ -26,6 +26,7 @@ const queued = (id: string, ...args: Parameters<typeof revision> extends [unknow
 let poiQueue: unknown[] = []
 let proposals: unknown[] = []
 let checkRuns: unknown = null
+let diagnostics: unknown = null
 
 const response = (data: unknown) => new Response(JSON.stringify({ success: true, message: 'OK', data, errors: null }), { status: 200, headers: { 'Content-Type': 'application/json' } })
 const renderPage = () =>
@@ -42,6 +43,7 @@ beforeEach(() => {
   ]
   proposals = [{ id: 'lib-passed', currentRevision: 1, rowVersion: 'BBBBBBBBBBB=', revision: revision('lib-passed', 'Sảnh đã đạt', library, 2, 3, '2026-11-01T08:00:00Z', 'PASS') }]
   checkRuns = null
+  diagnostics = null
   useAuthStore.getState().setAuth('token', { userId: 'tech-1', username: 'tech', role: 'TechnicalStaff' })
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
     const url = new URL(String(input), 'http://localhost')
@@ -49,6 +51,7 @@ beforeEach(() => {
     if (url.pathname === '/api/technical/physical-robots') return response([])
     if (url.pathname === '/api/technical/poi-verifications') return response(poiQueue)
     if (url.pathname === '/api/staff/poi-proposals') return response(proposals)
+    if (url.pathname === '/api/technical/robots/amr-01/diagnostics') return response(diagnostics)
     if (url.pathname.match(/\/api\/technical\/poi-revisions\/[^/]+\/check-runs$/)) return response(checkRuns ?? { canStart: false, blockerCode: 'NO_READY_ROBOT', blockerMessage: null, readyRobotId: null, readyRobotCode: null, readyRobotDisplayName: null, runs: [] })
     return response(null)
   }))
@@ -153,6 +156,46 @@ describe('Technical POI page, map first', () => {
     // The history is the one that gives way, and it scrolls instead of being cut off.
     expect(history).not.toHaveClass('xl:shrink-0')
     expect(history.querySelector('ol')).toHaveClass('xl:min-h-0', 'xl:overflow-y-auto')
+  })
+
+  describe('the robot itself on the map', () => {
+    const driving = () => {
+      checkRuns = { canStart: false, blockerCode: null, blockerMessage: null, readyRobotId: 'robot-1', readyRobotCode: 'amr-01', readyRobotDisplayName: null,
+        runs: [run({ mapVersionId: 'map-v2', status: 'Running' })] }
+      poiQueue = [poiQueue[3]]
+    }
+    const report = (over: Record<string, unknown>) => ({
+      robotCode: 'amr-01', assignedMapKey: 'hall-v1', telemetryFresh: true, pose: { x: 1.5, y: 2, yaw: Math.PI / 2, capturedAt: '2026-11-12T08:01:00Z' }, ...over,
+    })
+
+    it('draws the robot driving the run where it reports, as a robot facing its heading', async () => {
+      driving()
+      diagnostics = report({})
+      renderPage()
+      const robot = await screen.findByRole('img', { name: 'Robot amr-01, vị trí hiện tại' })
+      expect(robot).toHaveAttribute('opacity', '1')
+      // Facing +y on a map whose image y grows downwards points up on screen.
+      const turn = robot.querySelector('g[transform^="rotate"]')?.getAttribute('transform')
+      expect(Number(turn?.match(/rotate\((.+)\)/)?.[1])).toBeCloseTo(-90)
+      expect(stage().getByText('amr-01', { selector: 'span' }).parentElement).toHaveTextContent('Robot amr-01, vị trí hiện tại')
+    })
+
+    it('fades a pose Fleet Sync stopped refreshing and says when it was taken', async () => {
+      driving()
+      diagnostics = report({ telemetryFresh: false })
+      renderPage()
+      const robot = await screen.findByRole('img', { name: /^Robot amr-01, vị trí cuối lúc / })
+      expect(robot).toHaveAttribute('opacity', '0.5')
+    })
+
+    it('draws nothing for a pose taken on another map', async () => {
+      driving()
+      diagnostics = report({ assignedMapKey: 'library-v1' })
+      renderPage()
+      await screen.findByRole('list', { name: 'Tiến trình kiểm chứng' })
+      await waitFor(() => expect(fetch).toHaveBeenCalledWith(expect.stringContaining('/api/technical/robots/amr-01/diagnostics'), expect.anything()))
+      expect(screen.queryByTestId('poi-robot-pose')).not.toBeInTheDocument()
+    })
   })
 })
 

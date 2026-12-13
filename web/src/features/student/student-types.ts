@@ -1,5 +1,7 @@
 import type { StopProgress } from '../tour-vote/vote'
 import type { MapPose } from '../digital-twin/map-config'
+import type { ScanMapMeta } from './viewer-twin/scan-map'
+import type { UploadedModelRef } from '../digital-twin/use-uploaded-model'
 
 /**
  * Student Feature Types
@@ -32,10 +34,7 @@ export interface PoiDetail {
   id: string
   title: string
   order: number
-  /** Spot on the 2D drawing, 0-100%; absent when the map has no measured transform for the drawing (ADR-0091). */
-  x?: number
-  y?: number
-  /** ADR-0091: the stop's pose in the route's map frame (metres, radians), for the 3D Twin. */
+  /** ADR-0091: the stop's pose in the route's map frame (metres, radians), for the 2D scanned map and the 3D Twin. */
   mapPose?: MapPose
   description: string
   audioUrl?: string
@@ -46,14 +45,6 @@ export interface PoiDetail {
   stopId?: string
   progress?: StopProgress | null
   lockReason?: string | null
-}
-
-export interface StudentRobotPose {
-  x: number // Map coordinate 0-100%
-  y: number // Map coordinate 0-100%
-  heading: number // Degrees 0-360
-  isStale: boolean
-  lastUpdatedAt: string
 }
 
 export interface StudentTourSnapshot {
@@ -67,10 +58,12 @@ export interface StudentTourSnapshot {
   currentPoi?: PoiDetail
   nextPoi?: PoiDetail
   pois: PoiDetail[]
-  /** ADR-0091: null while there is no robot to show on the 2D drawing (not running, no position, or uncalibrated). */
-  robotPose: StudentRobotPose | null
   /** ADR-0091: the map of the route the Tour runs, null when unknown. */
   mapKey?: string | null
+  /** ADR-0099: the route's scanned map, how to read `GET map`; null for a Tour without a route revision. */
+  scanMap?: ScanMapMeta | null
+  /** ADR-0100: the 3D model uploaded for the route's map version, drawn where no hand-tuned map entry exists. */
+  model?: UploadedModelRef | null
   step: StudentOperationalStep
   videoStreamUrl: string
   /** ADR-0075: LIVE unless the Operator switched Viewers to the fallback recording. */

@@ -8,8 +8,9 @@ import { useAuthStore } from '../../stores/auth-store'
 import { evidenceFullSrc, evidenceThumbSrc } from './api/evidence-photos'
 import type { PoiCheckRunView, PoiRevisionCheckRunsView, PoiVerificationQueueItem } from './api/technical'
 import { poiReturnPath, robotSetupPath, robotsReturnPath } from './robot-readiness'
+import { isRunActive } from './poi-check-progress'
 import { ToneBadge } from './TechnicalUi'
-import { apiErrorCode, errorText } from './technical-format'
+import { apiErrorCode, cancelRunText, errorText } from './technical-format'
 import { useCancelPoiCheckRun, useConfirmPoiCheckRunCamera, usePoiCheckRuns, useStartPoiCheckRun } from './technical-hooks'
 import { useEvidencePhotos } from './use-evidence-photos'
 
@@ -22,8 +23,6 @@ const sameId = (a: string | null | undefined, b: string | null | undefined) => !
 /** Who confirms the run on site: the one who pressed "Chạy tới điểm". */
 const starterName = (run: PoiCheckRunView) => run.startedByName?.trim() || 'người bấm chạy'
 
-const isRunActive = (run: PoiCheckRunView) =>
-  run.status === 'Queued' || run.status === 'Running' || (run.status === 'Arrived' && run.result === null)
 
 const isRunRetryable = (run: PoiCheckRunView) =>
   run.status === 'Deviated' || run.status === 'Failed' || run.status === 'TimedOut' || run.status === 'Cancelled' || run.result === 'FAIL'
@@ -34,7 +33,7 @@ const blockerText = (
   mapAreaName: string | null,
   mapVersionNumber: number | null,
 ) => {
-  if (message?.trim()) return message.trim()
+  if (message?.trim()) return message.trim().replace(/chưa bật Nav2/gi, 'chưa bật dẫn đường')
   switch (code) {
     case 'NAV_OFF':
       return 'Robot chưa bật dẫn đường.'
@@ -393,11 +392,11 @@ export function PoiRobotCheckPanel({ proposal }: { proposal: PoiVerificationQueu
           open
           tone="danger"
           withReason={false}
-          title={`Hủy lần chạy tới ${revision.name}?`}
-          description={`Lệnh di chuyển trên ${confirmCancelRun.robotCode} sẽ bị hủy. Bạn có thể chạy lại sau khi hủy.`}
-          confirmLabel="Hủy lần chạy"
+          title={cancelRunText.title(revision.name)}
+          description={cancelRunText.description(confirmCancelRun.robotCode)}
+          confirmLabel={cancelRunText.confirm}
           busy={cancelRun.isPending}
-          busyLabel="Đang hủy…"
+          busyLabel={cancelRunText.busy}
           error={cancelRun.isError ? errorText(cancelRun.error) : undefined}
           onConfirm={() => cancelRun.mutate(confirmCancelRun.id, { onSuccess: () => setConfirmCancelRun(null) })}
           onCancel={() => { setConfirmCancelRun(null); cancelRun.reset() }}

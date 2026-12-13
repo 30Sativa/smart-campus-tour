@@ -8,6 +8,7 @@ using SmartCampus.Application.Common.Exceptions;
 using SmartCampus.Application.Features.Auth;
 using SmartCampus.Application.Features.Auth.Commands.Login;
 using SmartCampus.Application.Features.Auth.Commands.Logout;
+using SmartCampus.Application.Features.Auth.Commands.LogoutAll;
 using SmartCampus.Application.Features.Auth.Queries.Refresh;
 
 namespace SmartCampus.Api.Controllers;
@@ -39,10 +40,11 @@ public sealed class AuthController(ISender sender, IConfiguration configuration)
     public async Task<ActionResult<AuthResponse>> Refresh(CancellationToken cancellationToken)
     {
         CookieRequestOrigin.EnsureAllowed(Request, configuration);
+        var presentedCookie = Request.Cookies[RefreshCookieName];
         try
         {
             var session = await sender.Send(
-                new RefreshSessionQuery(Request.Cookies[RefreshCookieName]),
+                new RefreshSessionQuery(presentedCookie),
                 cancellationToken);
 
             SetRefreshCookie(session.RefreshToken, session.RefreshTokenExpiresAt);
@@ -50,12 +52,12 @@ public sealed class AuthController(ISender sender, IConfiguration configuration)
         }
         catch (UnauthorizedException)
         {
-            ClearRefreshCookie();
+            if (!string.IsNullOrEmpty(presentedCookie)) ClearRefreshCookie();
             throw;
         }
         catch (ForbiddenException)
         {
-            ClearRefreshCookie();
+            if (!string.IsNullOrEmpty(presentedCookie)) ClearRefreshCookie();
             throw;
         }
     }
@@ -79,38 +81,57 @@ public sealed class AuthController(ISender sender, IConfiguration configuration)
         return NoContent();
     }
 
-    private void SetRefreshCookie(string refreshToken, DateTimeOffset expiresAt)
+    [Authorize]
+    [HttpPost("logout-all")]
+    public async Task<IActionResult> LogoutAll(CancellationToken cancellationToken)
     {
+        CookieRequestOrigin.EnsureAllowed(Request, configuration);
+        await sender.Send(new LogoutAllCommand(User.GetRequiredUserId()), cancellationToken);
+        ClearRefreshCookie();
+        return NoContent();
+    }
+
+    private SameSiteMode ResolveRefreshCookieSameSite() =>
+        Request.Headers["Sec-Fetch-Site"].ToString() is "same-site" or "same-origin"
+            ? SameSiteMode.Lax
+            : SameSiteMode.None;
+
+    private CookieOptions CreateRefreshCookieOptions(SameSiteMode sameSite, DateTimeOffset? expiresAt = null) =>
+        new()
+        {
+            HttpOnly = true,
+            Secure = true,
+            SameSite = sameSite,
+            Path = "/api/auth",
+            Expires = expiresAt,
+            IsEssential = true
+        };
+
+    private void SetRefreshCookie(string refreshToken, DateTimeOffset expiresAt) =>
         Response.Cookies.Append(
             RefreshCookieName,
             refreshToken,
-            new CookieOptions
-            {
-                HttpOnly = true,
-                Secure = true,
-                SameSite = SameSiteMode.None,
-                Path = "/api/auth",
-                Expires = expiresAt,
-                IsEssential = true
-            });
-    }
+            CreateRefreshCookieOptions(ResolveRefreshCookieSameSite(), expiresAt));
 
-    private void ClearRefreshCookie() =>
-        Response.OnStarting(static state =>
+    private void ClearRefreshCookie()
+    {
+        var sameSite = ResolveRefreshCookieSameSite();
+        Response.OnStarting(state =>
         {
-            var response = (HttpResponse)state;
+            var (response, cookieSameSite) = ((HttpResponse, SameSiteMode))state;
             response.Cookies.Delete(
                 RefreshCookieName,
                 new CookieOptions
                 {
                     HttpOnly = true,
                     Secure = true,
-                    SameSite = SameSiteMode.None,
+                    SameSite = cookieSameSite,
                     Path = "/api/auth",
                     IsEssential = true
                 });
             return Task.CompletedTask;
-        }, Response);
+        }, (Response, sameSite));
+    }
 
     private static AuthResponse ToResponse(AuthSessionResult session) =>
         new(session.AccessToken, session.UserId, session.Username, session.Role);

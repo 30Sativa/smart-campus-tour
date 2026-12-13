@@ -15,6 +15,7 @@ import { BridgeLine, ConnectionLine, RobotDetailModal, RobotReadinessCell, Wrong
 import { onlineRobotsFirst } from '../../features/technical/robot-order'
 import { isBusy, isHeld, isReady, runsTour, SETUP_REFRESH_MS, SETUP_STEP } from '../../features/technical/robot-setup-helpers'
 import { techTable } from '../../features/technical/tech-table'
+import { WizardPane, WizardSteps } from '../../features/technical/TechnicalDialogParts'
 import { errorText, returnStripText, robotNameHint, robotRegistrationText } from '../../features/technical/technical-format'
 import {
   useAllMapVersions,
@@ -32,7 +33,9 @@ import { SlidingSwitch, TechPanelHead, TechnicalPage, ToneBadge, techGhostButton
 type RobotFilter = 'active' | 'deactivated' | 'all'
 const filterCountText: Record<RobotFilter, string> = { active: 'đang dùng', deactivated: 'ngừng sử dụng', all: 'trong hệ thống' }
 
-type Dialog = { view: 'detail' | 'map' | 'credential'; robotId: string; mapVersionId?: string }
+type Dialog =
+  | { view: 'detail' | 'map' | 'credential'; robotId: string; mapVersionId?: string }
+  | { view: 'pickRobotForMap'; mapVersionId: string }
 
 /**
  * Registered robots: the table answers "is it connected, is it ready on its map"; everything else about one robot
@@ -43,13 +46,15 @@ export default function TechnicalRobotsPage() {
   const [filter, setFilter] = useState<RobotFilter>('active')
   const showDeactivated = filter === 'deactivated'
   const [registering, setRegistering] = useState(false)
-  // `?robot=<id>` opens that robot's setup; with `&map=<version>` it opens the map step with that version chosen,
-  // so the map page and the POI and route forms can send someone straight to the one place a map is changed.
+  // `?robot=<id or code>` opens that robot's setup; with `&mapVersion=<version>` (or the older `&map=`) it opens the map
+  // dialog with that version chosen. With only `&mapVersion=<version>`, it opens the robot picker with that version chosen.
   const [searchParams, setSearchParams] = useSearchParams()
   const [dialog, setDialog] = useState<Dialog | null>(() => {
     const robotId = searchParams.get('robot')
-    const mapVersionId = searchParams.get('map') ?? undefined
-    return robotId ? { view: mapVersionId ? 'map' : 'detail', robotId, mapVersionId } : null
+    const mapVersionId = searchParams.get('mapVersion') ?? searchParams.get('map') ?? undefined
+    if (robotId) return { view: mapVersionId ? 'map' : 'detail', robotId, mapVersionId }
+    if (mapVersionId) return { view: 'pickRobotForMap', mapVersionId }
+    return null
   })
   // No realtime channel carries robot status: while a setup is open it refreshes every 5 s, so the MiniPC connecting
   // with its key (step 3) and the map loading (map section) show up without pressing Cập nhật trạng thái.
@@ -59,12 +64,14 @@ export default function TechnicalRobotsPage() {
   const [returnTo, setReturnTo] = useState(() => technicalReturnPath(searchParams.get('returnTo')))
   // The link has done its job once its dialog closes; left in the URL, a reload would open the map step again.
   const clearLink = () => {
-    if (!searchParams.has('robot') && !searchParams.has('map') && !searchParams.has('returnTo')) return
-    setSearchParams(current => { const next = new URLSearchParams(current); next.delete('robot'); next.delete('map'); next.delete('returnTo'); return next }, { replace: true })
+    if (!searchParams.has('robot') && !searchParams.has('map') && !searchParams.has('mapVersion') && !searchParams.has('returnTo')) return
+    setSearchParams(current => { const next = new URLSearchParams(current); next.delete('robot'); next.delete('map'); next.delete('mapVersion'); next.delete('returnTo'); return next }, { replace: true })
   }
-  // By id, so an open dialog follows refetches (row version, assignment, connection).
-  const selected = robots.data?.find(robot => robot.id === dialog?.robotId)
-  const showDetail = () => { clearLink(); setDialog(current => current && { view: 'detail', robotId: current.robotId }) }
+  // By id (or the code a link carried), so an open dialog follows refetches (row version, assignment, connection).
+  const selected = dialog && 'robotId' in dialog
+    ? (robots.data?.find(robot => robot.id === dialog.robotId) ?? robots.data?.find(robot => robot.robotCode === dialog.robotId))
+    : undefined
+  const showDetail = () => { clearLink(); setDialog(current => current && 'robotId' in current ? { view: 'detail', robotId: current.robotId } : null) }
   const closeDialog = () => { clearLink(); setReturnTo(null); setDialog(null) }
   const strip = selected && returnTo ? <ReturnStrip returnTo={returnTo} robot={selected} /> : undefined
   // Online robots first, sorted within what the filter kept; robots in the same connection state keep the server's order.
@@ -73,7 +80,7 @@ export default function TechnicalRobotsPage() {
 
   return (
     <TechnicalPage>
-      <PageHeader eyebrow="Giám sát" title="Robot" description="Đăng ký robot, cài Danh tính MiniPC, gán bản đồ và kiểm tra triển khai. Bấm Giám sát để xem số liệu của robot, Thiết lập để làm các bước còn thiếu."
+      <PageHeader eyebrow="Giám sát" title="Robot" description="Bấm Thiết lập ở robot cần dùng → mục Bản đồ để gán, bật dẫn đường và kiểm tra triển khai."
         action={<button type="button" className={buttonClass('primary')} onClick={() => setRegistering(true)}><Plus size={15} aria-hidden="true" />Đăng ký robot</button>} />
       {heldCount > 0 && !showDeactivated && <div className="mb-3"><Notice role="none" tone="warn">{heldCount} robot đang chờ kiểm tra tại chỗ sau khi Tour kết thúc sớm hoặc lệnh được đối soát. Đến bên robot, kiểm tra, rồi bấm Thiết lập để trả robot.</Notice></div>}
       <section className={techPanelClass} aria-label="Danh sách robot vật lý">
@@ -91,7 +98,7 @@ export default function TechnicalRobotsPage() {
                 <td className={techTable.td}>{robot.readiness ? <RobotReadinessCell robot={robot} mapText={mapLabelOf(robot.readiness.mapVersionId)} /> : <span className="text-[13px] text-[#5b6b7f]">-</span>}</td>
                 <td className={techTable.td}><div className="flex flex-wrap items-center gap-1 md:justify-end md:whitespace-nowrap">
                   <Link to={`/technical/monitoring?robot=${encodeURIComponent(robot.robotCode)}`} aria-label={`Giám sát ${robot.robotCode}`} className={techGhostButtonClass}>Giám sát</Link>
-                  <button type="button" aria-label={`Thiết lập ${robot.robotCode}`} className={techLineButtonClass} onClick={() => setDialog({ view: 'detail', robotId: robot.id })}>Thiết lập</button>
+                  <button type="button" aria-label={`Thiết lập · Bản đồ ${robot.robotCode}`} className={techLineButtonClass} onClick={() => setDialog({ view: 'detail', robotId: robot.id })}>Thiết lập · Bản đồ</button>
                 </div></td>
               </tr>)}
               {showDeactivated && !visibleRobots?.length && <tr><td colSpan={4}><EmptyState variant="empty" title="Không có robot ngừng sử dụng" /></td></tr>}
@@ -105,6 +112,7 @@ export default function TechnicalRobotsPage() {
       {selected && dialog?.view === 'detail' && <RobotDetailModal robot={selected} allRobots={robots.data} strip={strip} refreshing={robots.isFetching} onRefresh={() => void robots.refetch()} onAssignMap={() => setDialog({ view: 'map', robotId: selected.id })} onManageKey={() => setDialog({ view: 'credential', robotId: selected.id })} onClose={closeDialog} />}
       {selected && dialog?.view === 'credential' && <RobotCredentialPanel robotCode={selected.robotCode} step={SETUP_STEP.identity} runningTour={runsTour(selected) ? { name: selected.currentTourName } : null} onClose={showDetail} />}
       {selected && dialog?.view === 'map' && <RobotMapAssignmentModal robot={selected} strip={strip} otherRobots={robots.data ?? []} initialMapVersionId={dialog.mapVersionId} stepNote={`${SETUP_STEP.map} trong thiết lập.`} onClose={showDetail} />}
+      {dialog?.view === 'pickRobotForMap' && <RobotMapAssignmentModal otherRobots={robots.data ?? []} initialMapVersionId={dialog.mapVersionId} onAssigned={robotId => { clearLink(); setDialog({ view: 'detail', robotId }) }} onClose={closeDialog} />}
     </TechnicalPage>
   )
 }
@@ -178,27 +186,37 @@ function RegisterRobotModal({ open, onClose, onOpenSetup }: { open: boolean; onC
     register.mutate({ displayName: displayName.trim() }, { onSuccess: setRegistered })
   }
 
+  // Lucian #042: two steps in one dialog, the name and then the code the server allocated; the line fills as it moves on.
+  const steps = <WizardSteps label="Các bước đăng ký" steps={['Đặt tên', 'Nhận mã']} current={registered ? 1 : 0} />
   if (registered) {
     return <Modal open={open} title={robotRegistrationText.doneTitle} description={registered.displayName ? `Robot ${registered.displayName}.` : undefined} onClose={close}
       footer={<div className="flex justify-end gap-2"><button type="button" className={buttonClass('secondary')} onClick={close}>Đóng</button><button type="button" className={buttonClass('primary')} onClick={() => openSetup(registered.id)}>Mở thiết lập</button></div>}>
       <div className="space-y-3">
-        <section aria-label="Mã robot" className="flex flex-col items-center gap-2 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-4">
-          <p className="text-[12px] font-medium text-[#64748b]">Mã robot</p>
-          <p className="break-all font-mono text-[28px] font-semibold leading-tight text-[#0f172a]">{registered.robotCode}</p>
-          <CopyButton text={registered.robotCode} label="Sao chép mã" />
-        </section>
-        <p className="text-[13px] text-[#334155]">{robotRegistrationText.doneNext}</p>
+        {steps}
+        <WizardPane>
+          <div className="space-y-3">
+            <section aria-label="Mã robot" className="flex flex-col items-center gap-2 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-4">
+              <p className="text-[12px] font-medium text-[#64748b]">Mã robot</p>
+              <p className="break-all font-mono text-[28px] font-semibold leading-tight text-[#0f172a]">{registered.robotCode}</p>
+              <CopyButton text={registered.robotCode} label="Sao chép mã" />
+            </section>
+            <p className="text-[13px] text-[#334155]">{robotRegistrationText.doneNext}</p>
+          </div>
+        </WizardPane>
       </div>
     </Modal>
   }
 
   return <Modal open={open} title="Đăng ký robot" description="Tạo danh tính robot vật lý trong hệ thống." onClose={close}
     footer={<div className="flex justify-end gap-2"><button type="button" className={buttonClass('secondary')} onClick={close}>Quay lại</button><button type="submit" form="physical-robot-form" className={buttonClass('primary')} disabled={register.isPending || !displayName.trim()}>{register.isPending ? 'Đang đăng ký…' : 'Đăng ký robot'}</button></div>}>
-    <form id="physical-robot-form" className="space-y-3.5" onSubmit={submit}>
-      <p className="text-[13px] text-[#334155]">{robotRegistrationText.codeNote}</p>
-      <div><label className={labelClass} htmlFor="physical-robot-name">Tên robot</label><input id="physical-robot-name" className={`${inputClass} mt-1`} required maxLength={150} disabled={register.isPending} value={displayName} onChange={event => { setDisplayName(event.target.value); if (!register.isPending) register.reset() }} placeholder="Robot vỏ xanh" aria-describedby="physical-robot-name-hint" /><p id="physical-robot-name-hint" className="mt-1 text-xs text-[#64748b]">{robotNameHint}</p></div>
-      {register.error && <p role="alert" className="rounded-lg bg-[#fff1ef] px-3 py-2 text-[13px] font-semibold text-[#b23e31]">{errorText(register.error)}</p>}
-      <p className="text-[12.5px] leading-5 text-[#64748b]">Đăng ký tạo danh tính robot trong hệ thống. Thiết lập kết nối ROS 2 được thực hiện riêng trên robot.</p>
-    </form>
+    <div className="space-y-3.5">
+      {steps}
+      <form id="physical-robot-form" className="space-y-3.5" onSubmit={submit}>
+        <p className="text-[13px] text-[#334155]">{robotRegistrationText.codeNote}</p>
+        <div><label className={labelClass} htmlFor="physical-robot-name">Tên robot</label><input id="physical-robot-name" className={`${inputClass} mt-1`} required maxLength={150} disabled={register.isPending} value={displayName} onChange={event => { setDisplayName(event.target.value); if (!register.isPending) register.reset() }} placeholder="Robot vỏ xanh" aria-describedby="physical-robot-name-hint" /><p id="physical-robot-name-hint" className="mt-1 text-xs text-[#64748b]">{robotNameHint}</p></div>
+        {register.error && <p role="alert" className="rounded-lg bg-[#fff1ef] px-3 py-2 text-[13px] font-semibold text-[#b23e31]">{errorText(register.error)}</p>}
+        <p className="text-[12.5px] leading-5 text-[#64748b]">Đăng ký tạo danh tính robot trong hệ thống. Thiết lập kết nối ROS 2 được thực hiện riêng trên robot.</p>
+      </form>
+    </div>
   </Modal>
 }

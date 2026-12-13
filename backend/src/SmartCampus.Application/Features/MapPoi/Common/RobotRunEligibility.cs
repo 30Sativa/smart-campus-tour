@@ -44,7 +44,7 @@ public static class RobotRunEligibility
         $"Không có robot nào đã nạp bản đồ {mapAreaName} v{mapVersionNumber}.";
 
     public static string NavOffMessage(string mapAreaName, int mapVersionNumber) =>
-        $"Robot trên bản đồ {mapAreaName} v{mapVersionNumber} chưa bật Nav2.";
+        $"Robot trên bản đồ {mapAreaName} v{mapVersionNumber} chưa bật dẫn đường.";
 
     public static string BusyMessage(string mapAreaName, int mapVersionNumber) =>
         $"Robot trên bản đồ {mapAreaName} v{mapVersionNumber} đang bận thực hiện lệnh khác.";

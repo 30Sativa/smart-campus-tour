@@ -1,6 +1,7 @@
 import { useCallback } from 'react'
 import { useFpsGuard, useTwinCapability, useTwinPreference, type TwinCapability } from './device-capability'
-import { twinCalibrated } from './viewer-twin-model'
+import type { UploadedModelRef } from '../../digital-twin/use-uploaded-model'
+import { twinAvailable } from './viewer-twin-model'
 
 /**
  * Where the Viewer Twin goes (ADR-0091): on a capable device and a calibrated map the running Tour page can put the 3D
@@ -32,11 +33,11 @@ export type ViewerTwinMode = {
   onFrameDelta: (seconds: number) => void
 }
 
-export function useViewerTwinMode(tourId: string, mapKey: string | null | undefined): ViewerTwinMode {
+export function useViewerTwinMode(tourId: string, mapKey: string | null | undefined, model: UploadedModelRef | null = null): ViewerTwinMode {
   const capability = useTwinCapability()
   const [preference, setOpen] = useTwinPreference(tourId)
   const { tooSlow, onFrameDelta, reset } = useFpsGuard()
-  const placement = twinPlacement(capability, twinCalibrated(mapKey), tooSlow)
+  const placement = twinPlacement(capability, twinAvailable(mapKey, model), tooSlow)
   const open = placement === 'stage' && (capability === 'full' ? preference !== false : preference === true)
   const retry = useCallback(() => { reset(); setOpen(true) }, [reset, setOpen])
   return { capability, placement, open, setOpen, tooSlow, retry, onFrameDelta }

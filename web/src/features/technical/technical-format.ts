@@ -1,4 +1,4 @@
-import { ApiError, apiErrorDetail } from '../../api/client'
+import { ApiError, apiErrorDetail, apiServerErrorText } from '../../api/client'
 import { formatDateTime, formatDayMonth, formatTime } from '../../components/ui/date-time'
 import type { StatusTone } from '../../components/ui/status-tone'
 import type { BridgeVersionView, DeploymentCheck, MapVersion, MapVersionItem, PhysicalRobotConnectionStatus, PhysicalRobotOption, RobotCredentialView } from './api/technical'
@@ -117,14 +117,15 @@ export const deploymentStepText = {
 
 /** Step 4 in the words of the 08/12 brief: one on-site tick, PASS as the main button, FAIL as the secondary one. */
 export const deploymentFormText = {
+  subtitle: 'Ghi PASS ở đây là duyệt bản đồ: phiên bản này thành Đã kiểm và dùng được cho POI, Tour.',
   guide: 'Đứng cạnh robot, so vị trí thật với chấm robot trên bản đồ. Khớp thì tick và ghi PASS; lệch thì ghi FAIL kèm mô tả.',
-  tick: 'Robot đứng đúng vị trí trên bản đồ (đã đối chiếu tại chỗ)',
+  tick: 'Bản đồ sạch, đúng khu vực, và robot đứng đúng vị trí trên bản đồ (đã đối chiếu tại chỗ)',
   note: 'Ghi chú',
   failReason: 'Lý do FAIL',
   pass: 'Ghi PASS',
   fail: 'Ghi FAIL',
   /** The server needs a note; a PASS without one records what the tick confirmed. */
-  passNote: 'Đã đối chiếu tại chỗ: robot đứng đúng vị trí trên bản đồ.',
+  passNote: 'Đã đối chiếu tại chỗ: bản đồ sạch, đúng khu vực, và robot đứng đúng vị trí trên bản đồ.',
 }
 
 /** A robot running a Tour keeps its map, its activation and its key until the Tour ends (round 5, W2). */
@@ -160,7 +161,6 @@ export const setupText = {
   } as const,
   /** The two boxes of the setup dialog. */
   setupTitle: 'Thiết lập robot',
-  mapTitle: 'Bản đồ của robot',
   /** Step 3 while it is the step to do: what makes it done. */
   connectHintWaiting: 'Sau khi chạy robot fleet setup, dịch vụ Fleet trên MiniPC tự kết nối bằng khóa vừa cấp. Kết nối xong thì bước này tự đánh dấu.',
   /** Step 3 before a key exists. */
@@ -302,13 +302,19 @@ export const dispatchText = {
 /** Map management (1.7, 2.8, one-way assignment 05/12). */
 export const mapText = {
   usedByRobot: (name: string | null, code: string) => name ? `Robot đang dùng: ${name} (${code})` : `Robot đang dùng: ${code}`,
-  openRobotSetup: 'Mở thiết lập robot',
   /** Area title badge when no robot is assigned to any of its versions. */
   noRobotForArea: 'Chưa có robot',
   /** An area's header once a robot holds one of its versions. */
   areaAssigned: (robotCode: string, checked: boolean) => `Đã gán · ${robotCode} · ${checked ? 'đã kiểm' : 'chưa kiểm'}`,
-  noRobotUsingMap: 'Chưa robot nào dùng bản đồ này. Gán trong trang Robot → Thiết lập → Bản đồ của robot.',
+  noRobotUsingMap: 'Chưa robot nào dùng phiên bản này.',
+  uncheckedDetail: 'Chưa qua kiểm tra triển khai nên chưa dùng được cho POI và Tour. Hình sạch → Gán robot để kiểm. Bẩn → Tải .zip về sửa rồi Tải lên phiên bản đã sửa.',
+  downloadToEdit: 'Tải .zip về sửa',
+  assignToCheck: 'Gán robot để kiểm',
+  uploadEditedZip: 'Tải lên phiên bản đã sửa (.zip)',
+  downloadedToast: (fileName: string) => `Đã tải ${fileName}. Sửa xong, nén lại và bấm Tải lên phiên bản đã sửa.`,
+  areaHeldByRobot: (robot: string) => `${robot} đang giữ bản đồ của khu vực này. Gỡ gán trước khi ngừng sử dụng hoặc xóa khu vực.`,
   openRobotsPage: 'Mở trang Robot',
+  openRobotSetup: 'Mở thiết lập robot',
   download: 'Tải tệp bản đồ (.zip)',
   downloading: 'Đang tải…',
   checksumHint: 'So với sha256sum của tệp ZIP này trên MiniPC.',
@@ -350,9 +356,9 @@ export type MapCheckStatus = {
   checked: boolean
   /** Robot code of the latest PASS check, when known. */
   robotCode: string | null
-  /** Table and detail badge: "Đã kiểm · <robot>" or "Chưa kiểm" (or "Tệp không hợp lệ" when invalid). */
+  /** Table and detail badge: "Đã kiểm · <robot>" or "Chưa kiểm triển khai" (or "Tệp không hợp lệ" when invalid). */
   label: string
-  /** Version picker suffix: "(đã kiểm · <robot>)" or "(chưa kiểm)". */
+  /** Version picker suffix: "(đã kiểm · <robot>)" or "(chưa kiểm triển khai)". */
   suffix: string
   tone: StatusTone
 }
@@ -380,7 +386,7 @@ export function mapCheckStatus(
   }
   if (item.latestPassedDeployment !== undefined) {
     if (!item.latestPassedDeployment) {
-      return { checked: false, robotCode: null, label: 'Chưa kiểm', suffix: '(chưa kiểm)', tone: 'muted' }
+      return { checked: false, robotCode: null, label: 'Chưa kiểm triển khai', suffix: '(chưa kiểm triển khai)', tone: 'muted' }
     }
     const robotCode = item.latestPassedDeployment.robotCode || null
     return {
@@ -414,7 +420,7 @@ export function mapCheckStatus(
       tone: 'ok',
     }
   }
-  return { checked: false, robotCode: null, label: 'Chưa kiểm', suffix: '(chưa kiểm)', tone: 'muted' }
+  return { checked: false, robotCode: null, label: 'Chưa kiểm triển khai', suffix: '(chưa kiểm triển khai)', tone: 'muted' }
 }
 
 /**
@@ -422,6 +428,14 @@ export function mapCheckStatus(
  * "quét", "bản đồ đang dựng", "chưa kiểm", "đã kiểm" — never ROS names or approval/draft jargon.
  * Error codes are printed with their reason so a report to the robot team can quote them.
  */
+/** Cancelling a POI check run or a route test run: one sentence for both, only the name differs. */
+export const cancelRunText = {
+  title: (name: string) => `Hủy lần chạy thử ${name}?`,
+  description: (robotCode: string) => `Lệnh di chuyển trên ${robotCode} sẽ bị hủy. Bạn có thể chạy lại sau khi hủy.`,
+  confirm: 'Hủy lần chạy',
+  busy: 'Đang hủy…',
+} as const
+
 export const mappingText = {
   /** "Quét bằng robot" at the top of Bản đồ: creates a new area by scanning with a robot. */
   scanWithRobot: 'Quét bằng robot',
@@ -434,6 +448,7 @@ export const mappingText = {
   /** "Tải phiên bản mới" on an area: only the .zip, the area is the one pressed. */
   uploadVersionTitle: 'Tải phiên bản mới',
   uploadVersionNote: 'Bản đã chỉnh sửa từ phiên bản trước; thành phiên bản mới của khu vực này',
+  uploadVersionSubtitle: 'Phiên bản mới chưa robot nào dùng cho tới khi gán trong trang Robot.',
   zipHint: 'Gồm 1 tệp .yaml và 1 tệp .pgm ở gốc ZIP',
   uploadAction: 'Tải lên',
   uploadingAction: 'Đang tải…',
@@ -446,13 +461,15 @@ export const mappingText = {
   unassigning: 'Đang bỏ gán…',
   unassignTitle: (mapLabel: string, robotCode: string) => `Bỏ gán ${mapLabel} khỏi ${robotCode}?`,
   unassignDescription: 'Robot sẽ không nhận Tour cho tới khi gán và kiểm lại.',
+  /** Under a robot just unassigned in the scan popup that is still offline: the clear waits for it. */
+  unassignPending: 'Robot sẽ nhận lệnh bỏ gán khi kết nối lại',
   /** Beside a greyed robot's name in the scan picker; the other refusals use the server's sentence (MAPPING_START_BLOCK). */
   scanReason: {
     scanning: 'đang quét',
     in_tour: 'đang trong Tour',
     no_key: 'chưa cấp khóa',
     assigned: (mapLabel: string) => `đang gán bản đồ ${mapLabel}`,
-    offline: (since: string | null) => since ? `mất kết nối từ ${since}` : 'mất kết nối',
+    offline: (since: string | null) => since ? `mất kết nối từ ${since}` : 'chưa kết nối lần nào',
   },
   /** Beside a robot that can scan, from its last poll. The owner asked for "online" here. */
   online: (ago: string) => `online ${ago}`,
@@ -541,7 +558,9 @@ export const isRobotStartGateCode = (code: string) => code !== 'AREA_MAPPING' &&
 /** One sentence for the reason beside "Bắt đầu quét"; `lastPollAgo` fills the offline one, an unknown code is quoted. */
 export function mappingStartBlockText(code: string, lastPollAgo: string | null): string {
   if (code === 'ROBOT_OFFLINE') {
-    return `Robot mất kết nối${lastPollAgo ? ` (lần cuối ${lastPollAgo})` : ''}. Kiểm robot fleet status trên MiniPC.`
+    return lastPollAgo
+      ? `Robot mất kết nối (lần cuối ${lastPollAgo}). Kiểm robot fleet status trên MiniPC.`
+      : 'Robot chưa kết nối lần nào. Kiểm robot fleet status trên MiniPC.'
   }
   return MAPPING_START_BLOCK[code] ?? `Chưa bắt đầu quét được với robot này.${code === 'UNKNOWN' ? '' : ` Mã lỗi: ${code}.`}`
 }
@@ -590,6 +609,8 @@ export function robotRenameErrorText(error: unknown): string {
 }
 
 export function errorText(error: unknown) {
+  const server = apiServerErrorText(error)
+  if (server) return server
   const detail = apiErrorDetail(error)
   if (detail) return detail
   if (error instanceof ApiError && error.body) {
@@ -604,6 +625,9 @@ export function errorText(error: unknown) {
 /** A robot map assignment refused because the robot row changed since the dialog loaded it. */
 export const isStaleRobotMapAssignment = (error: unknown) =>
   ['ROBOT_MAP_ASSIGNMENT_STALE', 'STALE_VERSION'].includes(apiErrorCode(error) ?? '')
+
+/** Changing a robot to another version of the same area: the POIs and routes prepared on the old one stay there. */
+export const robotMapReviewText = (oldVersionNumber: number) => `POI và tuyến trên v${oldVersionNumber} sẽ cần xem lại.`
 
 export const robotMapReloadedText = {
   reloaded: 'Dữ liệu robot vừa thay đổi, đã tải lại. Bấm Lưu lần nữa.',

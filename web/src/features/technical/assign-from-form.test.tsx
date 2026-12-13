@@ -85,8 +85,8 @@ function renderAt(path: string) {
 async function expectAssignmentOpen() {
   expect(screen.getByTestId('location')).toHaveTextContent('/technical/robots?robot=robot-1&map=map-v1')
   const assignment = within(await screen.findByRole('dialog', { name: 'Bản đồ của amr_01' }))
-  await assignment.findByRole('option', { name: /Phiên bản 1/ })
-  expect(assignment.getByLabelText('Phiên bản bản đồ')).toHaveValue('map-v1')
+  // 11/12 (scene S3): the suggested version is the checked radio card.
+  expect(await assignment.findByRole('radio', { name: /^Phiên bản 1/ })).toHaveAttribute('aria-checked', 'true')
 }
 
 describe('assigning a robot from a POI check or route test form', () => {

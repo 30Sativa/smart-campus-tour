@@ -48,6 +48,10 @@ export type MappingSessionView = {
   rowVersion: string
   /** The note typed when cancelling (ADR-0092 contract: endNote). */
   endNote: string | null
+  /** Rule A2 (ADR-0099): true when scanning an area whose unchecked version was auto-unassigned to reassign after save. */
+  reassignRobotAfterSave?: boolean
+  replacedVersionNumber?: number | null
+  reassignedRobotCode?: string | null
 }
 
 /** A robot command as a scan shows it: the server's command state (PENDING, DELIVERED, ACCEPTED, FAILED...) and why it failed. */

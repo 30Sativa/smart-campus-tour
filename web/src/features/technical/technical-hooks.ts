@@ -3,7 +3,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { notify, type ToastInput } from '../../components/ui/toast-store'
 import { versionedRoutesApi } from '../administration/routes/versioned-api'
 import { tourKeys } from '../administration/tours/hooks'
-import { technicalApi, type MapVersionItem, type RobotCredentialSecret, type RobotCredentialView, type ReleaseRobotInspectionInput, type SetRobotDispatchInput } from './api/technical'
+import { technicalApi, type MapAreaRestoreResult, type MapVersionItem, type RobotCredentialSecret, type RobotCredentialView, type ReleaseRobotInspectionInput, type SetRobotDispatchInput } from './api/technical'
 import { routeRobotTestApi, type RouteRobotTestRunStatus, type RouteRobotTestRunView } from './api/technical'
 import { diagnosticsApi } from './api/diagnostics-api'
 import { mappingSessionsApi, type MappingSessionView } from './api/mapping-sessions'
@@ -88,8 +88,8 @@ export function useMapShortLabel() {
   }, [maps.data, duplicates])
 }
 
-export function usePhysicalRobots(enabled = true) {
-  return useQuery({ queryKey: keys.physicalRobots, queryFn: technicalApi.listPhysicalRobots, enabled })
+export function usePhysicalRobots(enabled = true, refetchInterval: number | false = false) {
+  return useQuery({ queryKey: keys.physicalRobots, queryFn: technicalApi.listPhysicalRobots, enabled, refetchInterval })
 }
 
 /** The robot page only; every picker uses usePhysicalRobots, which leaves deactivated robots out. */
@@ -252,10 +252,33 @@ function useTechnicalMutation<T, R>(run: (input: T) => Promise<R>, invalidate: r
 
 export function useUploadMap() {
   const duplicates = useDuplicateAreaNames()
-  return useTechnicalMutation(technicalApi.uploadMap, keys.maps, (input, map) => ({
-    title: `Đã lưu ${map ? mapShortLabel(map, duplicates) : input.package.name}`,
-    detail: 'Đã lưu phiên bản bản đồ (chưa kiểm). Gán cho robot và kiểm triển khai trước khi dùng.',
-  }), [['technical', 'map-areas']])
+  return useTechnicalMutation(technicalApi.uploadMap, keys.maps, (input, map) => {
+    if (map?.replacedVersionNumber != null && map?.reassignedRobotCode) {
+      return {
+        tone: 'info',
+        title: `v${map.versionNumber} đã thay v${map.replacedVersionNumber} (chưa kiểm). ${map.reassignedRobotCode} đang nạp v${map.versionNumber}.`,
+      }
+    }
+    return {
+      title: `Đã lưu ${map ? mapShortLabel(map, duplicates) : input.package.name}`,
+      detail: 'Đã lưu phiên bản bản đồ (chưa kiểm triển khai). Gán cho robot và kiểm triển khai trước khi dùng.',
+    }
+  }, [['technical', 'map-areas'], keys.physicalRobots])
+}
+
+/** ADR-0100: the version's 3D model and its fit; the Student view draws it from the next read. */
+export function useSaveMapVersionModel() {
+  return useTechnicalMutation(technicalApi.saveMapVersionModel, keys.maps, () => ({
+    title: 'Đã lưu mô hình 3D',
+    detail: 'Bản đồ 3D của các tour chạy trên phiên bản này dùng mô hình và cách khớp vừa lưu.',
+  }))
+}
+
+export function useRemoveMapVersionModel() {
+  return useTechnicalMutation(technicalApi.removeMapVersionModel, keys.maps, (_input, result) => ({
+    title: result.removed ? 'Đã gỡ mô hình 3D' : 'Phiên bản này không còn mô hình 3D',
+    detail: 'Bản đồ 3D của phiên bản này trở lại như trước khi tải mô hình lên.',
+  }))
 }
 
 /** Nothing is deleted: the version leaves every picker and keeps its history (ADR-0041). */
@@ -283,10 +306,30 @@ export const useRetireMapArea = () => useTechnicalMutation(technicalApi.retireMa
     : 'Khu vực không còn phiên bản nào đang dùng.',
 }), [['technical', 'map-areas'], ['technical', 'dashboard']])
 
-export const useRestoreMapArea = () => useTechnicalMutation(technicalApi.restoreMapArea, keys.maps, (area, result) => ({
-  title: `Đã khôi phục khu vực ${area.displayName}`,
-  detail: result.restoredVersion ? `Phiên bản ${result.restoredVersion.versionNumber} lại dùng được cho việc mới.` : 'Khu vực không có phiên bản nào đang ngừng.',
-}), [['technical', 'map-areas'], ['technical', 'dashboard']])
+export function formatMapAreaRestoreSummary(result: MapAreaRestoreResult): string {
+  if (result.summary?.trim()) return result.summary.trim()
+  const opened = result.restoredVersions?.length
+    ? result.restoredVersions
+    : result.restoredVersion ? [result.restoredVersion] : []
+  const skipped = result.skippedVersions ?? []
+  const openedText = opened.length ? opened.map(item => `v${item.versionNumber}`).join(', ') : null
+  const skippedText = skipped.length ? skipped.map(item => `v${item.versionNumber} (${item.reason})`).join(', ') : null
+  if (openedText && skippedText) return `đã mở: ${openedText}; bỏ qua: ${skippedText}`
+  if (openedText) return `đã mở: ${openedText}`
+  if (skippedText) return `đã mở: không có; bỏ qua: ${skippedText}`
+  return 'Khu vực không có phiên bản nào đang ngừng.'
+}
+
+export const useRestoreMapArea = () => useTechnicalMutation(technicalApi.restoreMapArea, keys.maps, (area, result) => {
+  const restoredCount = result.restoredVersions?.length ?? (result.restoredVersion ? 1 : 0)
+  const skippedCount = result.skippedVersions?.length ?? 0
+  return {
+    title: restoredCount === 0 && skippedCount > 0
+      ? `Chưa mở lại được phiên bản nào của ${area.displayName}`
+      : `Đã khôi phục khu vực ${area.displayName}`,
+    detail: formatMapAreaRestoreSummary(result),
+  }
+}, [['technical', 'map-areas'], ['technical', 'dashboard']])
 
 export const useDeleteMapArea = () => useTechnicalMutation(technicalApi.deleteMapArea, keys.maps, (area, result) => ({
   title: `Đã xóa khu vực ${area.displayName}`,
@@ -430,6 +473,17 @@ export function useSetRobotNav() {
       return refresh()
     },
     onError: () => refresh(),
+  })
+}
+
+export function useSetRobotInitialPose() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, x, y, yawDeg }: { id: string; robotCode: string; x: number; y: number; yawDeg: number }) =>
+      technicalApi.setRobotInitialPose(id, { x, y, yawDeg }),
+    onSuccess: () => Promise.all([
+      client.invalidateQueries({ queryKey: keys.physicalRobots }),
+    ]),
   })
 }
 

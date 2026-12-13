@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { apiClient, restoreAuthSession } from './client'
+import { apiClient, login, restoreAuthSession } from './client'
 import { useAuthStore } from '../stores/auth-store'
 
 const jsonResponse = (value: unknown, status = 200) =>
@@ -132,5 +132,56 @@ describe('API response bodies', () => {
     await expect(apiClient('/api/one')).rejects.toMatchObject({ name: 'AbortError' })
     expect(fetchMock).toHaveBeenCalledTimes(2)
     expect(useAuthStore.getState().user?.userId).toBe('other-user')
+  })
+
+  it('waits for an in-flight bootstrap refresh before posting login', async () => {
+    const order: string[] = []
+    let finishRefresh!: (response: Response) => void
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.endsWith('/api/auth/refresh')) {
+        order.push('refresh-start')
+        return new Promise<Response>(resolve => {
+          finishRefresh = response => {
+            order.push('refresh-end')
+            resolve(response)
+          }
+        })
+      }
+      order.push('login-start')
+      return Promise.resolve(jsonResponse({ accessToken: 'login-token', userId: 'user-1', username: 'staff', role: 'Staff' }))
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const bootstrap = restoreAuthSession().catch(() => {})
+    const loginPromise = login('staff', 'valid-password')
+    await Promise.resolve()
+    expect(order).toEqual(['refresh-start'])
+
+    finishRefresh(new Response(null, { status: 401 }))
+    await bootstrap
+    const result = await loginPromise
+
+    expect(order).toEqual(['refresh-start', 'refresh-end', 'login-start'])
+    expect(result.accessToken).toBe('login-token')
+  })
+
+  it('restores the session on reload using the refresh endpoint with credentials included', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(jsonResponse({
+      accessToken: 'reloaded-token',
+      userId: 'user-1',
+      username: 'staff',
+      role: 'Staff',
+    }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await restoreAuthSession()
+
+    expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining('/api/auth/refresh'), {
+      method: 'POST',
+      credentials: 'include',
+    })
+    expect(useAuthStore.getState().isAuthenticated).toBe(true)
+    expect(useAuthStore.getState().accessToken).toBe('reloaded-token')
   })
 })

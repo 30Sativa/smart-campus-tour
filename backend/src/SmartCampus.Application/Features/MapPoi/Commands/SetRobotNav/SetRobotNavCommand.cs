@@ -36,7 +36,7 @@ public sealed class SetRobotNavCommandHandler(
         RobotLifecycleRules.EnsureActive(robot);
 
         if (await poiCheckRuns.HasActiveMappingSessionAsync(robot.Id, ct))
-            throw new ConflictException("Robot đang quét bản đồ, không thể bật/tắt Nav2.", "NAV_MAPPING");
+            throw new ConflictException("Robot đang quét bản đồ, không thể bật/tắt dẫn đường.", "NAV_MAPPING");
 
         if (robot.AssignedMapVersionId is null || robot.RobotMapLoad?.LoadedMapVersionId != robot.AssignedMapVersionId)
             throw new ConflictException("Robot chưa nạp bản đồ đang được gán.", "NAV_NO_MAP");

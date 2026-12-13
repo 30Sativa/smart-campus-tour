@@ -88,7 +88,7 @@ export function largestDeviation(run: Pick<RouteRobotTestRunView, 'legs'>): numb
 /** Why the run cannot start, in Vietnamese. The server's sentence wins, except for POI_NOT_VERIFIED, whose POIs are listed below it. */
 export function routeTestBlockerText(code: string | null, message: string | null, mapLabel: string | null) {
   if (code === 'POI_NOT_VERIFIED') return 'Còn POI của tuyến chưa kiểm chứng đạt. Kiểm chứng các POI này trước khi chạy thử tuyến:'
-  if (message?.trim()) return message.trim()
+  if (message?.trim()) return message.trim().replace(/chưa bật Nav2/gi, 'chưa bật dẫn đường')
   switch (code) {
     case 'ROUTE_ALREADY_PASSED': return 'Phiên bản tuyến này đã đạt, không cần chạy thử lại.'
     case 'NO_READY_ROBOT': return `Chưa có robot sẵn sàng trên ${mapLabel ?? 'bản đồ của tuyến'}.`

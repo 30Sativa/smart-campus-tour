@@ -489,7 +489,13 @@ public sealed class SchemaV11Tests
         Assert.Equal(tourStart.AddMinutes(-15), tourDetail.Reservation.StartsAt);
         Assert.Equal(tourStart.AddMinutes(105), tourDetail.Reservation.EndsAt);
         Assert.Equal(estimated, tourDetail.Reservation.ExpectedDurationSeconds);
-        Assert.Equal(new[] { "Library", "Lab" }, (await scope.ServiceProvider.GetRequiredService<IStudentTourViewReader>().LoadAsync(tour.Id, default))!.Stops.Select(stop => stop.Name));
+        var studentView = (await scope.ServiceProvider.GetRequiredService<IStudentTourViewReader>().LoadAsync(tour.Id, default))!;
+        Assert.Equal(new[] { "Library", "Lab" }, studentView.Stops.Select(stop => stop.Name));
+        // ADR-0099: the versioned Tour carries its map version's image metadata and package.
+        Assert.Equal(map.PackageSha256, studentView.Map!.Sha256, ignoreCase: true);
+        var studentMap = await new EfStudentTourMapReader(scope.ServiceProvider.GetRequiredService<ApplicationDbContext>())
+            .FindMapPackageAsync(tour.Id, default);
+        Assert.NotNull(SmartCampus.Application.Features.MapPoi.MapPackageImage.ReadPgm(studentMap!.PackageBytes, studentMap.ImageFileName));
         await sender.Send(new CancelTourCommand(tour.Id, tourActor, new(Guid.NewGuid(), tourDetail.Tour.RowVersion, "Rescheduling")));
         Assert.NotNull((await sender.Send(new GetTourQuery(tour.Id))).Reservation!.ReleasedAt);
         Assert.NotEqual(Guid.Empty, (await sender.Send(new CreateTourCommand(tourActor, NewTour(tourStart)))).Id);
@@ -807,6 +813,12 @@ public sealed class SchemaV11Tests
         await db.ApplyFileAsync("upgrade-v1.32-to-v1.33-bridge-version.sql");
         await db.ApplyFileAsync("upgrade-v1.33-to-v1.34-route-robot-test.sql");
         await db.ApplyFileAsync("upgrade-v1.33-to-v1.34-route-robot-test.sql");
+        await db.ApplyFileAsync("upgrade-v1.34-to-v1.35-map-area-restore-version.sql");
+        await db.ApplyFileAsync("upgrade-v1.34-to-v1.35-map-area-restore-version.sql");
+        await db.ApplyFileAsync("upgrade-v1.35-to-v1.36-maps-flow-initial-pose.sql");
+        await db.ApplyFileAsync("upgrade-v1.35-to-v1.36-maps-flow-initial-pose.sql");
+        await db.ApplyFileAsync("upgrade-v1.36-to-v1.37-map-version-models.sql");
+        await db.ApplyFileAsync("upgrade-v1.36-to-v1.37-map-version-models.sql");
         await db.ApplyFileAsync("runtime-permissions.sql");
         await db.ApplyFileAsync("fleet-credential-provisioning-permissions.sql");
         await db.ExecuteAsync("ALTER ROLE campus_tour_app ADD MEMBER smartcampus_api;");
@@ -817,7 +829,10 @@ public sealed class SchemaV11Tests
         Assert.Equal(1, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.tables WHERE name='RosterEmailChangeRequests';"));
         Assert.Equal(1, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.columns WHERE object_id=OBJECT_ID(N'dbo.Pois') AND name='RowVersion';"));
         Assert.Equal(1, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.columns WHERE object_id=OBJECT_ID(N'dbo.RosterRows') AND name='ParticipationState';"));
-        Assert.Equal("1.34", await db.ScalarAsync<string>("SELECT CONVERT(nvarchar(32),value) FROM sys.extended_properties WHERE class=0 AND name=N'CampusTourSchemaVersion';"));
+        Assert.Equal("1.37", await db.ScalarAsync<string>("SELECT CONVERT(nvarchar(32),value) FROM sys.extended_properties WHERE class=0 AND name=N'CampusTourSchemaVersion';"));
+        Assert.Equal(1, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.columns WHERE object_id=OBJECT_ID(N'dbo.MapAreas') AND name='ActiveVersionIdAtRetire' AND is_nullable=1;"));
+        Assert.Equal(1, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.foreign_keys WHERE parent_object_id=OBJECT_ID(N'dbo.MapAreas') AND name=N'FK_MapAreas_ActiveVersionIdAtRetire' AND is_disabled=0 AND is_not_trusted=0;"));
+        Assert.Equal(1, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.indexes WHERE object_id=OBJECT_ID(N'dbo.MapVersionModels') AND name=N'UX_MapVersionModels_ActiveVersion' AND is_unique=1 AND has_filter=1;"));
         Assert.Equal(1, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.columns WHERE object_id=OBJECT_ID(N'dbo.PoiCheckRuns') AND name='PhotoRef' AND is_nullable=1;"));
         Assert.Equal(1, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.columns WHERE object_id=OBJECT_ID(N'dbo.RouteTestRuns') AND name='VerificationMethod' AND is_nullable=1;"));
         Assert.Equal(0, await db.ScalarAsync<int>("SELECT COUNT(*) FROM dbo.RouteTestRuns WHERE VerificationMethod IS NOT NULL;"));
@@ -1434,7 +1449,7 @@ public sealed class SchemaV11Tests
         Assert.Equal("1.34", await db.ScalarAsync<string>("SELECT CONVERT(nvarchar(32),value) FROM sys.extended_properties WHERE class=0 AND name=N'CampusTourSchemaVersion';"));
         Assert.Equal(bootstrapHash, await db.ScalarAsync<string>("SELECT CONVERT(nvarchar(64),value) FROM sys.extended_properties WHERE class=0 AND name=N'CampusTourBootstrapHash';"));
         Assert.Equal(robotsBefore, await db.ScalarAsync<string>(robots));
-        await using var snapshot = await TestDatabase.CreateAsync();
+        await using var snapshot = await TestDatabase.CreateAsync("snapshot-v1.34.sql");
         const string tables = "('PoiCheckRuns','RouteTestRuns','RouteRobotTestRuns','RouteRobotTestLegs','RobotLegEvidence')";
         var shapes = new[]
         {
@@ -1469,6 +1484,74 @@ public sealed class SchemaV11Tests
         await db.ExecuteAsync("EXEC sys.sp_addextendedproperty @name=N'CampusTourSchemaVersion', @value=N'1.34';");
         var error = await Assert.ThrowsAsync<SqlException>(() => db.ApplyFileAsync("upgrade-v1.33-to-v1.34-route-robot-test.sql"));
         Assert.Equal(51341, error.Number);
+    }
+
+    [SchemaV17Fact]
+    public async Task MapAreaRestoreVersionUpgrade_UpgradesV134ToV135_IsRerunnable_AndRejectsBadState()
+    {
+        await using var db = await TestDatabase.CreateAsync("snapshot-v1.34.sql");
+        await db.ExecuteAsync("EXEC sys.sp_addextendedproperty @name=N'CampusTourSchemaVersion', @value=N'1.34';");
+        await db.ApplyFileAsync("upgrade-v1.34-to-v1.35-map-area-restore-version.sql");
+        await db.ApplyFileAsync("upgrade-v1.34-to-v1.35-map-area-restore-version.sql");
+        Assert.Equal("1.35", await db.ScalarAsync<string>("SELECT CONVERT(nvarchar(32),value) FROM sys.extended_properties WHERE class=0 AND name=N'CampusTourSchemaVersion';"));
+        Assert.Equal(1, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.columns WHERE object_id=OBJECT_ID(N'dbo.MapAreas') AND name='ActiveVersionIdAtRetire' AND is_nullable=1;"));
+        Assert.Equal(1, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.foreign_keys WHERE parent_object_id=OBJECT_ID(N'dbo.MapAreas') AND name=N'FK_MapAreas_ActiveVersionIdAtRetire' AND is_disabled=0 AND is_not_trusted=0;"));
+
+        await using var wrongVersion = await TestDatabase.CreateAsync("snapshot-v1.33.sql");
+        await wrongVersion.ExecuteAsync("EXEC sys.sp_addextendedproperty @name=N'CampusTourSchemaVersion', @value=N'1.33';");
+        var wrongErr = await Assert.ThrowsAsync<SqlException>(() => wrongVersion.ApplyFileAsync("upgrade-v1.34-to-v1.35-map-area-restore-version.sql"));
+        Assert.Equal(51350, wrongErr.Number);
+
+        await using var missingColumn = await TestDatabase.CreateAsync("snapshot-v1.34.sql");
+        await missingColumn.ExecuteAsync("EXEC sys.sp_addextendedproperty @name=N'CampusTourSchemaVersion', @value=N'1.35';");
+        var missingErr = await Assert.ThrowsAsync<SqlException>(() => missingColumn.ApplyFileAsync("upgrade-v1.34-to-v1.35-map-area-restore-version.sql"));
+        Assert.Equal(51351, missingErr.Number);
+    }
+
+    [SchemaV17Fact]
+    public async Task MapVersionModelsUpgrade_UpgradesV136ToV137_IsRerunnable_AndRejectsBadState()
+    {
+        await using var db = await TestDatabase.CreateAsync("snapshot-v1.36.sql");
+        await db.ExecuteAsync("EXEC sys.sp_addextendedproperty @name=N'CampusTourSchemaVersion', @value=N'1.36';");
+        await db.ApplyFileAsync("upgrade-v1.36-to-v1.37-map-version-models.sql");
+        await db.ApplyFileAsync("upgrade-v1.36-to-v1.37-map-version-models.sql");
+        Assert.Equal("1.37", await db.ScalarAsync<string>("SELECT CONVERT(nvarchar(32),value) FROM sys.extended_properties WHERE class=0 AND name=N'CampusTourSchemaVersion';"));
+        Assert.Equal(4, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'dbo.MapVersionModels') AND is_disabled=0 AND is_not_trusted=0;"));
+        Assert.Equal(3, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.foreign_keys WHERE parent_object_id=OBJECT_ID(N'dbo.MapVersionModels') AND is_disabled=0 AND is_not_trusted=0;"));
+        Assert.Equal(1, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.indexes WHERE object_id=OBJECT_ID(N'dbo.MapVersionModels') AND name=N'UX_MapVersionModels_ActiveVersion' AND is_unique=1 AND has_filter=1;"));
+
+        await using var wrongVersion = await TestDatabase.CreateAsync("snapshot-v1.35.sql");
+        await wrongVersion.ExecuteAsync("EXEC sys.sp_addextendedproperty @name=N'CampusTourSchemaVersion', @value=N'1.35';");
+        var wrongErr = await Assert.ThrowsAsync<SqlException>(() => wrongVersion.ApplyFileAsync("upgrade-v1.36-to-v1.37-map-version-models.sql"));
+        Assert.Equal(51370, wrongErr.Number);
+
+        await using var missingTable = await TestDatabase.CreateAsync("snapshot-v1.36.sql");
+        await missingTable.ExecuteAsync("EXEC sys.sp_addextendedproperty @name=N'CampusTourSchemaVersion', @value=N'1.37';");
+        var missingErr = await Assert.ThrowsAsync<SqlException>(() => missingTable.ApplyFileAsync("upgrade-v1.36-to-v1.37-map-version-models.sql"));
+        Assert.Equal(51371, missingErr.Number);
+    }
+
+    [SchemaV17Fact]
+    public async Task MapVersionModelsSchema_EnforcesFitShape_SizeLimit_AndOneActiveModelPerVersion()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        // Constraint checks only: the map version foreign key is disabled for synthetic rows; seeded user Id(1) satisfies the uploader key.
+        await db.ExecuteAsync("ALTER TABLE dbo.MapVersionModels NOCHECK CONSTRAINT FK_MapVersionModels_MapVersionId;");
+        string Model(string id, string request, string fit = "'IDENTITY',0,1,0,0,NULL,NULL,NULL", string size = "1024", string url = "N'https://res.cloudinary.com/demo/image/upload/m.glb'") =>
+            $"INSERT dbo.MapVersionModels(Id,MapVersionId,ModelUrl,ModelSha256,SizeBytes,FitMethod,Theta,Scale,X0,Y0,LandmarksJson,MedianResidualMeters,MaxResidualMeters,UploadedByUserId,UploadRequestId,UploadedAt) VALUES('{id}','{Id(300)}',{url},HASHBYTES('SHA2_256','x'),{size},{fit},'{Id(1)}','{request}',SYSDATETIMEOFFSET());";
+        await db.ExecuteAsync(Model(Id(310), Id(320)));
+        await db.ExpectErrorAsync(2601, Model(Id(311), Id(321)));
+        await db.ExecuteAsync($"UPDATE dbo.MapVersionModels SET RemovedAt=SYSDATETIMEOFFSET(), RemovedByUserId='{Id(1)}' WHERE Id='{Id(310)}';");
+        await db.ExpectErrorAsync(2627, Model(Id(312), Id(320)));
+        await db.ExecuteAsync(Model(Id(313), Id(322), "'LANDMARKS',0.5,1.02,1.5,-2,N'[]',0.05,0.1"));
+        await db.ExpectErrorAsync(547, $"UPDATE dbo.MapVersionModels SET RemovedAt=SYSDATETIMEOFFSET() WHERE Id='{Id(313)}';");
+        await db.ExecuteAsync($"UPDATE dbo.MapVersionModels SET RemovedAt=SYSDATETIMEOFFSET(), RemovedByUserId='{Id(1)}' WHERE Id='{Id(313)}';");
+        await db.ExpectErrorAsync(547, Model(Id(314), Id(323), "'LANDMARKS',0,1,0,0,NULL,NULL,NULL"));
+        await db.ExpectErrorAsync(547, Model(Id(315), Id(324), "'IDENTITY',0,1,0,0,N'[]',0.05,0.1"));
+        await db.ExpectErrorAsync(547, Model(Id(316), Id(325), "'LANDMARKS',0,1,0,0,N'[]',0.2,0.1"));
+        await db.ExpectErrorAsync(547, Model(Id(317), Id(326), "'IDENTITY',0,0,0,0,NULL,NULL,NULL"));
+        await db.ExpectErrorAsync(547, Model(Id(318), Id(327), size: "10485761"));
+        await db.ExpectErrorAsync(547, Model(Id(319), Id(328), url: "N'http://res.cloudinary.com/demo/image/upload/m.glb'"));
     }
 
     [SchemaV17Fact]
@@ -2209,7 +2292,7 @@ public sealed class SchemaV11Tests
         public string ConnectionString => settings.ConnectionString;
         private bool created;
 
-        public static async Task<TestDatabase> CreateAsync(string snapshot = "snapshot-v1.34.sql")
+        public static async Task<TestDatabase> CreateAsync(string snapshot = "snapshot-v1.37.sql")
         {
             var db = new TestDatabase();
             var watch = System.Diagnostics.Stopwatch.StartNew();

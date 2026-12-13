@@ -14,7 +14,7 @@ import {
   runStatusBadge, runSummaryText, sortedLegs,
 } from './route-robot-test'
 import { ToneBadge } from './TechnicalUi'
-import { apiErrorCode, errorText } from './technical-format'
+import { apiErrorCode, cancelRunText, errorText } from './technical-format'
 import {
   isOpenRouteTestRun, useCancelRouteRobotTestRun, useMapVersions, usePhysicalRobots, useRouteLegEvidence, useRouteRobotTestRun,
   useRouteRobotTestRuns, useStartRouteRobotTestRun,
@@ -31,8 +31,9 @@ const smallTh = 'px-3 py-2 font-medium'
  * arrival. Start (or why not), the run in progress as a point sequence, the runs so far, and how often each leg was
  * driven within the threshold. Nothing here is ticked or typed by a person.
  * `showLegEvidence` is off where the page already draws those counts itself, as the passed route's journey does.
+ * `readOnly` is on for a retired area: the runs stay readable, nothing can be started or cancelled.
  */
-export function RouteRobotTestPanel({ route, showLegEvidence = true }: { route: PanelRoute; showLegEvidence?: boolean }) {
+export function RouteRobotTestPanel({ route, showLegEvidence = true, readOnly = false }: { route: PanelRoute; showLegEvidence?: boolean; readOnly?: boolean }) {
   const view = useRouteRobotTestRuns(route.revisionId)
   const evidence = useRouteLegEvidence(route.revisionId)
   const start = useStartRouteRobotTestRun(route.revisionId)
@@ -62,7 +63,7 @@ export function RouteRobotTestPanel({ route, showLegEvidence = true }: { route: 
       : null
   // Only a revision not yet PASS is run; a PASS kept from the old measurement may still be re-run if the server allows it.
   // A run that just passed is the PASS, even before the route lists are read again.
-  const showStart = Boolean(data) && !running && latest?.status !== 'Passed' && (route.verificationStatus !== 'PASS' || Boolean(data?.canStart))
+  const showStart = !readOnly && Boolean(data) && !running && latest?.status !== 'Passed' && (route.verificationStatus !== 'PASS' || Boolean(data?.canStart))
   const startLabel = latest ? 'Chạy lại' : 'Chạy thử tuyến'
 
   // A passed revision with nothing driven yet has nothing to show here.
@@ -100,8 +101,8 @@ export function RouteRobotTestPanel({ route, showLegEvidence = true }: { route: 
             <RouteTestMap route={route} run={latest} robotCode={latest?.robotCode ?? data.readyRobotCode} running={running} />
           </section>
           <div className="space-y-3">
-            {latest && <RunBlock run={latest} cancelBusy={cancel.isPending} onCancel={() => { cancel.reset(); setCancelling(latest) }} />}
-            {running && cancel.isError && !cancelling && <p role="alert" className="text-xs font-semibold text-[#b23e31]">{errorText(cancel.error)}</p>}
+            {latest && <RunBlock run={latest} cancelBusy={cancel.isPending} onCancel={readOnly ? undefined : () => { cancel.reset(); setCancelling(latest) }} />}
+            {!readOnly && running && cancel.isError && !cancelling && <p role="alert" className="text-xs font-semibold text-[#b23e31]">{errorText(cancel.error)}</p>}
           </div>
         </div>}
 
@@ -110,15 +111,15 @@ export function RouteRobotTestPanel({ route, showLegEvidence = true }: { route: 
         {showLegEvidence && evidenceLegs.length > 0 && <LegEvidence legs={evidenceLegs} />}
       </div>
 
-      {cancelling && <ConfirmationDialog
+      {!readOnly && cancelling && <ConfirmationDialog
         open
         tone="danger"
         withReason={false}
-        title={`Hủy lần chạy thử ${route.name}?`}
-        description={`${cancelling.robotCode} sẽ bỏ lệnh chạy thử đang chạy. Có thể chạy lại sau khi hủy.`}
-        confirmLabel="Hủy lần chạy"
+        title={cancelRunText.title(route.name)}
+        description={cancelRunText.description(cancelling.robotCode)}
+        confirmLabel={cancelRunText.confirm}
         busy={cancel.isPending}
-        busyLabel="Đang hủy…"
+        busyLabel={cancelRunText.busy}
         error={cancel.isError ? errorText(cancel.error) : undefined}
         onConfirm={() => cancel.mutate(cancelling.id, { onSuccess: () => setCancelling(null) })}
         onCancel={() => { setCancelling(null); cancel.reset() }}
@@ -161,7 +162,7 @@ function NoReadyRobotHelp({ mapVersionId, returnTo }: { mapVersionId: string; re
 }
 
 /** The newest run: one summary line, the point sequence with each leg's state, and Hủy while the robot is on it. */
-function RunBlock({ run, cancelBusy, onCancel }: { run: RouteRobotTestRunView; cancelBusy: boolean; onCancel: () => void }) {
+function RunBlock({ run, cancelBusy, onCancel }: { run: RouteRobotTestRunView; cancelBusy: boolean; onCancel?: () => void }) {
   const open = isOpenRouteTestRun(run.status)
   const summaryTone = run.status === 'Passed' ? 'text-[#166534]' : run.status === 'Failed' || run.status === 'TimedOut' ? 'text-[#b23e31]' : open ? 'text-[#1d4ed8]' : 'text-[#475569]'
   return (
@@ -174,7 +175,7 @@ function RunBlock({ run, cancelBusy, onCancel }: { run: RouteRobotTestRunView; c
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p role="status" className={`min-w-0 text-[13.5px] font-semibold ${summaryTone}`}>{runSummaryText(run)}</p>
-        {open && <button type="button" className={buttonClass('danger', 'sm')} disabled={cancelBusy} onClick={onCancel}>Hủy</button>}
+        {open && onCancel && <button type="button" className={buttonClass('danger', 'sm')} disabled={cancelBusy} onClick={onCancel}>Hủy</button>}
       </div>
       <PointSequence run={run} />
     </section>

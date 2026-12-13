@@ -3,7 +3,7 @@ import { Link, Outlet, useLocation } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { repQueryKeys } from './representative-hooks'
 import { useRepresentativeTourSync } from './representative-tour-sync'
-import { useLogout } from '../../auth/use-logout'
+import { useLogout, useLogoutAll } from '../../auth/use-logout'
 import { roleLabel } from '../../auth/roles'
 import { useMyAvatarUrl } from '../account/hooks'
 import { useAuthStore } from '../../stores/auth-store'
@@ -27,7 +27,9 @@ export default function RepresentativeShell() {
   const user = useAuthStore(state => state.user)
   const avatarUrl = useMyAvatarUrl(!!user)
   const logout = useLogout()
+  const logoutAll = useLogoutAll()
   const handleLogout = useCallback(() => { void logout() }, [logout])
+  const handleLogoutAll = useCallback(() => { void logoutAll() }, [logoutAll])
   const queryClient = useQueryClient()
   useEffect(() => {
     function clearOwner(owner: string | undefined) {
@@ -82,7 +84,7 @@ export default function RepresentativeShell() {
           </nav>
           <div className="rep-shell-account">
             <RepBell />
-            <ConsoleAccountMenu avatarUrl={avatarUrl} name={user?.username || 'Đại diện'} role={roleLabel(user?.role ?? 'Representative')} profilePath="/dai-dien/ho-so" profileCurrent={location.pathname.startsWith('/dai-dien/ho-so')} onLogout={handleLogout} />
+            <ConsoleAccountMenu avatarUrl={avatarUrl} name={user?.username || 'Đại diện'} role={roleLabel(user?.role ?? 'Representative')} profilePath="/dai-dien/ho-so" profileCurrent={location.pathname.startsWith('/dai-dien/ho-so')} onLogout={handleLogout} onLogoutAll={handleLogoutAll} />
           </div>
         </div>
       </header>

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ApiError, apiClient } from '../../../api/client'
+import { ApiError, apiClient, apiServerErrorText } from '../../../api/client'
 import type { ApiResponse } from '../../../api/contracts/shared'
 import type { TourShiftBlock, TourShifts } from '../tours/types'
 
@@ -32,6 +32,8 @@ export function useRemoveScheduleBlock() {
 /** Why a change was refused, in words; `tours` names each Tour still in the way of SHIFT_HAS_TOURS. */
 export function scheduleBlockError(error: unknown): { message: string; tours: string[] } {
   if (!(error instanceof ApiError)) return { message: 'Không thể kết nối máy chủ. Hãy thử lại.', tours: [] }
+  const server = apiServerErrorText(error)
+  if (server) return { message: server, tours: [] }
   if (error.status === 401) return { message: 'Phiên đăng nhập hết hạn. Hãy đăng nhập lại.', tours: [] }
   if (error.status === 403) return { message: 'Chỉ Admin mới khoá được lịch.', tours: [] }
   let body: { message?: unknown; errors?: { blockers?: Array<{ message?: unknown }> } } = {}

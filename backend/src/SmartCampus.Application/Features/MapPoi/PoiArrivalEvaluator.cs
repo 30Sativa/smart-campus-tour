@@ -56,17 +56,10 @@ public static class PoiArrivalEvaluator
     }
 
     /// <summary>
-    /// "Lệch 0,18 m / 37° (ngưỡng 0,50 m)": the measured error first, so a technician reads what happened, then the limit.
-    /// At 180° the heading is not checked (ADR-0095) and only recorded, so the limit names metres alone.
+    /// Distance-only failure message, e.g. "Sai số vị trí 0,28 m (ngưỡng 0,70 m)": heading is recorded but not judged (ADR-0095).
     /// </summary>
-    public static string DeviationMessage(double distanceErrorM, double yawErrorDeg, FleetCommandSettings settings)
-    {
-        var measured = $"Lệch {Number(distanceErrorM, "0.00")} m / {Number(yawErrorDeg, "0")}°";
-        var limit = settings.ArrivalToleranceDegrees >= 180.0
-            ? $"ngưỡng {Number(settings.ArrivalToleranceMeters, "0.00")} m"
-            : $"ngưỡng {Number(settings.ArrivalToleranceMeters, "0.00")} m / {Number(settings.ArrivalToleranceDegrees, "0")}°";
-        return $"{measured} ({limit})";
-    }
+    public static string DeviationMessage(double distanceErrorM, double yawErrorDeg, FleetCommandSettings settings) =>
+        $"Sai số vị trí {Number(distanceErrorM, "0.00")} m (ngưỡng {Number(settings.ArrivalToleranceMeters, "0.00")} m)";
 
     // Vietnamese decimal comma without relying on ICU culture data being present in the container.
     private static string Number(double value, string format) =>

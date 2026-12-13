@@ -33,7 +33,7 @@ export const runningTourLine = (robot: PhysicalRobotOption) =>
   runsTour(robot) ? runningTourText.blocked(robot.currentTourName) : null
 
 // Where the key and map dialogs sit in the setup dialog, said at their top so the setup keeps its place.
-export const SETUP_STEP = { identity: 'Bước 2/3', map: 'Mục Bản đồ của robot' } as const
+export const SETUP_STEP = { identity: 'Bước 2/5', map: 'Bước 4/5' } as const
 export const SETUP_REFRESH_MS = 5000
 
 /** The assigned map's ZIP and its SHA256, lowercase as the robot reports it. */

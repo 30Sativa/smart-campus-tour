@@ -28,6 +28,25 @@ public sealed class EfStudentTourViewReader(ApplicationDbContext context) : IStu
                     : t.LastArrivedRouteStopId != null ? t.LastArrivedRouteStop!.PoiId : null,
                 // ADR-0091: the map the stop poses are in, read in the same query.
                 MapKey = t.RouteRevisionId != null ? t.RouteRevision!.MapVersion.MapKey : t.ActiveRoute.MapKey,
+                // ADR-0099: the scanned image metadata of that map version; a legacy Tour has none.
+                Map = t.RouteRevisionId == null ? null : new
+                {
+                    t.RouteRevision!.MapVersion.ImageWidth,
+                    t.RouteRevision!.MapVersion.ImageHeight,
+                    t.RouteRevision!.MapVersion.Resolution,
+                    t.RouteRevision!.MapVersion.OriginX,
+                    t.RouteRevision!.MapVersion.OriginY,
+                    t.RouteRevision!.MapVersion.OriginYaw,
+                    t.RouteRevision!.MapVersion.Negate,
+                    t.RouteRevision!.MapVersion.OccupiedThreshold,
+                    t.RouteRevision!.MapVersion.FreeThreshold,
+                    t.RouteRevision!.MapVersion.PackageSha256,
+                },
+                // ADR-0100: the active uploaded 3D model of that map version, if any.
+                Model = t.RouteRevisionId == null ? null : t.RouteRevision!.MapVersion.Models
+                    .Where(model => model.RemovedAt == null)
+                    .Select(model => new { model.ModelUrl, model.Theta, model.Scale, model.X0, model.Y0 })
+                    .FirstOrDefault(),
             })
             .SingleOrDefaultAsync(ct);
         if (tour is null) return null;
@@ -50,7 +69,12 @@ public sealed class EfStudentTourViewReader(ApplicationDbContext context) : IStu
             .Select(e => new { e.EventType, e.OccurredAt }).FirstOrDefaultAsync(ct);
         var arrivedAt = await TourArrivalReads.ArrivedAtAsync(context, tourId, tour.CurrentStopVisitId, ct);
         return new StudentTourViewData(tour.State, tour.CurrentStep, tour.OperationalStatus, tour.IsHeld,
-            tour.CurrentPoiId, tour.LastArrivedPoiId, stops, video?.EventType, video?.OccurredAt, arrivedAt, tour.MapKey);
+            tour.CurrentPoiId, tour.LastArrivedPoiId, stops, video?.EventType, video?.OccurredAt, arrivedAt, tour.MapKey,
+            tour.Map is { } map
+                ? new StudentTourMap(map.ImageWidth, map.ImageHeight, map.Resolution, map.OriginX, map.OriginY, map.OriginYaw,
+                    map.Negate, map.OccupiedThreshold, map.FreeThreshold, Convert.ToHexString(map.PackageSha256).ToLowerInvariant())
+                : null,
+            tour.Model is { } model ? new StudentTourModel(model.ModelUrl, model.Theta, model.Scale, model.X0, model.Y0) : null);
     }
 
     /// <summary>

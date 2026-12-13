@@ -20,9 +20,14 @@
    the three ADR-0041 columns and a `MAP_VERSION_RETIRED` audit each), plus one `MAP_AREA_RETIRED` audit. Unlike the
    single-version retire it does not wait for pending POI/route reviews: the owner's rule names robots and Tours only.
    An area with no active version answers `retiredVersionCount: 0` and writes nothing. No new version state.
-2. **Khôi phục:** `PUT /api/technical/map-areas/{id}/restore` reopens the newest retired version (highest version
-   number) exactly as the single-version reopen does (shared `MapRetirement.ApplyReopenAsync`, `MAP_PACKAGE_DUPLICATE`
-   included) and audits `MAP_AREA_RESTORED`. Other retired versions are reopened one by one as before.
+2. **Khôi phục:** `PUT /api/technical/map-areas/{id}/restore` (updated 2026-12-11, schema v1.35) remembers the version
+   that was active when the whole area was retired (`dbo.MapAreas.ActiveVersionIdAtRetire`, FK to `dbo.MapVersions(Id)`,
+   cleared on restore and before deleting an empty area). Restore tries that remembered version first (when absent or not
+   retired, the newest retired version descending by version number). Any version that cannot reopen because another
+   active version carries the same package checksum is skipped instead of failing the whole area with 409; restore
+   returns HTTP 200 with `restoredVersion`, `restoredVersions`, `skippedVersions`, and a Vietnamese `summary` such as
+   `"đã mở: v1; bỏ qua: v2 (trùng gói Betea · v1)"` (or `"đã mở: không có; bỏ qua: ..."` when none could reopen), and
+   audits `MAP_AREA_RESTORED`. Other retired versions can still be reopened one by one.
 3. **Xóa khu vực:** `DELETE /api/technical/map-areas/{id}` only when nothing refers to the area, counted in SQL in the
    handler under the area lock and every version's map-preparation lock (not from a flag):
    map assignment ever (a robot holding the area or a version now, any `LoadMap` command for a version, a reported

@@ -17,6 +17,7 @@ public sealed class MappingSessionLifecycle(IMappingSessionRepository sessions, 
     MappingEventQueue events)
 {
     public const string ResultSessionMismatchCode = "RESULT_CONFLICT";
+    public static readonly TimeSpan UnloadWaitTimeout = TimeSpan.FromSeconds(60);
 
     /// <summary>
     /// "robot map" is up once StartMapping ARRIVED, until a StopMapping of the session got a terminal answer from the robot
@@ -39,6 +40,40 @@ public sealed class MappingSessionLifecycle(IMappingSessionRepository sessions, 
 
     /// <summary>The robot's RUNNING/SAVING session, if any (ADR-0092 decision 2: the robot is MAPPING).</summary>
     public Task<MappingSession?> FindActiveForRobotAsync(Guid robotId, CancellationToken ct) => sessions.FindActiveForRobotAsync(robotId, ct);
+
+    /// <summary>
+    /// Rule A2 (ADR-0099): if the robot has a RUNNING mapping session waiting for its auto-unload (StartCommandId == null),
+    /// queue StartMapping once the unload LoadMap has closed OR after <see cref="UnloadWaitTimeout"/> (60 s).
+    /// Returns true when StartMapping was queued now. Caller holds <see cref="LockRobotAsync"/>.
+    /// </summary>
+    public async Task<bool> EnsureStartAfterUnloadAsync(Guid robotId, DateTimeOffset now, CancellationToken ct)
+    {
+        var session = await sessions.LockActiveForRobotAsync(robotId, ct);
+        if (session is null || session.State != MappingSessionStates.Running || session.StartCommandId is not null)
+            return false;
+
+        await sessions.FlushAsync(ct);
+        var openCommands = await sessions.LockOpenPrimaryCommandsAsync(robotId, ct);
+        var openUnload = openCommands.FirstOrDefault(c => c.Kind == RobotCommandKinds.LoadMap && c.MapVersionId is null && c.IsOpen);
+        if (openUnload is not null)
+        {
+            if (now - session.StartedAt < UnloadWaitTimeout)
+                return false;
+            openUnload.CancelSuperseded(now, "UNLOAD_TIMEOUT");
+            await sessions.FlushAsync(ct);
+        }
+
+        if (openCommands.Any(c => c.IsOpen && c.Id != openUnload?.Id))
+            return false;
+
+        var start = RobotCommand.StartMapping(robotId, session.Id, now, session.StartedByUserId);
+        sessions.Add(start);
+        await sessions.FlushAsync(ct);
+        session.StartCommandId = start.Id;
+        await sessions.FlushAsync(ct);
+        events.SessionUpdated(session.Id, session.State);
+        return true;
+    }
 
     public async Task<MappingCommandWire?> WireAsync(RobotCommand command, CancellationToken ct)
     {
@@ -136,6 +171,19 @@ public sealed class MappingSessionLifecycle(IMappingSessionRepository sessions, 
         if (session.IsActive)
         {
             // StartMapping ARRIVED: the robot is scanning; StopMapping ARRIVED before its package: the sweeper waits for it.
+            events.SessionUpdated(session.Id, session.State);
+            return;
+        }
+        if (session.State == MappingSessionStates.Completed && session.ReassignRobotAfterSave && session.ResultMapVersionId is not null)
+        {
+            await sessions.FlushAsync(ct);
+            if ((await sessions.LockOpenPrimaryCommandsAsync(session.RobotId, ct)).All(c => !c.IsOpen))
+            {
+                var read = await sessions.ReadAsync(session.Id, ct);
+                if (read?.ResultMapVersion is { } resultVersion && read.Robot?.AssignedMapVersionId == resultVersion.Id)
+                    sessions.Add(RobotCommand.LoadMap(session.RobotId, resultVersion.Id, resultVersion.MapKey,
+                        resultVersion.FrameId, resultVersion.PackageSha256, now, session.StartedByUserId));
+            }
             events.SessionUpdated(session.Id, session.State);
             return;
         }

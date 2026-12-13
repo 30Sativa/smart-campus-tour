@@ -122,6 +122,21 @@ function parsePgm(bytes: Uint8Array, metadata: RosMapMetadata): Omit<VersionedMa
   return { width, height, resolution: metadata.resolution, origin: metadata.origin, pixels }
 }
 
+/** ADR-0099: the thresholds of a map version, for a bare PGM served without its YAML (the Viewer map). */
+export type MapPgmSettings = {
+  resolution: number
+  origin: [number, number, number]
+  negate: boolean
+  occupiedThreshold: number
+  freeThreshold: number
+}
+
+/** Reads a bare PGM with its map version's settings into the same raster as an uploaded package. */
+export function parseMapPgm(bytes: Uint8Array, settings: MapPgmSettings): Omit<VersionedMapRaster, 'frameId' | 'imageSha256' | 'sourceYaml'> {
+  return parsePgm(bytes, { image: '', mode: 'trinary', resolution: settings.resolution, origin: settings.origin,
+    negate: settings.negate ? 1 : 0, occupied_thresh: settings.occupiedThreshold, free_thresh: settings.freeThreshold })
+}
+
 export async function parseVersionedMapPackage(input: ArrayBuffer, expectedImageFileName: string): Promise<VersionedMapRaster> {
   if (input.byteLength <= 0 || input.byteLength > MAX_PACKAGE_BYTES) return fail('Gói map vượt kích thước được hỗ trợ.')
   let entries: Record<string, Uint8Array>

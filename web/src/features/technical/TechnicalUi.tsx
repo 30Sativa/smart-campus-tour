@@ -1,10 +1,11 @@
 import { createContext, useContext, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
-import { Check, ChevronDown, Eye, type LucideIcon } from 'lucide-react'
+import { ChevronDown, Eye, type LucideIcon } from 'lucide-react'
 import { Link } from 'react-router'
 import { toneClass, type StatusTone } from '../../components/ui/status-tone'
 import { buttonClass } from '../../components/ui/ui-classes'
 import { prefersReducedMotion, revealPage, useSlidingMarker } from './technical-motion'
+import { CheckCircle, ProgressRing } from './TechnicalDialogParts'
 
 export function TechnicalPage({ children }: { children: ReactNode }) {
   const contentRef = useRef<HTMLDivElement>(null)
@@ -282,12 +283,15 @@ export function SetupSteps({ title, steps, current, currentTitled = false, note,
   const complete = doneCount === steps.length
   return (
     <section aria-label={title} className="rounded-xl border border-[#e2e8f0] p-3.5">
-      <div className="flex items-center justify-between gap-2">
-        <h3 className="text-[13px] font-semibold text-[#0f172a]">{title}</h3>
-        <span className={`text-xs font-semibold ${complete ? 'text-[#166534]' : 'text-[#64748b]'}`}>{complete ? `Đã thiết lập xong (${doneCount}/${steps.length})` : `${doneCount}/${steps.length} bước`}</span>
+      <div className="flex items-center gap-3">
+        <ProgressRing done={doneCount} total={steps.length} />
+        <div className="min-w-0 flex-1">
+          <h3 className="text-[13.5px] font-semibold text-[#0f172a]">{title}</h3>
+          <span className={`text-xs font-semibold ${complete ? 'text-[#166534]' : 'text-[#64748b]'}`}>{complete ? `Đã thiết lập xong (${doneCount}/${steps.length})` : `${doneCount}/${steps.length} bước`}</span>
+        </div>
       </div>
       {note && <div className="mt-2.5">{note}</div>}
-      <ol className="mt-2.5 space-y-2">
+      <ol className="mt-2.5 space-y-1.5">
         {steps.map((step, index) => {
           const isCurrent = index === current
           // Not done and after the step to do (or nothing is next yet): it waits for the step before it, unless marked openable early.
@@ -296,19 +300,20 @@ export function SetupSteps({ title, steps, current, currentTitled = false, note,
           const open = isCurrent || (canOpen && opened.has(index))
           const bodyId = `${uid}-step-${index}`
           return (
-            <li key={step.label} aria-current={isCurrent ? 'step' : undefined} className={`rounded-lg px-2.5 py-2 ${isCurrent ? 'bg-[#eff6ff]' : ''}`}>
+            <li key={step.label} aria-current={isCurrent ? 'step' : undefined} className={`rounded-xl px-2.5 py-2 transition-colors duration-300 motion-reduce:transition-none ${isCurrent ? 'bg-[#eff6ff] shadow-[inset_0_0_0_1px_#cfe2f1]' : ''}`}>
               <section aria-label={step.label} className="flex gap-2.5">
-                <span aria-hidden="true" className={`grid size-6 shrink-0 place-items-center rounded-full text-xs font-bold ${step.done ? 'bg-[#dcfce7] text-[#166534]' : isCurrent ? 'bg-[#2d719e] text-white' : 'bg-[#f1f5f9] text-[#64748b]'}`}>{step.done ? <Check size={13} /> : index + 1}</span>
+                <CheckCircle state={step.done ? 'done' : isCurrent ? 'current' : 'todo'}>{index + 1}</CheckCircle>
                 <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-                    <p className={isCurrent && currentTitled ? 'sr-only' : `text-[13px] font-medium ${step.done && !open ? 'text-[#64748b]' : 'text-[#0f172a]'}`}>{step.label}<span className="sr-only">{step.done ? ', đã xong' : isCurrent ? ', bước tiếp theo' : step.pending ? ', đang kiểm tra' : ', chưa làm'}</span></p>
-                    {canOpen && <button type="button" aria-expanded={open} aria-controls={open ? bodyId : undefined} className={buttonClass('ghost', 'sm')} onClick={() => toggle(index)}>{open ? 'Thu gọn' : 'Xem / đổi'}</button>}
+                  <div className="flex items-start justify-between gap-2">
+                    <p className={isCurrent && currentTitled ? 'sr-only' : `pt-0.5 text-[13px] font-semibold ${step.done && !open ? 'text-[#64748b]' : 'text-[#0f172a]'}`}>{step.label}<span className="sr-only">{step.done ? ', đã xong' : isCurrent ? ', bước tiếp theo' : step.pending ? ', đang kiểm tra' : ', chưa làm'}</span></p>
+                    {canOpen && <button type="button" aria-expanded={open} aria-controls={open ? bodyId : undefined} aria-label={open ? 'Thu gọn' : 'Xem / đổi'} title={open ? 'Thu gọn' : 'Xem / đổi'}
+                      className="tdlg-pm size-6 shrink-0 rounded-full bg-[#f1f5f9] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2d719e]" onClick={() => toggle(index)} />}
                   </div>
                   {later && index > 0 && <p className="mt-0.5 text-xs text-[#64748b]">Làm sau bước {index}</p>}
                   {isCurrent && step.hint && <p className={currentTitled ? 'text-[13px] text-[#0f172a]' : 'mt-0.5 text-xs text-[#475569]'}>{step.hint}</p>}
                   {step.pending && <p role="status" className="mt-0.5 text-xs text-[#64748b]">{step.hint}</p>}
                   {!open && !later && step.summary && <p className="mt-0.5 text-xs text-[#64748b]">{step.summary}</p>}
-                  {open && (step.content || step.action) && <div id={bodyId} className="mt-2 space-y-2">
+                  {open && (step.content || step.action) && <div id={bodyId} className="mt-2 space-y-2 transition duration-300 starting:-translate-y-2 starting:opacity-0 motion-reduce:transition-none">
                     {step.content}
                     {step.action && <div className="flex flex-wrap items-center gap-2">{step.action}</div>}
                   </div>}

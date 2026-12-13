@@ -77,6 +77,8 @@ public sealed class MapAreaLifecycleTests
         Assert.Equal(2, h.Audits.Count(a => a.Action == MapRetirementCodes.RetiredAudit));
         var area = Assert.Single(h.Audits, a => a.Action == MapAreaLifecycleCodes.RetiredAudit);
         Assert.Equal(("MapArea", "pilot"), (area.EntityType, area.EntityId));
+        Assert.Equal(V3, h.ActiveVersionIdAtRetire);
+        Assert.Contains($"\"activeVersionIdAtRetire\":\"{V3:D}\"", area.DataJson);
     }
 
     [Fact]
@@ -87,10 +89,12 @@ public sealed class MapAreaLifecycleTests
 
         await h.Retire(null);
         Assert.Equal(MapAreaLifecycleCodes.DefaultRetireReason, h.Reasons[V1]);
+        Assert.Equal(V1, h.ActiveVersionIdAtRetire);
 
         var again = await h.Retire(null);
         Assert.Equal(0, again.RetiredVersionCount);
         Assert.Single(h.Audits, a => a.Action == MapAreaLifecycleCodes.RetiredAudit);
+        Assert.Equal(V1, h.ActiveVersionIdAtRetire);
     }
 
     [Fact]
@@ -115,10 +119,74 @@ public sealed class MapAreaLifecycleTests
         var result = await h.Restore();
 
         Assert.Equal(V2, result.RestoredVersion?.Id);
+        Assert.Equal([V2], result.RestoredVersions.Select(v => v.Id));
+        Assert.Empty(result.SkippedVersions);
+        Assert.Equal("đã mở: v2", result.Summary);
         Assert.Null(h.Versions[V2].RetiredAt);
         Assert.Equal(Earlier, h.Versions[V1].RetiredAt);
+        Assert.Null(h.ActiveVersionIdAtRetire);
         Assert.Single(h.Audits, a => a.Action == MapRetirementCodes.ReopenedAudit);
         Assert.Single(h.Audits, a => a.Action == MapAreaLifecycleCodes.RestoredAudit);
+    }
+
+    [Fact]
+    public async Task Restore_prefers_ActiveVersionIdAtRetire_over_a_newer_retired_version()
+    {
+        var h = new Harness { ActiveVersionIdAtRetire = V1 };
+        h.Versions[V1] = new(V1, 1, Earlier);
+        h.Versions[V2] = new(V2, 2, Earlier);
+
+        var result = await h.Restore();
+
+        Assert.Equal(V1, result.RestoredVersion?.Id);
+        Assert.Equal("đã mở: v1", result.Summary);
+        Assert.Null(h.Versions[V1].RetiredAt);
+        Assert.Equal(Earlier, h.Versions[V2].RetiredAt);
+        Assert.Null(h.ActiveVersionIdAtRetire);
+    }
+
+    [Fact]
+    public async Task Restore_skips_duplicate_v2_and_reopens_clean_v1_with_summary()
+    {
+        var h = new Harness();
+        h.Versions[V1] = new(V1, 1, null);
+        h.Versions[V2] = new(V2, 2, null);
+        h.PackageConflicts[V2] = new(Guid.NewGuid(), "betea", "Betea", 1);
+
+        var retire = await h.Retire();
+        Assert.Equal(2, retire.RetiredVersionCount);
+        Assert.Equal(V2, h.ActiveVersionIdAtRetire);
+
+        var result = await h.Restore();
+
+        Assert.Equal(V1, result.RestoredVersion?.Id);
+        Assert.Equal([V1], result.RestoredVersions.Select(v => v.Id));
+        var skipped = Assert.Single(result.SkippedVersions);
+        Assert.Equal((V2, 2, "trùng gói Betea · v1", "Betea", 1),
+            (skipped.MapVersionId, skipped.VersionNumber, skipped.Reason, skipped.ConflictAreaName, skipped.ConflictVersionNumber));
+        Assert.Equal("đã mở: v1; bỏ qua: v2 (trùng gói Betea · v1)", result.Summary);
+        Assert.Null(h.Versions[V1].RetiredAt);
+        Assert.NotNull(h.Versions[V2].RetiredAt);
+        Assert.Null(h.ActiveVersionIdAtRetire);
+    }
+
+    [Fact]
+    public async Task Restore_when_all_retired_versions_collide_returns_skipped_summary_without_throwing()
+    {
+        var h = new Harness { ActiveVersionIdAtRetire = V2 };
+        h.Versions[V2] = new(V2, 2, Earlier);
+        h.PackageConflicts[V2] = new(Guid.NewGuid(), "betea", "Betea", 1);
+
+        var result = await h.Restore();
+
+        Assert.Null(result.RestoredVersion);
+        Assert.Empty(result.RestoredVersions);
+        Assert.Single(result.SkippedVersions);
+        Assert.Equal("đã mở: không có; bỏ qua: v2 (trùng gói Betea · v1)", result.Summary);
+        Assert.Equal(Earlier, h.Versions[V2].RetiredAt);
+        Assert.Equal(V2, h.ActiveVersionIdAtRetire);
+        var audit = Assert.Single(h.Audits, a => a.Action == MapAreaLifecycleCodes.RestoredAudit);
+        Assert.Equal("SKIPPED", audit.ResultCode);
     }
 
     [Fact]
@@ -130,6 +198,8 @@ public sealed class MapAreaLifecycleTests
         var result = await h.Restore();
 
         Assert.Null(result.RestoredVersion);
+        Assert.Empty(result.RestoredVersions);
+        Assert.Empty(result.SkippedVersions);
         h.AssertNothingWritten();
     }
 
@@ -199,6 +269,8 @@ public sealed class MapAreaLifecycleTests
     private sealed class Harness
     {
         public bool AreaExists { get; init; } = true;
+        public Guid? ActiveVersionIdAtRetire { get; set; }
+        public Dictionary<Guid, ActiveMapPackageMatch> PackageConflicts { get; } = [];
         public MapAreaRetireBlockers Blockers { get; init; } = new([], []);
         public MapAreaReferenceCounts Counts { get; init; } = MapAreaReferenceCounts.None;
         public MapAreaDeletion Deletion { get; init; } = new(0, 0, 0);
@@ -238,7 +310,8 @@ public sealed class MapAreaLifecycleTests
                     Task.FromResult(Versions.TryGetValue((Guid)args[0]!, out var state) ? (true, state.RetiredAt) : (false, (DateTimeOffset?)null)),
                 nameof(IMapVersionRepository.SetMapVersionRetirementAsync) => SetRetirement((Guid)args[0]!, (DateTimeOffset?)args[1], (string?)args[3]),
                 nameof(IMapVersionRepository.FindMapVersionAsync) => Task.FromResult<MapVersion?>(Map((Guid)args[0]!)),
-                nameof(IMapVersionRepository.FindActiveVersionByPackageAsync) => Task.FromResult<ActiveMapPackageMatch?>(null),
+                nameof(IMapVersionRepository.FindActiveVersionByPackageAsync) => Task.FromResult<ActiveMapPackageMatch?>(
+                    PackageConflicts.TryGetValue((Guid)args[1]!, out var conflict) ? conflict : null),
                 nameof(IMapVersionRepository.AddAuditLog) => AddAudit((AuditLog)args[0]!),
                 _ => throw new NotImplementedException(method.Name)
             };
@@ -271,7 +344,9 @@ public sealed class MapAreaLifecycleTests
             public Task<MapArea?> LockAreaAsync(string areaKey, CancellationToken cancellationToken)
             {
                 h.Calls.Add($"area:{areaKey}");
-                return Task.FromResult(h.AreaExists ? new MapArea { AreaKey = areaKey, DisplayName = "Tầng 6" } : null);
+                return Task.FromResult(h.AreaExists
+                    ? new MapArea { AreaKey = areaKey, DisplayName = "Tầng 6", ActiveVersionIdAtRetire = h.ActiveVersionIdAtRetire }
+                    : null);
             }
 
             public Task<IReadOnlyList<MapAreaVersionState>> ListAreaVersionsAsync(string areaKey, CancellationToken cancellationToken) =>
@@ -296,6 +371,12 @@ public sealed class MapAreaLifecycleTests
                 h.Calls.Add("delete");
                 h.Deleted = true;
                 return Task.FromResult(h.Deletion);
+            }
+
+            public Task SetActiveVersionIdAtRetireAsync(string areaKey, Guid? activeVersionId, CancellationToken cancellationToken)
+            {
+                h.ActiveVersionIdAtRetire = activeVersionId;
+                return Task.CompletedTask;
             }
 
             public void AddAuditLog(AuditLog auditLog) => h.Audits.Add(auditLog);

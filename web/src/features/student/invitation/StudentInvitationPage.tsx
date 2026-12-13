@@ -108,7 +108,7 @@ const uncheckedError = (error: unknown) => !(error instanceof ApiError) || error
 /**
  * Invited Student page for a SQL Tour (docs/architecture.md §3.2.3, §7.1): access-code entry, then the same
  * waiting room / live / end screens as the labelled demo, filled with real data only. No student identity is shown:
- * the cookie session carries none. The 2D map stays hidden until a robot pose feed exists.
+ * the cookie session carries none. The 2D map is the route's scanned map (ADR-0099), hidden for a Tour without one.
  */
 export function StudentInvitationPage({ tourId }: { tourId: string }) {
   const client = useQueryClient()
@@ -190,14 +190,14 @@ export function StudentInvitationPage({ tourId }: { tourId: string }) {
   const sessionLabel = shared ? 'Màn hình xem chung' : 'Phiên lời mời cá nhân'
   // ADR-0091: the Tour robot's position, polled only while the Tour runs and this tab is visible.
   const robot = useViewerRobotPosition(tourId, info?.tourState === 'RUNNING' && !finished && !leave.isPending)
-  const snapshot = info ? buildLiveSnapshot(info, view.data, robot.position) : null
+  const snapshot = info ? buildLiveSnapshot(info, view.data) : null
   // ADR-0065: the vote at the current POI and the POIs the Operator locked; none on a route that does not vote.
   const ballot = readBallot(view.data?.ballot)
   const locked = ballot?.locked.length ? ballot.locked
     : (snapshot?.pois ?? []).filter(poi => poi.lockReason && poi.progress !== 'VISITED' && poi.progress !== 'SKIPPED')
       .map(poi => ({ stopId: poi.stopId ?? poi.id, name: poi.title, reason: poi.lockReason ?? '' }))
   // ADR-0091: the 3D Twin under the video on a wide capable screen, behind "Xem 3D" on a capable phone, else the 2D map.
-  const twinMode = useViewerTwinMode(tourId, snapshot?.mapKey)
+  const twinMode = useViewerTwinMode(tourId, snapshot?.mapKey, snapshot?.model ?? null)
   // Votes are taken now: the browser tab says so, for a viewer looking at another tab.
   const voting = info?.tourState === 'RUNNING' && !finished && !!ballot?.open && !ballot.paused && !ballot.decision
   useVotingTabTitle(voting, info?.tourName ?? '')
@@ -224,7 +224,7 @@ export function StudentInvitationPage({ tourId }: { tourId: string }) {
   const fallback = useStudentFallbackAccess(tourId, snapshot?.tourState === 'Running' && snapshot.videoMode === 'FALLBACK'
     && !!info?.hasFallbackVideo && !leave.isPending)
   // ADR-0091 around the Tour: the route preview in the waiting room, the journey on the end screen; opened, it fills the window.
-  const routeTwin = useTourRouteTwin({ tourId, pois: snapshot?.pois ?? [], mapKey: snapshot?.mapKey,
+  const routeTwin = useTourRouteTwin({ tourId, pois: snapshot?.pois ?? [], mapKey: snapshot?.mapKey, scanMap: snapshot?.scanMap, model: snapshot?.model,
     kind: snapshot?.tourState === 'Completed' || snapshot?.tourState === 'Cancelled' ? 'journey' : 'preview' })
   const offline = !!info && session.isError && !finished
   const retry = () => void session.refetch()
@@ -299,8 +299,8 @@ export function StudentInvitationPage({ tourId }: { tourId: string }) {
     </div>
   } else if (snapshot.tourState === 'Running') {
     const twinPanel = { mode: twinMode, tourId, snapshot, robot, ballot, locked, shared, onAskAi: askAiAbout }
-    // The map tab only when it has something: a stop or the robot on a measured 2D drawing, or 3D the viewer can open.
-    const showMap = twinMode.placement === 'stage' || snapshot.robotPose !== null || snapshot.pois.some(poi => poi.x !== undefined)
+    // ADR-0099: the map tab whenever the route has the robot's scanned map, or 3D the viewer can open.
+    const showMap = twinMode.placement === 'stage' || Boolean(snapshot.scanMap)
     // ADR-0091 Twin-first: with the Twin open it is the page's main view and the ballot sits above the tabs. In "Xem nhẹ"
     // the ballot lies over the video and the guide tab keeps only the locked POIs; the page never switches mode for a vote.
     const twinFirst = twinMode.open

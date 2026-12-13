@@ -186,11 +186,17 @@ class FleetBridgeNode(Node):
         from lifecycle_msgs.srv import GetState
         from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 
+        from .initial_pose import InitialPoseExecutor
+        from .initial_pose_ros import create_initial_pose_publisher
         from .nav_control import NavLifecycleController, RobotScriptNavLauncher
 
         latched = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
                              durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self.create_subscription(PoseWithCovarianceStamped, 'amcl_pose', self._on_amcl_pose, latched)
+        self._initial_pose_executor = InitialPoseExecutor(
+            create_initial_pose_publisher(self),
+            on_log=self.get_logger().warning,
+        )
         self._nav_launcher = RobotScriptNavLauncher(on_log=self.get_logger().warning)
         self._bt_state_client = self.create_client(GetState, 'bt_navigator/get_state')
         self._amcl_state_client = self.create_client(GetState, 'amcl/get_state')
@@ -265,7 +271,8 @@ class FleetBridgeNode(Node):
             nav_transition_acquire=self._nav_launcher.acquire_transition_lock,
             nav_transition_release=self._nav_launcher.release_transition_lock,
             arrived_pose_provider=self._arrived_pose,
-            map_version_id=self._map_version_id)
+            map_version_id=self._map_version_id,
+            initial_pose_publisher=self._initial_pose_executor.execute)
         if path is not None:
             self._commands, self._command_worker = path
             # Imported only here: the telemetry-only bridge publishes nothing.
@@ -303,7 +310,8 @@ class FleetBridgeNode(Node):
                 nav_transition_acquire=self._nav_launcher.acquire_transition_lock,
                 nav_transition_release=self._nav_launcher.release_transition_lock,
                 arrived_pose_provider=self._arrived_pose,
-                map_version_id=self._map_version_id)
+                map_version_id=self._map_version_id,
+                initial_pose_publisher=self._initial_pose_executor.execute)
             self._command_worker = FleetCommandWorker(
                 CommandWorkerConfig(float(self.get_parameter('command_poll_period_sec').value), retry_max_sec, 0.0),
                 self._commands, cmd_transport, lambda: report_state.stream_id, self.get_logger().warning)

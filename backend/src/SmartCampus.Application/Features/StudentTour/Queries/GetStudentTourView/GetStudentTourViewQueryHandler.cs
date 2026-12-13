@@ -36,7 +36,7 @@ public sealed class GetStudentTourViewQueryHandler(IStudentAccessRepository acce
                 data.OperationalStatus == "NEEDS_ASSISTANCE", data.IsHeld, TourVideoModes.Of(data.VideoEvent), data.VideoEventAt,
                 NarrationTiming.StartsAt(data.CurrentStep, data.ArrivedAt, timing))
             : null;
-        if (await votes.FindVotingRouteAsync(query.TourId, ct) is not { } route) return new StudentTourView(stops, progress, null, now, data.MapKey);
+        if (await votes.FindVotingRouteAsync(query.TourId, ct) is not { } route) return new StudentTourView(stops, progress, null, now, data.MapKey, data.Map, data.Model);
 
         var state = await TourVoting.LoadAsync(votes, route.Tour, route.Revision, route.Stops, ct);
         var locks = TourVoting.Locks(state).ToDictionary(item => item.StopId, item => item.Reason);
@@ -48,7 +48,7 @@ public sealed class GetStudentTourViewQueryHandler(IStudentAccessRepository acce
         var row = await votes.FindVoterRowAsync(query.TourId, tokenHash, now, ct);
         var ballot = TourVoting.Ballot(state, now, row);
         if (ballot is { Open: true } && progress?.VideoMode == TourVideoModes.Fallback) ballot = ballot with { Paused = true };
-        return new StudentTourView(stops, progress, ballot, now, data.MapKey);
+        return new StudentTourView(stops, progress, ballot, now, data.MapKey, data.Map, data.Model);
     }
 
     /// <summary>

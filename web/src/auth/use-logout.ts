@@ -11,14 +11,14 @@ import { useAuthStore } from '../stores/auth-store'
  * (web/AGENTS.md §1). Clear local state after the server has had a chance to
  * revoke the cookie-backed session, even if the request cannot reach it.
  */
-export function useLogout() {
+function useLogoutRequest(endpoint: '/api/auth/logout' | '/api/auth/logout-all') {
   const navigate = useNavigate()
   const clearAuth = useAuthStore((state) => state.logout)
 
   return useCallback(async () => {
     const revision = useAuthStore.getState().sessionRevision
     try {
-      await apiClient('/api/auth/logout', { method: 'POST', credentials: 'include' })
+      await apiClient(endpoint, { method: 'POST', credentials: 'include' })
     } catch {
       // Local sign-out must still work when the API is unavailable.
     }
@@ -26,5 +26,13 @@ export function useLogout() {
     if (useAuthStore.getState().sessionRevision !== revision) return
     clearAuth()
     navigate('/')
-  }, [clearAuth, navigate])
+  }, [clearAuth, endpoint, navigate])
+}
+
+export function useLogout() {
+  return useLogoutRequest('/api/auth/logout')
+}
+
+export function useLogoutAll() {
+  return useLogoutRequest('/api/auth/logout-all')
 }

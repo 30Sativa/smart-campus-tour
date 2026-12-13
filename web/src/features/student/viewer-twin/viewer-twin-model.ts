@@ -7,6 +7,7 @@ import { endsAt, pathAhead } from '../../administration/pois/map/planned-path'
 import type { CampusModelKey } from '../../digital-twin/campus-model'
 import { mapConfigFor, type MapConfig, type MapPose } from '../../digital-twin/map-config'
 import type { TwinLeg, TwinRobot, TwinRoute } from '../../digital-twin/TwinScene'
+import type { UploadedModelRef } from '../../digital-twin/use-uploaded-model'
 import { stopTwinState, type BallotLockedStop, type StopTwinState, type StopTwinView, type TourBallot } from '../../tour-vote/vote'
 import type { ViewerRobotPosition } from '../invitation/student-tour-view'
 import type { PoiDetail } from '../student-types'
@@ -29,6 +30,13 @@ export function viewerModelKey(mapKey: string | null | undefined): CampusModelKe
 
 /** The route's map is fitted to a 3D model, so the Twin can draw on it; otherwise the 2D map stands in. */
 export const twinCalibrated = (mapKey: string | null | undefined): boolean => viewerModelKey(mapKey) !== null
+
+/**
+ * ADR-0100: the Twin can draw the route's map, from its hand-tuned entry or else from the model uploaded for its map
+ * version. Whether that model loads is only known once it is downloaded; the Twin says so if it does not.
+ */
+export const twinAvailable = (mapKey: string | null | undefined, model: UploadedModelRef | null | undefined): boolean =>
+  twinCalibrated(mapKey) || Boolean(mapKey && model?.url)
 
 /** POIs the robot can be drawn at: those with a pose in the route's map. */
 export const placedPois = (pois: PoiDetail[]): PlacedPoi[] => pois.filter((poi): poi is PlacedPoi => Boolean(poi.mapPose))

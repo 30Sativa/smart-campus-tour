@@ -138,7 +138,7 @@ describe('Robot MiniPC host identity on Robot page and Setup dialog', () => {
     expect(within(row).queryByText(/MiniPC:/)).not.toBeInTheDocument()
     expect(within(row).queryByText(/đã chuyển sang/)).not.toBeInTheDocument()
 
-    fireEvent.click(within(row).getByRole('button', { name: 'Thiết lập amr_05' }))
+    fireEvent.click(within(row).getByRole('button', { name: 'Thiết lập · Bản đồ amr_05' }))
     const step2 = await openIdentityStep('Robot 5')
     expect(within(step2).getByText(/Khóa đang dùng \(kết thúc bằng …ab12\)/)).toBeInTheDocument()
     expect(within(step2).queryByText(/đang chạy trên/)).not.toBeInTheDocument()
@@ -163,7 +163,7 @@ describe('Robot MiniPC host identity on Robot page and Setup dialog', () => {
     expect(within(current).getByText('Bridge 0ed399f0aa')).toBeInTheDocument()
     expect(within(current).queryByText(/cũ hơn bản server cần/)).not.toBeInTheDocument()
 
-    fireEvent.click(within(old).getByRole('button', { name: 'Thiết lập amr_05' }))
+    fireEvent.click(within(old).getByRole('button', { name: 'Thiết lập · Bản đồ amr_05' }))
     const step2 = await openIdentityStep('Robot 5')
     fireEvent.click(within(step2).getByRole('button', { name: 'Xem / đổi' }))
     expect(within(step2).getByText('Bridge 84adbfedde')).toBeInTheDocument()
@@ -192,7 +192,7 @@ describe('Robot MiniPC host identity on Robot page and Setup dialog', () => {
     expect(within(row).getByText('Trực tuyến')).toBeInTheDocument()
     expect(within(row).getByText('MiniPC: minipc-01')).toBeInTheDocument()
 
-    fireEvent.click(within(row).getByRole('button', { name: 'Thiết lập amr_05' }))
+    fireEvent.click(within(row).getByRole('button', { name: 'Thiết lập · Bản đồ amr_05' }))
     const step2 = await openIdentityStep('Robot 5')
     // Collapsed summary shows the key + running MiniPC hostname.
     expect(within(step2).getByText('Khóa …ab12 · đang chạy trên minipc-01')).toBeInTheDocument()
@@ -241,7 +241,7 @@ describe('Robot MiniPC host identity on Robot page and Setup dialog', () => {
     expect(within(rowNew).getByText('Trực tuyến')).toBeInTheDocument()
     expect(within(rowNew).getByText('MiniPC: minipc-01')).toBeInTheDocument()
 
-    fireEvent.click(within(rowOld).getByRole('button', { name: 'Thiết lập amr_05' }))
+    fireEvent.click(within(rowOld).getByRole('button', { name: 'Thiết lập · Bản đồ amr_05' }))
     const step2 = await openIdentityStep('Robot 5')
     expect(within(step2).queryByText(/đang chạy trên minipc-01/)).not.toBeInTheDocument()
 

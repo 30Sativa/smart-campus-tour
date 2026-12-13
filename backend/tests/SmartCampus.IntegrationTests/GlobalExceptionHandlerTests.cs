@@ -223,6 +223,7 @@ public sealed class GlobalExceptionHandlerTests
     public async Task TryHandleAsync_UnexpectedException_DoesNotExposeDetails()
     {
         var context = CreateHttpContext();
+        context.TraceIdentifier = "trace-500-test";
         var handler = new GlobalExceptionHandler(
             NullLogger<GlobalExceptionHandler>.Instance);
 
@@ -237,6 +238,9 @@ public sealed class GlobalExceptionHandlerTests
         Assert.Equal(
             "An unexpected error occurred.",
             response.RootElement.GetProperty("message").GetString());
+        var traceId = response.RootElement.GetProperty("traceId").GetString();
+        Assert.False(string.IsNullOrWhiteSpace(traceId));
+        Assert.Equal(traceId, context.Response.Headers["X-Trace-Id"].ToString());
         Assert.DoesNotContain("Sensitive database detail.", json);
     }
 

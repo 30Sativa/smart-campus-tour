@@ -34,11 +34,17 @@ public partial class MappingSession
 
     public DateTimeOffset? FirstPreviewAt { get; set; }
 
+    public bool ReassignRobotAfterSave { get; set; }
+
+    public Guid? ReplacedMapVersionId { get; set; }
+
     public byte[] RowVersion { get; set; } = null!;
 
     public virtual MapArea AreaKeyNavigation { get; set; } = null!;
 
     public virtual MapVersion? ResultMapVersion { get; set; }
+
+    public virtual MapVersion? ReplacedMapVersion { get; set; }
 
     public virtual Robot Robot { get; set; } = null!;
 

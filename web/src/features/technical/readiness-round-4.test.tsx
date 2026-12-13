@@ -88,7 +88,7 @@ describe('the way back says ready only on the map of the POI or route', () => {
     expect(link).toHaveAttribute('href', `/technical/robots?returnTo=${poiBack}`)
     fireEvent.click(link)
     expect(screen.getByTestId('location')).toHaveTextContent(`/technical/robots?returnTo=${poiBack}`)
-    fireEvent.click(await screen.findByRole('button', { name: 'Thiết lập amr_01' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Thiết lập · Bản đồ amr_01' }))
 
     const strip = within(await screen.findByRole('dialog', { name: 'Robot tham quan' })).getByRole('note', { name: 'Quay lại' })
     expect(await within(strip).findByText(/chưa phải bản đồ của POI này/)).toHaveTextContent('Đang chuẩn bị amr_01 để kiểm chứng POI test (Tầng 6 · tang-6 · v1). amr_01 hiện sẵn sàng trên Betea · v1, chưa phải bản đồ của POI này. ·')

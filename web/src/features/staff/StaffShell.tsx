@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { MonitorPlay } from 'lucide-react'
 import { Link, useLocation } from 'react-router'
 import { useAuthStore } from '../../stores/auth-store'
-import { useLogout } from '../../auth/use-logout'
+import { useLogout, useLogoutAll } from '../../auth/use-logout'
 import { roleLabel } from '../../auth/roles'
 import { useMyAvatarUrl } from '../account/hooks'
 import { usePendingReviewCount } from '../administration/registrations/hooks'
@@ -48,6 +48,7 @@ export default function StaffShell() {
   const user = useAuthStore((state) => state.user)
   const avatarUrl = useMyAvatarUrl(!!user)
   const handleLogout = useLogout()
+  const handleLogoutAll = useLogoutAll()
   const pageTitle = useCurrentPageTitle()
 
   // The shell owns the one telemetry hub subscription for the whole area.
@@ -117,7 +118,7 @@ export default function StaffShell() {
             <span className="sr-only md:not-sr-only">{CONNECTION_LABEL[connection]}</span>
           </span>
           <StaffBell />
-          <ConsoleAccountMenu avatarUrl={avatarUrl} name={user?.username || 'Nhân viên vận hành'} role={roleLabel(user?.role)} profilePath="/staff/profile" profileCurrent={onProfile} onLogout={handleLogout} onNavigate={drawer.close} />
+          <ConsoleAccountMenu avatarUrl={avatarUrl} name={user?.username || 'Nhân viên vận hành'} role={roleLabel(user?.role)} profilePath="/staff/profile" profileCurrent={onProfile} onLogout={handleLogout} onLogoutAll={handleLogoutAll} onNavigate={drawer.close} />
         </ConsoleHeader>
 
         {/* Every panel on a console page becomes a soft card, and every primary button the one console blue. */}

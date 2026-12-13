@@ -104,11 +104,14 @@ public sealed class GlobalExceptionHandler(
                 null)
         };
 
+        string? responseTraceId = null;
         if (statusCode == StatusCodes.Status500InternalServerError)
         {
+            responseTraceId = Activity.Current?.TraceId.ToString() ?? httpContext.TraceIdentifier;
+            httpContext.Response.Headers["X-Trace-Id"] = responseTraceId;
             logger.LogError(
                 "Request {TraceId} failed with {ExceptionType}; SQL error {SqlNumber}.",
-                Activity.Current?.TraceId.ToString() ?? httpContext.TraceIdentifier,
+                responseTraceId,
                 exception.GetType().FullName,
                 dbErrorClassifier?.GetProviderErrorNumber(exception));
         }
@@ -123,7 +126,8 @@ public sealed class GlobalExceptionHandler(
             Errors = errors,
             // A ValidationException thrown with only a message (no field failure) would otherwise lose it.
             Detail = exception is ValidationException { Errors: var failures } && !failures.Any() &&
-                     !string.IsNullOrWhiteSpace(exception.Message) ? exception.Message : null
+                     !string.IsNullOrWhiteSpace(exception.Message) ? exception.Message : null,
+            TraceId = responseTraceId
         };
 
         await httpContext.Response.WriteAsJsonAsync(response, cancellationToken);
@@ -134,7 +138,8 @@ public sealed class GlobalExceptionHandler(
     private static FluentValidation.Results.ValidationFailure? UnprocessableFailure(ValidationException exception) =>
         exception.Errors.FirstOrDefault(failure =>
             failure.ErrorCode is MapPoiErrorCodes.CameraPresetInvalid or MapPoiErrorCodes.PoseClearanceInsufficient
-                or MapPoiErrorCodes.PoiTooCloseToExisting or Application.Features.Mapping.MappingErrorCodes.PackageInvalid);
+                or MapPoiErrorCodes.PoiTooCloseToExisting or Application.Features.Mapping.MappingErrorCodes.PackageInvalid
+                or MapModelCodes.LandmarksInvalid or MapModelCodes.UrlInvalid);
 
     /// <summary>ADR-0079: a missing narration on POI create is a 400 the web can recognise by its code; so is a POI check
     /// confirmed PASS without its on-site photo (ADR-0095, update 2026-12-10).</summary>

@@ -1,0 +1,174 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import TechnicalMapsPage from '../../../routes/technical/TechnicalMapsPage'
+import { useAuthStore } from '../../../stores/auth-store'
+import { useToastStore } from '../../../components/ui/toast-store'
+import type { MapVersion, MapVersionItem, MapVersionModel } from '../api/technical'
+import { MapModelDialog } from './MapModelDialog'
+
+// ADR-0100: "Mô hình 3D" of a map version. No WebGL here: the preview is never opened, and Cloudinary is replaced.
+
+const upload = vi.hoisted(() => ({ calls: [] as Array<{ url: string; fields: Record<string, string>; name: string }> }))
+vi.mock('../../../api/cloudinary-upload', async importOriginal => ({
+  ...(await importOriginal<typeof import('../../../api/cloudinary-upload')>()),
+  uploadToCloudinary: async (url: string, fields: Record<string, string>, file: File, _what: string, onProgress: (percent: number) => void) => {
+    upload.calls.push({ url, fields, name: file.name })
+    onProgress(100)
+  },
+}))
+vi.mock('../../administration/pois/map/use-map-raster', () => ({ useMapRaster: () => ({ map: null, error: null, retry: vi.fn() }) }))
+
+const mapVersion = (versionNumber: number): MapVersion => ({
+  id: `tang-6-${versionNumber}`, areaKey: 'tang-6', areaName: 'Tầng 6', versionNumber, mapKey: `tang-6-v${versionNumber}`,
+  packageFileName: `tang-6-v${versionNumber}.zip`, packageSha256: 'a'.repeat(64), imageFileName: 'map.pgm',
+  imageWidth: 100, imageHeight: 80, resolution: 0.05, originX: 0, originY: 0, originYaw: 0, negate: false,
+  occupiedThreshold: 0.65, freeThreshold: 0.2, frameId: 'map', validationStatus: 'VALID', uploadedAt: '2026-10-27T10:00:00Z',
+  status: 'ACTIVE', retiredAt: null, retiredByName: null, retirementReason: null, rowVersion: 'YWN0aXZl',
+})
+const model = (versionNumber: number, overrides: Partial<MapVersionModel> = {}): MapVersionModel => ({
+  id: `model-${versionNumber}`, mapVersionId: `tang-6-${versionNumber}`, url: `https://res.cloudinary.com/demo/raw/upload/v1/tang-6-v${versionNumber}.glb`,
+  sha256: 'b'.repeat(64), sizeBytes: 2_500_000, fitMethod: 'IDENTITY', theta: 0, scale: 1, x0: 0, y0: 0, landmarks: null,
+  medianResidualMeters: null, maxResidualMeters: null, uploadedAt: '2026-11-01T03:00:00Z', ...overrides,
+})
+const item = (versionNumber: number, withModel: MapVersionModel | null = null): MapVersionItem => ({
+  map: mapVersion(versionNumber), latestDeployment: null, technicalCheckStatus: 'PENDING', canUseForPoiPreparation: false,
+  preparationBlockReasonCode: 'TECHNICAL_CHECK_PENDING', preparationBlockReason: 'Chưa có kết quả kiểm tra.', preparationEvidence: null,
+  currentlyDeployedOn: [], model: withModel,
+} as unknown as MapVersionItem)
+
+const envelope = (data: unknown, status = 200, message = 'OK', errors: unknown = null) =>
+  new Response(JSON.stringify({ success: status < 400, message, data, errors }), { status, headers: { 'Content-Type': 'application/json' } })
+
+/** A minimal self-contained binary glTF. */
+function glbFile(name: string, json: object = { asset: { version: '2.0' } }) {
+  let text = JSON.stringify(json)
+  while (text.length % 4) text += ' '
+  const body = new TextEncoder().encode(text)
+  const bytes = new Uint8Array(20 + body.length)
+  const view = new DataView(bytes.buffer)
+  view.setUint32(0, 0x46546c67, true)
+  view.setUint32(4, 2, true)
+  view.setUint32(8, bytes.length, true)
+  view.setUint32(12, body.length, true)
+  view.setUint32(16, 0x4e4f534a, true)
+  bytes.set(body, 20)
+  return new File([bytes], name, { type: 'model/gltf-binary' })
+}
+
+let maps: MapVersionItem[] = []
+let requests: Array<{ url: URL; init?: RequestInit }> = []
+const ticket = { uploadUrl: 'https://api.cloudinary.com/v1_1/demo/raw/upload', fields: { signature: 'sig' },
+  storedUrl: 'https://res.cloudinary.com/demo/raw/upload/v2/tang-6-v2.glb', maxBytes: 10 * 1024 * 1024, budgetBytes: 4 * 1024 * 1024 }
+
+const client = () => new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+const showDialog = (target: MapVersionItem, versions: MapVersionItem[] = [target]) => {
+  const onClose = vi.fn()
+  render(<QueryClientProvider client={client()}><MemoryRouter><MapModelDialog item={target} versions={versions} onClose={onClose} /></MemoryRouter></QueryClientProvider>)
+  return { onClose, dialog: screen.getByRole('dialog', { name: 'Mô hình 3D' }) }
+}
+const bodyOf = (path: string, method: string) => {
+  const request = requests.find(r => r.url.pathname === path && r.init?.method === method)
+  return request ? JSON.parse(String(request.init?.body)) : undefined
+}
+
+describe('Map version 3D model', () => {
+  beforeEach(() => {
+    requests = []
+    upload.calls = []
+    maps = [item(2), item(1)]
+    useToastStore.setState({ toasts: [] })
+    useAuthStore.getState().setAuth('token', { userId: 'tech-1', username: 'tech', role: 'TechnicalStaff' })
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), 'http://localhost')
+      requests.push({ url, init })
+      if (url.pathname === '/api/maps/versions') return envelope(maps)
+      if (url.pathname.endsWith('/model-upload')) return envelope(ticket)
+      if (url.pathname.endsWith('/model') && init?.method === 'POST') {
+        const json = JSON.parse(String(init.body))
+        return envelope(model(2, { url: json.modelUrl, fitMethod: json.fitMethod, landmarks: json.landmarks }))
+      }
+      if (url.pathname.endsWith('/model') && init?.method === 'DELETE') return envelope({ mapVersionId: 'tang-6-2', removed: true })
+      return envelope([])
+    }))
+  })
+  afterEach(() => { vi.unstubAllGlobals() })
+
+  it('opens from the version detail of Map Management', async () => {
+    render(<QueryClientProvider client={client()}><MemoryRouter><TechnicalMapsPage /></MemoryRouter></QueryClientProvider>)
+    fireEvent.click(await screen.findByRole('button', { name: 'Xem chi tiết Tầng 6 · v2' }))
+    const detail = screen.getByRole('dialog', { name: 'Tầng 6 · v2' })
+    expect(detail).toHaveTextContent('Mô hình 3DChưa có')
+    fireEvent.click(within(detail).getByRole('button', { name: 'Thêm mô hình 3D' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Mô hình 3D' })
+    expect(dialog).toHaveTextContent('Tầng 6 · phiên bản 2')
+    expect(within(dialog).getByRole('button', { name: 'Lưu mô hình 3D' })).toBeDisabled()
+  })
+
+  it('uploads a picked .glb once to Cloudinary and saves its address, checksum and a 1:1 fit', async () => {
+    const { onClose, dialog } = showDialog(item(2))
+    fireEvent.change(within(dialog).getByLabelText('Tệp mô hình .glb'), { target: { files: [glbFile('tang6.glb')] } })
+    await within(dialog).findByText('tang6.glb')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu mô hình 3D' }))
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    expect(upload.calls).toEqual([{ url: ticket.uploadUrl, fields: ticket.fields, name: 'tang6.glb' }])
+    const saved = bodyOf('/api/technical/map-versions/tang-6-2/model', 'POST')
+    expect(saved).toMatchObject({ modelUrl: ticket.storedUrl, fitMethod: 'IDENTITY', landmarks: null, sizeBytes: glbFile('tang6.glb').size })
+    expect(saved.sha256).toMatch(/^[0-9a-f]{64}$/)
+    expect(saved.requestId).toMatch(/^[0-9a-f-]{36}$/)
+    expect(useToastStore.getState().toasts.map(toast => toast.title)).toContain('Đã lưu mô hình 3D')
+  })
+
+  it('names what is wrong with a file and does not send it', async () => {
+    const { dialog } = showDialog(item(2))
+    fireEvent.change(within(dialog).getByLabelText('Tệp mô hình .glb'), { target: { files: [glbFile('nha.glb', { asset: { version: '2.0' }, images: [{ uri: 'tuong.png' }] })] } })
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('tham chiếu file ngoài')
+    expect(within(dialog).getByRole('button', { name: 'Lưu mô hình 3D' })).toBeDisabled()
+    expect(requests.some(r => r.url.pathname.endsWith('/model-upload'))).toBe(false)
+  })
+
+  it('solves the landmark fit on the page and saves the landmark pairs', async () => {
+    const { onClose, dialog } = showDialog(item(2, model(2)))
+    fireEvent.click(within(dialog).getByRole('radio', { name: /Khớp bằng điểm mốc/ }))
+    expect(within(dialog).getByText('Điền đủ bốn tọa độ (mét) cho mỗi cặp điểm mốc.')).toBeInTheDocument()
+    // The model is the scan moved 5 m along x and 2 m along plan y (glTF z = −2).
+    const points = [[0, 0], [10, 0], [0, 6]]
+    points.forEach(([x, y], index) => {
+      const set = (label: string, value: number) => fireEvent.change(within(dialog).getByLabelText(`${label} của điểm mốc ${index + 1}`), { target: { value: String(value) } })
+      set('Bản đồ x', x)
+      set('Bản đồ y', y)
+      set('Mô hình x', x + 5)
+      set('Mô hình z', -(y + 2))
+    })
+    expect(within(dialog).getByText(/Góc xoay 0\.0° · tỉ lệ 1\.000 · dời \(5\.00; 2\.00\) m/)).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'Xóa điểm mốc 1' })).toBeDisabled()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu mô hình 3D' }))
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    expect(upload.calls).toEqual([])
+    expect(bodyOf('/api/technical/map-versions/tang-6-2/model', 'POST')).toMatchObject({
+      modelUrl: model(2).url, fitMethod: 'LANDMARKS',
+      landmarks: [{ mapX: 0, mapY: 0, modelX: 5, modelZ: -2 }, { mapX: 10, mapY: 0, modelX: 15, modelZ: -2 }, { mapX: 0, mapY: 6, modelX: 5, modelZ: -8 }],
+    })
+  })
+
+  it('offers the model of another version of the area and warns to check it on the new scan', async () => {
+    const { onClose, dialog } = showDialog(item(2), [item(2), item(1, model(1))])
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Dùng lại mô hình của phiên bản 1' }))
+    expect(dialog).toHaveTextContent('Mô hình của phiên bản 1')
+    expect(dialog).toHaveTextContent('kiểm lại bản quét trên mô hình')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu mô hình 3D' }))
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    expect(bodyOf('/api/technical/map-versions/tang-6-2/model', 'POST')).toMatchObject({ modelUrl: model(1).url, fitMethod: 'IDENTITY' })
+  })
+
+  it('removes the model after a confirmation', async () => {
+    const { onClose, dialog } = showDialog(item(2, model(2)))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Gỡ mô hình 3D' }))
+    const confirm = within(dialog).getByRole('group', { name: 'Xác nhận gỡ mô hình' })
+    expect(confirm).toHaveTextContent('Gỡ mô hình khỏi phiên bản này?')
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Gỡ' }))
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    expect(requests.some(r => r.url.pathname === '/api/technical/map-versions/tang-6-2/model' && r.init?.method === 'DELETE')).toBe(true)
+  })
+})

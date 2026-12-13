@@ -2,6 +2,7 @@ import { ConfirmationDialog } from '../../components/ui/ConfirmationDialog'
 import { CopyButton } from '../../components/ui/CopyButton'
 import { buttonClass } from '../../components/ui/ui-classes'
 import { credentialText, scriptText } from './technical-format'
+import './technical-dialogs.css'
 
 /** What the MiniPC needs about the robot's assigned map; the package fields are null until the map list loads. */
 export type MiniPcSetup = { mapKey: string; frameId: string; mapVersionId: string; packageFileName: string | null; packageSha256: string | null }

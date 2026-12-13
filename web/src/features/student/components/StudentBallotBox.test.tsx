@@ -3,7 +3,8 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TourBallot } from '../../tour-vote/vote'
 import { StudentBallotBox } from './StudentBallotBox'
-import { Student2DMap } from './Student2DMap'
+import { ScanMap2D } from '../viewer-twin/ScanMap2D'
+import type { ScanMapRaster } from '../viewer-twin/scan-map'
 import type { PoiDetail } from '../student-types'
 import { buildLiveSnapshot } from '../invitation/student-tour-view'
 
@@ -53,8 +54,8 @@ describe('StudentBallotBox over the video in "Xem nhẹ" (ADR-0091 update 2026-1
   afterEach(() => vi.useRealTimers())
 
   const pois: PoiDetail[] = [
-    { id: 'pb', title: 'Phòng B', order: 2, x: 0, y: 0, description: 'Phòng thí nghiệm robot. Có nhiều máy in 3D.' },
-    { id: 'pc', title: 'Phòng C', order: 3, x: 0, y: 0, description: 'Thư viện mở cửa cả ngày' },
+    { id: 'pb', title: 'Phòng B', order: 2, description: 'Phòng thí nghiệm robot. Có nhiều máy in 3D.' },
+    { id: 'pc', title: 'Phòng C', order: 3, description: 'Thư viện mở cửa cả ngày' },
   ]
   const onVideo = (value: TourBallot | null, extra: { shared?: boolean; onOpen3d?: () => void } = {}) =>
     render(<QueryClientProvider client={new QueryClient()}>
@@ -107,40 +108,45 @@ describe('StudentBallotBox over the video in "Xem nhẹ" (ADR-0091 update 2026-1
   })
 })
 
-describe('Student2DMap on a voting Tour (ADR-0065)', () => {
+// Student2DMap is retired by ADR-0099; its voting-route behaviour now lives on the scanned map (ScanMap2D).
+describe('ScanMap2D on a voting Tour (ADR-0065, ADR-0099)', () => {
+  // 10 px per metre, origin at the bottom-left corner: (x, y) metres -> (10x, 100 - 10y) pixels.
+  const raster: ScanMapRaster = { width: 100, height: 100, resolution: 0.1, origin: [0, 0, 0], imageUrl: '' }
   const poi = (id: string, order: number, x: number, progress?: PoiDetail['progress']): PoiDetail =>
-    ({ id, title: id, order, x, y: 50, description: '', progress })
+    ({ id, title: id, order, mapPose: { x, y: 5, yaw: 0 }, description: '', progress })
+  const draw = (pois: PoiDetail[], currentPoi?: PoiDetail, nextPoi?: PoiDetail) =>
+    render(<ScanMap2D raster={raster} pois={pois} currentPoi={currentPoi} nextPoi={nextPoi} title="Bản đồ" live />)
 
-  it('draws only the next leg from the current POI, not the StopOrder polyline', () => {
-    const pois = [poi('A', 1, 10, 'VISITED'), poi('B', 2, 50, 'CURRENT'), poi('C', 3, 90, 'NEXT')]
-    const { container } = render(<Student2DMap pois={pois} currentPoi={pois[1]} nextPoi={pois[2]} robotPose={null} />)
-    expect(container.querySelector('polyline')).toBeNull()
-    const leg = screen.getByTestId('next-leg')
-    expect([leg.getAttribute('x1'), leg.getAttribute('x2')]).toEqual(['500', '900'])
+  it('draws only the next leg from the current POI, not the StopOrder line', () => {
+    const pois = [poi('A', 1, 1, 'VISITED'), poi('B', 2, 5, 'CURRENT'), poi('C', 3, 9, 'NEXT')]
+    const { container } = draw(pois, pois[1], pois[2])
+    expect(screen.queryByTestId('route-line')).not.toBeInTheDocument()
+    expect(screen.getByTestId('next-leg')).toHaveAttribute('points', '50,50 90,50')
     expect(container.querySelector('[data-progress="VISITED"]')).toHaveAttribute('opacity', '0.5')
   })
 
   it('moves the next-point marker to the POI the server re-chose when the leg target was locked', () => {
     const info = { tourId: 't', tourName: 'Tour', tourState: 'RUNNING', scheduledStartAt: '', invitationExpiresAt: '', rowType: 'INDIVIDUAL', hasFallbackVideo: false }
     const stop = (order: number, poiId: string, progress: string, lockReason: string | null = null) =>
-      ({ order, poiId, name: poiId, description: null, narrationText: null, audioUrl: null, narrationSeconds: null, dwellSeconds: 60, progress, lockReason })
+      ({ order, poiId, name: poiId, description: null, narrationText: null, audioUrl: null, narrationSeconds: null, dwellSeconds: 60, progress, lockReason,
+        position: { x: [1, 5, 9][order - 1], y: 5, yaw: 0 } })
     const snapshot = buildLiveSnapshot(info, {
       stops: [stop(1, 'A', 'VISITED'), stop(2, 'B', 'NEXT'), stop(3, 'C', 'REMAINING', 'Có lớp')],
       progress: { step: 'NAVIGATING', currentPoiId: 'C', lastArrivedPoiId: 'A', needsAssistance: false, isHeld: false },
     })
-    const pois = snapshot.pois.map((p, index) => ({ ...p, x: [10, 50, 90][index], y: 50 })) // the view carries no measured spot (ADR-0091)
-    const { container } = render(<Student2DMap pois={pois} currentPoi={snapshot.currentPoi} nextPoi={pois.find(p => p.id === snapshot.nextPoi?.id)}
-      robotPose={{ x: 30, y: 50, heading: 0, isStale: false, lastUpdatedAt: '' }} />)
-    expect(screen.getByTestId('next-leg').getAttribute('x2')).toBe('500')
+    const robot = { pose: { x: 3, y: 5, yaw: 0 }, headYaw: null, stale: false, at: '', mapKey: 'm' }
+    const { container } = render(<ScanMap2D raster={raster} pois={snapshot.pois} currentPoi={snapshot.currentPoi}
+      nextPoi={snapshot.nextPoi} robot={robot} title="Bản đồ" live />)
+    expect(screen.getByTestId('next-leg')).toHaveAttribute('points', '30,50 50,50')
     const marker = (progress: string) => container.querySelector(`[data-progress="${progress}"] circle`)
-    expect(marker('NEXT')).toHaveAttribute('fill', 'var(--st-stage-ink)')
-    expect(marker('REMAINING')).toHaveAttribute('fill', 'var(--st-stage)')
+    expect(marker('NEXT')).toHaveAttribute('fill', '#d97706')
+    expect(marker('REMAINING')).toHaveAttribute('fill', '#173b5f')
   })
 
-  it('keeps the StopOrder polyline for a fixed-order Tour', () => {
-    const pois = [poi('A', 1, 10), poi('B', 2, 50)]
-    const { container } = render(<Student2DMap pois={pois} currentPoi={pois[0]} nextPoi={pois[1]} robotPose={null} />)
-    expect(container.querySelector('polyline')).not.toBeNull()
+  it('keeps the StopOrder line for a fixed-order Tour', () => {
+    const pois = [poi('A', 1, 1), poi('B', 2, 5)]
+    draw(pois, pois[0], pois[1])
+    expect(screen.getByTestId('route-line')).toHaveAttribute('points', '10,50 50,50')
     expect(screen.queryByTestId('next-leg')).not.toBeInTheDocument()
   })
 })

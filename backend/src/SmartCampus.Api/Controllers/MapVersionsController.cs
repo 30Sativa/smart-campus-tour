@@ -134,4 +134,20 @@ public sealed class MapVersionsController(ISender sender) : ControllerBase
     [Authorize(Roles = ApplicationRoles.TechnicalStaff)]
     public async Task<ActionResult<BaseResponse<IReadOnlyList<MapDeploymentCheckView>>>> ListDeploymentChecks(Guid id, CancellationToken ct) =>
         Ok(BaseResponse.Ok(await sender.Send(new ListMapDeploymentChecksQuery(id), ct), "Deployment history retrieved."));
+
+    [HttpPost("technical/map-versions/{id:guid}/model-upload")]
+    [Authorize(Roles = ApplicationRoles.TechnicalStaff)]
+    public async Task<ActionResult<BaseResponse<MapModelUploadTicket>>> GetMapModelUpload(Guid id, CancellationToken ct) =>
+        Ok(BaseResponse.Ok(await sender.Send(new GetMapModelUploadQuery(id), ct), "3D model upload signed."));
+
+    [HttpPost("technical/map-versions/{id:guid}/model")]
+    [Authorize(Roles = ApplicationRoles.TechnicalStaff)]
+    public async Task<ActionResult<BaseResponse<MapVersionModelView>>> SaveMapVersionModel(
+        Guid id, [FromBody] SaveMapVersionModelRequest request, CancellationToken ct) =>
+        Ok(BaseResponse.Ok(await sender.Send(new SaveMapVersionModelCommand(User.GetRequiredUserId(), id, request), ct), "3D model saved."));
+
+    [HttpDelete("technical/map-versions/{id:guid}/model")]
+    [Authorize(Roles = ApplicationRoles.TechnicalStaff)]
+    public async Task<ActionResult<BaseResponse<MapVersionModelRemoval>>> RemoveMapVersionModel(Guid id, CancellationToken ct) =>
+        Ok(BaseResponse.Ok(await sender.Send(new RemoveMapVersionModelCommand(User.GetRequiredUserId(), id), ct), "3D model removed."));
 }

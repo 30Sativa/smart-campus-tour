@@ -1,4 +1,4 @@
-import { ApiError, apiErrorDetail } from '../../../api/client'
+import { ApiError, apiErrorDetail, apiServerErrorText } from '../../../api/client'
 import { formatExpectedDuration } from '../../../components/ui/date-time'
 import { MISSING_ENDPOINT_MESSAGE, backendMessage } from '../tours/tour-messages'
 import type { StopDraft } from './RouteStopsEditor'
@@ -201,6 +201,8 @@ const ISSUES: Record<string, string> = {
 export function routeIssue(code: string): string { return ISSUES[code] ?? 'Cấu hình cần được kiểm tra lại.' }
 export function routeError(error: unknown): string {
   if (!(error instanceof ApiError)) return 'Không thể kết nối máy chủ. Hãy thử lại.'
+  const server = apiServerErrorText(error)
+  if (server) return server
   if (error.status === 401) return 'Phiên đăng nhập hết hạn. Hãy đăng nhập lại.'
   if (error.status === 403) return 'Tài khoản không có quyền quản lý tuyến.'
   if (error.status === 404) return 'Tuyến không còn tồn tại. Hãy tải lại danh sách.'
@@ -225,6 +227,8 @@ export function routeError(error: unknown): string {
 /** Deactivate and activate speak in the backend's words, which name the actual refusal. */
 export function routeAvailabilityError(error: unknown): string {
   if (!(error instanceof ApiError)) return 'Không thể kết nối máy chủ. Hãy thử lại.'
+  const server = apiServerErrorText(error)
+  if (server) return server
   if (error.status === 401) return 'Phiên đăng nhập hết hạn. Hãy đăng nhập lại.'
   if (error.status === 403) return 'Tài khoản không có quyền quản lý tuyến.'
   const message = backendMessage(error)

@@ -249,6 +249,123 @@ public sealed class EfMapVersionRepository(ApplicationDbContext dbContext) : IMa
     public void Add(MapDeploymentCheck deploymentCheck) => dbContext.MapDeploymentChecks.Add(deploymentCheck);
     public void AddAuditLog(AuditLog auditLog) => dbContext.AuditLogs.Add(auditLog);
 
+    public Task FlushAsync(CancellationToken cancellationToken) => dbContext.SaveChangesAsync(cancellationToken);
+
+    public Task<bool> HasPassedDeploymentCheckAsync(Guid mapVersionId, CancellationToken cancellationToken) =>
+        dbContext.MapDeploymentChecks.AsNoTracking()
+            .AnyAsync(check => check.MapVersionId == mapVersionId && check.LocalizationPassed && check.DisplayPassed, cancellationToken);
+
+    public async Task<MapVersionReplacementInfo?> TryReplaceUncheckedAssignedInAreaAsync(
+        string areaKey, MapVersion newVersion, Guid actorUserId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var candidate = await (
+            from robot in dbContext.Robots
+            join oldMap in dbContext.MapVersions.AsNoTracking() on robot.AssignedMapVersionId equals oldMap.Id
+            where robot.SourceType == "PHYSICAL"
+                && robot.DeactivatedAt == null
+                && robot.CurrentTourId == null
+                && oldMap.AreaKey == areaKey
+                && oldMap.Id != newVersion.Id
+                && oldMap.RetiredAt == null
+            select new { RobotId = robot.Id, OldVersionId = oldMap.Id, OldVersionNumber = oldMap.VersionNumber })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (candidate is null)
+            return null;
+
+        return await ReplaceCoreAsync(candidate.RobotId, candidate.OldVersionId, candidate.OldVersionNumber,
+            newVersion, actorUserId, now, cancellationToken);
+    }
+
+    public async Task<MapVersionReplacementInfo?> ReplaceUncheckedVersionForRobotAsync(
+        Guid robotId, Guid oldMapVersionId, MapVersion newVersion, Guid actorUserId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var oldVersion = await dbContext.MapVersions.AsNoTracking()
+            .Where(map => map.Id == oldMapVersionId && map.Id != newVersion.Id && map.AreaKey == newVersion.AreaKey && map.RetiredAt == null)
+            .Select(map => new { map.Id, map.VersionNumber })
+            .SingleOrDefaultAsync(cancellationToken);
+        if (oldVersion is null)
+            return null;
+
+        return await ReplaceCoreAsync(robotId, oldVersion.Id, oldVersion.VersionNumber,
+            newVersion, actorUserId, now, cancellationToken);
+    }
+
+    private async Task<MapVersionReplacementInfo?> ReplaceCoreAsync(
+        Guid robotId, Guid oldVersionId, int oldVersionNumber, MapVersion newVersion,
+        Guid actorUserId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var alreadyChecked = await HasPassedDeploymentCheckAsync(oldVersionId, cancellationToken);
+        if (alreadyChecked)
+            return null;
+
+        await LockRobotDeploymentStateAsync(robotId, cancellationToken);
+        var robot = await dbContext.Robots
+            .FromSqlInterpolated($"SELECT * FROM dbo.Robots WITH (UPDLOCK, HOLDLOCK) WHERE Id = {robotId}")
+            .SingleOrDefaultAsync(cancellationToken);
+        if (robot is null || robot.DeactivatedAt != null || robot.CurrentTourId != null)
+            return null;
+
+        robot.AssignedMapVersionId = newVersion.Id;
+        robot.AssignedAreaKey = newVersion.AreaKey;
+        robot.MapAssignedAt = now;
+        robot.MapAssignedByUserId = actorUserId;
+        robot.IsDispatchEnabled = false;
+        if (robot.NavActive)
+        {
+            robot.NavActive = false;
+            robot.NavChangedAt = now;
+        }
+
+        var openLoadMaps = await dbContext.RobotCommands
+            .Where(cmd => cmd.RobotId == robot.Id && cmd.Kind == RobotCommandKinds.LoadMap && cmd.IsOpen)
+            .ToListAsync(cancellationToken);
+        if (openLoadMaps.Count > 0)
+        {
+            foreach (var open in openLoadMaps)
+                open.CancelSuperseded(now, UncheckedMapVersionReplacer.SupersededReason);
+            // Persist closure before inserting the replacement so UX_RobotCommands_OneOpenPrimary never collides.
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
+
+        var hasBlockingOpenPrimary = await dbContext.RobotCommands.AnyAsync(
+            cmd => cmd.RobotId == robot.Id && cmd.Kind != RobotCommandKinds.Cancel && cmd.Kind != RobotCommandKinds.LoadMap && cmd.IsOpen,
+            cancellationToken);
+        RobotCommand? loadCommand = null;
+        if (!hasBlockingOpenPrimary)
+        {
+            loadCommand = RobotCommand.LoadMap(
+                robot.Id, newVersion.Id, newVersion.MapKey, newVersion.FrameId, newVersion.PackageSha256, now, actorUserId);
+            dbContext.RobotCommands.Add(loadCommand);
+        }
+
+        await SetMapVersionRetirementAsync(
+            oldVersionId, now, actorUserId, UncheckedMapVersionReplacer.RetireReason(newVersion.VersionNumber), cancellationToken);
+
+        dbContext.AuditLogs.Add(new AuditLog
+        {
+            ActorUserId = actorUserId,
+            RobotId = robot.Id,
+            Action = UncheckedMapVersionReplacer.AuditAction,
+            EntityType = "MapVersion",
+            EntityId = newVersion.Id.ToString("D"),
+            ResultCode = "SUCCESS",
+            OccurredAt = now,
+            DataJson = System.Text.Json.JsonSerializer.Serialize(new
+            {
+                summary = UncheckedMapVersionReplacer.AuditSummary(robot.RobotCode, oldVersionNumber, newVersion.VersionNumber),
+                robotCode = robot.RobotCode,
+                fromVersion = oldVersionNumber,
+                toVersion = newVersion.VersionNumber,
+                oldMapVersionId = oldVersionId,
+                newMapVersionId = newVersion.Id,
+                loadCommandId = loadCommand?.Id
+            })
+        });
+
+        return new MapVersionReplacementInfo(oldVersionNumber, robot.Id, robot.RobotCode);
+    }
+
     private sealed class MapRetirementRow
     {
         public Guid Id { get; init; }

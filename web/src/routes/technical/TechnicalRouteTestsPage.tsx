@@ -7,13 +7,16 @@ import { buttonClass, rowClass, tdClass, thClass } from '../../components/ui/ui-
 import { RERUN_NEEDED, RESULT_KEPT, appliedFail, appliedRun, failedCheckNames, legCoverageText, legText, missingLegsText, resultSource, revisionLabel, revisionTone, routeChangeText, routeChanges, runOnPath, runResultTag, runRuleNote, sharedResultLine } from '../../features/administration/routes/route-messages'
 import { campusShortStamp } from '../../features/administration/tours/tour-calendar'
 import type { RouteTestRun, VersionedRoute } from '../../features/administration/routes/versioned-api'
+import { classifyMapAreas } from '../../features/technical/map-area-visibility'
+import { PoiMapTabs, type PoiMapTab } from '../../features/technical/PoiMapTabs'
+import { areaLabel } from '../../features/technical/poi-labels'
 import { RouteRerunSection } from '../../features/technical/RouteRerunSection'
 import { RouteRobotTestPanel } from '../../features/technical/RouteRobotTestPanel'
 import { EvidencePhotoList } from '../../features/technical/EvidencePhotos'
-import { FilterStrip, TechnicalPage, ToneBadge } from '../../features/technical/TechnicalUi'
+import { FilterStrip, SlidingSwitch, TechnicalPage, ToneBadge } from '../../features/technical/TechnicalUi'
 import { errorText } from '../../features/technical/technical-format'
 import { formatDateTime, formatMinutesSeconds } from '../../components/ui/date-time'
-import { useMapShortLabel, usePreviousRevision, useRouteLegEvidence, useRouteRevision, useRouteTestParticipants, useRouteTestQueue, useSubmittedRoutes } from '../../features/technical/technical-hooks'
+import { useAllMapVersions, useDuplicateAreaNames, useMapShortLabel, usePreviousRevision, useRouteLegEvidence, useRouteRevision, useRouteTestParticipants, useRouteTestQueue, useSubmittedRoutes } from '../../features/technical/technical-hooks'
 import { Notice } from '../../components/ui/Notice'
 
 type RouteFilter = 'pending' | 'passed' | 'failed'
@@ -97,10 +100,15 @@ function RouteNeed({ route, filter, hasRun }: { route: VersionedRoute; filter: R
  */
 export default function TechnicalRouteTestsPage() {
   const queue = useRouteTestQueue()
+  const allMaps = useAllMapVersions()
+  const duplicates = useDuplicateAreaNames(allMaps.data)
+  const visibility = useMemo(() => classifyMapAreas(allMaps.data), [allMaps.data])
   const mapLabelOf = useMapShortLabel()
   const routes = useSubmittedRoutes()
   // The page opens on the routes that passed; routes still to run are flagged by a red dot on their figure.
   const [filter, setFilter] = useState<RouteFilter>('passed')
+  const [areaScope, setAreaScope] = useState<'active' | 'retired'>('active')
+  const [selectedArea, setSelectedArea] = useState<string>('all')
   const [search, setSearch] = useState('')
   // Holds the route itself: a run moves it between lists, and the open route may not unmount when it does.
   const [viewing, setViewing] = useState<VersionedRoute | null>(null)
@@ -111,13 +119,46 @@ export default function TechnicalRouteTestsPage() {
     if (searchParams.has('route')) setSearchParams(current => { const next = new URLSearchParams(current); next.delete('route'); return next }, { replace: true })
   }, [searchParams, setSearchParams])
 
-  const rows = useMemo(() => toRows(queue.data ?? [], routes.data?.data ?? []), [queue.data, routes.data])
+  const allRows = useMemo(() => toRows(queue.data ?? [], routes.data?.data ?? []), [queue.data, routes.data])
   // Opened once both lists are in, then held like any other dialog so a save does not unmount it.
   if (linkedRoute && queue.isSuccess && !routes.isPending) {
-    const row = rows.find(item => item.route.revisionId === linkedRoute)
+    const row = allRows.find(item => item.route.revisionId === linkedRoute)
     setLinkedRoute(null)
-    if (row) setViewing(row.route)
+    if (row) {
+      if (visibility.isRetiredAreaTarget(row.route.mapVersionId, row.route.mapKey)) setAreaScope('retired')
+      setViewing(row.route)
+    }
   }
+  const scopeRows = useMemo(
+    () => allRows.filter(row => areaScope === 'retired'
+      ? visibility.isRetiredAreaTarget(row.route.mapVersionId, row.route.mapKey)
+      : !visibility.isRetiredAreaTarget(row.route.mapVersionId, row.route.mapKey)),
+    [allRows, areaScope, visibility],
+  )
+  const areaKeysInScope = useMemo(
+    () => areaScope === 'active' ? [...visibility.activeAreaKeys] : [...visibility.retiredAreaKeys],
+    [areaScope, visibility],
+  )
+  const areaTabs = useMemo<PoiMapTab[]>(() => {
+    if (!areaKeysInScope.length) return []
+    const tabs: PoiMapTab[] = areaKeysInScope.map(areaKey => {
+      const meta = visibility.areaMeta(areaKey)
+      const label = meta ? areaLabel(meta.areaName, areaKey, duplicates) : areaKey
+      const pending = areaScope === 'active'
+        ? scopeRows.filter(row => row.filter === 'pending' && row.route.isActive !== false && visibility.areaKeyOf(row.route.mapVersionId, row.route.mapKey) === areaKey).length
+        : 0
+      return { id: areaKey, label, pending }
+    }).sort((a, b) => a.label.localeCompare(b.label, 'vi'))
+    return [
+      { id: 'all', label: 'Tất cả khu', pending: areaScope === 'active' ? scopeRows.filter(row => row.filter === 'pending' && row.route.isActive !== false).length : 0 },
+      ...tabs,
+    ]
+  }, [areaKeysInScope, visibility, duplicates, areaScope, scopeRows])
+  const effectiveArea = areaTabs.some(tab => tab.id === selectedArea) ? selectedArea : 'all'
+  const rows = useMemo(
+    () => effectiveArea === 'all' ? scopeRows : scopeRows.filter(row => visibility.areaKeyOf(row.route.mapVersionId, row.route.mapKey) === effectiveArea),
+    [effectiveArea, scopeRows, visibility],
+  )
   const needle = fold(search.trim())
   // A route Staff stopped using stays listed with its result, below the routes still in use.
   const inFilter = rows.filter(row => row.filter === filter).sort((a, b) => Number(a.route.isActive === false) - Number(b.route.isActive === false))
@@ -125,14 +166,25 @@ export default function TechnicalRouteTestsPage() {
   const count = (value: RouteFilter) => rows.filter(row => row.filter === value).length
   const recordedCount = (value: RouteFilter) => routes.isPending ? '…' : routes.isError ? '-' : count(value)
   const hints = tileHints(rows)
-  // A route Staff stopped using needs no run, so it raises no dot.
-  const needsRun = rows.some(row => row.filter === 'pending' && row.route.isActive !== false)
+  // A route Staff stopped using or a retired area needs no run, so it raises no dot.
+  const needsRun = areaScope === 'active' && rows.some(row => row.filter === 'pending' && row.route.isActive !== false)
+  const retiredAreaCount = visibility.retiredAreaKeys.size
+  const viewingRetired = Boolean(viewing && visibility.isRetiredAreaTarget(viewing.mapVersionId, viewing.mapKey))
 
   return (
     <TechnicalPage>
       <PageHeader eyebrow="Chuẩn bị" title="Chạy thử tuyến" description="Robot tự chạy hết các điểm của đúng phiên bản Staff đã gửi, theo thứ tự mặc định, một lần. Hệ thống đo độ lệch khi tới từng điểm. Tuyến đạt thì Staff dùng được để tạo Tour." />
 
-      {viewing ? <RouteResultView key={viewing.revisionId} route={viewing} onBack={() => setViewing(null)} /> : <>
+      {viewing ? <RouteResultView key={viewing.revisionId} route={viewing} readOnly={viewingRetired} onBack={() => setViewing(null)} /> : <>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        {areaTabs.length > 0 ? <PoiMapTabs tabs={areaTabs} value={effectiveArea} onChange={setSelectedArea} label="Khu vực có tuyến" panelId="route-area-panel" /> : <span />}
+        <SlidingSwitch label="Lọc khu vực theo tình trạng sử dụng" value={areaScope} onChange={next => { setAreaScope(next); setSelectedArea('all') }}
+          options={[{ value: 'active', label: 'Đang dùng' }, { value: 'retired', label: retiredAreaCount > 0 ? `Đã ngừng (${retiredAreaCount})` : 'Đã ngừng' }]} />
+      </div>
+      {areaScope === 'retired' && (
+        <Notice role="status" tone="info" className="mb-3">Khu vực đã ngừng sử dụng — chỉ đọc, không chạy thử tuyến.</Notice>
+      )}
+      <div id="route-area-panel">
       {!queue.isPending && !queue.error && (
         <div className="mb-3">
           <FilterStrip label="Lọc tuyến theo kết quả chạy thử" selected={filter} columns="sm:grid-cols-3">
@@ -145,7 +197,7 @@ export default function TechnicalRouteTestsPage() {
         </div>
       )}
 
-      <RouteRerunSection onOpen={setViewing} />
+      {areaScope === 'active' && <RouteRerunSection onOpen={setViewing} />}
 
       <section className={panelClass} aria-label="Danh sách kiểm chứng tuyến">
         <PanelHead title={filterText[filter].title} description={queue.isSuccess ? `${visible.length} tuyến${needle ? ` khớp "${search.trim()}"` : ''}` : undefined}
@@ -169,7 +221,7 @@ export default function TechnicalRouteTestsPage() {
                   </td>
                   <td className={`${cellClass} max-md:order-3 max-md:col-span-2`}><RouteNeed route={route} filter={rowFilter} hasRun={Boolean(last)} /></td>
                   <td className={`${cellClass} text-[13px] text-[#0f172a] max-md:order-4 max-md:col-span-2 max-md:text-[12px]`}><span className="text-[#64748b] md:hidden">Lần chạy gần nhất: </span>{last ? <>{campusShortStamp(last.checkedAt)}<small className="block text-[11.5px] text-[#64748b] max-md:ml-1 max-md:inline">{last.checkedByName ?? last.participatingStaffName ?? last.robotCode}</small></> : <span className="text-[#64748b]">Chưa có</span>}</td>
-                  <td className={`${cellClass} text-right max-md:order-1 max-md:self-start`}>{rowFilter === 'pending'
+                  <td className={`${cellClass} text-right max-md:order-1 max-md:self-start`}>{rowFilter === 'pending' && areaScope === 'active'
                     ? <button type="button" className={buttonClass(retired ? 'secondary' : 'primary', 'sm')} aria-label={`Chạy thử ${route.name}`} onClick={() => setViewing(route)}>Chạy thử</button>
                     : <button type="button" className={buttonClass('secondary', 'sm')} aria-label={`Xem kết quả ${route.name}`} onClick={() => setViewing(route)}>Xem kết quả</button>}</td>
                 </tr>
@@ -186,6 +238,7 @@ export default function TechnicalRouteTestsPage() {
         <Notice role="none" tone="info"><b>{RERUN_NEEDED.lead}</b>{RERUN_NEEDED.rest}</Notice>
         <Notice role="none" tone="info"><b>{RESULT_KEPT.lead}</b>{RESULT_KEPT.rest}</Notice>
       </div>
+      </div>
       </>}
     </TechnicalPage>
   )
@@ -199,7 +252,7 @@ type ResultPane = 'runs' | 'run' | 'stops'
  * keeps the three columns of runs, the chosen run and the route's stops.
  * Below xl the columns become tabs, so a phone shows one at a time instead of one long column.
  */
-function RouteResultView({ route, onBack }: { route: VersionedRoute; onBack: () => void }) {
+function RouteResultView({ route, readOnly = false, onBack }: { route: VersionedRoute; readOnly?: boolean; onBack: () => void }) {
   const detail = useRouteRevision(route.routeId, route.revisionId)
   const mapLabelOf = useMapShortLabel()
   const participants = useRouteTestParticipants()
@@ -274,8 +327,9 @@ function RouteResultView({ route, onBack }: { route: VersionedRoute; onBack: () 
       </dl>
 
       {/* The detail read is fresh after a run; the row this view was opened from is not. */}
+      {readOnly && <Notice role="status" tone="info" className="mt-3">Khu vực đã ngừng sử dụng — chỉ đọc, không chạy thử tuyến.</Notice>}
       {/* A fixed route's legs are exactly the journey below, so its table would say the same thing twice. */}
-      <RouteRobotTestPanel route={viewed} showLegEvidence={!passed || voting} />
+      <RouteRobotTestPanel route={viewed} showLegEvidence={!passed || voting} readOnly={readOnly} />
 
       {passed && <PassedJourney route={viewed} />}
 

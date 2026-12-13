@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { apiClient } from '../../../api/client'
-import { IDENTITY, MAP_CONFIGS } from '../../digital-twin/map-config'
-import { buildLiveSnapshot, getStudentRobotPosition, getStudentTourView, playableAudioUrl, readMapPose, readRobotPosition, type StudentTourInfo, type StudentTourProgress, type StudentTourView, type ViewerRobotPosition } from './student-tour-view'
+import { readScanMap, robotOnRouteMap } from '../viewer-twin/scan-map'
+import { buildLiveSnapshot, getStudentRobotPosition, getStudentTourView, playableAudioUrl, readMapPose, readRobotPosition, readTwinModel, type StudentTourInfo, type StudentTourProgress, type StudentTourView, type ViewerRobotPosition } from './student-tour-view'
 
 const info: StudentTourInfo = { tourId: 't', tourName: 'Tour', tourState: 'RUNNING', scheduledStartAt: '2026-10-20T02:00:00Z',
   invitationExpiresAt: '2026-10-21T02:00:00Z', rowType: 'INDIVIDUAL', hasFallbackVideo: false }
@@ -122,15 +122,8 @@ describe('narration clock', () => {
 })
 
 describe('robot position and stop poses (ADR-0091)', () => {
-  // A map whose Student drawing was measured: map metres -> percent, 10 % per metre, 50/50 at the origin.
-  const measured = { a: 10, b: 0, c: 0, d: -10, tx: 50, ty: 50 }
-  afterEach(() => { delete MAP_CONFIGS['test-measured'] })
-  const measure = () => {
-    MAP_CONFIGS['test-measured'] = { mapKey: 'test-measured', scene: { transform: IDENTITY, calibrated: true },
-      student2d: { transform: measured, calibrated: true } }
-  }
   const robot = (over: Partial<ViewerRobotPosition> = {}): ViewerRobotPosition =>
-    ({ pose: { x: 1, y: 2, yaw: 0 }, headYaw: null, stale: false, at: '2026-12-08T09:00:00Z', mapKey: 'test-measured', ...over })
+    ({ pose: { x: 1, y: 2, yaw: 0 }, headYaw: null, stale: false, at: '2026-12-08T09:00:00Z', mapKey: 'map2-v1', ...over })
   const placedView = (mapKey: string | null): StudentTourView => ({
     ...view(null), mapKey, stops: [{ ...stop(1, 'a', 'A'), position: { x: 1, y: 1, yaw: 0 } }, { ...stop(2, 'b', 'B'), position: { x: 'bad' } }],
   })
@@ -167,29 +160,50 @@ describe('robot position and stop poses (ADR-0091)', () => {
       expect.objectContaining({ credentials: 'include', auth: false }))
   })
 
-  it('keeps every stop pose for the Twin and places stops on the drawing only through a measured transform', () => {
-    measure()
-    const s = buildLiveSnapshot(info, placedView('test-measured'))
-    expect(s.mapKey).toBe('test-measured')
-    expect(s.pois[0]).toMatchObject({ mapPose: { x: 1, y: 1, yaw: 0 }, x: 60, y: 40 })
+  it('keeps every stop pose that reads; a stop without one is not placed on any map', () => {
+    const s = buildLiveSnapshot(info, placedView('map2-v1'))
+    expect(s.mapKey).toBe('map2-v1')
+    expect(s.pois[0].mapPose).toEqual({ x: 1, y: 1, yaw: 0 })
     expect(s.pois[1].mapPose).toBeUndefined()
-    expect(s.pois[1].x).toBeUndefined()
-
-    const uncalibrated = buildLiveSnapshot(info, placedView('map2-v2'))
-    expect(uncalibrated.pois[0].mapPose).toEqual({ x: 1, y: 1, yaw: 0 })
-    expect(uncalibrated.pois[0].x).toBeUndefined()
   })
 
-  it('draws the robot on the drawing only on a measured map, the route map and a running Tour', () => {
-    measure()
-    const placed = placedView('test-measured')
-    expect(buildLiveSnapshot(info, placed, robot()).robotPose).toMatchObject({ x: 60, y: 30, heading: 90, isStale: false })
-    expect(buildLiveSnapshot(info, placed, robot({ stale: true })).robotPose?.isStale).toBe(true)
-    // No hardcoded pose any more: no answer, an uncalibrated map, another map or a Tour not running draws nothing.
-    expect(buildLiveSnapshot(info, placed, null).robotPose).toBeNull()
-    expect(buildLiveSnapshot(info, placedView('map2-v2'), robot({ mapKey: 'map2-v2' })).robotPose).toBeNull()
-    expect(buildLiveSnapshot(info, placed, robot({ mapKey: 'map2-v2' })).robotPose).toBeNull()
-    expect(buildLiveSnapshot({ ...info, tourState: 'COMPLETED' }, placed, robot()).robotPose).toBeNull()
+  it('draws the robot on the scanned map (ADR-0099) only when it reports the map the route runs on', () => {
+    expect(robotOnRouteMap(robot(), 'map2-v1')).toEqual(robot())
+    expect(robotOnRouteMap(robot({ stale: true }), 'map2-v1')?.stale).toBe(true)
+    expect(robotOnRouteMap(robot({ mapKey: 'map2-v2' }), 'map2-v1')).toBeNull()
+    expect(robotOnRouteMap(robot(), null)).toBeNull()
+    expect(robotOnRouteMap(null, 'map2-v1')).toBeNull()
+  })
+})
+
+describe('the scanned map of /view (ADR-0099)', () => {
+  const sha = 'AB'.repeat(32)
+  const meta = { width: 40, height: 30, resolution: 0.05, originX: -1, originY: -2.5, originYaw: 0.1, negate: false,
+    occupiedThreshold: 0.65, freeThreshold: 0.196, sha256: sha }
+
+  it('reads the map settings, with the hash in lower case', () => {
+    expect(readScanMap(meta)).toEqual({ width: 40, height: 30, resolution: 0.05, origin: [-1, -2.5, 0.1], negate: false,
+      occupiedThreshold: 0.65, freeThreshold: 0.196, sha256: 'ab'.repeat(32) })
+  })
+
+  it('treats anything incomplete or impossible as no map', () => {
+    expect(readScanMap(null)).toBeNull()
+    expect(readScanMap(undefined)).toBeNull()
+    expect(readScanMap({ ...meta, width: 0 })).toBeNull()
+    expect(readScanMap({ ...meta, height: 2.5 })).toBeNull()
+    expect(readScanMap({ ...meta, resolution: 0 })).toBeNull()
+    expect(readScanMap({ ...meta, originX: '1' })).toBeNull()
+    expect(readScanMap({ ...meta, originYaw: Number.NaN })).toBeNull()
+    expect(readScanMap({ ...meta, negate: 0 })).toBeNull()
+    expect(readScanMap({ ...meta, occupiedThreshold: 1.2 })).toBeNull()
+    expect(readScanMap({ ...meta, freeThreshold: 0.7 })).toBeNull()
+    expect(readScanMap({ ...meta, sha256: 'abc' })).toBeNull()
+  })
+
+  it('puts the map on the live snapshot, and none for a legacy Tour', () => {
+    expect(buildLiveSnapshot(info, { ...view(null), map: meta }).scanMap?.sha256).toBe('ab'.repeat(32))
+    expect(buildLiveSnapshot(info, view(null)).scanMap).toBeNull()
+    expect(buildLiveSnapshot({ ...info, tourState: 'COMPLETED' }, { ...view(null), map: meta }).scanMap).not.toBeNull()
   })
 })
 
@@ -199,5 +213,23 @@ describe('playableAudioUrl', () => {
     expect(playableAudioUrl('/audio/lib.mp3')).toBe('/audio/lib.mp3')
     expect(playableAudioUrl('https://cdn.example.edu/a.mp3')).toBe('https://cdn.example.edu/a.mp3')
     expect(playableAudioUrl(null)).toBeUndefined()
+  })
+})
+
+describe('the 3D model of /view (ADR-0100)', () => {
+  const model = { url: 'https://res.cloudinary.com/demo/raw/upload/v1/tang-2.glb', theta: 0.3, scale: 1.02, x0: 4, y0: -1.5, fitMethod: 'LANDMARKS' }
+
+  it('reads the model address and its fit, and passes it to the live snapshot', () => {
+    const read = { url: model.url, theta: 0.3, scale: 1.02, x0: 4, y0: -1.5 }
+    expect(readTwinModel(model)).toEqual(read)
+    expect(buildLiveSnapshot(info, { ...view(null), model }).model).toEqual(read)
+    expect(buildLiveSnapshot(info, view(null)).model).toBeNull()
+  })
+
+  it('treats a model without an https address or a whole fit as none', () => {
+    for (const raw of [null, undefined, 'x', { ...model, url: 'http://example.com/a.glb' }, { ...model, url: '' }, { ...model, theta: null },
+      { ...model, scale: 0 }, { ...model, x0: Number.NaN }, { ...model, y0: '1' }]) {
+      expect(readTwinModel(raw)).toBeNull()
+    }
   })
 })
