@@ -23,6 +23,13 @@ vi.mock('../administration/pois/map/use-map-raster', () => ({
   },
 }))
 
+/** The map assignment picks area and version with a select; each option line carries what its card used to show. */
+const assignOptionIn = (select: HTMLElement, name: RegExp) => within(select).getByRole('option', { name }) as HTMLOptionElement
+const chooseAssignIn = (scope: ReturnType<typeof within>, label: string, name: RegExp) => {
+  const select = scope.getByRole('combobox', { name: label })
+  fireEvent.change(select, { target: { value: assignOptionIn(select, name).value } })
+}
+
 // ADR-0092 (09/12): scanning an area with a robot from the web.
 const connected: PhysicalRobotOption = {
   id: 'robot-5', robotCode: 'amr_05', displayName: 'Robot 5', firstAcceptedSyncAt: '2026-12-09T01:00:00Z', firstAcceptedMapKey: null, firstAcceptedFrameId: null,
@@ -179,10 +186,12 @@ describe('ADR-0092 robot mapping on the web', () => {
       fireEvent.click(await within(dialog.getByRole('region', { name: 'Bản đồ' })).findByRole('button', { name: 'Gán bản đồ' }))
       const assignModal = within(await screen.findByRole('dialog', { name: 'Bản đồ của amr_05' }))
       expect(assignModal.getByText(/Có thể gán trước khi bản đồ có kiểm tra triển khai đạt, nhưng robot chỉ sẵn sàng nhận Tour khi đã kiểm tra triển khai đạt trên đúng phiên bản này\./)).toBeInTheDocument()
-      // 11/12 (scene S3): area and version are radio cards; each version card carries its check status.
-      fireEvent.click(await assignModal.findByRole('radio', { name: /^Tầng 6 thử/ }))
-      expect(assignModal.getByRole('radio', { name: /^Phiên bản 2.*mới nhất.*chưa kiểm/i })).toBeInTheDocument()
-      expect(assignModal.getByRole('radio', { name: /^Phiên bản 1.*đã kiểm · amr_03/i })).toBeInTheDocument()
+      // 11/12 (scene S3): area and version are selects; each version option carries its check status.
+      await waitFor(() => assignOptionIn(assignModal.getByRole('combobox', { name: 'Khu vực' }), /^Tầng 6 thử/))
+      chooseAssignIn(assignModal, 'Khu vực', /^Tầng 6 thử/)
+      const versions = assignModal.getByRole('combobox', { name: 'Phiên bản bản đồ' })
+      expect(assignOptionIn(versions, /^Phiên bản 2.*mới nhất.*chưa kiểm/i)).toBeInTheDocument()
+      expect(assignOptionIn(versions, /^Phiên bản 1.*đã kiểm · amr_03/i)).toBeInTheDocument()
     })
   })
 
@@ -741,12 +750,12 @@ describe('ADR-0092 robot mapping on the web', () => {
       robots = [{ ...assigned, lastPollAt: new Date().toISOString(), mappingStart: { allowed: true, reasonCode: null }, assignedMapVersionId: 'map-old', assignedAreaName: 'Tầng 6 thử', assignedVersionNumber: 1, assignedMapKey: 'tang-6-thu-v1' }]
       renderAt('/technical/robots?robot=amr_06&mapVersion=map-new')
       const modal = within(await screen.findByRole('dialog', { name: 'Bản đồ của amr_06' }))
-      await waitFor(() => expect(modal.getByRole('radio', { name: /^Phiên bản 2/ })).toHaveAttribute('aria-checked', 'true'))
-      expect(modal.getByRole('radio', { name: /^Phiên bản 1.*đang gán/ })).toHaveAttribute('aria-checked', 'false')
-      expect(modal.getByRole('radio', { name: /^Tầng 6 thử/ })).toHaveAttribute('aria-checked', 'true')
-      expect(modal.getByRole('radio', { name: /^Sảnh A/ })).toBeEnabled()
+      await waitFor(() => expect(modal.getByRole('combobox', { name: 'Phiên bản bản đồ' })).toHaveDisplayValue(/^Phiên bản 2/))
+      expect(assignOptionIn(modal.getByRole('combobox', { name: 'Phiên bản bản đồ' }), /^Phiên bản 1.*đang gán/)).toBeInTheDocument()
+      expect(modal.getByRole('combobox', { name: 'Khu vực' })).toHaveDisplayValue(/^Tầng 6 thử/)
+      expect(assignOptionIn(modal.getByRole('combobox', { name: 'Khu vực' }), /^Sảnh A/)).toBeEnabled()
       expect(modal.getByText('POI và tuyến trên v1 sẽ cần xem lại.')).toBeInTheDocument()
-      fireEvent.click(modal.getByRole('radio', { name: /^Phiên bản 1/ }))
+      chooseAssignIn(modal, 'Phiên bản bản đồ', /^Phiên bản 1/)
       expect(modal.queryByText('POI và tuyến trên v1 sẽ cần xem lại.')).not.toBeInTheDocument()
     })
 
@@ -789,8 +798,8 @@ describe('ADR-0092 robot mapping on the web', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Gán robot' }))
       const modal = within(await screen.findByRole('dialog', { name: 'Gán bản đồ cho robot' }))
       expect(modal.getByText(/Có thể gán trước khi bản đồ có kiểm tra triển khai đạt, nhưng robot chỉ sẵn sàng nhận Tour khi đã kiểm tra triển khai đạt trên đúng phiên bản này\./)).toBeInTheDocument()
-      await waitFor(() => expect(modal.getByRole('radio', { name: /^Phiên bản 2.*mới nhất.*chưa kiểm/i })).toHaveAttribute('aria-checked', 'true'))
-      expect(modal.getByRole('radio', { name: /^Phiên bản 1.*đã kiểm · amr_03/i })).toHaveAttribute('aria-checked', 'false')
+      await waitFor(() => expect(modal.getByRole('combobox', { name: 'Phiên bản bản đồ' })).toHaveDisplayValue(/^Phiên bản 2.*mới nhất.*chưa kiểm/i))
+      expect(assignOptionIn(modal.getByRole('combobox', { name: 'Phiên bản bản đồ' }), /^Phiên bản 1.*đã kiểm · amr_03/i)).toBeInTheDocument()
     }, 10_000)
 
     it('shows "Bản đồ đã lưu" with the saved version image when opening a COMPLETED session even if /preview returns 404', async () => {
