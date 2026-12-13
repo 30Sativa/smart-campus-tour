@@ -52,6 +52,7 @@ public sealed class MappingSessionLifecycle(IMappingSessionRepository sessions, 
         if (session is null || session.State != MappingSessionStates.Running || session.StartCommandId is not null)
             return false;
 
+        await sessions.FlushAsync(ct);
         var openCommands = await sessions.LockOpenPrimaryCommandsAsync(robotId, ct);
         var openUnload = openCommands.FirstOrDefault(c => c.Kind == RobotCommandKinds.LoadMap && c.MapVersionId is null && c.IsOpen);
         if (openUnload is not null)
@@ -170,6 +171,19 @@ public sealed class MappingSessionLifecycle(IMappingSessionRepository sessions, 
         if (session.IsActive)
         {
             // StartMapping ARRIVED: the robot is scanning; StopMapping ARRIVED before its package: the sweeper waits for it.
+            events.SessionUpdated(session.Id, session.State);
+            return;
+        }
+        if (session.State == MappingSessionStates.Completed && session.ReassignRobotAfterSave && session.ResultMapVersionId is not null)
+        {
+            await sessions.FlushAsync(ct);
+            if ((await sessions.LockOpenPrimaryCommandsAsync(session.RobotId, ct)).All(c => !c.IsOpen))
+            {
+                var read = await sessions.ReadAsync(session.Id, ct);
+                if (read?.ResultMapVersion is { } resultVersion && read.Robot?.AssignedMapVersionId == resultVersion.Id)
+                    sessions.Add(RobotCommand.LoadMap(session.RobotId, resultVersion.Id, resultVersion.MapKey,
+                        resultVersion.FrameId, resultVersion.PackageSha256, now, session.StartedByUserId));
+            }
             events.SessionUpdated(session.Id, session.State);
             return;
         }

@@ -136,9 +136,9 @@ public sealed partial class RobotIntegritySqlTests
         const string areaKey = "phong-co-huong-1";
         const string areaName = "Phòng Cô Hương 1";
         var v1 = await h.Send(new CreateMapVersionCommand(h.TechnicalId,
-            new(areaKey, areaName, Guid.NewGuid(), MapPackage("phong-co-huong-1-v1"))));
+            new(areaKey, areaName, Guid.NewGuid(), MapPackageStamp.Stamp(MapPackage("phong-co-huong-1-v1"), areaKey, 1))));
         var v2 = await h.Send(new CreateMapVersionCommand(h.TechnicalId,
-            new(areaKey, areaName, Guid.NewGuid(), MapPackage("phong-co-huong-1-v2"))));
+            new(areaKey, areaName, Guid.NewGuid(), MapPackageStamp.Stamp(MapPackage("phong-co-huong-1-v2"), areaKey, 1))));
         Assert.Equal((1, 2), (v1.VersionNumber, v2.VersionNumber));
 
         // Assign Second to unchecked v2 and settle its initial LoadMap command so it cleanly holds v2.

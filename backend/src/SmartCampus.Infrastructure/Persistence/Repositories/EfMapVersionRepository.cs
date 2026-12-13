@@ -328,9 +328,16 @@ public sealed class EfMapVersionRepository(ApplicationDbContext dbContext) : IMa
             await dbContext.SaveChangesAsync(cancellationToken);
         }
 
-        var loadCommand = RobotCommand.LoadMap(
-            robot.Id, newVersion.Id, newVersion.MapKey, newVersion.FrameId, newVersion.PackageSha256, now, actorUserId);
-        dbContext.RobotCommands.Add(loadCommand);
+        var hasBlockingOpenPrimary = await dbContext.RobotCommands.AnyAsync(
+            cmd => cmd.RobotId == robot.Id && cmd.Kind != RobotCommandKinds.Cancel && cmd.Kind != RobotCommandKinds.LoadMap && cmd.IsOpen,
+            cancellationToken);
+        RobotCommand? loadCommand = null;
+        if (!hasBlockingOpenPrimary)
+        {
+            loadCommand = RobotCommand.LoadMap(
+                robot.Id, newVersion.Id, newVersion.MapKey, newVersion.FrameId, newVersion.PackageSha256, now, actorUserId);
+            dbContext.RobotCommands.Add(loadCommand);
+        }
 
         await SetMapVersionRetirementAsync(
             oldVersionId, now, actorUserId, UncheckedMapVersionReplacer.RetireReason(newVersion.VersionNumber), cancellationToken);
@@ -352,7 +359,7 @@ public sealed class EfMapVersionRepository(ApplicationDbContext dbContext) : IMa
                 toVersion = newVersion.VersionNumber,
                 oldMapVersionId = oldVersionId,
                 newMapVersionId = newVersion.Id,
-                loadCommandId = loadCommand.Id
+                loadCommandId = loadCommand?.Id
             })
         });
 
