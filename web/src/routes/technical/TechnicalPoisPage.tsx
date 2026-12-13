@@ -9,8 +9,8 @@ import { EmptyState } from '../../components/ui/EmptyState'
 import { buttonClass } from '../../components/ui/ui-classes'
 import { EvidencePhotoList } from '../../features/technical/EvidencePhotos'
 import { PoiCheckSteps } from '../../features/technical/PoiCheckSteps'
-import { poiCheckProgress } from '../../features/technical/poi-check-progress'
-import { PoiMapStage, type PoiMapPoint } from '../../features/technical/PoiMapStage'
+import { isRunActive, poiCheckProgress } from '../../features/technical/poi-check-progress'
+import { PoiMapStage, type PoiMapPoint, type PoiMapRobot } from '../../features/technical/PoiMapStage'
 import { PoiMapTabs, type PoiMapTab } from '../../features/technical/PoiMapTabs'
 import { PoiRobotCheckPanel, PoiRunHistory } from '../../features/technical/PoiRobotCheckPanel'
 import { CheckCircle } from '../../features/technical/TechnicalDialogParts'
@@ -23,7 +23,7 @@ import { narrationStatus, poiPoseCopyText, poiPoseText, poiVerifyText, verificat
 import { headPresetLabel } from '../../features/technical/head-camera-preset'
 import { errorText } from '../../features/technical/technical-format'
 import { formatDateTime } from '../../components/ui/date-time'
-import { useAllMapVersions, useMapLabel, usePhysicalRobots, usePoiCheckRuns, usePoiHistory, usePoiProposals, usePoiVerificationQueue } from '../../features/technical/technical-hooks'
+import { useAllMapVersions, useMapLabel, usePhysicalRobots, usePoiCheckRuns, usePoiHistory, usePoiProposals, usePoiVerificationQueue, useRobotDiagnostics } from '../../features/technical/technical-hooks'
 import type { PoiNarrationSummary, PoiProposal, PoiRevision, PoiVerificationQueueItem } from '../../features/technical/api/technical'
 import { Notice } from '../../components/ui/Notice'
 
@@ -220,6 +220,16 @@ export default function TechnicalPoisPage() {
       (mapRobots.assigned && mapRobots.assigned.navActive === false)
     ),
   )
+  // The robot drawn on the map: the one driving the newest run, else the robot this map is assigned to. Its pose
+  // counts only while that robot runs this very map, since a pose from another map would land on the wrong spot.
+  const running = latestRun && isRunActive(latestRun) && latestRun.mapVersionId === mapId ? latestRun : null
+  const watchedCode = running?.robotCode ?? mapRobots.assigned?.robotCode ?? ''
+  const diagnostics = useRobotDiagnostics(watchedCode, running ? 2_000 : 10_000)
+  const mapKey = onMap[0]?.revision.mapKey
+  const watched = diagnostics.data
+  const robotPose: PoiMapRobot | null = watched?.pose && mapKey && watched.assignedMapKey === mapKey
+    ? { robotCode: watched.robotCode, ...watched.pose, fresh: watched.telemetryFresh }
+    : null
   const points: PoiMapPoint[] = onMap.map(row => ({ id: row.proposalId, n: numberOf.get(row.proposalId)!, name: row.revision.name, x: row.revision.x, y: row.revision.y, yaw: row.revision.yaw, status: row.filter }))
 
   // Stacked below xl, the map sits under the list: bring it up after a pick so the tap shows something.
@@ -317,7 +327,7 @@ export default function TechnicalPoisPage() {
           {mapId && (
             <section ref={stageRef} className={`${techPanelClass} scroll-mt-4`} aria-label="Bản đồ POI">
               <TechPanelHead title="Bản đồ" description={`${onMap.length} POI trên ${tabs.find(tab => tab.id === mapId)?.label}, số khớp với danh sách`} />
-              <PoiMapStage mapVersionId={mapId} points={points} selectedId={active?.proposalId} highlightId={hoverId} statusLabel={PIN_STATUS_LABEL} arrival={arrival} onSelect={pick} />
+              <PoiMapStage mapVersionId={mapId} points={points} selectedId={active?.proposalId} highlightId={hoverId} statusLabel={PIN_STATUS_LABEL} arrival={arrival} robot={robotPose} onSelect={pick} />
             </section>
           )}
           {active && <PoiDetail row={active} mapName={mapName(active.revision.mapKey)} noReadyRobot={noReadyRobot(active) && !assignedNavOff} onOpenResult={() => setSelected(active)}
