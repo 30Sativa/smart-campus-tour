@@ -11,18 +11,19 @@ import { EvidencePhotoList } from '../../features/technical/EvidencePhotos'
 import { PoiCheckSteps } from '../../features/technical/PoiCheckSteps'
 import { poiCheckProgress } from '../../features/technical/poi-check-progress'
 import { PoiMapStage, type PoiMapPoint } from '../../features/technical/PoiMapStage'
-import { PoiMapTabs } from '../../features/technical/PoiMapTabs'
+import { PoiMapTabs, type PoiMapTab } from '../../features/technical/PoiMapTabs'
 import { PoiRobotCheckPanel, PoiRunHistory } from '../../features/technical/PoiRobotCheckPanel'
 import { CheckCircle } from '../../features/technical/TechnicalDialogParts'
 import '../../features/technical/technical-dialogs.css'
+import { classifyMapAreas } from '../../features/technical/map-area-visibility'
 import { robotForMap } from '../../features/technical/robot-readiness'
-import { TechPanelHead, TechnicalPage, ToneBadge, techPanelClass } from '../../features/technical/TechnicalUi'
+import { SlidingSwitch, TechPanelHead, TechnicalPage, ToneBadge, techPanelClass } from '../../features/technical/TechnicalUi'
 import { prefersReducedMotion } from '../../features/technical/technical-motion'
 import { narrationStatus, poiPoseCopyText, poiPoseText, poiVerifyText, verificationMethodLabel } from '../../features/technical/poi-labels'
 import { headPresetLabel } from '../../features/technical/head-camera-preset'
 import { errorText } from '../../features/technical/technical-format'
 import { formatDateTime } from '../../components/ui/date-time'
-import { useMapLabel, useMapVersions, usePhysicalRobots, usePoiCheckRuns, usePoiHistory, usePoiProposals, usePoiVerificationQueue } from '../../features/technical/technical-hooks'
+import { useAllMapVersions, useMapLabel, usePhysicalRobots, usePoiCheckRuns, usePoiHistory, usePoiProposals, usePoiVerificationQueue } from '../../features/technical/technical-hooks'
 import type { PoiNarrationSummary, PoiProposal, PoiRevision, PoiVerificationQueueItem } from '../../features/technical/api/technical'
 import { Notice } from '../../components/ui/Notice'
 
@@ -88,6 +89,7 @@ export default function TechnicalPoisPage() {
   // The POI shown under the map; the first one in the list while none is chosen or the chosen one left it.
   const [activeId, setActiveId] = useState<string | null>(null)
   const [activeMap, setActiveMap] = useState<string | null>(null)
+  const [areaScope, setAreaScope] = useState<'active' | 'retired'>('active')
   const [hoverId, setHoverId] = useState<string | null>(null)
   // Bumped when a pin picks a POI, so its list row flashes and scrolls into view.
   const [flash, setFlash] = useState<{ id: string; at: number } | null>(null)
@@ -102,41 +104,102 @@ export default function TechnicalPoisPage() {
       setSearchParams(current => { const next = new URLSearchParams(current); next.delete('poi'); next.delete('area'); return next }, { replace: true })
     }
   }, [searchParams, setSearchParams])
-  const mapLabel = useMapLabel()
-  const maps = useMapVersions()
+  const maps = useAllMapVersions()
+  const mapLabel = useMapLabel(maps.data)
+  const visibility = useMemo(() => classifyMapAreas(maps.data), [maps.data])
   const robots = usePhysicalRobots()
   // Only once the robot list is in: while it loads nobody is told there is no robot.
   const noReadyRobot = (row: PoiRow) => row.recordable && robots.isSuccess && !robotForMap(robots.data, row.revision.mapVersionId).ready
   // People read the area and version; the map key is only a fallback while the list loads.
   const mapName = (mapKey: string) => {
-    const map = maps.data?.find(item => item.map.mapKey === mapKey)?.map
+    const map = visibility.byKey.get(mapKey)?.map
     return map ? mapLabel(map) : mapKey
   }
   const [filter, setFilter] = useState<PoiFilter>('pending')
-  const rows = useMemo(() => toRows(proposals.data ?? [], allProposals.data ?? []), [proposals.data, allProposals.data])
+  const allRows = useMemo(() => toRows(proposals.data ?? [], allProposals.data ?? []), [proposals.data, allProposals.data])
+  const activeRows = useMemo(
+    () => allRows.filter(row => !visibility.isRetiredAreaTarget(row.revision.mapVersionId, row.revision.mapKey)),
+    [allRows, visibility],
+  )
+  const retiredRows = useMemo(
+    () => allRows
+      .filter(row => visibility.isRetiredAreaTarget(row.revision.mapVersionId, row.revision.mapKey))
+      .map(row => ({ ...row, recordable: false })),
+    [allRows, visibility],
+  )
+  const rows = areaScope === 'retired' ? retiredRows : activeRows
   // Shown once both lists are in, then held like any other selection.
   if (linkedPoi && proposals.isSuccess && !allProposals.isPending) {
-    const row = rows.find(item => item.proposalId === linkedPoi)
+    const row = allRows.find(item => item.proposalId === linkedPoi)
     setLinkedPoi(null)
-    if (row) { setActiveMap(row.revision.mapVersionId); setFilter(row.filter); setActiveId(row.proposalId); if (!row.recordable) setSelected(row) }
+    if (row) {
+      const inRetired = visibility.isRetiredAreaTarget(row.revision.mapVersionId, row.revision.mapKey)
+      setAreaScope(inRetired ? 'retired' : 'active')
+      setActiveMap(row.revision.mapVersionId)
+      setFilter(row.filter)
+      setActiveId(row.proposalId)
+      if (inRetired || !row.recordable) setSelected({ ...row, recordable: !inRetired && row.recordable })
+    }
   }
   if (linkedArea && maps.isSuccess && proposals.isSuccess) {
-    const areaMap = maps.data?.find(item => item.map.areaKey === linkedArea && rows.some(row => row.revision.mapVersionId === item.map.id))
-      ?? maps.data?.find(item => item.map.areaKey === linkedArea)
     setLinkedArea(null)
-    if (areaMap) setActiveMap(areaMap.map.id)
+    if (visibility.retiredAreaKeys.has(linkedArea)) {
+      const areaMap = retiredRows.find(row => visibility.areaKeyOf(row.revision.mapVersionId, row.revision.mapKey) === linkedArea)?.revision.mapVersionId
+        ?? visibility.primaryRetiredMapForArea(linkedArea)?.map.id
+      setAreaScope('retired')
+      if (areaMap) setActiveMap(areaMap)
+    } else {
+      const areaMap = activeRows.find(row => visibility.areaKeyOf(row.revision.mapVersionId, row.revision.mapKey) === linkedArea)?.revision.mapVersionId
+        ?? visibility.primaryActiveMapForArea(linkedArea)?.map.id
+      setAreaScope('active')
+      if (areaMap) setActiveMap(areaMap)
+    }
   }
 
-  // One tab per map version holding a POI; the first with work waiting opens unless another was chosen.
-  const tabs = (() => {
-    const byMap = new Map<string, { id: string; label: string; pending: number }>()
-    for (const row of rows) {
-      const tab = byMap.get(row.revision.mapVersionId) ?? { id: row.revision.mapVersionId, label: mapName(row.revision.mapKey), pending: 0 }
+  // One tab per active map version holding a POI, plus one tab for every active area that has 0 POIs yet.
+  // Retired areas live under the "Đã ngừng" switch as read-only tabs.
+  const activeTabs = useMemo<PoiMapTab[]>(() => {
+    const byMap = new Map<string, PoiMapTab>()
+    const coveredAreaKeys = new Set<string>()
+    for (const row of activeRows) {
+      const existing = byMap.get(row.revision.mapVersionId)
+      const label = visibility.byId.get(row.revision.mapVersionId) ? mapLabel(visibility.byId.get(row.revision.mapVersionId)!.map) : row.revision.mapKey
+      const tab = existing ?? { id: row.revision.mapVersionId, label, pending: 0 }
       if (row.filter === 'pending') tab.pending += 1
       byMap.set(tab.id, tab)
+      const areaKey = visibility.areaKeyOf(row.revision.mapVersionId, row.revision.mapKey)
+      if (areaKey) coveredAreaKeys.add(areaKey)
+    }
+    for (const areaKey of visibility.activeAreaKeys) {
+      if (coveredAreaKeys.has(areaKey)) continue
+      const primary = visibility.primaryActiveMapForArea(areaKey)
+      if (!primary) continue
+      byMap.set(primary.map.id, { id: primary.map.id, label: mapLabel(primary.map), pending: 0 })
     }
     return [...byMap.values()].sort((a, b) => a.label.localeCompare(b.label, 'vi'))
-  })()
+  }, [activeRows, visibility, mapLabel])
+
+  const retiredTabs = useMemo<PoiMapTab[]>(() => {
+    const byMap = new Map<string, PoiMapTab>()
+    const coveredAreaKeys = new Set<string>()
+    for (const row of retiredRows) {
+      if (!byMap.has(row.revision.mapVersionId)) {
+        const label = visibility.byId.get(row.revision.mapVersionId) ? mapLabel(visibility.byId.get(row.revision.mapVersionId)!.map) : row.revision.mapKey
+        byMap.set(row.revision.mapVersionId, { id: row.revision.mapVersionId, label, pending: 0 })
+      }
+      const areaKey = visibility.areaKeyOf(row.revision.mapVersionId, row.revision.mapKey)
+      if (areaKey) coveredAreaKeys.add(areaKey)
+    }
+    for (const areaKey of visibility.retiredAreaKeys) {
+      if (coveredAreaKeys.has(areaKey)) continue
+      const primary = visibility.primaryRetiredMapForArea(areaKey)
+      if (!primary) continue
+      byMap.set(primary.map.id, { id: primary.map.id, label: mapLabel(primary.map), pending: 0 })
+    }
+    return [...byMap.values()].sort((a, b) => a.label.localeCompare(b.label, 'vi'))
+  }, [retiredRows, visibility, mapLabel])
+
+  const tabs = areaScope === 'retired' ? retiredTabs : activeTabs
   const mapId = tabs.some(tab => tab.id === activeMap) ? activeMap! : (tabs.find(tab => tab.pending > 0) ?? tabs[0])?.id
   const onMap = numbered(rows.filter(row => row.revision.mapVersionId === mapId))
   const numberOf = new Map(onMap.map((row, index) => [row.proposalId, index + 1]))
@@ -145,7 +208,7 @@ export default function TechnicalPoisPage() {
   // The queue alone is enough for the waiting figure; only recorded results need the full list.
   const recordedCount = (value: PoiFilter) => value === 'pending' ? count(value) : allProposals.isPending ? '…' : allProposals.isError ? '-' : count(value)
   const active = visible.find(row => row.proposalId === activeId) ?? visible[0]
-  const checkRuns = usePoiCheckRuns(active?.recordable ? active.revision.id : undefined)
+  const checkRuns = usePoiCheckRuns(areaScope === 'active' && active?.recordable ? active.revision.id : undefined)
   const runs = [...(checkRuns.data?.runs ?? [])].sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt))
   const latestRun = runs[0]
   const arrival = active?.recordable && latestRun?.arrivedX != null && latestRun.arrivedY != null ? { x: latestRun.arrivedX, y: latestRun.arrivedY } : null
@@ -182,17 +245,28 @@ export default function TechnicalPoisPage() {
     button.classList.add('poi-row-flash')
   }, [flash])
   const changeMap = (id: string) => { setActiveMap(id); setActiveId(null); setHoverId(null) }
+  const changeScope = (next: 'active' | 'retired') => { setAreaScope(next); setActiveMap(null); setActiveId(null); setHoverId(null) }
+  const retiredAreaCount = visibility.retiredAreaKeys.size
+  const emptyTitle = areaScope === 'retired'
+    ? (mapId && onMap.length === 0 ? 'Khu vực đã ngừng sử dụng chưa có POI' : !mapId ? 'Chưa có khu vực đã ngừng sử dụng' : filterText[filter].empty)
+    : (mapId && onMap.length === 0 ? 'Chưa có POI, Staff tạo ở trang Staff' : filterText[filter].empty)
 
   return (
     <TechnicalPage>
       <PageHeader eyebrow="Chuẩn bị" title="POI" description="Kiểm chứng tại robot các POI Staff đã gửi, hoặc nhập POI từ tệp pose đã ghi trên robot."
         action={<Link className={buttonClass('secondary')} to="/technical/pois/import"><FileUp size={15} aria-hidden="true" />Nhập từ file</Link>} />
 
-      {mapId && (
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          <PoiMapTabs tabs={tabs} value={mapId} onChange={changeMap} label="Bản đồ có POI" panelId={TAB_PANEL_ID} />
-          {robots.isSuccess && !assignedNavOff && <span className="text-[12.5px] text-[#5b6b7f]">{ready ? <>Robot sẵn sàng: <b className="font-semibold text-[#0f172a]">{ready.displayName ? `${ready.displayName} (${ready.robotCode})` : ready.robotCode}</b></> : 'Chưa có robot sẵn sàng'}</span>}
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
+          {mapId && <PoiMapTabs tabs={tabs} value={mapId} onChange={changeMap} label="Bản đồ có POI" panelId={TAB_PANEL_ID} />}
+          {areaScope === 'active' && mapId && robots.isSuccess && !assignedNavOff && <span className="text-[12.5px] text-[#5b6b7f]">{ready ? <>Robot sẵn sàng: <b className="font-semibold text-[#0f172a]">{ready.displayName ? `${ready.displayName} (${ready.robotCode})` : ready.robotCode}</b></> : 'Chưa có robot sẵn sàng'}</span>}
         </div>
+        <SlidingSwitch label="Lọc khu vực theo tình trạng sử dụng" value={areaScope} onChange={changeScope}
+          options={[{ value: 'active', label: 'Đang dùng' }, { value: 'retired', label: retiredAreaCount > 0 ? `Đã ngừng (${retiredAreaCount})` : 'Đã ngừng' }]} />
+      </div>
+
+      {areaScope === 'retired' && (
+        <Notice role="status" tone="info" className="mb-3">Khu vực đã ngừng sử dụng — chỉ đọc, không kiểm chứng POI.</Notice>
       )}
 
       <div id={TAB_PANEL_ID} role={mapId ? 'tabpanel' : undefined} aria-labelledby={mapId ? `poi-map-tab-${mapId}` : undefined}
@@ -233,7 +307,8 @@ export default function TechnicalPoisPage() {
                     </li>
                   })}
                 </ul>
-              ) : <EmptyState variant="empty" title={filterText[filter].empty} />}
+              ) : <EmptyState variant="empty" title={emptyTitle}
+                description={areaScope === 'active' && !mapId && retiredAreaCount > 0 ? 'Các khu vực đã ngừng sử dụng xem được ở bộ lọc Đã ngừng.' : undefined} />}
           </section>
           {active?.recordable && <PoiRunHistory key={active.revision.id} className="order-last xl:order-none" poiName={active.revision.name} runs={runs} loading={checkRuns.isPending} error={checkRuns.isError} />}
         </div>
