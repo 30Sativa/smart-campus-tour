@@ -57,6 +57,13 @@ Fleet Sync v1 reported only the pose; nothing carried the plan to the backend or
    the stop the Tour drives to by the rule in item 4. A stale path is left out rather than drawn faded: the Viewer
    then sees the straight line to the stop. No capture time, leg or other robot field is exposed.
 
+7. **Technical route test** (owner, 13/12/2026). `GET /api/technical/robots/{robotCode}/diagnostics` carries the same
+   `plannedPath`, `plannedPathAgeSeconds` and `plannedPathFresh` as the Staff projection, from the same in-memory
+   snapshot and the same `PoseFreshness` window, so the route-test map on `/technical/route-tests` draws the real path
+   the robot is following by the rule in item 4 instead of a straight line to the stop. The robot reports a plan
+   whenever a Nav2 goal is active, Tour or not, so a route test produces one without any robot change. This stays
+   telemetry: it does not decide a leg's Arrived/Deviated verdict, which remains the distance check in ADR-0098.
+
 ## Consequences
 
 - Staff see the real planned route, including replans around obstacles the global costmap knows. Obstacles seen only
@@ -83,4 +90,5 @@ Fleet Sync v1 reported only the pose; nothing carried the plan to the backend or
   corridor, and check that the line follows the replanned path, never blinks out while driving, and disappears after
   the goal ends.
 - Backend: validation, duplicate, carry-over and projection tests; `scripts/verify backend`.
-- Web: unit tests (leg binding, segment trimming at a corner) and a rendered screenshot of the mini map.
+- Web: unit tests (leg binding, segment trimming at a corner, the route-test map's Nav2/straight source and its stale
+  fading) and a rendered screenshot of the Staff mini map and of the Technical route-test map.

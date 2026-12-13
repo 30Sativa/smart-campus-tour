@@ -32,6 +32,14 @@
 .st .st-e-next small { display: block; margin-top: 4px; font-size: var(--st-font-xs); }
 .st .st-e-thumb { width: 48px; height: 48px; border-radius: var(--st-radius); object-fit: cover; flex: none; }
 .st .st-e-thumb--n { display: grid; place-items: center; background: var(--st-sunk); color: var(--st-secondary); font-weight: 600; font-variant-numeric: tabular-nums; }
+.st .st-e-transit { display: grid; gap: 12px; }
+.st .st-e-transit__head { display: flex; align-items: center; gap: 12px; }
+.st .st-e-transit__head small { display: block; color: var(--st-secondary); font-size: var(--st-font-xs); }
+.st .st-e-transit__head h4 { margin-top: 4px; font-size: var(--st-font-lg); }
+.st .st-e-transit p { color: var(--st-ink); font-size: var(--st-font-sm); line-height: 1.6; }
+.st .st-e-transit .st-e-transit__note { color: var(--st-secondary); font-size: var(--st-font-xs); }
+/* A stop title can be long, so this one chip wraps instead of overflowing the panel. */
+.st .st-e-transit .st-chip-btn { justify-self: start; white-space: normal; text-align: left; }
 .st .st-e-route { display: grid; }
 .st .st-e-route li { position: relative; display: grid; grid-template-columns: 28px minmax(0,1fr); gap: 16px; min-height: 80px; padding: 0 0 24px; }
 .st .st-e-route li::before { content: ''; position: absolute; left: 13px; top: 34px; bottom: 6px; width: 1px; background: var(--st-line); }

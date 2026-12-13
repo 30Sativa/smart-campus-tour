@@ -43,6 +43,13 @@ public sealed class GetRobotDiagnosticsQueryHandler(
         var diagnosticsFresh = diagnosticsSnapshot is not null &&
             diagnosticsSnapshot.ReceivedAt >= now - TimeSpan.FromSeconds(60);
 
+        // ADR-0082: the planned path is held to the pose freshness window, like the Staff projection does.
+        var plannedPath = telemetrySnapshot?.PlannedPath;
+        var plannedPathAge = plannedPath is null
+            ? (double?)null
+            : Math.Max(0, (now - plannedPath.CapturedAt).TotalSeconds);
+        var plannedPathFresh = plannedPathAge is { } pathAge && pathAge <= fleetSyncSettings.PoseFreshness.TotalSeconds;
+
         var movedTo = robot.HostMovedToRobot
             ?? (robot.HostMovedToRobotId is { } movedId ? robots.FirstOrDefault(r => r.Id == movedId) : null);
 
@@ -81,6 +88,9 @@ public sealed class GetRobotDiagnosticsQueryHandler(
             robot.HostMovedToRobotId,
             movedTo?.RobotCode,
             movedTo?.DisplayName,
-            robot.HostMovedAt);
+            robot.HostMovedAt,
+            plannedPath,
+            plannedPathAge,
+            plannedPathFresh);
     }
 }

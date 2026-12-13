@@ -3,11 +3,11 @@
  * tests read it. The state of each stop comes from the server (progress, locks, ballot), never from the stop order.
  */
 import type { RouteStop, StopStatus } from '../../../api/contracts/staff'
+import { endsAt, pathAhead } from '../../administration/pois/map/planned-path'
 import type { CampusModelKey } from '../../digital-twin/campus-model'
 import { mapConfigFor, type MapConfig, type MapPose } from '../../digital-twin/map-config'
 import type { TwinLeg, TwinRobot, TwinRoute } from '../../digital-twin/TwinScene'
 import type { UploadedModelRef } from '../../digital-twin/use-uploaded-model'
-import { endsAt, pathAhead } from '../../staff/operations/live/mini-map-legs'
 import { stopTwinState, type BallotLockedStop, type StopTwinState, type StopTwinView, type TourBallot } from '../../tour-vote/vote'
 import type { ViewerRobotPosition } from '../invitation/student-tour-view'
 import type { PoiDetail } from '../student-types'

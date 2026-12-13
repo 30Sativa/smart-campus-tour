@@ -4,7 +4,7 @@ import { ChevronLeft, CircleCheck, CircleX, Clock3, LoaderCircle } from 'lucide-
 import { PageHeader, PanelHead, SearchField, Segmented, StatTile, panelClass } from '../../components/ui/ConsolePrimitives'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { buttonClass, rowClass, tdClass, thClass } from '../../components/ui/ui-classes'
-import { RERUN_NEEDED, RESULT_KEPT, appliedFail, failedCheckNames, legCoverageText, legText, missingLegsText, resultSource, revisionLabel, revisionTone, routeChangeText, routeChanges, runOnPath, runResultTag, runRuleNote, sharedResultLine } from '../../features/administration/routes/route-messages'
+import { RERUN_NEEDED, RESULT_KEPT, appliedFail, appliedRun, failedCheckNames, legCoverageText, legText, missingLegsText, resultSource, revisionLabel, revisionTone, routeChangeText, routeChanges, runOnPath, runResultTag, runRuleNote, sharedResultLine } from '../../features/administration/routes/route-messages'
 import { campusShortStamp } from '../../features/administration/tours/tour-calendar'
 import type { RouteTestRun, VersionedRoute } from '../../features/administration/routes/versioned-api'
 import { classifyMapAreas } from '../../features/technical/map-area-visibility'
@@ -16,7 +16,7 @@ import { EvidencePhotoList } from '../../features/technical/EvidencePhotos'
 import { FilterStrip, SlidingSwitch, TechnicalPage, ToneBadge } from '../../features/technical/TechnicalUi'
 import { errorText } from '../../features/technical/technical-format'
 import { formatDateTime, formatMinutesSeconds } from '../../components/ui/date-time'
-import { useAllMapVersions, useDuplicateAreaNames, useMapShortLabel, usePreviousRevision, useRouteRevision, useRouteTestParticipants, useRouteTestQueue, useSubmittedRoutes } from '../../features/technical/technical-hooks'
+import { useAllMapVersions, useDuplicateAreaNames, useMapShortLabel, usePreviousRevision, useRouteLegEvidence, useRouteRevision, useRouteTestParticipants, useRouteTestQueue, useSubmittedRoutes } from '../../features/technical/technical-hooks'
 import { Notice } from '../../components/ui/Notice'
 
 type RouteFilter = 'pending' | 'passed' | 'failed'
@@ -247,8 +247,10 @@ export default function TechnicalRouteTestsPage() {
 type ResultPane = 'runs' | 'run' | 'stops'
 
 /**
- * One recorded route on one screen: a summary strip, then the runs, the chosen run and the route's stops side by side.
- * Below xl the three columns become tabs, so a phone shows one at a time instead of one long column.
+ * One recorded route on one screen. A route that passed reads as a result sheet: the conclusion in words, the figures
+ * behind it, the journey the robot drove, then the runs and the chosen run's evidence. A route still waiting or failed
+ * keeps the three columns of runs, the chosen run and the route's stops.
+ * Below xl the columns become tabs, so a phone shows one at a time instead of one long column.
  */
 function RouteResultView({ route, readOnly = false, onBack }: { route: VersionedRoute; readOnly?: boolean; onBack: () => void }) {
   const detail = useRouteRevision(route.routeId, route.revisionId)
@@ -272,6 +274,14 @@ function RouteResultView({ route, readOnly = false, onBack }: { route: Versioned
   const staffName = (id: string) => participants.data?.find(person => person.userId === id)?.fullName ?? 'Staff không còn hoạt động'
   const saveOf = (item: RouteTestRun) => detail.data?.revisionHistory.find(save => save.revisionId === item.routeRevisionId)
   const shown = (name: ResultPane) => `${pane === name ? 'flex' : 'hidden'} flex-col xl:flex`
+  // A passed route is read as a result sheet; the conclusion band says what the "Kết quả" figure used to.
+  const passed = status === 'PASS'
+  const decisive = appliedRun(viewed)
+  const coverage = viewed.legCoverage
+  const stopsCell = <SummaryCell label="Điểm dừng">
+    {stops.length} điểm · dừng {formatMinutesSeconds(viewed.dwellDurationSeconds)}
+    <small>{voting ? 'Viewer chọn điểm tiếp theo' : 'Đi theo thứ tự cố định'}</small>
+  </SummaryCell>
 
   return (
     <section ref={top} aria-label={`Kết quả ${route.name}`} className="scroll-mt-4">
@@ -282,39 +292,58 @@ function RouteResultView({ route, readOnly = false, onBack }: { route: Versioned
         <RouteChangeSummary route={route} />
       </div>
 
-      <dl className={`mt-3 grid overflow-hidden rounded-2xl border border-[#e2e8f0] bg-white shadow-xs sm:grid-cols-2 ${voting ? 'xl:grid-cols-4' : 'xl:grid-cols-3'}`}>
-        <SummaryCell label="Kết quả">
-          <ToneBadge tone={status === 'PASS' ? 'ok' : status === 'FAIL' ? 'danger' : 'warn'}>{revisionTone(true, status).label}</ToneBadge>
-          {source && <small>Giữ kết quả từ {revisionLabel(source, true)}</small>}
-        </SummaryCell>
-        <SummaryCell label="Lần chạy gần nhất">
-          {runs[0] ? <span className="flex flex-wrap items-center gap-2"><ToneBadge tone={runs[0].resultCode === 'PASS' ? 'ok' : 'danger'}>{runs[0].resultCode === 'PASS' ? 'Đạt' : 'Không đạt'}</ToneBadge>{formatDateTime(runs[0].checkedAt)}</span> : detail.isSuccess ? 'Chưa có lần chạy' : '-'}
-          {runs.length > 1 && <small>{runs.length} lần chạy đã ghi</small>}
-        </SummaryCell>
-        <SummaryCell label="Điểm dừng">
-          {stops.length} điểm · dừng {formatMinutesSeconds(viewed.dwellDurationSeconds)}
-          <small>{voting ? 'Viewer chọn điểm tiếp theo' : 'Đi theo thứ tự cố định'}</small>
-        </SummaryCell>
-        {voting && <SummaryCell label="Chặng">
-          {viewed.legCoverage ? legCoverageText(viewed.legCoverage) : '-'}
-          {missing.length > 0 && <small>Còn thiếu {missing.length} chặng</small>}
-        </SummaryCell>}
+      {passed && <PassedVerdict route={viewed} source={source} />}
+
+      <dl className={`mt-3 grid overflow-hidden rounded-2xl border border-[#e2e8f0] bg-white shadow-xs sm:grid-cols-2 ${(passed ? Boolean(coverage) : voting) ? 'xl:grid-cols-4' : 'xl:grid-cols-3'}`}>
+        {passed ? <>
+          <SummaryCell label="Lần chạy quyết định">
+            {decisive ? formatDateTime(decisive.checkedAt) : detail.isSuccess ? 'Chưa có lần chạy' : '-'}
+            {decisive && <small>Robot {decisive.robotCode} · Staff đi cùng: {staffName(decisive.participatingStaffUserId)}</small>}
+          </SummaryCell>
+          {coverage && <SummaryCell label="Chặng đã đi">
+            {legCoverageText(coverage)}
+            <small>{missing.length > 0 ? `Còn thiếu ${missing.length} chặng` : 'Đã đi đủ mọi chặng'}</small>
+          </SummaryCell>}
+          {stopsCell}
+          <SummaryCell label="Lần chạy đã ghi">
+            {detail.isSuccess || runs.length ? `${runs.length} lần` : '-'}
+            {runs.length > 1 && <small>Gần nhất {formatDateTime(runs[0].checkedAt)}</small>}
+          </SummaryCell>
+        </> : <>
+          <SummaryCell label="Kết quả">
+            <ToneBadge tone={status === 'FAIL' ? 'danger' : 'warn'}>{revisionTone(true, status).label}</ToneBadge>
+            {source && <small>Giữ kết quả từ {revisionLabel(source, true)}</small>}
+          </SummaryCell>
+          <SummaryCell label="Lần chạy gần nhất">
+            {runs[0] ? <span className="flex flex-wrap items-center gap-2"><ToneBadge tone={runs[0].resultCode === 'PASS' ? 'ok' : 'danger'}>{runs[0].resultCode === 'PASS' ? 'Đạt' : 'Không đạt'}</ToneBadge>{formatDateTime(runs[0].checkedAt)}</span> : detail.isSuccess ? 'Chưa có lần chạy' : '-'}
+            {runs.length > 1 && <small>{runs.length} lần chạy đã ghi</small>}
+          </SummaryCell>
+          {stopsCell}
+          {voting && <SummaryCell label="Chặng">
+            {coverage ? legCoverageText(coverage) : '-'}
+            {missing.length > 0 && <small>Còn thiếu {missing.length} chặng</small>}
+          </SummaryCell>}
+        </>}
       </dl>
 
       {/* The detail read is fresh after a run; the row this view was opened from is not. */}
       {readOnly && <Notice role="status" tone="info" className="mt-3">Khu vực đã ngừng sử dụng — chỉ đọc, không chạy thử tuyến.</Notice>}
-      <RouteRobotTestPanel route={viewed} readOnly={readOnly} />
+      {/* A fixed route's legs are exactly the journey below, so its table would say the same thing twice. */}
+      <RouteRobotTestPanel route={viewed} showLegEvidence={!passed || voting} readOnly={readOnly} />
+
+      {passed && <PassedJourney route={viewed} />}
 
       <Segmented className="mt-3 xl:hidden" label="Phần đang xem" value={pane} onChange={setPane}
-        options={[{ value: 'runs', label: `Lần chạy (${runs.length})` }, { value: 'run', label: 'Chi tiết' }, { value: 'stops', label: 'Điểm dừng' }]} />
+        options={[{ value: 'runs', label: `Lần chạy (${runs.length})` }, { value: 'run', label: passed ? 'Bằng chứng' : 'Chi tiết' }, ...(passed ? [] : [{ value: 'stops' as const, label: 'Điểm dừng' }])]} />
 
-      <div className="mt-3 grid gap-3 xl:grid-cols-[250px_minmax(0,1fr)_minmax(300px,0.8fr)]">
+      <div className={`mt-3 grid gap-3 ${passed ? 'xl:grid-cols-[minmax(0,1fr)_minmax(320px,0.85fr)]' : 'xl:grid-cols-[250px_minmax(0,1fr)_minmax(300px,0.8fr)]'}`}>
         <div className={`${panelClass} ${shown('runs')}`}>
-          <PanelHead title="Lịch sử lần chạy" />
+          <PanelHead title={passed ? 'Lần chạy đã ghi' : 'Lịch sử lần chạy'} description={passed ? 'Chọn một lần chạy để xem bằng chứng của nó.' : undefined} />
           {detail.isPending && <p role="status" className="px-4 py-3 text-sm text-[#64748b]">Đang tải kết quả…</p>}
           {detail.isError && <div role="alert" className="space-y-2 px-4 py-3 text-sm text-[#b23e31]"><p>{errorText(detail.error)}</p><button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void detail.refetch()}>Tải lại kết quả</button></div>}
           {detail.isSuccess && !runs.length && <p className="px-4 py-3 text-sm text-[#64748b]">Chưa có lần chạy nào.</p>}
-          {runs.length > 0 && <ol className="space-y-1 overflow-y-auto p-2 xl:max-h-[560px]">
+          {runs.length > 0 && passed && <PassedRunTable route={viewed} runs={runs} chosenId={run?.id} onChoose={id => { setChosenRunId(id); setPane('run') }} />}
+          {runs.length > 0 && !passed && <ol className="space-y-1 overflow-y-auto p-2 xl:max-h-[560px]">
             {runs.map(item => {
               const tag = detail.data ? runResultTag(detail.data, item) : null
               const chosen = item.id === run?.id
@@ -331,7 +360,8 @@ function RouteResultView({ route, readOnly = false, onBack }: { route: Versioned
         </div>
 
         <div role="region" aria-label="Chi tiết lần chạy" className={`${panelClass} ${shown('run')}`}>
-          <PanelHead title={run ? `Lần chạy ${formatDateTime(run.checkedAt)}` : 'Chi tiết lần chạy'} />
+          <PanelHead title={run ? `Lần chạy ${formatDateTime(run.checkedAt)}` : 'Chi tiết lần chạy'}
+            description={passed && run && decisive && run.id === decisive.id ? 'Lần chạy quyết định kết quả của phiên bản này.' : undefined} />
           {!run ? <p className="px-4 py-3 text-sm text-[#64748b]">{detail.isPending ? 'Đang tải…' : 'Chưa có lần chạy để xem.'}</p> : <div className="space-y-2.5 px-4 py-3 text-[13px] text-[#334155]">
             <p className="text-xs text-[#64748b]">Robot <span className="font-mono">{run.robotCode}</span> · Staff đi cùng: {staffName(run.participatingStaffUserId)}</p>
             <ul className="flex flex-wrap gap-1.5">{([['Đi đủ các điểm dừng', run.allStopsReached], ['Dừng an toàn', run.safelyStopped], ['Định vị', run.localizationPassed]] as const).map(([label, passed]) =>
@@ -345,7 +375,7 @@ function RouteResultView({ route, readOnly = false, onBack }: { route: Versioned
           </div>}
         </div>
 
-        <div role="region" aria-label="Điểm dừng của tuyến" className={`${panelClass} ${shown('stops')}`}>
+        {!passed && <div role="region" aria-label="Điểm dừng của tuyến" className={`${panelClass} ${shown('stops')}`}>
           <PanelHead title="Điểm dừng" />
           <ol className="px-4 py-3">
             {['Bắt đầu', ...stops.map(stop => stop.name), 'Kết thúc'].map((name, index, all) => {
@@ -364,9 +394,114 @@ function RouteResultView({ route, readOnly = false, onBack }: { route: Versioned
           </div>}
           {shared && <div className="border-t border-[#f1f5f9] px-4 py-3"><Notice role="none" tone="warn">{shared}.</Notice></div>}
           <p className="border-t border-[#f1f5f9] px-4 py-3 text-xs text-[#64748b]">{runRuleNote(voting)}</p>
-        </div>
+        </div>}
       </div>
     </section>
+  )
+}
+
+/**
+ * A passed route's conclusion, in words, above the figures: what Technical came here to find out, without reading it
+ * off a badge. The rerun button and the map stay in the robot test panel, so this band carries no action of its own.
+ */
+function PassedVerdict({ route, source }: { route: VersionedRoute; source?: { revisionNumber: number; createdAt: string } }) {
+  const retired = route.isActive === false
+  return (
+    <div className="mt-3 flex items-start gap-3 rounded-2xl border border-[#e2e8f0] bg-white p-4 shadow-xs">
+      <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-xl border border-[#cde9dc] bg-[#effbf5]"><CircleCheck size={20} className="text-[#1f7a55]" /></span>
+      <div className="min-w-0">
+        <p className="flex flex-wrap items-center gap-2">
+          <span className="text-[15px] font-semibold text-[#0f172a]">Tuyến đã chạy thử đạt</span>
+          <ToneBadge tone="ok">Đạt</ToneBadge>
+          {retired && <ToneBadge tone="muted">Đã ngừng sử dụng</ToneBadge>}
+        </p>
+        <p className="mt-1 text-[13px] text-[#475569]">{retired ? 'Staff đã ngừng dùng tuyến này. ' : 'Staff tạo Tour được từ phiên bản này. '}Sửa đường đi thì phải chạy thử lại.</p>
+        {source && <p className="mt-0.5 text-xs text-[#64748b]">Giữ kết quả từ {revisionLabel(source, true)}</p>}
+      </div>
+    </div>
+  )
+}
+
+/**
+ * The journey the robot drives on this route, across the panel: the default order, and under each leg how often a robot
+ * drove it and how often it arrived within the threshold (ADR-0098 leg evidence, counting route tests and Tours on the
+ * same map). The route test panel hides its own table of those counts where this is shown.
+ */
+function PassedJourney({ route }: { route: VersionedRoute }) {
+  const evidence = useRouteLegEvidence(route.revisionId)
+  const voting = Boolean(route.viewerChoosesNextStop)
+  const stops = [...route.stops].sort((a, b) => a.stopOrder - b.stopOrder)
+  const missing = route.legCoverage?.missingLegs ?? []
+  const shared = sharedResultLine(route)
+  // ADR-0098 node encoding: "S" is the revision's start pose, a stop is its POI revision id.
+  const nodes = ['S', ...stops.map(stop => stop.poiRevisionId), 'S']
+  const names = ['Bắt đầu', ...stops.map(stop => stop.name), 'Kết thúc']
+  const legOf = (from: string, to: string) => evidence.data?.legs
+    .find(leg => leg.fromNode.toLowerCase() === from.toLowerCase() && leg.toNode.toLowerCase() === to.toLowerCase())
+
+  return (
+    <section className={`${panelClass} mt-3`} aria-label="Hành trình robot đã chạy">
+      <PanelHead title="Hành trình robot đã chạy" description="Thứ tự mặc định robot đi khi chạy thử. Số dưới mỗi chặng là số lần robot đã đi / số lần tới đúng ngưỡng, tính cả lần chạy thử và Tour trên cùng bản đồ." />
+      <ol className="flex items-start overflow-x-auto px-4 py-3.5">
+        {names.map((name, index) => {
+          const end = index === 0 || index === names.length - 1
+          const leg = index > 0 ? legOf(nodes[index - 1], nodes[index]) : undefined
+          return <li key={`${index}-${name}`} className="flex shrink-0 items-start">
+            {index > 0 && <span className="flex w-14 flex-col items-center gap-1 pt-2.5 sm:w-20">
+              <span aria-hidden="true" className="mt-px h-px w-full bg-[#cbd5e1]" />
+              {leg && <span className="text-[11.5px] tabular-nums text-[#475569]">
+                <span aria-hidden="true">{leg.timesRun}/{leg.timesWithin}</span>
+                <span className="sr-only">Đã đi {leg.timesRun} lần, tới đúng ngưỡng {leg.timesWithin} lần</span>
+              </span>}
+            </span>}
+            <span className="flex w-24 flex-col items-center gap-1.5 text-center">
+              <span aria-hidden="true" className={`grid size-7 place-items-center rounded-full text-[11px] font-semibold ${end ? 'bg-[#eef2f6] text-[#64748b]' : 'border border-[#a8cde6] bg-white text-[#285c7d]'}`}>{end ? '' : index}</span>
+              <span className={`text-[12.5px] ${end ? 'text-[#64748b]' : 'font-medium text-[#0f172a]'}`}>{name}</span>
+              {voting && index === 1 && <span className="text-[11px] text-[#64748b]">điểm cố định</span>}
+            </span>
+          </li>
+        })}
+      </ol>
+      {/* The figure "Chặng đã đi" above already counts them, so only what is still missing is named here. */}
+      <div className="space-y-2 border-t border-[#f1f5f9] px-4 py-3">
+        {voting && missing.length > 0 && <ul aria-label="Chặng còn thiếu" className="space-y-1 text-xs">
+          {missing.map(leg => <li key={`${leg.fromStopId}-${leg.toStopId}`} className="rounded-lg bg-[#fff8e6] px-2.5 py-1.5 text-[#7d5310]">Còn thiếu: {legText(leg)}</li>)}
+        </ul>}
+        {shared && <Notice role="none" tone="warn">{shared}.</Notice>}
+        <p className="text-xs text-[#64748b]">{runRuleNote(voting)}</p>
+      </div>
+    </section>
+  )
+}
+
+/** The runs of a passed route as one table, newest first; the time cell opens that run's evidence beside it. */
+function PassedRunTable({ route, runs, chosenId, onChoose }: { route: VersionedRoute; runs: RouteTestRun[]; chosenId?: string; onChoose: (id: string) => void }) {
+  const th = 'px-3 py-2 font-medium'
+  return (
+    <div className="overflow-x-auto">
+      <table aria-label="Lần chạy đã ghi" className="w-full min-w-[460px] border-collapse text-left text-[12.5px]">
+        <thead className="border-b border-[#e2e8f0] bg-[#f8fafc] text-[#475569]">
+          <tr><th className={th}>Thời gian</th><th className={th}>Kết quả</th><th className={th}>Robot</th><th className={th}>Tính vào</th></tr>
+        </thead>
+        <tbody className="divide-y divide-[#f1f5f9]">
+          {runs.map(item => {
+            const chosen = item.id === chosenId
+            const tag = runResultTag(route, item)
+            return <tr key={item.id} className={chosen ? 'bg-[#f1f8fe]' : 'bg-white'}>
+              <td className="px-1.5 py-1.5">
+                <button type="button" aria-pressed={chosen} onClick={() => onChoose(item.id)}
+                  className={`rounded-lg px-2 py-1 font-semibold tabular-nums transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9] motion-reduce:transition-none ${chosen ? 'text-[#0f172a]' : 'text-[#334155] hover:bg-[#eff6ff]'}`}>
+                  {formatDateTime(item.checkedAt)}
+                </button>
+              </td>
+              <td className="px-3 py-1.5"><ToneBadge tone={item.resultCode === 'PASS' ? 'ok' : 'danger'}>{item.resultCode === 'PASS' ? 'Đạt' : 'Không đạt'}</ToneBadge></td>
+              <td className="px-3 py-1.5 font-mono text-[#334155]">{item.robotCode}</td>
+              <td className="px-3 py-1.5 text-[#64748b]">{tag ?? '-'}</td>
+            </tr>
+          })}
+        </tbody>
+      </table>
+    </div>
   )
 }
 

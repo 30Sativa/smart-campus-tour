@@ -8,6 +8,7 @@ import type { VersionedRoute } from '../administration/routes/versioned-api'
 import type { RouteLegEvidenceRow, RouteRevisionRobotTestRunsView, RouteRobotTestRunView, RouteUnverifiedPoi } from './api/technical'
 import { ReadyRobotField } from './ReadyRobotField'
 import { poiReturnPath, robotSetupPath, robotsReturnPath, routeReturnPath } from './robot-readiness'
+import { RouteTestMap } from './RouteTestMap'
 import {
   formatMeters, isRouteTestBlockerCode, largestDeviation, legStateText, refusalMessage, refusalPoiNames, routeNodeName, routeTestBlockerText,
   runStatusBadge, runSummaryText, sortedLegs,
@@ -19,7 +20,7 @@ import {
   useRouteRobotTestRuns, useStartRouteRobotTestRun,
 } from './technical-hooks'
 
-type PanelRoute = Pick<VersionedRoute, 'revisionId' | 'name' | 'mapVersionId' | 'verificationStatus'>
+type PanelRoute = Pick<VersionedRoute, 'revisionId' | 'name' | 'mapVersionId' | 'mapKey' | 'startX' | 'startY' | 'stops' | 'verificationStatus'>
 type Blocker = { code: string | null; message: string | null; pois: Array<Pick<RouteUnverifiedPoi, 'name'> & { proposalId?: string }> }
 
 const subheading = 'text-[13.5px] font-semibold text-[#0f172a]'
@@ -29,8 +30,10 @@ const smallTh = 'px-3 py-2 font-medium'
  * The robot route test of one revision: the robot drives the route's default order once and the server measures each
  * arrival. Start (or why not), the run in progress as a point sequence, the runs so far, and how often each leg was
  * driven within the threshold. Nothing here is ticked or typed by a person.
+ * `showLegEvidence` is off where the page already draws those counts itself, as the passed route's journey does.
+ * `readOnly` is on for a retired area: the runs stay readable, nothing can be started or cancelled.
  */
-export function RouteRobotTestPanel({ route, readOnly = false }: { route: PanelRoute; readOnly?: boolean }) {
+export function RouteRobotTestPanel({ route, showLegEvidence = true, readOnly = false }: { route: PanelRoute; showLegEvidence?: boolean; readOnly?: boolean }) {
   const view = useRouteRobotTestRuns(route.revisionId)
   const evidence = useRouteLegEvidence(route.revisionId)
   const start = useStartRouteRobotTestRun(route.revisionId)
@@ -91,11 +94,21 @@ export function RouteRobotTestPanel({ route, readOnly = false }: { route: PanelR
           {start.isError && !refused && <p role="alert" className="rounded-lg bg-[#fff1ef] px-3 py-2 text-[13px] font-semibold text-[#b23e31]">{errorText(start.error)}</p>}
         </div>}
 
-        {latest && <RunBlock run={latest} cancelBusy={cancel.isPending} onCancel={readOnly ? undefined : () => { cancel.reset(); setCancelling(latest) }} />}
-        {!readOnly && running && cancel.isError && !cancelling && <p role="alert" className="text-xs font-semibold text-[#b23e31]">{errorText(cancel.error)}</p>}
+        {/* The map and the run read the same thing side by side: where the robot is, and which point it is on. */}
+        {data && <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(320px,420px)]">
+          <section aria-label="Vị trí robot trên bản đồ" className="space-y-2.5 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-3.5">
+            <h3 className={subheading}>Vị trí robot trên bản đồ</h3>
+            <RouteTestMap route={route} run={latest} robotCode={latest?.robotCode ?? data.readyRobotCode} running={running} />
+          </section>
+          <div className="space-y-3">
+            {latest && <RunBlock run={latest} cancelBusy={cancel.isPending} onCancel={readOnly ? undefined : () => { cancel.reset(); setCancelling(latest) }} />}
+            {!readOnly && running && cancel.isError && !cancelling && <p role="alert" className="text-xs font-semibold text-[#b23e31]">{errorText(cancel.error)}</p>}
+          </div>
+        </div>}
 
+        {/* Five columns do not read in the narrow column beside the map, so the history keeps the full width. */}
         {runs.length > 0 && <RunHistory runs={runs} />}
-        {evidenceLegs.length > 0 && <LegEvidence legs={evidenceLegs} />}
+        {showLegEvidence && evidenceLegs.length > 0 && <LegEvidence legs={evidenceLegs} />}
       </div>
 
       {!readOnly && cancelling && <ConfirmationDialog

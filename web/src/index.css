@@ -294,6 +294,19 @@ body {
   .ui-dash-march { animation: none; }
 }
 
+/* ── Leg the robot is driving (features/technical/RouteTestMap.tsx, Lucian #186)
+   Light dashes run along the leg towards the stop the robot is heading for, so
+   the drawing says which way it is going without moving anything else. The map
+   is zoomable, so the dashes are sized in the view's own unit and the distance
+   one cycle shifts comes with them, as `--ui-path-flow-shift`. Without the
+   animation the leg is still a dashed line over a solid one. */
+@keyframes ui-path-flow { to { stroke-dashoffset: var(--ui-path-flow-shift, -22); } }
+.ui-path-flow { animation: ui-path-flow 0.85s linear infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-path-flow { animation: none; }
+}
+
 /* ── Milestone celebration (components/ui/Celebration.tsx) ───────────────────
    The card pops in, a ring draws round, then the tick; paper pieces fly out
    from behind the ring and fall a little as they fade. */

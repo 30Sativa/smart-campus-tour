@@ -140,6 +140,24 @@ describe('Technical POI page, map first', () => {
     expect(stage().getByText('Robot dừng ở lần chạy gần nhất')).toBeInTheDocument()
   })
 
+  // A POI tried many times used to push the queue down to one row: both panels share one column capped at the
+  // viewport, so whatever the history asks for, the list keeps its own height and the history scrolls inside.
+  it('keeps the waiting list at its own height however long the run history is', async () => {
+    checkRuns = { canStart: true, blockerCode: null, blockerMessage: null, readyRobotId: 'robot-1', readyRobotCode: 'amr-01', readyRobotDisplayName: null,
+      runs: Array.from({ length: 12 }, (_, index) => run({ id: `run-${index}`, status: 'Arrived', arrivedX: 2, arrivedY: 2 })) }
+    renderPage()
+    fireEvent.click(await screen.findByRole('tab', { name: /^Library · v1/ }))
+    fireEvent.click(await list().findByRole('button', { name: /^Cổng thư viện/ }))
+    const history = await screen.findByRole('region', { name: 'Lịch sử các lần chạy' })
+
+    const panel = screen.getByRole('region', { name: 'Danh sách kiểm chứng POI' })
+    expect(panel).toHaveClass('xl:shrink-0')
+    expect(panel.querySelector('ul')).toHaveClass('xl:max-h-[min(300px,30dvh)]')
+    // The history is the one that gives way, and it scrolls instead of being cut off.
+    expect(history).not.toHaveClass('xl:shrink-0')
+    expect(history.querySelector('ol')).toHaveClass('xl:min-h-0', 'xl:overflow-y-auto')
+  })
+
   describe('the robot itself on the map', () => {
     const driving = () => {
       checkRuns = { canStart: false, blockerCode: null, blockerMessage: null, readyRobotId: 'robot-1', readyRobotCode: 'amr-01', readyRobotDisplayName: null,

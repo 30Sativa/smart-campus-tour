@@ -70,6 +70,8 @@ interface StudentLiveViewProps {
   fallback?: QuestSource | null
   /** The guide's live voice status, shown over the picture. */
   guideVoice?: ReactNode
+  /** Opens the AI tab with a question about a stop. Individual invitations only: a shared screen has no private Q&A. */
+  onAskAi?: (poi: PoiDetail) => void
 }
 
 type TwinStageRender = (onRobotScreen: (point: TwinScreenPoint | null) => void, inset: TwinViewInset | null) => ReactNode
@@ -87,7 +89,7 @@ const TABS: StudentPanelTab<StudentLiveTab>[] = [
  * holds the content tabs down its left edge; on phones the picture and that card stay at the top while the tabs sit
  * along the bottom of the screen. Every tab stays mounted so the AI conversation survives a tab switch.
  */
-export function StudentLiveView({ snapshot, ai, talk, talkUnread = 0, talkVoteOpen = false, showMap = true, map, twin, stage, vote, stageVote, modeSwitch, ballot = null, polledAt, questions, idleTitle, narrationIdleText, video, quest, fallback, guideVoice }: StudentLiveViewProps) {
+export function StudentLiveView({ snapshot, ai, talk, talkUnread = 0, talkVoteOpen = false, showMap = true, map, twin, stage, vote, stageVote, modeSwitch, ballot = null, polledAt, questions, idleTitle, narrationIdleText, video, quest, fallback, guideVoice, onAskAi }: StudentLiveViewProps) {
   const twinFirst = stage !== undefined
   const mapTab = showMap && map !== undefined && !twinFirst
   // Owner update 10/12/2026: a wide screen lays the Twin-first page out as a console, with the route in its left column.
@@ -101,7 +103,9 @@ export function StudentLiveView({ snapshot, ai, talk, talkUnread = 0, talkVoteOp
   const voice = useNarrationVoice(snapshot.narration, audioMuted)
   const feed = useTourFeed(snapshot, ballot, polledAt)
   const baseId = useId()
-  const statusDisplay = getStudentStatusDisplay(snapshot.step, snapshot.currentPoi?.title, snapshot.tourState)
+  // While the robot drives there is no current stop yet, so the label names the stop it is heading to.
+  const statusDisplay = getStudentStatusDisplay(snapshot.step,
+    snapshot.currentPoi?.title ?? (snapshot.step === 'navigating' ? snapshot.nextPoi?.title : undefined), snapshot.tourState)
   const pois = [...snapshot.pois].sort((a, b) => a.order - b.order)
   const nextMinutes = snapshot.nextPoi ? poiMinutes(snapshot.nextPoi) : undefined
   const at = snapshot.currentPoi ?? snapshot.nextPoi
@@ -159,8 +163,12 @@ export function StudentLiveView({ snapshot, ai, talk, talkUnread = 0, talkVoteOp
     </li>
   </ol>
 
+  // Between stops there is no narration to read, so the tab previews the stop ahead from its approved description.
+  const transitTo = snapshot.step === 'navigating' && !snapshot.narration ? snapshot.nextPoi : undefined
+
   const panels = <>
     <div {...panel('stream')}>
+      {transitTo ? <TransitCard poi={transitTo} position={`Điểm ${stopPosition(transitTo, pois)} / ${pois.length}`} onAskAi={onAskAi} /> : <>
       <StudentNarrationBar
         title={snapshot.narration?.title || snapshot.currentPoi?.title}
         text={snapshot.narration?.text || snapshot.currentPoi?.description}
@@ -180,6 +188,7 @@ export function StudentLiveView({ snapshot, ai, talk, talkUnread = 0, talkVoteOp
           </span>
         </div>
       )}
+      </>}
     </div>
 
     {mapTab && (
@@ -575,6 +584,34 @@ function StopThumb({ poi }: { poi: PoiDetail }) {
   return poi.imageUrl
     ? <img className="st-e-thumb" src={poi.imageUrl} alt="" loading="lazy" />
     : <span className="st-e-thumb st-e-thumb--n" aria-hidden="true">{poi.order}</span>
+}
+
+/**
+ * The stop the robot is driving to: its approved description, how long the robot stays and, on an individual
+ * invitation, a shortcut to ask the AI about it. No arrival time is shown: the server does not report one.
+ */
+function TransitCard({ poi, position, onAskAi }: { poi: PoiDetail; position: string; onAskAi?: (poi: PoiDetail) => void }) {
+  const minutes = poiMinutes(poi)
+  return (
+    <section className="st-e-transit" aria-label="Điểm sắp tới">
+      <div className="st-e-transit__head">
+        <StopThumb poi={poi} />
+        <span>
+          <small>Robot đang đi tới, {position}</small>
+          <h4>{poi.title}</h4>
+        </span>
+      </div>
+      {poi.description && <p>{poi.description}</p>}
+      <p className="st-e-transit__note">
+        {minutes ? `Robot dừng ở đây khoảng ${minutes} phút. ` : ''}Thuyết minh sẽ phát khi robot tới nơi.
+      </p>
+      {onAskAi && (
+        <button type="button" className="st-chip-btn" onClick={() => onAskAi(poi)}>
+          <MessageSquare size={14} aria-hidden="true" />Hỏi AI về {poi.title}
+        </button>
+      )}
+    </section>
+  )
 }
 
 /**

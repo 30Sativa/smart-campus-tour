@@ -777,7 +777,9 @@ describe('the vote for the next POI (ADR-0065)', () => {
     mount()
     const box = await openGuide()
     expect(box.getByText('Tạm khóa Phòng C. Lý do: Đang có lớp học')).toBeInTheDocument()
-    expect(screen.getByText('Tiếp theo:').closest('span')).toHaveTextContent('Tiếp theo: Phòng B')
+    // While the robot drives, the narration tab (behind the guide tab here) previews the stop ahead in place of the "Tiếp theo" line.
+    const ahead = screen.getByRole('region', { name: 'Điểm sắp tới', hidden: true })
+    expect(within(ahead).getByRole('heading', { name: 'Phòng B', hidden: true })).toBeInTheDocument()
   })
 
   it('shows no ballot for a Tour whose route does not vote', async () => {

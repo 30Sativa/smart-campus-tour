@@ -43,4 +43,8 @@ public sealed record RobotDiagnosticsDetailDto(
     Guid? HostMovedToRobotId = null,
     string? HostMovedToRobotCode = null,
     string? HostMovedToRobotDisplayName = null,
-    DateTimeOffset? HostMovedAt = null);
+    DateTimeOffset? HostMovedAt = null,
+    /// <summary>The robot's own Nav2 plan for the goal it is driving to, display only (ADR-0082).</summary>
+    FleetPlannedPath? PlannedPath = null,
+    double? PlannedPathAgeSeconds = null,
+    bool PlannedPathFresh = false);

@@ -47,7 +47,13 @@ test('technical: a route result fits one screen and picks a run from its history
   const height = await page.evaluate(() => document.documentElement.scrollHeight)
   expect(height, 'result view height at 1366×768').toBeLessThanOrEqual(1000)
 
-  await view.getByRole('region', { name: /Lần chạy .*/ }).nth(1).getByRole('button').click()
+  // A passed route reads as a result sheet: the verdict in words, the journey the robot drove, then the runs as a table.
+  await expect(view.getByText('Tuyến đã chạy thử đạt')).toBeVisible()
+  const journey = view.getByRole('region', { name: 'Hành trình robot đã chạy' })
+  await expect(journey.getByText('Bắt đầu')).toBeVisible()
+  await expect(journey.getByText('Kết thúc')).toBeVisible()
+
+  await view.getByRole('table', { name: 'Lần chạy đã ghi' }).locator('tr', { hasText: 'Không đạt' }).getByRole('button').click()
   await expect(view.getByRole('region', { name: 'Chi tiết lần chạy' })).toContainText('Robot lệch hướng ở cửa Thư viện.')
   await capturePage(page, 'technical', 'route-result', { title: 'Chạy thử tuyến', technical: true })
 })
@@ -84,6 +90,18 @@ test('technical: the route list reads at a glance and a robot run shows each leg
     { path: /^\/api\/routes\?/, reply: { json: paged([route, failed]) } },
     { path: '/api/routes/route-w/revisions', reply: { json: ok(waiting) } },
     { path: '/api/technical/route-test-runs/run-e2e', reply: { json: ok(running) } },
+    // Where the robot says it is: between Thư viện and Khu thực hành, the stop it is driving to.
+    { path: /^\/api\/technical\/robots\/[^/]+\/diagnostics$/, reply: { json: ok({
+      robotCode: 'AMR-01', displayName: 'Robot số 1', connectionStatus: 'CONNECTED', assignedMapKey: 'campus-hcm', assignedFrameId: 'map',
+      assignedAreaName: 'Campus Hồ Chí Minh', assignedVersionNumber: 2, latestDeployedMapKey: 'campus-hcm', latestDeployedFrameId: 'map',
+      latestDeploymentPassed: true, needsInspection: false, currentTourName: null, currentTourState: null, lastSeenAt: at(0),
+      telemetryFresh: true, pose: { x: 10.5, y: 3.2, yaw: -0.3, capturedAt: at(0) }, batteryPercent: 82, operationalStatus: 'NORMAL',
+      localized: true, motionReady: true, faultCode: null, lastDiagnosticsReceivedAt: at(0), diagnosticsFresh: true,
+      miniPc: null, ros2: null, sensors: null,
+      // The robot's own Nav2 plan to Khu thực hành (14, 2), around the obstacle instead of straight at it (ADR-0082).
+      plannedPath: { capturedAt: at(0), points: [{ x: 10.5, y: 3.2 }, { x: 12.2, y: 3.4 }, { x: 13.4, y: 2.6 }, { x: 14, y: 2 }] },
+      plannedPathAgeSeconds: 0.6, plannedPathFresh: true,
+    }) } },
     ...robotTestHandlers(revisionId => revisionId === 'rev-w'
       ? robotRuns(revisionId, { canStart: false, blockerCode: 'ROBOT_BUSY', blockerMessage: null, runs: [running] })
       : robotRuns(revisionId, { canStart: true, blockerCode: null })),
@@ -110,6 +128,15 @@ test('technical: the route list reads at a glance and a robot run shows each leg
     'SĐiểm xuất phátChưa đi',
   ])
   await expect(robot.getByRole('button', { name: 'Hủy' })).toBeVisible()
+
+  // The map reads beside the run: the robot where it says it is, and only the leg it is driving, along the Nav2 path
+  // the robot reported. The legs behind it are not drawn, so nothing cuts back across the map.
+  const mapView = robot.getByRole('region', { name: 'Vị trí robot trên bản đồ' })
+  await expect(mapView.getByText('AMR-01')).toBeVisible()
+  const drawnLeg = mapView.locator('[data-testid="route-test-leg"]')
+  await expect(drawnLeg).toHaveCount(1)
+  await expect(drawnLeg).toHaveAttribute('data-source', 'nav2')
+  await expect(mapView.getByText(/vẽ thẳng/)).toHaveCount(0)
   await robot.scrollIntoViewIfNeeded()
   await capturePage(page, 'technical', 'route-test-running', { title: 'Chạy thử tuyến', technical: true })
 })

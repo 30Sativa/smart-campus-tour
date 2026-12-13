@@ -8,7 +8,17 @@ import type { RouteLegEvidenceView, RouteRevisionRobotTestRunsView, RouteRobotTe
 import { robotSetupPath, routeReturnPath } from './robot-readiness'
 import { RouteRobotTestPanel } from './RouteRobotTestPanel'
 
-const route = { revisionId: 'rev-1', name: 'Tuyến thư viện', mapVersionId: 'map-v1', verificationStatus: 'NOT_TESTED' }
+/** A stop as the revision carries it; the map only reads its order and its pose. */
+const stop = (poiRevisionId: string, name: string, stopOrder: number, x: number, y: number) => ({
+  poiRevisionId, sourcePoiVerificationRecordId: `rec-${poiRevisionId}`, stopOrder, dwellSeconds: 30, headSteps: [],
+  name, x, y, yaw: 0, cameraPreset: 'FRONT',
+})
+
+const route = {
+  revisionId: 'rev-1', name: 'Tuyến thư viện', mapVersionId: 'map-v1', mapKey: 'thu-vien', verificationStatus: 'NOT_TESTED',
+  startX: 1, startY: 1,
+  stops: [stop('poi-a', 'Sảnh A', 1, 2, 1), stop('poi-b', 'Phòng B', 2, 3, 2), stop('poi-c', 'Phòng C', 3, 2, 3)],
+}
 
 const leg = (legIndex: number, fromNode: string, toNode: string, fromName: string, toName: string, status: RouteRobotTestLegView['status'], distanceErrorM: number | null = null, isApproach = false): RouteRobotTestLegView =>
   ({ legIndex, fromNode, toNode, fromName, toName, isApproach, status, distanceErrorM, startedAt: null, finishedAt: null })
@@ -38,6 +48,8 @@ let view: RouteRevisionRobotTestRunsView = baseView
 let viewAfterPost: RouteRevisionRobotTestRunsView | null = null
 let runReads: RouteRobotTestRunView | null = null
 let evidence: RouteLegEvidenceView = { routeRevisionId: 'rev-1', legs: [] }
+/** What the robot reports about itself; the map draws its pose only when it is on this route's map. */
+let diagnostics: Record<string, unknown> = {}
 let startReply: { status: number; body: unknown } | null = null
 let requests: Array<{ url: URL; init?: RequestInit }> = []
 
@@ -59,6 +71,7 @@ beforeEach(() => {
   viewAfterPost = null
   runReads = null
   evidence = { routeRevisionId: 'rev-1', legs: [] }
+  diagnostics = { robotCode: 'amr-01', assignedMapKey: 'thu-vien', telemetryFresh: true, pose: { x: 2.4, y: 1.8, yaw: 0.2, capturedAt: '2026-12-10T02:59:00Z' } }
   startReply = null
   requests = []
   useToastStore.setState({ toasts: [] })
@@ -84,6 +97,10 @@ beforeEach(() => {
       return ok(runReads ?? [...(viewAfterPost?.runs ?? []), ...view.runs].find(item => item.id === id) ?? null)
     }
     if (url.pathname === '/api/technical/physical-robots') return ok([])
+    // The map raster needs a real package, which jsdom cannot read; the map keeps its loading state here and is
+    // looked at in the browser instead (e2e/technical-route-result.e2e.ts).
+    if (url.pathname === '/api/maps/versions/map-v1') return ok(null)
+    if (url.pathname === '/api/technical/robots/amr-01/diagnostics') return ok(diagnostics)
     return ok([])
   }))
 })
@@ -110,6 +127,23 @@ describe('RouteRobotTestPanel', () => {
     // No new run while the robot is on this one; it is read on its own while open.
     expect(screen.queryByRole('button', { name: /Chạy thử tuyến|Chạy lại/ })).not.toBeInTheDocument()
     await waitFor(() => expect(requests.some(item => item.url.pathname === '/api/technical/route-test-runs/run-1')).toBe(true))
+  })
+
+  it('reads the map position from the robot on the run, and falls back to a straight leg when it reports no Nav2 path', async () => {
+    view = { ...baseView, runs: [makeRun()] }
+    renderPanel()
+    const map = within(await screen.findByRole('region', { name: 'Vị trí robot trên bản đồ' }))
+    await waitFor(() => expect(requests.some(item => item.url.pathname === '/api/technical/robots/amr-01/diagnostics')).toBe(true))
+    // This robot reports no path, so the leg is drawn straight and the caption says why; nothing invents a path.
+    expect(await map.findByText(/Robot chưa báo đường Nav2/)).toBeInTheDocument()
+  })
+
+  it('does not draw a pose the robot reports on another map', async () => {
+    view = { ...baseView, runs: [makeRun()] }
+    diagnostics = { ...diagnostics, assignedMapKey: 'khu-a' }
+    renderPanel()
+    const map = within(await screen.findByRole('region', { name: 'Vị trí robot trên bản đồ' }))
+    expect(await map.findByText(/Robot báo vị trí trên bản đồ khác\./)).toBeInTheDocument()
   })
 
   it('says the robot is heading back to the start while on the approach leg', async () => {
