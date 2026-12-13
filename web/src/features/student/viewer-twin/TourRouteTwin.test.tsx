@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { mapConfigFor, mapToScenePose } from '../../digital-twin/map-config'
@@ -10,6 +10,8 @@ import type { PoiDetail, StudentTourSnapshot } from '../student-types'
 import { ROUTE_TWIN_TOO_SLOW_TEXT, useTourRouteTwin } from './TourRouteTwin'
 import { REPLAY_STEP_MS } from './ViewerTwin'
 import type { TwinCapability } from './device-capability'
+import type { ScanMapMeta } from './scan-map'
+import { mapResponse, SCAN_MAP } from './scan-map-test-support'
 
 const device = vi.hoisted(() => ({ capability: 'full' as TwinCapability }))
 vi.mock('./device-capability', async (actual) => ({
@@ -35,8 +37,9 @@ const scenePoint = (poi: PoiDetail) => {
 const wrap = (node: ReactNode) => render(<QueryClientProvider client={new QueryClient()}>{node}</QueryClientProvider>)
 
 /** The hook as the invited page uses it: the folded card in place, or the opened map as the page's stage. */
-function TourRouteTwin({ pois: stops = pois, mapKey = 'map2-v1', kind }: { pois?: PoiDetail[]; mapKey?: string; kind: 'preview' | 'journey' }) {
-  const twin = useTourRouteTwin({ tourId: 't1', pois: stops, mapKey, kind })
+function TourRouteTwin({ pois: stops = pois, mapKey = 'map2-v1', scanMap, kind }:
+  { pois?: PoiDetail[]; mapKey?: string; scanMap?: ScanMapMeta; kind: 'preview' | 'journey' }) {
+  const twin = useTourRouteTwin({ tourId: 't1', pois: stops, mapKey, scanMap, kind })
   return <>{twin.card}{twin.stage && <div data-testid="stage">{twin.stage({ top: 80, right: 400, bottom: 0, left: 0 })}</div>}</>
 }
 
@@ -122,6 +125,53 @@ describe('TourRouteTwin (ADR-0091)', () => {
       act(() => vi.advanceTimersByTime(REPLAY_STEP_MS))
       expect(screen.getByText('Điểm 2/2: Xưởng')).toBeInTheDocument()
     } finally { vi.useRealTimers() }
+  })
+})
+
+describe('TourRouteTwin on the scanned map where 3D is left out (ADR-0099)', () => {
+  afterEach(() => { device.capability = 'full'; vi.unstubAllGlobals() })
+  const serveMap = () => vi.stubGlobal('fetch', vi.fn(async () => mapResponse()))
+
+  it('draws the journey on the scanned map as one line through the stops gone through, on a device without 3D', async () => {
+    serveMap()
+    device.capability = 'none'
+    wrap(<TourRouteTwin kind="journey" scanMap={SCAN_MAP} />)
+    const card = await screen.findByRole('region', { name: 'Hành trình của bạn' })
+    // Sảnh (0, 0) and Xưởng (4, 1), the skipped Thư viện left out: 10 px per metre on a map 10 px high.
+    expect(card).toContainElement(screen.getByTestId('route-line'))
+    expect(screen.getByTestId('route-line')).toHaveAttribute('points', '0,10 40,0')
+    expect(screen.queryByTestId('robot-mark')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('scene')).not.toBeInTheDocument()
+  })
+
+  it('previews every stop on the scanned map of a map with no 3D, and keeps 3D where it is calibrated', async () => {
+    serveMap()
+    const { rerender } = wrap(<TourRouteTwin kind="preview" mapKey="campus_v1" scanMap={SCAN_MAP} />)
+    await screen.findByRole('region', { name: 'Xem trước tuyến' })
+    expect(document.querySelectorAll('[data-stop]')).toHaveLength(3)
+    expect(screen.queryByRole('button', { name: 'Mở bản đồ 3D' })).not.toBeInTheDocument()
+    rerender(<QueryClientProvider client={new QueryClient()}><TourRouteTwin kind="preview" scanMap={SCAN_MAP} /></QueryClientProvider>)
+    expect(screen.getByRole('button', { name: 'Mở bản đồ 3D' })).toBeInTheDocument()
+    expect(screen.queryByTestId('route-line')).not.toBeInTheDocument()
+  })
+
+  it('falls back to the scanned map once the device proves too slow for 3D', async () => {
+    serveMap()
+    wrap(<TourRouteTwin kind="journey" scanMap={SCAN_MAP} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Mở bản đồ 3D' }))
+    await screen.findByTestId('scene')
+    act(() => { for (let frame = 0; frame < 80; frame++) scene?.onFrameDelta?.(0.1) })
+    expect(screen.getByRole('status')).toHaveTextContent(ROUTE_TWIN_TOO_SLOW_TEXT)
+    expect(await screen.findByRole('region', { name: 'Hành trình của bạn' })).toContainElement(screen.getByTestId('route-line'))
+  })
+
+  it('shows nothing when the scanned map does not load', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 500 })))
+    device.capability = 'none'
+    wrap(<TourRouteTwin kind="journey" scanMap={SCAN_MAP} />)
+    expect(screen.getByText('Đang tải bản đồ robot quét…')).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByText('Đang tải bản đồ robot quét…')).not.toBeInTheDocument(), { timeout: 4000 })
+    expect(screen.queryByRole('region')).not.toBeInTheDocument()
   })
 })
 

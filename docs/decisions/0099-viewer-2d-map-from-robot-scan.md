@@ -1,7 +1,7 @@
 # ADR-0099: Viewers see the robot's own scanned 2D map
 
-- **Status:** Proposed 13/12/2026 at the request of team member Thanh. **Not accepted, not implemented.** Needs the
-  repository owner's acceptance before any code changes.
+- **Status:** Proposed 13/12/2026 at the request of team member Thanh; implemented 13/12/2026 at the same request.
+  **Pending the repository owner's acceptance.**
 - **Date:** 2026-12-13
 - **Related / updates:**
   - Updates [ADR-0091](0091-viewer-digital-twin.md): the Viewer 2D map stops using the hand-drawn campus drawing and
@@ -89,8 +89,11 @@ changes and are recorded in `docs/architecture.md` when implemented.
 
 ## Status
 
-Proposed only. To be implemented after acceptance:
+Implemented 13/12/2026 at the request of team member Thanh, pending the owner's acceptance:
 
-- Backend: the `/map` endpoint, the `map` field on `/view`, tests for session refusal, legacy Tours and the ETag.
-- Web: Viewer 2D map on the raster, waiting-room and end-screen 2D card, retire `Student2DMap` drawing and `student2d`.
+- Backend: `GET /api/student/tours/{tourId}/map` (`StudentTourController.Map`, `GetStudentTourMapQuery`,
+  `EfStudentTourMapReader`, `MapPackageImage.ReadPgm`) and the `map` field on `/view`; unit and integration tests for
+  session refusal, legacy Tours, the ETag/304 and gzip.
+- Web: `web/src/features/student/viewer-twin/scan-map.ts` and `ScanMap2D.tsx` draw the Viewer 2D tab, the waiting-room
+  route card and the end-screen journey card on the raster; `Student2DMap.tsx` and `student2d` are removed.
 - Docs: `docs/architecture.md` (Student endpoints), ADR-0091 "Not covered yet".

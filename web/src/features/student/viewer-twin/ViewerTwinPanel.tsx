@@ -3,6 +3,7 @@ import type { BallotLockedStop, TourBallot } from '../../tour-vote/vote'
 import type { PoiDetail, StudentTourSnapshot } from '../student-types'
 import type { ViewerRobotPositionState } from './use-viewer-robot-position'
 import { ViewerMap } from './ViewerMap'
+import { robotOnRouteMap } from './scan-map'
 import type { TwinViewInset } from '../../digital-twin/view-inset'
 import { ViewerTwin, type RobotScreenPoint } from './ViewerTwin'
 import { TWIN_TOO_SLOW_TEXT, type ViewerTwinMode } from './viewer-twin-mode'
@@ -54,7 +55,7 @@ export function ViewerTwinPanel({ slot, mode, tourId, snapshot, robot, ballot, l
     </div>
   }
   return <ViewerMap tourId={tourId} pois={snapshot.pois} currentPoi={snapshot.currentPoi} nextPoi={snapshot.nextPoi}
-    robotPose={snapshot.robotPose} ballot={ballot} locked={locked} shared={shared} onAskAi={onAskAi}
+    scanMap={snapshot.scanMap ?? null} robot={robotOnRouteMap(robot.position, snapshot.mapKey)} ballot={ballot} locked={locked} shared={shared} onAskAi={onAskAi}
     onOpen3d={mode.placement === 'stage' && !mode.open ? () => mode.setOpen(true) : undefined}
     notice={mode.tooSlow && mode.capability !== 'none' ? TWIN_TOO_SLOW_TEXT : undefined} />
 }
