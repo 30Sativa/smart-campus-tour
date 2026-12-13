@@ -10,9 +10,10 @@ import { formatDateTime, formatMinutesSeconds, formatTime } from '../../componen
 import type { StatusTone } from '../../components/ui/status-tone'
 import { buttonClass } from '../../components/ui/ui-classes'
 import { useNow } from '../../features/staff/use-now'
+import { DeploymentCheckModal } from '../../features/technical/DeploymentCheckForm'
 import { MapPreview } from '../../features/technical/MapVersionTable'
 import { MapPackageDownloadButton } from '../../features/technical/MapPackageDownloadButton'
-import { robotMapLinkPath } from '../../features/technical/robot-readiness'
+import { RobotMapAssignmentModal } from '../../features/technical/RobotMapAssignmentModal'
 import { DetailFact, TechnicalPage, ToneBadge, TechPanelHead, techPanelClass } from '../../features/technical/TechnicalUi'
 import type { MappingSessionView } from '../../features/technical/api/mapping-sessions'
 import { apiErrorCode, errorText, mapCheckStatus, mapSourceLabel, mapText, mappingEndReasonText, mappingText } from '../../features/technical/technical-format'
@@ -84,6 +85,7 @@ function SessionBody({ session }: { session: MappingSessionView }) {
   const stop = useStopMappingSession()
   const cancel = useCancelMappingSession()
   const [confirmCancel, setConfirmCancel] = useState(false)
+  const [modal, setModal] = useState<'assign' | 'deploy' | null>(null)
   const invalidatedCompleted = useRef<string | null>(null)
   useEffect(() => {
     if (session.state !== 'COMPLETED' || invalidatedCompleted.current === session.id) return
@@ -108,7 +110,26 @@ function SessionBody({ session }: { session: MappingSessionView }) {
       {open
         ? <LiveScan session={session} stop={stop} cancelBusy={cancel.isPending} onCancel={() => setConfirmCancel(true)}
           statusLine={scanStatusLine(session, now)} waitingForRobot={waitingForRobot} waitedMs={waitedMs} scanned={scanned} />
-        : <ScanResult session={session} scanned={scanned} onAssign={() => { if (session.resultMapVersionId) navigate(robotMapLinkPath(session.robotCode, session.resultMapVersionId)) }} onRescan={rescan} />}
+        : <ScanResult
+            session={session}
+            scanned={scanned}
+            onAssign={() => setModal('assign')}
+            onDeployCheck={() => setModal('deploy')}
+            onRescan={rescan}
+          />}
+      {modal === 'assign' && session.resultMapVersionId && (
+        <RobotMapAssignmentModal
+          initialMapVersionId={session.resultMapVersionId}
+          onClose={() => setModal(null)}
+        />
+      )}
+      {modal === 'deploy' && session.resultMapVersionId && (
+        <DeploymentCheckModal
+          robotCode={session.reassignedRobotCode || session.robotCode}
+          mapVersionId={session.resultMapVersionId}
+          onClose={() => setModal(null)}
+        />
+      )}
       {confirmCancel && <ConfirmationDialog open tone="danger" requireReason reasonLabel={mappingText.cancelReasonLabel} reasonPlaceholder="Ví dụ: lái sai đường, quét lại từ đầu."
         title={mappingText.cancelTitle(session.areaName)} description={mappingText.cancelDescription} confirmLabel={mappingText.cancel}
         busy={cancel.isPending} busyLabel="Đang hủy…" error={cancel.isError ? errorText(cancel.error) : undefined}
@@ -299,15 +320,18 @@ function StatusLine({ line }: { line: ScanStatusLine }) {
  * A finished session in the same two columns as the live scan: the saved map stays on the left, and the stage column on
  * the right only completes (or stops at the stage it ended on) with the result and the next step under it.
  */
-function ScanResult({ session, scanned, onAssign, onRescan }: { session: MappingSessionView; scanned: number | null; onAssign: () => void; onRescan: () => void }) {
+function ScanResult({ session, scanned, onAssign, onDeployCheck, onRescan }: { session: MappingSessionView; scanned: number | null; onAssign: () => void; onDeployCheck: () => void; onRescan: () => void }) {
   const completed = session.state === 'COMPLETED'
   const failed = session.state === 'FAILED'
+  const autoReassigned = Boolean(session.reassignedRobotCode || session.reassignRobotAfterSave)
+  // The robot already loads the new version when it replaced an unchecked one, so the next step is its check, not a new assignment.
+  const next = autoReassigned ? { label: 'Kiểm tra triển khai', run: onDeployCheck } : { label: 'Gán robot', run: onAssign }
   // "Xem phiên bản" opens the version over this page instead of leaving for Bản đồ, so the scan's flow stays in one place.
   const [viewing, setViewing] = useState(false)
   const label = session.resultVersionNumber ? `${session.areaName} · v${session.resultVersionNumber}` : session.areaName
   return (
     <>
-      {viewing && session.resultMapVersionId && <ScanVersionDialog session={session} mapVersionId={session.resultMapVersionId} onAssign={onAssign} onClose={() => setViewing(false)} />}
+      {viewing && session.resultMapVersionId && <ScanVersionDialog session={session} mapVersionId={session.resultMapVersionId} next={next} onClose={() => setViewing(false)} />}
       <div className={sessionGridClass}>
         {completed && session.resultMapVersionId ? (
           <section className={`${techPanelClass} min-w-0`} aria-label="Bản đồ đã lưu">
@@ -332,7 +356,11 @@ function ScanResult({ session, scanned, onAssign, onRescan }: { session: Mapping
             <div role={failed ? 'alert' : 'status'} className="flex flex-col gap-1.5">
               {completed && <>
                 <h2 className="text-[17px] leading-snug font-bold text-[#0f172a]">{mappingText.done(session.areaName, session.resultVersionNumber)}</h2>
-                <p className="text-[13.5px] leading-relaxed text-[#475569]">{mappingText.doneNext}</p>
+                <p className="text-[13.5px] leading-relaxed text-[#475569]">
+                  {autoReassigned && session.replacedVersionNumber != null
+                    ? `v${session.resultVersionNumber} đã thay v${session.replacedVersionNumber} (chưa kiểm). ${session.reassignedRobotCode || session.robotCode} đang nạp v${session.resultVersionNumber}.`
+                    : mappingText.doneNext}
+                </p>
               </>}
               {session.state === 'CANCELLED' && <>
                 <h2 className="text-[17px] leading-snug font-bold text-[#0f172a]">{mappingText.cancelled}</h2>
@@ -352,8 +380,9 @@ function ScanResult({ session, scanned, onAssign, onRescan }: { session: Mapping
             <div className="mt-4 flex flex-col gap-2">
               {completed
                 ? session.resultMapVersionId && <>
-                  <button type="button" className={`${buttonClass('primary')} w-full`} onClick={onAssign}>{mappingText.assignToCheck}</button>
+                  <button type="button" className={`${buttonClass('primary')} w-full`} onClick={next.run}>{next.label}</button>
                   <button type="button" className={`${buttonClass('secondary')} w-full`} onClick={() => setViewing(true)}>{mappingText.openVersion(session.resultVersionNumber)}</button>
+                  <Link to="/technical/maps" className={`${buttonClass('ghost')} w-full text-center`}>{mappingText.backToMaps}</Link>
                 </>
                 : <>
                   <button type="button" className={`${buttonClass('primary')} w-full`} onClick={onRescan}>{mappingText.rescanArea(session.areaName)}</button>
@@ -371,7 +400,7 @@ function ScanResult({ session, scanned, onAssign, onRescan }: { session: Mapping
  * The version this scan saved, over the result page: the map at full size and the few facts the Bản đồ page shows for
  * it, with the two things to do next (download it to edit, or hand it to a robot for the deployment check).
  */
-function ScanVersionDialog({ session, mapVersionId, onAssign, onClose }: { session: MappingSessionView; mapVersionId: string; onAssign: () => void; onClose: () => void }) {
+function ScanVersionDialog({ session, mapVersionId, next, onClose }: { session: MappingSessionView; mapVersionId: string; next: { label: string; run: () => void }; onClose: () => void }) {
   const versions = useMapVersions()
   const item = versions.data?.find(version => version.map.id === mapVersionId)
   const label = session.resultVersionNumber ? `${session.areaName} · v${session.resultVersionNumber}` : session.areaName
@@ -381,7 +410,7 @@ function ScanVersionDialog({ session, mapVersionId, onAssign, onClose }: { sessi
       footer={<div className="flex flex-wrap items-center justify-end gap-2">
         {item && <MapPackageDownloadButton mapVersionId={mapVersionId} fileName={item.map.packageFileName} label={mapText.downloadToEdit} className="inline-block sm:mr-auto" />}
         <button type="button" className={buttonClass('secondary')} onClick={onClose}>Đóng</button>
-        <button type="button" className={buttonClass('primary')} onClick={() => { onClose(); onAssign() }}>{mappingText.assignToCheck}</button>
+        <button type="button" className={buttonClass('primary')} onClick={() => { onClose(); next.run() }}>{next.label}</button>
       </div>}>
       {/* Stretched to the dialog's width (the saved picture is often a few hundred cells wide), letterboxed when tall. */}
       <div className="[&_img]:w-full [&_img]:object-contain">

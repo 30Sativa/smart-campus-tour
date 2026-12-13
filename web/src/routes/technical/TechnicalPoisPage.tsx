@@ -93,11 +93,14 @@ export default function TechnicalPoisPage() {
   const [flash, setFlash] = useState<{ id: string; at: number } | null>(null)
   const stageRef = useRef<HTMLElement>(null)
   const listRef = useRef<HTMLUListElement>(null)
-  // `?poi=<proposalId>` is where the robot page sends someone back to: it shows that POI's check, or opens its result.
+  // `?poi=<proposalId>` is where the robot page sends someone back to; `?area=<areaKey>` preselects that area's map tab.
   const [searchParams, setSearchParams] = useSearchParams()
   const [linkedPoi, setLinkedPoi] = useState(() => searchParams.get('poi'))
+  const [linkedArea, setLinkedArea] = useState(() => searchParams.get('area'))
   useEffect(() => {
-    if (searchParams.has('poi')) setSearchParams(current => { const next = new URLSearchParams(current); next.delete('poi'); return next }, { replace: true })
+    if (searchParams.has('poi') || searchParams.has('area')) {
+      setSearchParams(current => { const next = new URLSearchParams(current); next.delete('poi'); next.delete('area'); return next }, { replace: true })
+    }
   }, [searchParams, setSearchParams])
   const mapLabel = useMapLabel()
   const maps = useMapVersions()
@@ -116,6 +119,12 @@ export default function TechnicalPoisPage() {
     const row = rows.find(item => item.proposalId === linkedPoi)
     setLinkedPoi(null)
     if (row) { setActiveMap(row.revision.mapVersionId); setFilter(row.filter); setActiveId(row.proposalId); if (!row.recordable) setSelected(row) }
+  }
+  if (linkedArea && maps.isSuccess && proposals.isSuccess) {
+    const areaMap = maps.data?.find(item => item.map.areaKey === linkedArea && rows.some(row => row.revision.mapVersionId === item.map.id))
+      ?? maps.data?.find(item => item.map.areaKey === linkedArea)
+    setLinkedArea(null)
+    if (areaMap) setActiveMap(areaMap.map.id)
   }
 
   // One tab per map version holding a POI; the first with work waiting opens unless another was chosen.

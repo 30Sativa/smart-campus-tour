@@ -1,15 +1,17 @@
-import { useState, type FormEvent } from 'react'
-import { Check, Clock, LoaderCircle, X } from 'lucide-react'
+import { useRef, useState, type FormEvent, type PointerEvent } from 'react'
+import { Check, Clock, Crosshair, LoaderCircle, X } from 'lucide-react'
 import { formatTime } from '../../components/ui/date-time'
+import { Modal } from '../../components/ui/Drawer'
 import { buttonClass, inputClass, labelClass } from '../../components/ui/ui-classes'
 import { fitView } from '../administration/pois/map/fit-view'
-import { rosToImage } from '../administration/pois/map/occupancy-grid'
+import { rosToImage, screenToImage, type ImagePoint } from '../administration/pois/map/occupancy-grid'
 import { useMapRaster } from '../administration/pois/map/use-map-raster'
 import { ZoomableMap } from '../administration/pois/map/ZoomableMap'
+import { computeInitialPoseFromImageDrag } from './initial-pose'
 import { CheckRow, SaveBlockedHint } from './TechnicalUi'
 import type { MapVersion, PhysicalRobotOption } from './api/technical'
-import { useDuplicateAreaNames, useRecordDeployment, useRobotDiagnostics } from './technical-hooks'
-import { deploymentErrorText, deploymentFormText, mapLoadErrorLabel } from './technical-format'
+import { useAllMapVersions, useAllPhysicalRobots, useDuplicateAreaNames, useRecordDeployment, useRobotDiagnostics, useSetRobotInitialPose } from './technical-hooks'
+import { deploymentErrorText, deploymentFormText, errorText, mapLoadErrorLabel } from './technical-format'
 import { EvidencePhotoField } from './EvidencePhotos'
 import { useEvidencePhotos } from './use-evidence-photos'
 import { mapShortLabel } from './poi-labels'
@@ -94,13 +96,72 @@ const machineCheckTitleClass: Record<MachineCheckState, string> = {
   failed: 'text-[#b23e31]',
 }
 
-/** Small map showing the robot's latest reported pose from `/api/technical/robots/{code}/diagnostics` (same source as Giám sát). */
-function DeploymentRobotMiniMap({ robot, map }: { robot: PhysicalRobotOption; map: MapVersion }) {
+/** Small map showing the robot's latest reported pose from `/api/technical/robots/{code}/diagnostics` (same source as Giám sát), plus click-and-drag initial pose placement (ADR-0100). */
+function DeploymentRobotMiniMap({
+  robot,
+  map,
+  pickingPose,
+  waitingForPose,
+  onPoseChosen,
+  poseError,
+}: {
+  robot: PhysicalRobotOption
+  map: MapVersion
+  pickingPose: boolean
+  waitingForPose: boolean
+  onPoseChosen: (pose: { x: number; y: number; yawDeg: number }) => void
+  poseError: string | null
+}) {
   const raster = useMapRaster(map.id)
   const diagnostics = useRobotDiagnostics(robot.robotCode, SETUP_REFRESH_MS)
   const detail = diagnostics.data
   const sameMap = !detail?.assignedMapKey || detail.assignedMapKey === map.mapKey
   const pose = detail?.pose && sameMap ? detail.pose : null
+  const [drag, setDrag] = useState<{ start: ImagePoint; end: ImagePoint } | null>(null)
+  const pointerIdRef = useRef<number | null>(null)
+  const matrixRef = useRef<DOMMatrix | null>(null)
+
+  const readPoint = (svg: SVGSVGElement | null, clientX: number, clientY: number) => {
+    const matrix = matrixRef.current ?? svg?.getScreenCTM() ?? null
+    return screenToImage(matrix, clientX, clientY)
+  }
+
+  const handlePosePointerDown = (event: PointerEvent<SVGRectElement>) => {
+    if (!pickingPose || event.button !== 0) return
+    const svg = event.currentTarget.ownerSVGElement
+    if (!svg) return
+    matrixRef.current = svg.getScreenCTM()
+    const start = readPoint(svg, event.clientX, event.clientY)
+    if (!start) return
+    pointerIdRef.current = event.pointerId
+    event.currentTarget.setPointerCapture(event.pointerId)
+    setDrag({ start, end: start })
+  }
+
+  const handlePosePointerMove = (event: PointerEvent<SVGRectElement>) => {
+    if (!pickingPose || pointerIdRef.current !== event.pointerId) return
+    const svg = event.currentTarget.ownerSVGElement
+    const end = readPoint(svg, event.clientX, event.clientY)
+    if (!end) return
+    setDrag(current => (current ? { start: current.start, end } : null))
+  }
+
+  const handlePosePointerUp = (event: PointerEvent<SVGRectElement>) => {
+    if (pointerIdRef.current !== event.pointerId || !raster.map) return
+    pointerIdRef.current = null
+    const current = drag
+    setDrag(null)
+    matrixRef.current = null
+    if (!current) return
+    const computed = computeInitialPoseFromImageDrag(raster.map, current.start, current.end)
+    onPoseChosen({ x: computed.x, y: computed.y, yawDeg: computed.yawDeg })
+  }
+
+  const handlePosePointerCancel = () => {
+    pointerIdRef.current = null
+    setDrag(null)
+    matrixRef.current = null
+  }
 
   return (
     <div aria-label="Vị trí robot trên bản đồ" className="overflow-hidden rounded-lg border border-[#e2e8f0] bg-[#f8fafc]">
@@ -116,50 +177,105 @@ function DeploymentRobotMiniMap({ robot, map }: { robot: PhysicalRobotOption; ma
         const robotAt = pose ? rosToImage(grid, pose) : null
         const fitted = fitView(grid, robotAt ? [robotAt] : [])
         const heading = pose ? grid.origin[2] - pose.yaw : 0
+
+        const dragAngleDeg = drag
+          ? (Math.atan2(drag.end.v - drag.start.v, drag.end.u - drag.start.u) * 180) / Math.PI
+          : 0
+        const dragLength = drag ? Math.hypot(drag.end.u - drag.start.u, drag.end.v - drag.start.v) : 0
+
         return (
           <ZoomableMap
             key={grid.imageUrl}
             map={grid}
             fitted={fitted}
             reveal={robotAt ?? undefined}
+            disablePan={pickingPose}
             className="h-48"
             role="img"
             label={`Bản đồ ${map.areaName} v${map.versionNumber} với vị trí robot ${robot.robotCode}`}
           >
             {view => {
-              if (!robotAt) return null
               const r = 7 * view.unit
               return (
-                <g
-                  data-testid="deployment-robot-dot"
-                  transform={`translate(${robotAt.u} ${robotAt.v})`}
-                  opacity={detail?.telemetryFresh ? 1 : 0.45}
-                >
-                  <circle r={r * 1.9} fill="#dc2626" fillOpacity={0.18} />
-                  <g transform={`rotate(${(heading * 180) / Math.PI})`}>
-                    <path
-                      d={`M ${r * 0.7} ${-r * 0.55} L ${r * 1.9} 0 L ${r * 0.7} ${r * 0.55} Z`}
-                      fill="#dc2626"
-                      stroke="#fff"
-                      strokeWidth={1.2 * view.unit}
-                      strokeLinejoin="round"
+                <>
+                  {robotAt && (
+                    <g
+                      data-testid="deployment-robot-dot"
+                      transform={`translate(${robotAt.u} ${robotAt.v})`}
+                      opacity={detail?.telemetryFresh ? 1 : 0.45}
+                    >
+                      <circle r={r * 1.9} fill="#dc2626" fillOpacity={0.18} />
+                      <g transform={`rotate(${(heading * 180) / Math.PI})`}>
+                        <path
+                          d={`M ${r * 0.7} ${-r * 0.55} L ${r * 1.9} 0 L ${r * 0.7} ${r * 0.55} Z`}
+                          fill="#dc2626"
+                          stroke="#fff"
+                          strokeWidth={1.2 * view.unit}
+                          strokeLinejoin="round"
+                        />
+                      </g>
+                      <circle r={r} fill="#dc2626" stroke="#fff" strokeWidth={1.8 * view.unit} />
+                    </g>
+                  )}
+                  {drag && (
+                    <g data-testid="initial-pose-arrow" pointerEvents="none">
+                      <line
+                        x1={drag.start.u}
+                        y1={drag.start.v}
+                        x2={drag.end.u}
+                        y2={drag.end.v}
+                        stroke="#2563eb"
+                        strokeWidth={2.5 * view.unit}
+                        strokeLinecap="round"
+                      />
+                      <circle cx={drag.start.u} cy={drag.start.v} r={r * 0.85} fill="#2563eb" stroke="#fff" strokeWidth={1.5 * view.unit} />
+                      {dragLength > r * 0.5 && (
+                        <g transform={`translate(${drag.end.u} ${drag.end.v}) rotate(${dragAngleDeg})`}>
+                          <path
+                            d={`M ${-r * 0.9} ${-r * 0.6} L ${r * 0.4} 0 L ${-r * 0.9} ${r * 0.6} Z`}
+                            fill="#2563eb"
+                          />
+                        </g>
+                      )}
+                    </g>
+                  )}
+                  {pickingPose && (
+                    <rect
+                      data-testid="initial-pose-hit-layer"
+                      x={0}
+                      y={0}
+                      width={grid.width}
+                      height={grid.height}
+                      fill="transparent"
+                      style={{ cursor: 'crosshair' }}
+                      onPointerDown={handlePosePointerDown}
+                      onPointerMove={handlePosePointerMove}
+                      onPointerUp={handlePosePointerUp}
+                      onPointerCancel={handlePosePointerCancel}
                     />
-                  </g>
-                  <circle r={r} fill="#dc2626" stroke="#fff" strokeWidth={1.8 * view.unit} />
-                </g>
+                  )}
+                </>
               )
             }}
           </ZoomableMap>
         )
       })()}
       <p className="border-t border-[#e2e8f0] bg-white px-3 py-1.5 text-xs text-[#64748b]">
-        {diagnostics.isError
-          ? 'Không lấy được vị trí robot lúc này.'
-          : !pose
-            ? 'Chưa có chấm vị trí từ robot trên bản đồ này.'
-            : detail?.telemetryFresh
-              ? `Vị trí robot trên bản đồ lúc ${formatTime(pose.capturedAt)}.`
-              : `Vị trí robot đã cũ (lúc ${formatTime(pose.capturedAt)}).`}
+        {poseError ? (
+          <span role="alert" className="font-medium text-[#b23e31]">{poseError}</span>
+        ) : pickingPose ? (
+          <span className="font-medium text-[#1d4ed8]">Bấm một điểm trên bản đồ để đặt vị trí, kéo theo hướng đầu robot rồi thả.</span>
+        ) : waitingForPose ? (
+          <span role="status" className="font-medium text-[#1d4ed8]">Đã gửi vị trí, chờ robot báo về…</span>
+        ) : diagnostics.isError ? (
+          'Không lấy được vị trí robot lúc này.'
+        ) : !pose ? (
+          'Chưa có vị trí — bấm Đặt vị trí ban đầu'
+        ) : detail?.telemetryFresh ? (
+          `Vị trí robot trên bản đồ lúc ${formatTime(pose.capturedAt)}.`
+        ) : (
+          `Vị trí robot đã cũ (lúc ${formatTime(pose.capturedAt)}).`
+        )}
       </p>
     </div>
   )
@@ -172,6 +288,7 @@ function DeploymentRobotMiniMap({ robot, map }: { robot: PhysicalRobotOption; ma
  */
 export function DeploymentCheckForm({ robot, map, onDone, onCancel }: { robot: PhysicalRobotOption; map: MapVersion; onDone: () => void; onCancel: () => void }) {
   const deployment = useRecordDeployment()
+  const initialPose = useSetRobotInitialPose()
   const duplicates = useDuplicateAreaNames()
   const nav = useRobotNav(robot)
   const offlineText = robotOfflineWarning(robot)
@@ -179,15 +296,28 @@ export function DeploymentCheckForm({ robot, map, onDone, onCancel }: { robot: P
   const [failing, setFailing] = useState(false)
   const [failReason, setFailReason] = useState('')
   const [localizationPassed, setLocalizationPassed] = useState(false)
+  const [pickingPose, setPickingPose] = useState(false)
+  const [sentPoseAt, setSentPoseAt] = useState<string | null>(null)
   const [requestId, setRequestId] = useState(() => crypto.randomUUID())
   const photos = useEvidencePhotos(() => { deployment.reset(); setRequestId(crypto.randomUUID()) })
 
   const machineChecks = buildMachineChecks(robot, map)
   const allMachineChecksPassed = machineChecks.every(item => item.state === 'ok')
+  const telemetryCheck = machineChecks.find(item => item.id === 'telemetry')
+  const waitingForPose = Boolean(sentPoseAt) && telemetryCheck?.state !== 'ok'
+
+  const handlePoseChosen = (pose: { x: number; y: number; yawDeg: number }) => {
+    setPickingPose(false)
+    initialPose.reset()
+    initialPose.mutate(
+      { id: robot.id, robotCode: robot.robotCode, ...pose },
+      { onSuccess: () => setSentPoseAt(new Date().toISOString()) },
+    )
+  }
 
   const missingToSave = failing
     ? [!failReason.trim() && 'ghi lý do FAIL', photos.uploading && 'chờ tải ảnh xong']
-    : [!allMachineChecksPassed && 'chờ mọi mục máy đạt', !localizationPassed && 'tick ô đối chiếu vị trí tại chỗ',
+    : [offlineText && 'chờ robot kết nối lại', !allMachineChecksPassed && 'chờ mọi mục máy đạt', !localizationPassed && 'tick ô đối chiếu vị trí tại chỗ',
       photos.uploading && 'chờ tải ảnh xong']
   const missing = missingToSave.filter((value): value is string => Boolean(value))
 
@@ -211,6 +341,11 @@ export function DeploymentCheckForm({ robot, map, onDone, onCancel }: { robot: P
 
   return (
     <form aria-label="Kiểm tra triển khai" className="space-y-3" onSubmit={submit}>
+      {offlineText && (
+        <p role="alert" className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[13px] font-semibold text-amber-900">
+          {offlineText} — không kiểm được
+        </p>
+      )}
       <p className="text-[13px] font-medium text-[#173b59]">{deploymentFormText.subtitle}</p>
       <p className="text-[13px] text-[#334155]">Robot <span className="font-semibold">{robot.robotCode}</span> · bản đồ <span className="font-semibold">{mapShortLabel(map, duplicates)}</span> (checksum {shortSha(map.packageSha256)}).</p>
       <ul aria-label="Kiểm tra tự động từ robot" className="space-y-1.5 rounded-lg border border-[#e2e8f0] bg-[#f8fafc] p-2.5 text-[13px]">
@@ -230,16 +365,35 @@ export function DeploymentCheckForm({ robot, map, onDone, onCancel }: { robot: P
                     >
                       {nav.starting ? 'Đang bật…' : 'Bật dẫn đường'}
                     </button>
-                    {offlineText ? (
-                      <span className="text-xs font-medium text-amber-800">{offlineText}</span>
-                    ) : (
-                      <span className="text-xs text-[#64748b]">
-                        rồi đặt vị trí ban đầu bằng <code className="rounded bg-[#eef2f6] px-1 py-0.5 font-mono text-[11.5px] text-[#0f172a]">robot viewer</code> trên MiniPC.
-                      </span>
-                    )}
                   </div>
                   {!offlineText && nav.disabledReason && <p className="text-xs text-[#64748b]">{nav.disabledReason}</p>}
                   {nav.error && <p role="alert" className="text-xs text-[#b23e31]">{nav.error}</p>}
+                </div>
+              ) : item.id === 'telemetry' ? (
+                <div className="mt-1 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      className={buttonClass(pickingPose ? 'primary' : 'secondary', 'sm')}
+                      disabled={Boolean(offlineText) || !robot.navActive || initialPose.isPending}
+                      onClick={() => { initialPose.reset(); setPickingPose(value => !value) }}
+                    >
+                      <Crosshair size={13} aria-hidden="true" />
+                      {initialPose.isPending ? 'Đang gửi…' : pickingPose ? 'Hủy đặt vị trí' : 'Đặt vị trí ban đầu'}
+                    </button>
+                    {!robot.navActive && !offlineText && (
+                      <span className="text-xs text-[#64748b]">Bật dẫn đường trước</span>
+                    )}
+                    {waitingForPose && (
+                      <span role="status" className="text-xs font-medium text-[#1d4ed8]">Đã gửi vị trí, chờ robot báo về…</span>
+                    )}
+                  </div>
+                  {item.state === 'ok' && !waitingForPose && (
+                    <p className="text-xs text-[#64748b]">{item.reason}</p>
+                  )}
+                  {initialPose.isError && (
+                    <p role="alert" className="text-xs text-[#b23e31]">{errorText(initialPose.error)}</p>
+                  )}
                 </div>
               ) : (
                 <p className="text-xs text-[#64748b]">{item.reason}</p>
@@ -249,7 +403,16 @@ export function DeploymentCheckForm({ robot, map, onDone, onCancel }: { robot: P
         ))}
       </ul>
       <p className="text-[13px] text-[#334155]">{deploymentFormText.guide}</p>
-      {!failing && <DeploymentRobotMiniMap robot={robot} map={map} />}
+      {!failing && (
+        <DeploymentRobotMiniMap
+          robot={robot}
+          map={map}
+          pickingPose={pickingPose}
+          waitingForPose={waitingForPose}
+          onPoseChosen={handlePoseChosen}
+          poseError={initialPose.isError ? errorText(initialPose.error) : null}
+        />
+      )}
       {!failing && <CheckRow checked={localizationPassed} onChange={value => { setLocalizationPassed(value); changed() }}>{deploymentFormText.tick}</CheckRow>}
       {failing && <div>
         <label className={labelClass} htmlFor="deploy-check-fail-reason">{deploymentFormText.failReason}</label>
@@ -266,12 +429,48 @@ export function DeploymentCheckForm({ robot, map, onDone, onCancel }: { robot: P
         <SaveBlockedHint id="deploy-check-missing" missing={missing} tone="neutral" />
         <button type="button" className={buttonClass('secondary', 'sm')} onClick={failing ? () => { setFailing(false); changed() } : onCancel}>Hủy</button>
         {failing
-          ? <button type="submit" className={buttonClass('danger', 'sm')} aria-describedby={missing.length ? 'deploy-check-missing' : undefined} disabled={deployment.isPending || missing.length > 0}>{deployment.isPending ? 'Đang lưu…' : deploymentFormText.fail}</button>
+          ? <button type="submit" className={buttonClass('danger', 'sm')} aria-describedby={missing.length ? 'deploy-check-missing' : undefined} disabled={Boolean(offlineText) || deployment.isPending || missing.length > 0}>{deployment.isPending ? 'Đang lưu…' : deploymentFormText.fail}</button>
           : <>
-            <button type="button" className={buttonClass('secondary', 'sm')} disabled={deployment.isPending} onClick={() => { setFailing(true); changed() }}>{deploymentFormText.fail}</button>
-            <button type="submit" className={buttonClass('primary', 'sm')} aria-describedby={missing.length ? 'deploy-check-missing' : undefined} disabled={deployment.isPending || missing.length > 0}>{deployment.isPending ? 'Đang lưu…' : deploymentFormText.pass}</button>
+            <button type="button" className={buttonClass('secondary', 'sm')} disabled={Boolean(offlineText) || deployment.isPending} onClick={() => { setFailing(true); changed() }}>{deploymentFormText.fail}</button>
+            <button type="submit" className={buttonClass('primary', 'sm')} aria-describedby={missing.length ? 'deploy-check-missing' : undefined} disabled={Boolean(offlineText) || deployment.isPending || missing.length > 0}>{deployment.isPending ? 'Đang lưu…' : deploymentFormText.pass}</button>
           </>}
       </div>
     </form>
+  )
+}
+
+/**
+ * Shared in-place modal wrapper for DeploymentCheckForm, reused by `/technical/maps` and `/technical/mapping-sessions/:id`
+ * so Technical Staff can run deployment checks without navigating away from the current screen.
+ */
+export function DeploymentCheckModal({
+  robotCode,
+  mapVersionId,
+  onClose,
+}: {
+  robotCode: string
+  mapVersionId: string
+  onClose: () => void
+}) {
+  const robots = useAllPhysicalRobots(SETUP_REFRESH_MS)
+  const maps = useAllMapVersions()
+  const robot = robots.data?.find(item => item.robotCode === robotCode)
+  const map = maps.data?.find(item => item.map.id === mapVersionId)?.map
+
+  return (
+    <Modal open size="lg" title={`Kiểm tra triển khai · ${robotCode}`} onClose={onClose}>
+      {robot && map ? (
+        <DeploymentCheckForm key={`${robot.id}:${map.id}`} robot={robot} map={map} onDone={onClose} onCancel={onClose} />
+      ) : robots.isPending || maps.isPending ? (
+        <p role="status" className="flex items-center justify-center gap-2 py-8 text-[13px] font-semibold text-[#5b6b7f]" aria-busy="true">
+          <LoaderCircle size={16} className="animate-spin text-[#2d719e] motion-reduce:animate-none" aria-hidden="true" />
+          Đang tải thông tin kiểm tra triển khai…
+        </p>
+      ) : robots.isError || maps.isError ? (
+        <p role="alert" className="text-[13px] text-[#b23e31]">{errorText(robots.error ?? maps.error)}</p>
+      ) : (
+        <p role="alert" className="text-[13px] text-[#b23e31]">Không tìm thấy robot hoặc phiên bản bản đồ đang gán.</p>
+      )}
+    </Modal>
   )
 }

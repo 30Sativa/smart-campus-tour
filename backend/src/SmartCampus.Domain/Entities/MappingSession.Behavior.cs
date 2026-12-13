@@ -2,10 +2,12 @@ namespace SmartCampus.Domain.Entities;
 
 public partial class MappingSession
 {
-    public static MappingSession Start(Guid robotId, string areaKey, Guid startedByUserId, Guid requestId, DateTimeOffset at) => new()
+    public static MappingSession Start(Guid robotId, string areaKey, Guid startedByUserId, Guid requestId, DateTimeOffset at,
+        bool reassignRobotAfterSave = false, Guid? replacedMapVersionId = null) => new()
     {
         Id = Guid.NewGuid(), RobotId = robotId, AreaKey = areaKey, StartedByUserId = startedByUserId, RequestId = requestId,
-        StartedAt = at, State = MappingSessionStates.Running
+        StartedAt = at, State = MappingSessionStates.Running,
+        ReassignRobotAfterSave = reassignRobotAfterSave, ReplacedMapVersionId = replacedMapVersionId
     };
 
     public bool IsActive => MappingSessionStates.IsActive(State);

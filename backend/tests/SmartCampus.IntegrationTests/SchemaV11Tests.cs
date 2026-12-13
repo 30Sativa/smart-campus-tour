@@ -489,7 +489,13 @@ public sealed class SchemaV11Tests
         Assert.Equal(tourStart.AddMinutes(-15), tourDetail.Reservation.StartsAt);
         Assert.Equal(tourStart.AddMinutes(105), tourDetail.Reservation.EndsAt);
         Assert.Equal(estimated, tourDetail.Reservation.ExpectedDurationSeconds);
-        Assert.Equal(new[] { "Library", "Lab" }, (await scope.ServiceProvider.GetRequiredService<IStudentTourViewReader>().LoadAsync(tour.Id, default))!.Stops.Select(stop => stop.Name));
+        var studentView = (await scope.ServiceProvider.GetRequiredService<IStudentTourViewReader>().LoadAsync(tour.Id, default))!;
+        Assert.Equal(new[] { "Library", "Lab" }, studentView.Stops.Select(stop => stop.Name));
+        // ADR-0099: the versioned Tour carries its map version's image metadata and package.
+        Assert.Equal(map.PackageSha256, studentView.Map!.Sha256, ignoreCase: true);
+        var studentMap = await new EfStudentTourMapReader(scope.ServiceProvider.GetRequiredService<ApplicationDbContext>())
+            .FindMapPackageAsync(tour.Id, default);
+        Assert.NotNull(SmartCampus.Application.Features.MapPoi.MapPackageImage.ReadPgm(studentMap!.PackageBytes, studentMap.ImageFileName));
         await sender.Send(new CancelTourCommand(tour.Id, tourActor, new(Guid.NewGuid(), tourDetail.Tour.RowVersion, "Rescheduling")));
         Assert.NotNull((await sender.Send(new GetTourQuery(tour.Id))).Reservation!.ReleasedAt);
         Assert.NotEqual(Guid.Empty, (await sender.Send(new CreateTourCommand(tourActor, NewTour(tourStart)))).Id);
@@ -2235,7 +2241,7 @@ public sealed class SchemaV11Tests
         public string ConnectionString => settings.ConnectionString;
         private bool created;
 
-        public static async Task<TestDatabase> CreateAsync(string snapshot = "snapshot-v1.35.sql")
+        public static async Task<TestDatabase> CreateAsync(string snapshot = "snapshot-v1.36.sql")
         {
             var db = new TestDatabase();
             var watch = System.Diagnostics.Stopwatch.StartNew();

@@ -21,7 +21,8 @@ public sealed record UploadScannedMapPackageCommand(string RobotCode, Guid Mappi
 /// </summary>
 public sealed record UploadScannedMapPackageResult(ScannedMapVersion? Version, string? ErrorCode = null, string? ErrorMessage = null);
 
-public sealed record ScannedMapVersion(Guid MapVersionId, string Sha256, string AreaKey, int VersionNumber);
+public sealed record ScannedMapVersion(Guid MapVersionId, string Sha256, string AreaKey, int VersionNumber,
+    int? ReplacedVersionNumber = null, string? ReassignedRobotCode = null);
 
 public sealed class UploadScannedMapPackageCommandValidator : AbstractValidator<UploadScannedMapPackageCommand>
 {
@@ -95,16 +96,21 @@ public sealed class UploadScannedMapPackageCommandHandler(IMappingSessionReposit
             new MapVersionOrigin(MapVersionSources.RobotScan, ScannedByRobotId: robot.Id, ScanStartedAt: session.StartedAt, ScanEndedAt: now),
             "MAP_VERSION_SCANNED", ct);
         await sessions.FlushAsync(ct);
+        var replacement = await UncheckedMapVersionReplacer.ApplyAsync(
+            maps, area, version, session.StartedByUserId, now, ct,
+            preferredRobotId: session.ReassignRobotAfterSave ? robot.Id : null,
+            preferredOldMapVersionId: session.ReassignRobotAfterSave ? session.ReplacedMapVersionId : null);
         session.Complete(version.Id, now);
         previews.Remove(session.Id);
         sessions.AddAuditLog(new AuditLog
         {
             RobotId = robot.Id, EntityType = "MappingSession", EntityId = session.Id.ToString("D"), Action = "MAPPING_SESSION_COMPLETED",
             ResultCode = "SUCCESS", OccurredAt = now,
-            DataJson = JsonSerializer.Serialize(new { session.AreaKey, mapVersionId = version.Id, version.VersionNumber, robot.RobotCode })
+            DataJson = JsonSerializer.Serialize(new { session.AreaKey, mapVersionId = version.Id, version.VersionNumber, robot.RobotCode, replacement })
         });
         events.Completed(session.Id, version.Id);
         events.SessionUpdated(session.Id, session.State);
-        return new(new(version.Id, Convert.ToHexStringLower(version.PackageSha256), version.AreaKey, version.VersionNumber));
+        return new(new(version.Id, Convert.ToHexStringLower(version.PackageSha256), version.AreaKey, version.VersionNumber,
+            replacement?.ReplacedVersionNumber, replacement?.RobotCode));
     }
 }

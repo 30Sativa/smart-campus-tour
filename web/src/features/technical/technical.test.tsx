@@ -320,8 +320,7 @@ describe('Technical Staff API integration', () => {
     renderPage(<TechnicalMapsPage />)
     fireEvent.click(await screen.findByRole('button', { name: 'Xem chi tiết Library · v1' }))
     const detail = within(await screen.findByRole('dialog', { name: 'Library · v1' }))
-    expect(detail.getByText('Chưa robot nào dùng phiên bản này. Gán bản đồ ở bước thiết lập của robot trong trang Robot.')).toBeInTheDocument()
-    expect(detail.getByRole('link', { name: 'Mở trang Robot' })).toHaveAttribute('href', '/technical/robots?mapVersion=map-v1')
+    expect(detail.getByText('Chưa robot nào dùng phiên bản này.')).toBeInTheDocument()
     expect(detail.queryByRole('button', { name: 'Gán cho robot…' })).not.toBeInTheDocument()
   })
 
@@ -392,7 +391,7 @@ describe('Technical Staff API integration', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Thêm bản đồ' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Thao tác khác cho Library · v1' }))
-    fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Tải phiên bản mới' }))
+    fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Tải lên phiên bản đã sửa' }))
     const panel = within(screen.getByRole('dialog', { name: 'Tải phiên bản mới' }))
     const fileInput = panel.getByLabelText('Tệp bản đồ (.zip)') as HTMLInputElement
     const file = new File(['zip'], 'new-map.zip', { type: 'application/zip' })
@@ -422,8 +421,11 @@ describe('Technical Staff API integration', () => {
     failMapAreaLookup = false
     fireEvent.click(panel.getByRole('button', { name: 'Tải lại danh sách khu vực' }))
     await waitFor(() => expect(panel.queryByText('Area lookup unavailable.')).not.toBeInTheDocument())
-    fireEvent.change(panel.getByLabelText('Tên khu vực'), { target: { value: 'Library' } })
-    expect(await panel.findByRole('alert')).toHaveTextContent('Đã có khu vực tên Library (library).')
+    // Rule C1: typing the exact existing area name selects it for rescan; colliding slug raises an alert.
+    fireEvent.change(panel.getByLabelText('Khu vực'), { target: { value: 'Library' } })
+    expect(panel.getByText('Khu vực có sẵn (quét lại).')).toBeInTheDocument()
+    fireEvent.change(panel.getByLabelText('Khu vực'), { target: { value: 'Library!' } })
+    expect(await panel.findByRole('alert')).toHaveTextContent('Mã library đã thuộc khu vực Library.')
   })
 
   // Replaces the "Khác bản đồ được gán" warning and the separate Đạt badge (U3): one chip, from the server.
@@ -1072,7 +1074,7 @@ describe('Technical Staff API integration', () => {
     const form = within(await screen.findByRole('form', { name: 'Kiểm tra triển khai' }))
     fireEvent.click(form.getByLabelText('Bản đồ sạch, đúng khu vực, và robot đứng đúng vị trí trên bản đồ (đã đối chiếu tại chỗ)'))
     expect(form.getByRole('button', { name: 'Ghi PASS' })).toBeDisabled()
-    expect(form.getByText('Chưa nhận vị trí từ MiniPC sau khi nạp. Kiểm robot online, dẫn đường đã bật, rồi bấm Cập nhật trạng thái.')).toBeInTheDocument()
+    expect(form.getByRole('button', { name: 'Đặt vị trí ban đầu' })).toBeInTheDocument()
     fireEvent.click(form.getByRole('button', { name: 'Ghi FAIL' }))
     fireEvent.change(form.getByLabelText('Lý do FAIL'), { target: { value: 'Đã kiểm tra trực tiếp.' } })
     fireEvent.click(form.getByRole('button', { name: 'Ghi FAIL' }))

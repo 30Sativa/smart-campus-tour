@@ -1,5 +1,9 @@
 # CampusTour database snapshots
 
+## v1.36 Maps flow after scan & initial pose from web (ADR-0099, ADR-0100)
+
+`backend/database/smart-campus-tour-schema-v1.36.sql` and `backend/database/patches/upgrade-v1.35-to-v1.36-maps-flow-initial-pose.sql` add `dbo.MappingSessions.ReassignRobotAfterSave` (BIT NOT NULL DEFAULT 0), `dbo.MappingSessions.ReplacedMapVersionId` (UNIQUEIDENTIFIER NULL, FK `FK_MappingSessions_ReplacedMapVersionId -> dbo.MapVersions(Id)`), and allow `Kind = 'SetInitialPose'` (`Purpose = 'NAV'`, `MapKey/FrameId/X/Y/Yaw NOT NULL`) in `dbo.RobotCommands` CHECK constraints. No backfill. The patch is rerunnable (THROW 51360/51361). `upgrade-db.sh --upgrade-to-v1.36` applies it to v1.35 and chains it after older patches. The v1.35 snapshot and its patch stay immutable.
+
 ## v1.35 Map area restore version (ADR-0097 update)
 
 `backend/database/smart-campus-tour-schema-v1.35.sql` and `backend/database/patches/upgrade-v1.34-to-v1.35-map-area-restore-version.sql` add nullable `dbo.MapAreas.ActiveVersionIdAtRetire UNIQUEIDENTIFIER NULL` with trusted `FK_MapAreas_ActiveVersionIdAtRetire -> dbo.MapVersions(Id)`. `PUT /api/technical/map-areas/{id}/retire` saves the newest version retired there, and `PUT /api/technical/map-areas/{id}/restore` tries it first (falling back to the newest reopenable retired version when NULL or not retired), skipping package-colliding versions instead of returning 409 for the whole area, and clearing `ActiveVersionIdAtRetire` once reopened (and before deleting an empty area). Data: no backfill; existing areas keep NULL. The patch is rerunnable (THROW 51350/51351). Runtime grants add `GRANT UPDATE (ActiveVersionIdAtRetire) ON OBJECT::dbo.MapAreas TO campus_tour_app;` (checked by `init-db.sh --check-only`). `upgrade-db.sh --upgrade-to-v1.35` applies it to v1.34 and chains it after older patches. The v1.34 snapshot and its patch stay immutable.

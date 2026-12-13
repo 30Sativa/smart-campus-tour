@@ -4,6 +4,10 @@ import { LoaderCircle, Radar } from 'lucide-react'
 import { PageHeader } from '../../components/ui/ConsolePrimitives'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { buttonClass } from '../../components/ui/ui-classes'
+import { DeploymentCheckModal } from '../../features/technical/DeploymentCheckForm'
+import { RobotMapAssignmentModal } from '../../features/technical/RobotMapAssignmentModal'
+import { RobotSetupModal } from '../../features/technical/RobotSetupModal'
+import { RobotUnassignDialog } from '../../features/technical/RobotUnassignDialog'
 import { ScanMapDialog } from '../../features/technical/ScanMapDialog'
 import { UploadVersionDialog } from '../../features/technical/UploadVersionDialog'
 import { MapVersionTable } from '../../features/technical/MapVersionTable'
@@ -26,6 +30,10 @@ type OpenDialog =
   | { kind: 'scan'; robotId?: string }
   | { kind: 'rescan'; area: MapAreaOption; robotId?: string }
   | { kind: 'upload'; area: MapAreaOption }
+  | { kind: 'assign'; mapVersionId: string }
+  | { kind: 'deployCheck'; robotCode: string; mapVersionId: string }
+  | { kind: 'viewRobot'; robotId: string; robotCode: string }
+  | { kind: 'unassign'; robot: PhysicalRobotOption }
   | { kind: 'retireArea' | 'deleteArea'; area: MapAreaOption; title: string }
 
 /** What each figure counts, per version; the table keeps an area when any of its versions is counted. */
@@ -113,6 +121,10 @@ export default function TechnicalMapsPage() {
       : tab === 'retired' ? <RetiredAreaList items={retired} activeAreaKeys={new Set(items.map(item => item.map.areaKey))} />
       : items.length ? <MapVersionTable items={items} robots={robots.data} initialMapVersionId={searchParams.get('map')} filter={filter === 'all' ? undefined : mapFilter[filter]} onClearFilter={() => setFilter('all')}
         onRescan={area => setDialog({ kind: 'rescan', area })} onUpload={area => setDialog({ kind: 'upload', area })} onRetire={setRetiring}
+        onAssignMap={mapVersionId => setDialog({ kind: 'assign', mapVersionId })}
+        onDeployCheck={(robotCode, mapVersionId) => setDialog({ kind: 'deployCheck', robotCode, mapVersionId })}
+        onViewRobot={(robotId, robotCode) => setDialog({ kind: 'viewRobot', robotId, robotCode })}
+        onUnassignRobot={robot => setDialog({ kind: 'unassign', robot })}
         onRetireArea={(area, title) => setDialog({ kind: 'retireArea', area, title })} onDeleteArea={(area, title) => setDialog({ kind: 'deleteArea', area, title })} />
       : <section className={techPanelClass}><EmptyState variant="empty" title={retired.length ? 'Không có bản đồ đang dùng' : 'Chưa có bản đồ'} description={retired.length ? 'Mọi phiên bản đã ngừng sử dụng. Mở lại ở tab Ngừng sử dụng hoặc thêm bản đồ mới.' : 'Bấm Quét bằng robot để dựng bản đồ cho một khu vực.'} /></section>}
 
@@ -135,6 +147,37 @@ export default function TechnicalMapsPage() {
         />
       )}
       {dialog?.kind === 'upload' && <UploadVersionDialog key={dialog.area.areaKey} area={dialog.area} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'assign' && (
+        <RobotMapAssignmentModal
+          key={`assign-${dialog.mapVersionId}`}
+          initialMapVersionId={dialog.mapVersionId}
+          otherRobots={robots.data}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog?.kind === 'deployCheck' && (
+        <DeploymentCheckModal
+          key={`deploy-${dialog.robotCode}-${dialog.mapVersionId}`}
+          robotCode={dialog.robotCode}
+          mapVersionId={dialog.mapVersionId}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog?.kind === 'viewRobot' && (
+        <RobotSetupModal
+          key={`robot-${dialog.robotId}`}
+          robotId={dialog.robotId}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog?.kind === 'unassign' && (
+        <RobotUnassignDialog
+          key={`unassign-${dialog.robot.id}`}
+          robot={dialog.robot}
+          onDone={() => setDialog(null)}
+          onCancel={() => setDialog(null)}
+        />
+      )}
       {dialog?.kind === 'retireArea' && (
         <RetireMapAreaDialog
           key={dialog.area.areaKey}

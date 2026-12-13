@@ -19,7 +19,10 @@ public sealed record MappingSessionView(
     double? Resolution = null,
     DateTimeOffset? LastMapChangeAt = null,
     MappingRobotPose? RobotPose = null,
-    MappingPreviewImageView? PreviewImage = null)
+    MappingPreviewImageView? PreviewImage = null,
+    bool ReassignRobotAfterSave = false,
+    int? ReplacedVersionNumber = null,
+    string? ReassignedRobotCode = null)
 {
     /// <param name="preview">The newest preview frame in memory, if any.</param>
     /// <param name="lastPollAt">The robot's newest Fleet Commands poll with its current key (in memory), if known.</param>
@@ -38,7 +41,10 @@ public sealed record MappingSessionView(
         preview?.Grid?.Resolution,
         preview?.LastMapChangeAt,
         preview?.Pose,
-        preview is null ? null : MappingPreviewImageView.Of(preview));
+        preview is null ? null : MappingPreviewImageView.Of(preview),
+        session.ReassignRobotAfterSave,
+        session.ReplacedMapVersion?.VersionNumber,
+        session.ReassignRobotAfterSave && session.State == MappingSessionStates.Completed ? session.Robot.RobotCode : null);
 }
 
 /// <summary>
