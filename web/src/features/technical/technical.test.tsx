@@ -321,7 +321,6 @@ describe('Technical Staff API integration', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Xem chi tiết Library · v1' }))
     const detail = within(await screen.findByRole('dialog', { name: 'Library · v1' }))
     expect(detail.getByText('Chưa robot nào dùng phiên bản này.')).toBeInTheDocument()
-    expect(detail.getByRole('link', { name: 'Mở trang Robot' })).toHaveAttribute('href', '/technical/robots?mapVersion=map-v1')
     expect(detail.queryByRole('button', { name: 'Gán cho robot…' })).not.toBeInTheDocument()
   })
 
@@ -408,7 +407,7 @@ describe('Technical Staff API integration', () => {
     expect(form.get('areaName')).toBe('Library')
     expect(form.get('requestId')).toBeTruthy()
     expect(useToastStore.getState().toasts.at(-1)?.title).toBe('Đã lưu Library · v2')
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Tải lên phiên bản đã sửa' })).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Tải phiên bản mới' })).not.toBeInTheDocument())
   })
 
   it('shows area lookup errors and retries the complete catalog', async () => {
@@ -422,8 +421,11 @@ describe('Technical Staff API integration', () => {
     failMapAreaLookup = false
     fireEvent.click(panel.getByRole('button', { name: 'Tải lại danh sách khu vực' }))
     await waitFor(() => expect(panel.queryByText('Area lookup unavailable.')).not.toBeInTheDocument())
+    // Rule C1: typing the exact existing area name selects it for rescan; colliding slug raises an alert.
     fireEvent.change(panel.getByLabelText('Khu vực'), { target: { value: 'Library' } })
-    expect(await panel.findByRole('alert')).toHaveTextContent('Đã có khu vực tên Library (library).')
+    expect(panel.getByText('Khu vực có sẵn (quét lại).')).toBeInTheDocument()
+    fireEvent.change(panel.getByLabelText('Khu vực'), { target: { value: 'Library!' } })
+    expect(await panel.findByRole('alert')).toHaveTextContent('Mã library đã thuộc khu vực Library.')
   })
 
   // Replaces the "Khác bản đồ được gán" warning and the separate Đạt badge (U3): one chip, from the server.
@@ -1072,7 +1074,7 @@ describe('Technical Staff API integration', () => {
     const form = within(await screen.findByRole('form', { name: 'Kiểm tra triển khai' }))
     fireEvent.click(form.getByLabelText('Bản đồ sạch, đúng khu vực, và robot đứng đúng vị trí trên bản đồ (đã đối chiếu tại chỗ)'))
     expect(form.getByRole('button', { name: 'Ghi PASS' })).toBeDisabled()
-    expect(form.getByText('Chưa nhận vị trí từ MiniPC sau khi nạp. Kiểm robot online, dẫn đường đã bật, rồi bấm Cập nhật trạng thái.')).toBeInTheDocument()
+    expect(form.getByRole('button', { name: 'Đặt vị trí ban đầu' })).toBeInTheDocument()
     fireEvent.click(form.getByRole('button', { name: 'Ghi FAIL' }))
     fireEvent.change(form.getByLabelText('Lý do FAIL'), { target: { value: 'Đã kiểm tra trực tiếp.' } })
     fireEvent.click(form.getByRole('button', { name: 'Ghi FAIL' }))

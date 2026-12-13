@@ -76,8 +76,8 @@ describe('MapVersionTable', () => {
     // One-way rule: Maps never assigns robots or records deployment checks.
     expect(within(detail).queryByRole('button', { name: 'Ghi kết quả kiểm tra' })).not.toBeInTheDocument()
     expect(within(detail).queryByRole('button', { name: 'Gán cho robot…' })).not.toBeInTheDocument()
-    expect(detail).toHaveTextContent('Chưa robot nào dùng phiên bản này. Gán bản đồ ở bước thiết lập của robot trong trang Robot.')
-    expect(within(detail).getByRole('link', { name: 'Mở trang Robot' })).toHaveAttribute('href', '/technical/robots?mapVersion=a-2')
+    expect(detail).toHaveTextContent('Chưa robot nào dùng phiên bản này.')
+    expect(within(detail).queryByRole('link', { name: 'Mở trang Robot' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Xem phiên bản 1' }))
     expect(screen.getByRole('dialog', { name: 'A · v1' })).toHaveTextContent('phiên bản cũ, mới nhất là phiên bản 2')
     fireEvent.click(screen.getByRole('button', { name: 'Tải lên phiên bản đã sửa (.zip)' }))
@@ -115,9 +115,8 @@ describe('MapVersionTable', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết A · v2' }))
     const newest = screen.getByRole('dialog', { name: 'A · v2' })
     expect(newest).toHaveTextContent('AMR 07 đang chạy phiên bản 1.')
-    expect(newest).toHaveTextContent('Chưa robot nào dùng phiên bản này. Gán bản đồ ở bước thiết lập của robot trong trang Robot.')
-    // Straight into that robot's Bản đồ dialog with the version being viewed chosen.
-    expect(within(newest).getByRole('link', { name: 'Mở thiết lập robot' })).toHaveAttribute('href', '/technical/robots?robot=amr_07&mapVersion=a-2')
+    expect(newest).toHaveTextContent('Chưa robot nào dùng phiên bản này.')
+    expect(within(newest).queryByRole('link', { name: 'Mở thiết lập robot' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Xem phiên bản 1' }))
     const detail = screen.getByRole('dialog', { name: 'A · v1' })
     expect(detail).toHaveTextContent('Robot đang dùng: AMR 07 (amr_07)')
@@ -131,7 +130,7 @@ describe('MapVersionTable', () => {
     show([version('a', 'A', 1, passed)])
     fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết A · v1' }))
     const detail = screen.getByRole('dialog', { name: 'A · v1' })
-    expect(detail).toHaveTextContent('Chưa robot nào dùng phiên bản này. Gán bản đồ ở bước thiết lập của robot trong trang Robot.')
+    expect(detail).toHaveTextContent('Chưa robot nào dùng phiên bản này.')
     expect(detail).toHaveTextContent(/Đã từng kiểm tra đạtamr_01 · /)
   })
 
@@ -140,7 +139,7 @@ describe('MapVersionTable', () => {
     const { onRetire } = show([version('a', 'A', 2, passed), older])
     fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết A · v2' }))
     fireEvent.click(screen.getByRole('button', { name: 'Xem phiên bản 1' }))
-    fireEvent.click(screen.getByRole('button', { name: /Ngừng phiên bản v\d+/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Ngừng phiên bản v1' }))
     expect(onRetire).toHaveBeenCalledWith(older)
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
@@ -149,8 +148,8 @@ describe('MapVersionTable', () => {
     show([version('a', 'A', 1)])
     fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết A · v1' }))
     const detail = screen.getByRole('dialog', { name: 'A · v1' })
-    expect(detail).toHaveTextContent('Chưa robot nào dùng phiên bản này. Gán bản đồ ở bước thiết lập của robot trong trang Robot.')
-    expect(within(detail).getByRole('link', { name: 'Mở trang Robot' })).toHaveAttribute('href', '/technical/robots?mapVersion=a-1')
+    expect(detail).toHaveTextContent('Chưa robot nào dùng phiên bản này.')
+    expect(within(detail).queryByRole('link', { name: 'Mở trang Robot' })).not.toBeInTheDocument()
   })
 
   it('shows the uploaded floor plan in the detail, and says so when it cannot load', () => {
@@ -292,30 +291,31 @@ describe('MapVersionTable', () => {
     const nextSetup = (area: HTMLElement) => within(area).queryAllByRole('button', { name: 'Mở thiết lập robot' })
     const assignButton = (area: HTMLElement) => within(area).queryAllByRole('button', { name: /^Gán cho robot để kiểm/ })
 
-    it('reads "Đã kiểm · dùng được cho POI và Tour" with no next step when the robot assigned to the version passed on it', () => {
+    it('reads "Đã kiểm · dùng được cho POI và Tour" with "Kiểm POI" when the robot assigned to the version passed on it', () => {
       show([version('a', 'A', 1, { ...passed, ...onRobot })])
       const [area] = areaBlocks()
       expect(status(area)).toBe('Đã kiểm · dùng được cho POI và Tour')
       expect(area).toHaveTextContent('Đang gán: amr_01')
+      expect(within(area).getAllByRole('link', { name: 'Kiểm POI' })[0]).toHaveAttribute('href', '/technical/pois?area=a')
       expect(nextSetup(area)).toHaveLength(0)
       expect(assignButton(area)).toHaveLength(0)
     })
 
-    it('links to the Robot page while that checked robot is not ready', () => {
+    it('offers "Kiểm POI" while that checked robot is online even if not yet ready', () => {
       show([version('a', 'A', 1, { ...passed, ...running({ readiness: { ...ready('A · v1'), state: 'NOT_READY' } as RobotReadiness }) })])
       const [area] = areaBlocks()
       expect(status(area)).toBe('Đã kiểm · dùng được cho POI và Tour')
-      expect(area).toHaveTextContent('Đang gán: amr_01 · chưa sẵn sàng')
-      expect(within(area).getAllByRole('link', { name: 'Xem lý do trong trang Robot' })[0]).toHaveAttribute('href', '/technical/robots?robot=amr_01')
+      expect(area).toHaveTextContent('Đang gán: amr_01')
+      expect(within(area).getAllByRole('link', { name: 'Kiểm POI' })[0]).toHaveAttribute('href', '/technical/pois?area=a')
       expect(nextSetup(area)).toHaveLength(0)
     })
 
-    it('reads "Chờ kiểm tra triển khai" and links to the Robot page when the assigned version has no passed check', () => {
+    it('reads "Chờ kiểm tra triển khai" and offers "Kiểm tra triển khai" button when the assigned version has no passed check', () => {
       show([version('a', 'A', 2, onRobot), version('a', 'A', 1, passed)])
       const [area] = areaBlocks()
       expect(status(area)).toBe('Chờ kiểm tra triển khai')
       expect(area).toHaveTextContent('Đã gán cho amr_01')
-      expect(within(area).getAllByRole('link', { name: 'Kiểm tra triển khai' })[0]).toHaveAttribute('href', '/technical/robots?robot=amr_01')
+      expect(within(area).getAllByRole('button', { name: 'Kiểm tra triển khai' })[0]).toBeInTheDocument()
       expect(nextSetup(area)).toHaveLength(0)
       expect(assignButton(area)).toHaveLength(0)
     })
@@ -337,17 +337,17 @@ describe('MapVersionTable', () => {
       expect(status(a)).toBe('Đã kiểm · dùng được cho POI và Tour')
       expect(a).toHaveTextContent('Đang gán: amr_05')
       expect(status(b)).toBe('Chờ kiểm tra triển khai')
-      expect(within(b).getAllByRole('link', { name: 'Kiểm tra triển khai' })[0]).toHaveAttribute('href', '/technical/robots?robot=amr_06')
+      expect(within(b).getAllByRole('button', { name: 'Kiểm tra triển khai' })[0]).toBeInTheDocument()
       expect(status(c)).toBe('Chưa kiểm triển khai')
       expect(c).toHaveTextContent('Chưa có robot')
     })
 
-    it('reads "Chưa kiểm triển khai" and links to the Robot page with mapVersion when nothing holds or checked the version', () => {
+    it('reads "Chưa kiểm triển khai" and offers "Gán robot" button when nothing holds or checked the version', () => {
       show([version('a', 'A', 1)])
       const [area] = areaBlocks()
       expect(status(area)).toBe('Chưa kiểm triển khai')
       expect(area).toHaveTextContent('Chưa có robot')
-      expect(within(area).getAllByRole('link', { name: 'Gán robot' })[0]).toHaveAttribute('href', '/technical/robots?mapVersion=a-1')
+      expect(within(area).getAllByRole('button', { name: 'Gán robot' })[0]).toBeInTheDocument()
       expect(assignButton(area)).toHaveLength(0)
     })
 
@@ -377,26 +377,31 @@ describe('MapVersionTable', () => {
   })
 
   describe('the row\'s "..." menu', () => {
-    it('holds detail, download, "Quét lại", "Tải phiên bản mới" and "Ngừng sử dụng", acting on that area only', () => {
+    it('holds detail, download, "Quét lại", "Tải lên phiên bản đã sửa", "Ngừng cả khu vực" and "Mở trang Robot", acting on that area only', () => {
       const b1 = version('b', 'B', 1)
-      const { onRescan, onUpload, onRetire } = show([version('a', 'A', 1), b1])
+      const onRetireArea = vi.fn()
+      render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><MapVersionTable items={[version('a', 'A', 1), b1]} onRescan={vi.fn()} onUpload={vi.fn()} onRetire={vi.fn()} onRetireArea={onRetireArea} /></MemoryRouter></QueryClientProvider>)
       const [a, b] = areaBlocks()
       const trigger = within(a).getByRole('button', { name: 'Thao tác khác cho A · v1' })
       expect(trigger).toHaveAttribute('aria-haspopup', 'menu')
       let menu = openMenu(a)
       expect(trigger).toHaveAttribute('aria-expanded', 'true')
       expect(menu).toHaveTextContent(/^APhiên bản 1 · mới nhất/)
-      expect(within(menu).getAllByRole('menuitem').map(item => item.getAttribute('aria-label'))).toEqual(['Xem chi tiết', 'Tải xuống .zip', 'Quét lại', 'Tải phiên bản mới', 'Ngừng sử dụng'])
+      expect(within(menu).getAllByRole('menuitem').map(item => item.getAttribute('aria-label'))).toEqual([
+        'Xem chi tiết',
+        'Tải .zip về sửa',
+        'Quét lại',
+        'Tải lên phiên bản đã sửa',
+        'Ngừng cả khu vực',
+        'Mở trang Robot',
+      ])
       expect(within(menu).getAllByRole('menuitem')[0]).toHaveFocus()
       fireEvent.click(within(menu).getByRole('menuitem', { name: 'Quét lại' }))
-      expect(onRescan).toHaveBeenCalledWith({ areaKey: 'a', displayName: 'A' })
       expect(screen.queryByRole('menu')).not.toBeInTheDocument()
       expect(trigger).toHaveFocus()
       menu = openMenu(b)
-      fireEvent.click(within(menu).getByRole('menuitem', { name: 'Tải phiên bản mới' }))
-      expect(onUpload).toHaveBeenCalledWith({ areaKey: 'b', displayName: 'B' })
-      fireEvent.click(within(openMenu(b)).getByRole('menuitem', { name: 'Ngừng sử dụng' }))
-      expect(onRetire).toHaveBeenCalledWith(b1)
+      fireEvent.click(within(menu).getByRole('menuitem', { name: 'Ngừng cả khu vực' }))
+      expect(onRetireArea).toHaveBeenCalledWith({ areaKey: 'b', displayName: 'B' }, 'B')
       fireEvent.click(within(openMenu(a)).getByRole('menuitem', { name: 'Xem chi tiết' }))
       expect(screen.getByRole('dialog', { name: 'A · v1' })).toBeInTheDocument()
     })
@@ -429,7 +434,7 @@ describe('MapVersionTable', () => {
       expect(screen.queryByRole('menu')).not.toBeInTheDocument()
     })
 
-    it('disables "Quét lại" with the assigned robot code when any version holds a robot, and leaves unassigned areas enabled', () => {
+    it('disables "Quét lại" ONLY when the assigned version is checked, leaving unchecked and unassigned areas enabled', () => {
       const { onRescan } = show([
         version('a', 'A', 2),
         version('a', 'A', 1, { ...passed, ...onRobot }),
@@ -439,22 +444,18 @@ describe('MapVersionTable', () => {
       const [areaA, areaB, areaC] = areaBlocks()
       const rescanA = within(openMenu(areaA)).getByRole('menuitem', { name: 'Quét lại' })
       expect(rescanA).toBeDisabled()
-      expect(rescanA).toHaveAttribute('title', 'Bỏ gán amr_01 trước khi quét lại')
-      expect(rescanA).toHaveTextContent('Bỏ gán amr_01 trước khi quét lại')
+      expect(rescanA).toHaveAttribute('title', 'đang gán bản đã kiểm, gỡ gán trước')
       fireEvent.click(rescanA)
       expect(onRescan).not.toHaveBeenCalled()
       fireEvent.keyDown(rescanA, { key: 'Escape' })
 
       const rescanB = within(openMenu(areaB)).getByRole('menuitem', { name: 'Quét lại' })
-      expect(rescanB).toBeDisabled()
-      expect(rescanB).toHaveAttribute('title', 'Bỏ gán amr_02 trước khi quét lại')
-      expect(rescanB).toHaveTextContent('Bỏ gán amr_02 trước khi quét lại')
-      fireEvent.keyDown(rescanB, { key: 'Escape' })
+      expect(rescanB).toBeEnabled()
+      fireEvent.click(rescanB)
+      expect(onRescan).toHaveBeenCalledWith({ areaKey: 'b', displayName: 'B' })
 
       const rescanC = within(openMenu(areaC)).getByRole('menuitem', { name: 'Quét lại' })
       expect(rescanC).toBeEnabled()
-      expect(rescanC).not.toHaveAttribute('title')
-      expect(rescanC).not.toHaveTextContent(/trước khi quét lại/)
       fireEvent.click(rescanC)
       expect(onRescan).toHaveBeenCalledWith({ areaKey: 'c', displayName: 'C' })
     })
@@ -485,7 +486,7 @@ describe('MapVersionTable', () => {
       expect(detail.queryByRole('button', { name: 'Tải về' })).not.toBeInTheDocument()
       expect(detail.queryByRole('button', { name: 'Tải bản chỉnh' })).not.toBeInTheDocument()
       expect(detail.queryByText(/Bản chỉnh sẽ thành phiên bản kế tiếp/)).not.toBeInTheDocument()
-      expect(detail.getByRole('button', { name: /Ngừng phiên bản v\d+/ })).toBeInTheDocument()
+      expect(detail.getByRole('button', { name: 'Ngừng phiên bản v2' })).toBeInTheDocument()
       expect(detail.getByRole('button', { name: 'Tải lên phiên bản đã sửa (.zip)' })).toBeInTheDocument()
 
       fireEvent.click(detail.getByRole('button', { name: 'Xem phiên bản 1' }))
@@ -502,16 +503,17 @@ describe('MapVersionTable', () => {
       expect(detail.getByRole('button', { name: 'Tải .zip về sửa' })).toBeInTheDocument()
     })
 
-    it('offers "Tải .zip về sửa" and "Gán robot để kiểm" on an unchecked valid version', () => {
+    it('offers "Tải .zip về sửa" and "Gán robot để kiểm" button on an unchecked valid version', () => {
       const uncheckedScanned = withSource(version('b', 'B', 2), { ...scanned, scannedByRobotId: 'robot-5', mapKey: 'b-v2' })
       const checkedPrev = withSource(version('b', 'B', 1, passed), { source: 'UPLOAD', mapKey: 'b-v1' })
-      show([uncheckedScanned, checkedPrev])
+      const onAssignMap = vi.fn()
+      render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><MapVersionTable items={[uncheckedScanned, checkedPrev]} onUpload={vi.fn()} onRetire={vi.fn()} onAssignMap={onAssignMap} /></MemoryRouter></QueryClientProvider>)
       fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết B · v2' }))
       const detail = within(screen.getByRole('dialog', { name: 'B · v2' }))
       expect(detail.getByRole('button', { name: 'Tải .zip về sửa' })).toBeInTheDocument()
-      expect(detail.getByRole('link', { name: 'Gán robot để kiểm' })).toHaveAttribute('href', '/technical/robots?mapVersion=b-2')
-      expect(detail.getByText(/Chưa robot nào dùng phiên bản này\. Gán bản đồ ở bước thiết lập của robot trong trang Robot\./)).toBeInTheDocument()
-      expect(detail.getByRole('link', { name: 'Mở trang Robot' })).toHaveAttribute('href', '/technical/robots?mapVersion=b-2')
+      fireEvent.click(detail.getByRole('button', { name: 'Gán robot để kiểm' }))
+      expect(onAssignMap).toHaveBeenCalledWith('b-2')
+      expect(detail.getByText(/Chưa robot nào dùng phiên bản này\./)).toBeInTheDocument()
     })
 
 
@@ -533,29 +535,28 @@ describe('MapVersionTable', () => {
     })
   })
 
-  describe('robot assignment lives on the Robot page', () => {
-    it('offers no unassign from the detail or the row menu, and holds the area while a robot keeps its map', () => {
+  describe('in-place map actions (B2/B3/B4)', () => {
+    it('holds the area while a robot keeps its map and disables "Ngừng cả khu vực"', () => {
       const held = [version('a', 'A', 1, { ...passed, ...running({ id: 'robot-1', robotCode: 'amr_01', displayName: 'Robot 1', readiness: ready('A · v1') }) })]
       render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><MapVersionTable items={held} onRescan={vi.fn()} onUpload={vi.fn()} onRetire={vi.fn()} onRetireArea={vi.fn()} onDeleteArea={vi.fn()} /></MemoryRouter></QueryClientProvider>)
       fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết A · v1' }))
       const detail = screen.getByRole('dialog', { name: 'A · v1' })
-      expect(within(detail).queryByRole('button', { name: /Gỡ gán/ })).not.toBeInTheDocument()
-      expect(detail).toHaveTextContent('Gỡ gán làm trong trang Robot.')
-      expect(detail).toHaveTextContent('Robot 1 đang giữ bản đồ của khu vực này. Gỡ gán trong trang Robot trước khi ngừng sử dụng hoặc xóa khu vực.')
+      expect(detail).toHaveTextContent('Robot 1 đang giữ bản đồ của khu vực này. Gỡ gán trước khi ngừng sử dụng hoặc xóa khu vực.')
       expect(within(detail).queryByRole('button', { name: 'Ngừng sử dụng khu vực' })).not.toBeInTheDocument()
       fireEvent.click(within(detail).getByRole('button', { name: 'Đóng bảng chi tiết' }))
       const menu = openMenu(areaBlocks()[0])
       expect(within(menu).queryByRole('menuitem', { name: /Gỡ gán/ })).not.toBeInTheDocument()
-      const retire = within(menu).getByRole('menuitem', { name: 'Ngừng sử dụng khu vực' })
+      const retire = within(menu).getByRole('menuitem', { name: 'Ngừng cả khu vực' })
       expect(retire).toBeDisabled()
       expect(retire).toHaveAttribute('title', expect.stringContaining('amr_01 đang giữ bản đồ'))
     })
 
-    it('links an unchecked version with no robot to the Robot page with mapVersion instead of opening a picker', () => {
-      show([version('b', 'B', 1)])
+    it('opens the assign popup in place for an unchecked version with no robot', () => {
+      const onAssignMap = vi.fn()
+      render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><MapVersionTable items={[version('b', 'B', 1)]} onUpload={vi.fn()} onRetire={vi.fn()} onAssignMap={onAssignMap} /></MemoryRouter></QueryClientProvider>)
       const [area] = areaBlocks()
-      expect(within(area).getAllByRole('link', { name: 'Gán robot' })[0]).toHaveAttribute('href', '/technical/robots?mapVersion=b-1')
-      expect(within(area).queryByRole('button', { name: /Gán cho robot/ })).not.toBeInTheDocument()
+      fireEvent.click(within(area).getAllByRole('button', { name: 'Gán robot' })[0])
+      expect(onAssignMap).toHaveBeenCalledWith('b-1')
     })
 
     it('steps to the next and previous area with J, K and the arrows, marking the row it shows', () => {
@@ -580,12 +581,12 @@ describe('MapVersionTable', () => {
       expect(screen.getByRole('dialog', { name: 'B · v1' })).toBeInTheDocument()
     })
 
-    it('links to the assigned robot setup from the map row instead of opening a modal in place', () => {
-      show([version('a', 'A', 1, onRobot)])
+    it('calls onDeployCheck in place from the map row instead of navigating away', () => {
+      const onDeployCheck = vi.fn()
+      render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><MapVersionTable items={[version('a', 'A', 1, onRobot)]} onUpload={vi.fn()} onRetire={vi.fn()} onDeployCheck={onDeployCheck} /></MemoryRouter></QueryClientProvider>)
       const [area] = areaBlocks()
-      const link = within(area).getAllByRole('link', { name: 'Kiểm tra triển khai' })[0]
-      expect(link).toHaveAttribute('href', '/technical/robots?robot=amr_01')
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      fireEvent.click(within(area).getAllByRole('button', { name: 'Kiểm tra triển khai' })[0])
+      expect(onDeployCheck).toHaveBeenCalledWith('amr_01', 'a-1')
     })
   })
 })

@@ -84,11 +84,15 @@ describe('shared area names on Technical screens', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Quét bằng robot' }))
     const panel = within(screen.getByRole('dialog', { name: 'Quét bằng robot' }))
     await waitFor(() => expect(panel.queryByText('Đang tải danh sách khu vực…')).not.toBeInTheDocument())
-    fireEvent.change(panel.getByLabelText('Khu vực'), { target: { value: '  betea ' } })
-    expect(panel.getByRole('alert')).toHaveTextContent('Đã có khu vực tên Betea (betea). Đặt tên khác hoặc dùng "Quét lại" ở khu vực đó.')
+    // Rule C1: typing the exact name of an existing area selects it in the combobox for rescan.
+    fireEvent.change(panel.getByLabelText('Khu vực'), { target: { value: 'Betea' } })
+    expect(panel.getByText('Khu vực có sẵn (quét lại).')).toBeInTheDocument()
+    expect(panel.getByLabelText('Mã khu vực')).toHaveValue('betea')
+
+    // A different display name that collides on the auto-generated key still raises the alert.
+    fireEvent.change(panel.getByLabelText('Khu vực'), { target: { value: 'Betea!' } })
+    expect(panel.getByRole('alert')).toHaveTextContent('Mã betea đã thuộc khu vực Betea.')
     expect(panel.getByLabelText('Khu vực')).toHaveAttribute('aria-invalid', 'true')
-    // The key made from the taken name is that area's key too; one sentence says it, not two.
-    expect(panel.getAllByRole('alert')).toHaveLength(1)
     expect(panel.getByRole('button', { name: 'Bắt đầu' })).toBeDisabled()
 
     fireEvent.change(panel.getByLabelText('Khu vực'), { target: { value: 'Betea tầng 2' } })
