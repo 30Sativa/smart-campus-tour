@@ -10,7 +10,7 @@ import type { StatusTone } from '../../components/ui/status-tone'
 import { buttonClass } from '../../components/ui/ui-classes'
 import { useNow } from '../../features/staff/use-now'
 import { MapPreview } from '../../features/technical/MapVersionTable'
-import { RobotMapAssignmentModal } from '../../features/technical/RobotMapAssignmentModal'
+import { robotMapLinkPath } from '../../features/technical/robot-readiness'
 import { TechnicalPage, ToneBadge, TechPanelHead, techPanelClass } from '../../features/technical/TechnicalUi'
 import type { MappingSessionView } from '../../features/technical/api/mapping-sessions'
 import { apiErrorCode, errorText, mappingEndReasonText, mappingText } from '../../features/technical/technical-format'
@@ -75,7 +75,6 @@ function SessionBody({ session }: { session: MappingSessionView }) {
   const stop = useStopMappingSession()
   const cancel = useCancelMappingSession()
   const [confirmCancel, setConfirmCancel] = useState(false)
-  const [assigning, setAssigning] = useState(false)
   const invalidatedCompleted = useRef<string | null>(null)
   useEffect(() => {
     if (session.state !== 'COMPLETED' || invalidatedCompleted.current === session.id) return
@@ -100,20 +99,12 @@ function SessionBody({ session }: { session: MappingSessionView }) {
       {open
         ? <LiveScan session={session} stop={stop} cancelBusy={cancel.isPending} onCancel={() => setConfirmCancel(true)}
           statusLine={scanStatusLine(session, now)} waitingForRobot={waitingForRobot} waitedMs={waitedMs} scanned={scanned} />
-        : <ScanResult session={session} scanned={scanned} onAssign={() => setAssigning(true)} onRescan={rescan} />}
+        : <ScanResult session={session} scanned={scanned} onAssign={() => { if (session.resultMapVersionId) navigate(robotMapLinkPath(session.robotCode, session.resultMapVersionId)) }} onRescan={rescan} />}
       {confirmCancel && <ConfirmationDialog open tone="danger" requireReason reasonLabel={mappingText.cancelReasonLabel} reasonPlaceholder="Ví dụ: lái sai đường, quét lại từ đầu."
         title={mappingText.cancelTitle(session.areaName)} description={mappingText.cancelDescription} confirmLabel={mappingText.cancel}
         busy={cancel.isPending} busyLabel="Đang hủy…" error={cancel.isError ? errorText(cancel.error) : undefined}
         onConfirm={reason => cancel.mutate({ id: session.id, reason }, { onSuccess: () => setConfirmCancel(false) })}
         onCancel={() => { setConfirmCancel(false); cancel.reset() }} />}
-      {assigning && session.resultMapVersionId && (
-        <RobotMapAssignmentModal
-          robotId={session.robotId}
-          fallbackRobotCode={session.robotCode}
-          initialMapVersionId={session.resultMapVersionId}
-          onClose={() => setAssigning(false)}
-        />
-      )}
     </div>
   )
 }

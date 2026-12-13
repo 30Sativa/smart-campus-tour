@@ -314,6 +314,7 @@ export const mapText = {
   unassignOnRobotPage: 'Gỡ gán làm trong trang Robot.',
   areaHeldByRobot: (robot: string) => `${robot} đang giữ bản đồ của khu vực này. Gỡ gán trong trang Robot trước khi ngừng sử dụng hoặc xóa khu vực.`,
   openRobotsPage: 'Mở trang Robot',
+  openRobotSetup: 'Mở thiết lập robot',
   download: 'Tải tệp bản đồ (.zip)',
   downloading: 'Đang tải…',
   checksumHint: 'So với sha256sum của tệp ZIP này trên MiniPC.',
@@ -460,6 +461,8 @@ export const mappingText = {
   unassigning: 'Đang bỏ gán…',
   unassignTitle: (mapLabel: string, robotCode: string) => `Bỏ gán ${mapLabel} khỏi ${robotCode}?`,
   unassignDescription: 'Robot sẽ không nhận Tour cho tới khi gán và kiểm lại.',
+  /** Under a robot just unassigned in the scan popup that is still offline: the clear waits for it. */
+  unassignPending: 'Robot sẽ nhận lệnh bỏ gán khi kết nối lại',
   /** Beside a greyed robot's name in the scan picker; the other refusals use the server's sentence (MAPPING_START_BLOCK). */
   scanReason: {
     scanning: 'đang quét',
@@ -620,6 +623,9 @@ export function errorText(error: unknown) {
 /** A robot map assignment refused because the robot row changed since the dialog loaded it. */
 export const isStaleRobotMapAssignment = (error: unknown) =>
   ['ROBOT_MAP_ASSIGNMENT_STALE', 'STALE_VERSION'].includes(apiErrorCode(error) ?? '')
+
+/** Changing a robot to another version of the same area: the POIs and routes prepared on the old one stay there. */
+export const robotMapReviewText = (oldVersionNumber: number) => `POI và tuyến trên v${oldVersionNumber} sẽ cần xem lại.`
 
 export const robotMapReloadedText = {
   reloaded: 'Dữ liệu robot vừa thay đổi, đã tải lại. Bấm Lưu lần nữa.',

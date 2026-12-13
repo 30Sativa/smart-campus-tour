@@ -7,7 +7,7 @@ import type { PhysicalRobotOption, RobotAffectedTour } from './api/technical'
 import { CopyValue } from './MiniPcSetupScript'
 import { areaLabel, duplicateAreaNames, mapShortLabel } from './poi-labels'
 import { CardTag, RadioCards, WizardPane, type RadioCard } from './TechnicalDialogParts'
-import { errorText, isStaleRobotMapAssignment, mapCheckStatus, robotMapReloadedText, versionOrigin } from './technical-format'
+import { errorText, isStaleRobotMapAssignment, mapCheckStatus, robotMapReloadedText, robotMapReviewText, versionOrigin } from './technical-format'
 import { mapBlockedLine } from './robot-readiness'
 import { useAssignRobotMap, useClearRobotMap, useMapAreas, useMapVersions, usePhysicalRobots, useRefetchRobotMapData, useRobotAffectedTours } from './technical-hooks'
 
@@ -81,6 +81,11 @@ export function RobotMapAssignmentModal({
   const versionsOf = (key: string) => (maps.data ?? []).filter(item => item.map.areaKey === key).sort((a, b) => b.map.versionNumber - a.map.versionNumber)
   const areaMaps = versionsOf(areaKey)
   const selected = areaMaps.find(item => item.map.id === mapVersionId)
+  // Moving to another version of the same area (v1 -> v3) is allowed; what was prepared on the old version is not moved.
+  const assignedItem = maps.data?.find(item => item.map.id === activeRobot?.assignedMapVersionId)
+  const reviewLine = selected && assignedItem && selected.map.id !== assignedItem.map.id && selected.map.areaKey === assignedItem.map.areaKey
+    ? robotMapReviewText(assignedItem.map.versionNumber)
+    : null
   // One area holds one robot; naming the holder on its card saves a refused save (MAP_AREA_ALREADY_ASSIGNED).
   const holderOf = (key: string) => allRobots.find(other => other.id !== activeRobot?.id && !other.deactivatedAt
     && maps.data?.some(item => item.map.areaKey === key && item.map.id === other.assignedMapVersionId))
@@ -184,6 +189,7 @@ export function RobotMapAssignmentModal({
             <p className="font-semibold text-[#0f172a]">{mapShortLabel(selected.map, duplicateAreas)}</p>
             <p className="mt-0.5 text-xs text-[#64748b]">{versionOrigin(selected.map)} · {mapCheckStatus(selected).label}</p>
           </div>}
+          {confirming === 'assign' && reviewLine && <Notice tone="warn">{reviewLine}</Notice>}
           <AffectedTours title={confirming === 'clear' ? 'Các Tour sau sẽ không chạy được khi robot không có bản đồ:' : 'Các Tour sau sẽ không chạy được với bản đồ mới:'} tours={tours} />
           {(assign.isError || clear.isError) && <p role="alert" className="text-sm text-[#b23e31]">{errorText(assign.error ?? clear.error)}</p>}
         </div></WizardPane>
@@ -201,6 +207,7 @@ export function RobotMapAssignmentModal({
             <p id="robot-map-version" className="mb-1.5 text-xs font-bold text-[#475569]">Phiên bản bản đồ</p>
             <RadioCards labelledBy="robot-map-version" options={versionCards} value={mapVersionId || null} onChange={value => { setReloaded(false); setMapVersionId(value) }} />
           </div>}
+          {reviewLine && <Notice tone="warn">{reviewLine}</Notice>}
           <p className="text-xs text-[#64748b]">{ASSIGNMENT_POLICY_NOTE}</p>
           {selected
             ? <div className="space-y-1 rounded-xl bg-[#eff6ff] p-3 text-[13px] text-[#334155]">

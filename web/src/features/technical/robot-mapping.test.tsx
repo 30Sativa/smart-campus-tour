@@ -309,6 +309,51 @@ describe('ADR-0092 robot mapping on the web', () => {
       expect(within(robotRow(panel, /amr_06/)).getByRole('button', { name: 'Bỏ gán amr_06' })).toBeInTheDocument()
     })
 
+    it('lists every reason a robot cannot scan, joined with " · " in order, with Bỏ gán right after the map', async () => {
+      const offlineSince = polled(120_000)
+      robots = [
+        live(connected),
+        { ...live(assigned), credentialStatus: 'NOT_ISSUED', lastPollAt: offlineSince, currentTourId: 'tour-1', currentTourName: 'Tour 1', currentTourState: 'RUNNING' },
+      ]
+      const panel = await openScan()
+      expect(await panel.findByRole('radio', { name: /amr_06/ })).toBeDisabled()
+      const row = robotRow(panel, /amr_06/)
+      expect(row).toHaveTextContent(`chưa cấp khóa · mất kết nối từ ${formatTime(offlineSince)} · đang gán bản đồ Sảnh A · v1${mappingText.unassign} · đang trong Tour`)
+      expect(within(row).getByRole('button', { name: 'Bỏ gán amr_06' })).toBeInTheDocument()
+    })
+
+    it('reads the robots again every 5 s while the popup is open, so a robot back online lights up by itself', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      try {
+        robots = [{ ...live(connected), lastPollAt: polled(120_000) }]
+        const panel = await openRescan()
+        expect(await panel.findByRole('radio', { name: /amr_05/ })).toBeDisabled()
+        const before = robotReads()
+        robots = [live(connected)]
+        act(() => { vi.advanceTimersByTime(5_100) })
+        await waitFor(() => expect(robotReads()).toBeGreaterThan(before))
+        await waitFor(() => expect(panel.getByRole('radio', { name: /amr_05/ })).toBeEnabled())
+        expect(robotRow(panel, /amr_05/)).toHaveTextContent(/online \d+ giây trước/)
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('after Bỏ gán on an offline robot, shows the remaining reason at once with "Robot sẽ nhận lệnh bỏ gán khi kết nối lại"', async () => {
+      const offlineSince = polled(120_000)
+      robots = [{ ...live(assigned), lastPollAt: offlineSince }]
+      const panel = await openRescan()
+      expect(await panel.findByRole('radio', { name: /amr_06/ })).toBeDisabled()
+      expect(robotRow(panel, /amr_06/)).toHaveTextContent(`mất kết nối từ ${formatTime(offlineSince)} · đang gán bản đồ Sảnh A · v1`)
+      fireEvent.click(await panel.findByRole('button', { name: 'Bỏ gán amr_06' }))
+      const confirm = within(await screen.findByRole('dialog', { name: 'Bỏ gán Sảnh A · v1 khỏi amr_06?' }))
+      fireEvent.click(confirm.getByRole('button', { name: mappingText.unassign }))
+      await waitFor(() => expect(robotRow(panel, /amr_06/)).toHaveTextContent(mappingText.unassignPending))
+      expect(robotRow(panel, /amr_06/)).toHaveTextContent(`mất kết nối từ ${formatTime(offlineSince)}`)
+      expect(robotRow(panel, /amr_06/)).not.toHaveTextContent('đang gán bản đồ')
+      expect(panel.getByRole('radio', { name: /amr_06/ })).toBeDisabled()
+    })
+
     it('greys a robot once its last poll is older than 30 s, saying since when, re-reading the clock every second', async () => {
       vi.useFakeTimers({ shouldAdvanceTime: true })
       try {
@@ -672,6 +717,20 @@ describe('ADR-0092 robot mapping on the web', () => {
       expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     })
 
+    it('opens the Robot page Bản đồ dialog from ?robot=<code>&mapVersion=<id>, listing every area and warning on a same-area change', async () => {
+      mapVersions = [mapA, mapScanUnchecked, mapScanOldChecked]
+      robots = [{ ...assigned, lastPollAt: new Date().toISOString(), mappingStart: { allowed: true, reasonCode: null }, assignedMapVersionId: 'map-old', assignedAreaName: 'Tầng 6 thử', assignedVersionNumber: 1, assignedMapKey: 'tang-6-thu-v1' }]
+      renderAt('/technical/robots?robot=amr_06&mapVersion=map-new')
+      const modal = within(await screen.findByRole('dialog', { name: 'Bản đồ của amr_06' }))
+      await waitFor(() => expect(modal.getByRole('radio', { name: /^Phiên bản 2/ })).toHaveAttribute('aria-checked', 'true'))
+      expect(modal.getByRole('radio', { name: /^Phiên bản 1.*đang gán/ })).toHaveAttribute('aria-checked', 'false')
+      expect(modal.getByRole('radio', { name: /^Tầng 6 thử/ })).toHaveAttribute('aria-checked', 'true')
+      expect(modal.getByRole('radio', { name: /^Sảnh A/ })).toBeEnabled()
+      expect(modal.getByText('POI và tuyến trên v1 sẽ cần xem lại.')).toBeInTheDocument()
+      fireEvent.click(modal.getByRole('radio', { name: /^Phiên bản 1/ }))
+      expect(modal.queryByText('POI và tuyến trên v1 sẽ cần xem lại.')).not.toBeInTheDocument()
+    })
+
     it('Kết thúc sends stop, shows saving, then shows the new version (chưa kiểm) with Gán cho robot để kiểm and Xem phiên bản', async () => {
       mapVersions = [mapScanUnchecked, mapScanOldChecked]
       renderAt('/technical/maps/scans/scan-1')
@@ -694,8 +753,10 @@ describe('ADR-0092 robot mapping on the web', () => {
       expect(screen.queryByText(/Ảnh mới nhất lúc/)).not.toBeInTheDocument()
       expect(screen.queryByRole('button', { name: mappingText.finish })).not.toBeInTheDocument()
 
-      // Clicking "Gán cho robot để kiểm" opens the robot's assignment modal with the new version preselected.
+      // "Gán cho robot để kiểm" goes to the Robot page (the one place a map is changed) with the robot's Bản đồ dialog
+      // open and the new version preselected.
       fireEvent.click(screen.getByRole('button', { name: mappingText.assignToCheck }))
+      expect(screen.getByTestId('location')).toHaveTextContent('/technical/robots?robot=amr_05&mapVersion=map-new')
       const modal = within(await screen.findByRole('dialog', { name: 'Bản đồ của amr_05' }))
       expect(modal.getByText(/Có thể gán trước khi bản đồ có kiểm tra triển khai đạt, nhưng robot chỉ sẵn sàng nhận Tour khi đã kiểm tra triển khai đạt trên đúng phiên bản này\./)).toBeInTheDocument()
       await waitFor(() => expect(modal.getByRole('radio', { name: /^Phiên bản 2.*mới nhất.*chưa kiểm/i })).toHaveAttribute('aria-checked', 'true'))

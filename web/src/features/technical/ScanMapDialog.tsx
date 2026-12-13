@@ -6,10 +6,12 @@ import { buttonClass, inputClass, labelClass } from '../../components/ui/ui-clas
 import type { MapAreaOption, PhysicalRobotOption } from './api/technical'
 import { areaKeyFrom, sameAreaName } from './poi-labels'
 import { useNow } from '../staff/use-now'
-import { pollAgo, scanRobotRow } from './robot-readiness'
+import { pollAgo, scanRobotRow, type ScanReason } from './robot-readiness'
 import { apiErrorCode, errorText, isRobotStartGateCode, MAPPING_START_GATE_CODES, mappingStartBlockText, mappingText } from './technical-format'
 import { useClearRobotMap, useMapAreas, useMapShortLabel, usePhysicalRobots, useStartMappingSession } from './technical-hooks'
 import { mappingSessionPath } from './technical-nav'
+
+const SCAN_ROBOTS_REFRESH_MS = 5_000
 
 export type ScanMapDialogProps = {
   /** Present when "Quét lại" is pressed on an existing area (robot picker only); omitted when creating a new area. */
@@ -28,7 +30,9 @@ export function ScanMapDialog({ area, initialRobotId, onClose }: ScanMapDialogPr
   const navigate = useNavigate()
   const isNew = !area
   const areas = useMapAreas()
-  const robots = usePhysicalRobots(true)
+  // No realtime channel carries robot connections: while the popup is open the list is read again every 5 s, so a robot
+  // that comes back online lights up without closing and reopening it.
+  const robots = usePhysicalRobots(true, SCAN_ROBOTS_REFRESH_MS)
   const start = useStartMappingSession()
   const clearMap = useClearRobotMap()
   const mapLabelOf = useMapShortLabel()
@@ -36,6 +40,9 @@ export function ScanMapDialog({ area, initialRobotId, onClose }: ScanMapDialogPr
   const [newName, setNewName] = useState('')
   const [robotId, setRobotId] = useState(initialRobotId ?? '')
   const [unassigning, setUnassigning] = useState<PhysicalRobotOption | null>(null)
+  // Robots unassigned from this popup: their row drops the map reason at once (the server clears the assignment
+  // straight away; the robot takes the LoadMap when it next connects), and an offline one says so.
+  const [unassigned, setUnassigned] = useState<ReadonlyMap<string, string | null>>(() => new Map())
   const [requestId, setRequestId] = useState(() => crypto.randomUUID())
   const fieldChanged = () => {
     start.reset()
@@ -57,6 +64,9 @@ export function ScanMapDialog({ area, initialRobotId, onClose }: ScanMapDialogPr
   // Poll ages move between list refetches, so the rows re-read the clock every second.
   const now = useNow(1000)
   const rows = (robots.data ?? [])
+    .map(listed => unassigned.has(listed.id) && listed.assignedMapVersionId && unassigned.get(listed.id) === listed.assignedMapVersionId
+      ? { ...listed, assignedMapVersionId: null, mappingStart: listed.mappingStart?.reasonCode === 'ROBOT_MAP_ASSIGNED' ? { allowed: true, reasonCode: null } : listed.mappingStart }
+      : listed)
     .map(robot => ({ robot, row: scanRobotRow(robot, now, () => assignedMapText(robot)) }))
     .filter((entry): entry is { robot: PhysicalRobotOption; row: NonNullable<ReturnType<typeof scanRobotRow>> } => entry.row !== null)
   const chosenRobot = rows.find(entry => entry.robot.id === robotId && entry.row.selectable)?.robot
@@ -143,7 +153,7 @@ export function ScanMapDialog({ area, initialRobotId, onClose }: ScanMapDialogPr
               <div className="mt-2 space-y-1.5">
                 {!rows.some(entry => entry.row.selectable) && <p role="status" className="text-[13px] text-[#334155]">{mappingText.noEligibleRobot}</p>}
                 {rows.map(({ robot, row }) => (
-                  <div key={robot.id} className={`flex min-h-10 items-center gap-2 rounded-lg border px-3 py-1.5 text-[13px] ${
+                  <div key={robot.id} className={`flex min-h-10 flex-wrap items-center gap-x-2 gap-y-0.5 rounded-lg border px-3 py-1.5 text-[13px] ${
                     row.selectable
                       ? (robotId === robot.id ? 'border-[#2563eb] bg-[#eff6ff] text-[#0f172a]' : 'border-[#e2e8f0] text-[#334155] hover:bg-[#fafcfe]')
                       : 'border-[#e2e8f0] bg-[#f8fafc] text-[#64748b]'
@@ -154,16 +164,13 @@ export function ScanMapDialog({ area, initialRobotId, onClose }: ScanMapDialogPr
                       <span className="min-w-0 flex-1">
                         <span className="font-semibold">{robot.displayName || robot.robotCode}</span>{' '}
                         <span className="font-mono text-xs">{robot.robotCode}</span>
-                        {row.selectable
-                          ? row.online && <span className="ml-1.5 text-xs font-medium text-emerald-700">· {mappingText.online(row.online)}</span>
-                          : <span className="ml-1.5 text-xs font-medium text-[#64748b]">· {row.reason}</span>}
+                        {row.selectable && row.online && <span className="ml-1.5 text-xs font-medium text-emerald-700">· {mappingText.online(row.online)}</span>}
                       </span>
                     </label>
-                    {!row.selectable && row.assigned && (
-                      <button type="button" className={buttonClass('secondary', 'sm')} aria-label={`${mappingText.unassign} ${robot.robotCode}`}
-                        onClick={() => { clearMap.reset(); setUnassigning(robot) }}>
-                        {mappingText.unassign}
-                      </button>
+                    {!row.selectable && (
+                      <ScanReasons reasons={row.reasons} robotCode={robot.robotCode}
+                        pendingHint={unassigned.has(robot.id) && row.reasons.some(item => item.kind === 'offline')}
+                        onUnassign={() => { clearMap.reset(); setUnassigning(robot) }} />
                     )}
                   </div>
                 ))}
@@ -203,12 +210,36 @@ export function ScanMapDialog({ area, initialRobotId, onClose }: ScanMapDialogPr
           onConfirm={() => {
             clearMap.mutate(
               { id: unassigning.id, requestId: crypto.randomUUID(), expectedRowVersion: unassigning.rowVersion },
-              { onSuccess: () => setUnassigning(null) },
+              { onSuccess: () => { setUnassigned(current => new Map(current).set(unassigning.id, unassigning.assignedMapVersionId ?? null)); setUnassigning(null) } },
             )
           }}
           onCancel={() => { setUnassigning(null); clearMap.reset() }}
         />
       )}
     </>
+  )
+}
+
+/**
+ * Every reason a robot cannot scan, in the order the server checks them, joined with " · ". "Bỏ gán" sits right after
+ * the map it removes; a robot unassigned here that is still offline says when it will take the change.
+ */
+function ScanReasons({ reasons, robotCode, pendingHint, onUnassign }: { reasons: ScanReason[]; robotCode: string; pendingHint: boolean; onUnassign: () => void }) {
+  return (
+    <p className="w-full pl-[26px] text-xs font-medium text-[#64748b]">
+      {reasons.map((reason, index) => (
+        <span key={`${reason.kind}-${index}`}>
+          {index > 0 && ' · '}
+          {reason.text}
+          {reason.kind === 'assigned' && (
+            <button type="button" className="ml-1.5 rounded font-semibold text-[#1d4ed8] underline underline-offset-2 hover:text-[#1e40af] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563eb]"
+              aria-label={`${mappingText.unassign} ${robotCode}`} onClick={onUnassign}>
+              {mappingText.unassign}
+            </button>
+          )}
+        </span>
+      ))}
+      {pendingHint && <span className="mt-0.5 block font-normal text-amber-800">{mappingText.unassignPending}</span>}
+    </p>
   )
 }
