@@ -1,13 +1,14 @@
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { Modal } from '../../components/ui/Drawer'
 import { Notice } from '../../components/ui/Notice'
+import { SearchField } from '../../components/ui/ConsolePrimitives'
 import { formatDateTime } from '../../components/ui/date-time'
-import { buttonClass } from '../../components/ui/ui-classes'
+import { buttonClass, inputClass, labelClass } from '../../components/ui/ui-classes'
 import type { PhysicalRobotOption, RobotAffectedTour } from './api/technical'
 import { CopyValue } from './MiniPcSetupScript'
 import { areaLabel, duplicateAreaNames, mapShortLabel } from './poi-labels'
 import { CardTag, RadioCards, WizardPane, type RadioCard } from './TechnicalDialogParts'
-import { connectionStatusLabel, errorText, isStaleRobotMapAssignment, mapCheckStatus, robotMapReloadedText, robotMapReviewText, versionOrigin } from './technical-format'
+import { connectionStatusLabel, errorText, isStaleRobotMapAssignment, mapCheckStatus, mapSourceKind, robotMapReloadedText, robotMapReviewText, versionOrigin } from './technical-format'
 import { onlineRobotsFirst } from './robot-order'
 import { mapBlockedLine } from './robot-readiness'
 import { useAssignRobotMap, useClearRobotMap, useMapAreas, useMapVersions, usePhysicalRobots, useRefetchRobotMapData, useRobotAffectedTours } from './technical-hooks'
@@ -22,6 +23,12 @@ export function AffectedTours({ title, tours }: { title: string; tours: { isPend
   return <div role="status" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900"><p className="font-medium">{title}</p>
     <ul className="mt-1 list-inside list-disc">{tours.data.map(tour => <li key={tour.tourId}>{tour.name} · {formatDateTime(tour.scheduledStartAt)}</li>)}</ul>
     <p className="mt-1 text-xs">Các Tour này không bị tự hủy.</p></div>
+}
+
+/** How a robot's current map reads on its card and in the summary. */
+function assignedMapText(robot: PhysicalRobotOption) {
+  if (robot.assignedAreaName && robot.assignedVersionNumber != null) return `${robot.assignedAreaName} · v${robot.assignedVersionNumber}`
+  return robot.assignedMapKey || null
 }
 
 export type RobotMapAssignmentModalProps = {
@@ -46,9 +53,13 @@ export type RobotMapAssignmentModalProps = {
 
 /**
  * Assign or clear one robot's map version. When the caller fixes neither `robot` nor `robotId`, the modal shows a
- * robot picker first (keeping `initialMapVersionId` pre-selected). Areas and versions are radio cards (#015) so an area
- * another robot holds stays visible with its holder; "Lưu bản đồ" and "Gỡ gán bản đồ" slide to a confirmation step
- * inside the same dialog (#042) instead of stacking a second one.
+ * robot picker first (keeping `initialMapVersionId` pre-selected).
+ *
+ * The dialog's height barely grows with the fleet or the map library: robots stay radio cards (#015) but live in a
+ * capped scroll box with a search field above it once the list is long, while areas and versions are one `<select>`
+ * each, carrying the holder, the version count and the deployment check in their option text. What the save will do
+ * is spelled out once in the summary block ("Đang gán" -> "Sẽ gán"), and "Lưu bản đồ"/"Gỡ gán bản đồ" slide to a
+ * confirmation step inside the same dialog (#042) instead of stacking a second one.
  */
 export function RobotMapAssignmentModal({
   robot: fixedRobot,
@@ -153,41 +164,48 @@ export function RobotMapAssignmentModal({
       ? 'Chọn robot để gán phiên bản bản đồ đã chọn.'
       : `${stepNote ? `${stepNote} ` : ''}Chọn khu vực và phiên bản bản đồ robot sẽ dùng.`
 
-  const robotCards: RadioCard<string>[] = onlineRobotsFirst(allRobots.filter(item => !item.deactivatedAt)).map(item => {
+  const pickableRobots = useMemo(() => onlineRobotsFirst(allRobots.filter(item => !item.deactivatedAt)), [allRobots])
+  // The search field and the scroll box only appear once the list is long enough to need them; a three-robot fleet
+  // keeps the plain card list it had.
+  const searchableRobots = pickableRobots.length > 6
+  const cappedRobots = pickableRobots.length > 4
+  const [robotSearch, setRobotSearch] = useState('')
+  const robotQuery = searchableRobots ? robotSearch.trim().toLowerCase() : ''
+  const matchedRobots = robotQuery
+    ? pickableRobots.filter(item => `${item.robotCode} ${item.displayName ?? ''}`.toLowerCase().includes(robotQuery))
+    : pickableRobots
+  const robotCards: RadioCard<string>[] = matchedRobots.map(item => {
     const blocked = mapBlockedLine(item)
-    const assignedText = item.assignedAreaName && item.assignedVersionNumber != null
-      ? `Đang gán: ${item.assignedAreaName} · v${item.assignedVersionNumber}`
-      : item.assignedMapKey
-        ? `Đang gán: ${item.assignedMapKey}`
-        : 'Chưa gán bản đồ'
+    const assigned = assignedMapText(item)
     return {
       value: item.id,
       title: item.displayName ? `${item.displayName} (${item.robotCode})` : item.robotCode,
       tag: <CardTag muted={item.connectionStatus !== 'CONNECTED'}>{connectionStatusLabel(item.connectionStatus)}</CardTag>,
-      detail: blocked ?? assignedText,
+      detail: blocked ?? (assigned ? `Đang gán: ${assigned}` : 'Chưa gán bản đồ'),
       disabled: Boolean(blocked),
     }
   })
 
-  const areaCards: RadioCard<string>[] = selectableAreas.map(area => {
+  // One option line per area carries everything its card used to: the version count, who holds it and whether this
+  // robot's own map lives there, so nothing is lost by closing the list.
+  const areaOptions = selectableAreas.map(area => {
     const holder = holderOf(area.areaKey)
-    const count = versionsOf(area.areaKey).length
-    return {
-      value: area.areaKey,
-      title: areaLabel(area.displayName, area.areaKey, duplicateAreas),
-      tag: activeRobot?.assignedMapVersionId && versionsOf(area.areaKey).some(item => item.map.id === activeRobot.assignedMapVersionId) ? <CardTag>đang gán</CardTag> : undefined,
-      detail: holder ? `Robot ${holder.robotCode} đang dùng` : <>Mã <span className="font-mono">{area.areaKey}</span></>,
-      side: `${count} phiên bản`,
-      disabled: Boolean(holder),
-    }
+    const parts = [`${areaLabel(area.displayName, area.areaKey, duplicateAreas)} · ${versionsOf(area.areaKey).length} phiên bản`]
+    if (activeRobot?.assignedMapVersionId && versionsOf(area.areaKey).some(item => item.map.id === activeRobot.assignedMapVersionId)) parts.push('đang gán')
+    if (holder) parts.push(`Robot ${holder.robotCode} đang dùng`)
+    return <option key={area.areaKey} value={area.areaKey} disabled={Boolean(holder)}>{parts.join(' · ')}</option>
   })
-  const versionCards: RadioCard<string>[] = areaMaps.map((item, index) => ({
-    value: item.map.id,
-    title: `Phiên bản ${item.map.versionNumber}`,
-    tag: <>{index === 0 && <CardTag>mới nhất</CardTag>}{item.map.id === activeRobot?.assignedMapVersionId && <CardTag muted>đang gán</CardTag>}</>,
-    detail: versionOrigin(item.map),
-    side: mapCheckStatus(item).label,
-  }))
+  // The source kind only, not the full origin: a closed <select> wraps its chosen line, so the dialog would grow by a
+  // line per date. The chosen version's origin with its date is printed in full in the summary below.
+  const versionOptions = areaMaps.map((item, index) => {
+    const parts = [`Phiên bản ${item.map.versionNumber}`]
+    if (index === 0) parts.push('mới nhất')
+    if (item.map.id === activeRobot?.assignedMapVersionId) parts.push('đang gán')
+    parts.push(mapCheckStatus(item).label, mapSourceKind(item.map))
+    return <option key={item.map.id} value={item.map.id}>{parts.join(' · ')}</option>
+  })
+  const assignedNow = activeRobot ? assignedMapText(activeRobot) : null
+  const unchanged = Boolean(selected && selected.map.id === activeRobot?.assignedMapVersionId)
 
   return <Modal open onClose={close} title={confirming ? confirmTitle : pickTitle} description={description}
     footer={confirming
@@ -224,30 +242,63 @@ export function RobotMapAssignmentModal({
           {runningLine && <p role="status" className="rounded-xl bg-amber-50 px-3 py-2 text-[13px] font-medium text-amber-900 shadow-[inset_0_0_0_1px_#fcd34d]">{runningLine}</p>}
           {needsRobotPicker && (
             <div>
-              <p id="robot-map-robot" className="mb-1.5 text-xs font-bold text-[#475569]">Chọn robot</p>
+              <div className="mb-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                <p id="robot-map-robot" className="text-xs font-bold text-[#475569]">Chọn robot</p>
+                {searchableRobots && <span className="text-[11.5px] font-semibold text-[#64748b]">{matchedRobots.length}/{pickableRobots.length} robot</span>}
+              </div>
+              {searchableRobots && <SearchField className="mb-2" value={robotSearch} onChange={setRobotSearch} label="Tìm robot" placeholder="Tìm theo tên hoặc mã robot" />}
               {robotsQuery.isPending && !allRobots.length ? <p role="status" className="text-[13px] text-[#64748b]">Đang tải danh sách robot…</p>
-                : !robotCards.length ? <p role="status" className="text-[13px] text-[#64748b]">Chưa có robot đang sử dụng để gán bản đồ.</p>
-                : <RadioCards labelledBy="robot-map-robot" options={robotCards} value={pickedRobotId || null} onChange={value => { setReloaded(false); setPickedRobotId(value) }} />}
+                : !pickableRobots.length ? <p role="status" className="text-[13px] text-[#64748b]">Chưa có robot đang sử dụng để gán bản đồ.</p>
+                : !robotCards.length ? <p role="status" className="text-[13px] text-[#64748b]">Không có robot nào khớp với từ khóa.</p>
+                : <div className={cappedRobots ? 'max-h-[232px] overflow-y-auto overscroll-contain rounded-2xl bg-[#f8fafc] p-1 shadow-[inset_0_0_0_1px_#e2e8f0]' : ''}>
+                  <RadioCards labelledBy="robot-map-robot" options={robotCards} value={pickedRobotId || null} onChange={value => { setReloaded(false); setPickedRobotId(value) }} />
+                </div>}
             </div>
           )}
-          <div>
-            <p id="robot-map-area" className="mb-1.5 text-xs font-bold text-[#475569]">Khu vực</p>
-            {maps.isPending || areas.isPending ? <p role="status" className="text-[13px] text-[#64748b]">Đang tải khu vực…</p>
-              : noActiveAreas ? <p role="status" className="text-[13px] text-[#64748b]">Chưa có khu vực nào có phiên bản bản đồ đang dùng.</p>
-              : <RadioCards labelledBy="robot-map-area" options={areaCards} value={areaKey || null} onChange={chooseArea} />}
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className={labelClass} htmlFor="robot-map-area">Khu vực</label>
+              <select title="" id="robot-map-area" className={`${inputClass} mt-1`} value={areaKey} disabled={!selectableAreas.length} onChange={event => chooseArea(event.target.value)}>
+                <option value="">{noActiveAreas ? 'Chưa có khu vực nào' : 'Chọn khu vực'}</option>
+                {areaOptions}
+              </select>
+              {(maps.isPending || areas.isPending) && <p role="status" className="mt-1 text-xs text-[#64748b]">Đang tải khu vực…</p>}
+              {noActiveAreas && <p role="status" className="mt-1 text-xs text-[#64748b]">Chưa có khu vực nào có phiên bản bản đồ đang dùng.</p>}
+            </div>
+            <div>
+              <label className={labelClass} htmlFor="robot-map-version">Phiên bản bản đồ</label>
+              <select title="" id="robot-map-version" className={`${inputClass} mt-1`} value={selected ? mapVersionId : ''} disabled={!areaKey} onChange={event => { setReloaded(false); setMapVersionId(event.target.value) }}>
+                {!selected && <option value="">{areaKey ? 'Chọn phiên bản' : 'Chọn khu vực trước'}</option>}
+                {versionOptions}
+              </select>
+            </div>
           </div>
-          {areaKey && <div>
-            <p id="robot-map-version" className="mb-1.5 text-xs font-bold text-[#475569]">Phiên bản bản đồ</p>
-            <RadioCards labelledBy="robot-map-version" options={versionCards} value={mapVersionId || null} onChange={value => { setReloaded(false); setMapVersionId(value) }} />
-          </div>}
           {reviewLine && <Notice tone="warn">{reviewLine}</Notice>}
           <p className="text-xs text-[#64748b]">{ASSIGNMENT_POLICY_NOTE}</p>
-          {selected
-            ? <div className="space-y-1 rounded-xl bg-[#eff6ff] p-3 text-[13px] text-[#334155]">
-              <p>Sau khi lưu, robot sẽ tự tải gói bản đồ, kiểm checksum và khởi động lại điều hướng.</p>
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs"><span className="flex items-center gap-1">MapKey <CopyValue label="MapKey" value={selected.map.mapKey} /></span><span className="flex items-center gap-1">FrameId <CopyValue label="FrameId" value={selected.map.frameId} /></span></div>
+          {activeRobot && selected
+            ? <div className="space-y-2 rounded-xl bg-[#eff6ff] p-3 text-[13px] text-[#334155]">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <span className="text-[13.5px] font-bold text-[#0f172a]">{activeRobot.robotCode}</span>
+                <CardTag muted={activeRobot.connectionStatus !== 'CONNECTED'}>{connectionStatusLabel(activeRobot.connectionStatus)}</CardTag>
+                {activeRobot.displayName && <span className="ml-auto text-xs text-[#64748b]">{activeRobot.displayName}</span>}
+              </div>
+              <dl className="space-y-1">
+                <div className="flex flex-wrap items-baseline gap-x-2"><dt className="w-16 shrink-0 text-xs font-bold text-[#64748b]">Đang gán</dt><dd className="text-[#64748b]">{assignedNow ?? 'Chưa có bản đồ'}</dd></div>
+                <div className="flex flex-wrap items-baseline gap-x-2"><dt className="w-16 shrink-0 text-xs font-bold text-[#64748b]">Sẽ gán</dt>
+                  <dd className="flex flex-wrap items-center gap-1.5 font-semibold text-[#0f172a]">{mapShortLabel(selected.map, duplicateAreas)}
+                    {selected.map.id === areaMaps[0]?.map.id && <CardTag>mới nhất</CardTag>}
+                    <CardTag muted={!mapCheckStatus(selected).checked}>{mapCheckStatus(selected).label}</CardTag>
+                    {unchanged && <CardTag muted>không đổi</CardTag>}
+                  </dd></div>
+              </dl>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-dashed border-[#bfdbfe] pt-2 text-xs text-[#64748b]">
+                <span className="flex items-center gap-1">MapKey <CopyValue label="MapKey" value={selected.map.mapKey} /></span>
+                <span className="flex items-center gap-1">FrameId <CopyValue label="FrameId" value={selected.map.frameId} /></span>
+                <span>{versionOrigin(selected.map)}</span>
+              </div>
+              <p className="text-xs text-[#64748b]">Sau khi lưu, robot sẽ tự tải gói bản đồ, kiểm checksum và khởi động lại điều hướng.</p>
             </div>
-            : <p className="rounded-xl bg-[#eff6ff] p-3 text-[13px] text-[#334155]">Chọn khu vực và phiên bản bản đồ để gán cho robot.</p>}
+            : <p className="rounded-xl bg-[#eff6ff] p-3 text-[13px] text-[#334155]">{activeRobot ? 'Chọn khu vực và phiên bản bản đồ để gán cho robot.' : 'Chọn robot, khu vực và phiên bản bản đồ để gán.'}</p>}
           {reloadedLine && <Notice tone={reloadedLine === robotMapReloadedText.reloaded ? 'info' : 'warn'}>{reloadedLine}</Notice>}
           {(maps.isError || areas.isError || assign.isError || clear.isError || robotsQuery.isError) && <p role="alert" className="text-sm text-[#b23e31]">{errorText(assign.error ?? clear.error ?? maps.error ?? areas.error ?? robotsQuery.error)}</p>}
         </form></WizardPane>}
