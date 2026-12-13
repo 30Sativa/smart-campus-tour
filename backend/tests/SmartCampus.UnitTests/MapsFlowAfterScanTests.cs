@@ -112,6 +112,7 @@ public sealed class MapsFlowAfterScanTests
             CredentialHash = new byte[32],
             FirstAcceptedSyncAt = now.AddMinutes(-5),
             AssignedMapVersionId = oldVersionId,
+            AssignedAreaKey = "room-huong",
             RowVersion = [1]
         };
         var area = new MapArea { AreaKey = "room-huong", DisplayName = "phòng Cô Hương" };
@@ -128,6 +129,7 @@ public sealed class MapsFlowAfterScanTests
 
         Assert.True(view.ReassignRobotAfterSave);
         Assert.Null(robot.AssignedMapVersionId);
+        Assert.Null(robot.AssignedAreaKey);
         Assert.Single(sessionsRepo.Commands);
         var unload = sessionsRepo.Commands[0];
         Assert.Equal(RobotCommandKinds.LoadMap, unload.Kind);

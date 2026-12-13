@@ -94,6 +94,7 @@ public static class DependencyInjection
 
         services.AddScoped<IMapPoiRequestLock, EfMapPoiRequestLock>();
         services.AddScoped<IMapVersionRepository, EfMapVersionRepository>();
+        services.AddScoped<IMapVersionModelRepository, EfMapVersionModelRepository>();
         services.AddScoped<IMapAreaLifecycleRepository, EfMapAreaLifecycleRepository>();
         services.AddScoped<IPoiProposalRepository, EfPoiProposalRepository>();
         services.AddScoped<IPoiVerificationRepository, EfPoiVerificationRepository>();

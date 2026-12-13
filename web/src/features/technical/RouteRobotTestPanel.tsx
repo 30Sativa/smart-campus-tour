@@ -30,7 +30,7 @@ const smallTh = 'px-3 py-2 font-medium'
  * arrival. Start (or why not), the run in progress as a point sequence, the runs so far, and how often each leg was
  * driven within the threshold. Nothing here is ticked or typed by a person.
  */
-export function RouteRobotTestPanel({ route }: { route: PanelRoute }) {
+export function RouteRobotTestPanel({ route, readOnly = false }: { route: PanelRoute; readOnly?: boolean }) {
   const view = useRouteRobotTestRuns(route.revisionId)
   const evidence = useRouteLegEvidence(route.revisionId)
   const start = useStartRouteRobotTestRun(route.revisionId)
@@ -60,7 +60,7 @@ export function RouteRobotTestPanel({ route }: { route: PanelRoute }) {
       : null
   // Only a revision not yet PASS is run; a PASS kept from the old measurement may still be re-run if the server allows it.
   // A run that just passed is the PASS, even before the route lists are read again.
-  const showStart = Boolean(data) && !running && latest?.status !== 'Passed' && (route.verificationStatus !== 'PASS' || Boolean(data?.canStart))
+  const showStart = !readOnly && Boolean(data) && !running && latest?.status !== 'Passed' && (route.verificationStatus !== 'PASS' || Boolean(data?.canStart))
   const startLabel = latest ? 'Chạy lại' : 'Chạy thử tuyến'
 
   // A passed revision with nothing driven yet has nothing to show here.
@@ -91,14 +91,14 @@ export function RouteRobotTestPanel({ route }: { route: PanelRoute }) {
           {start.isError && !refused && <p role="alert" className="rounded-lg bg-[#fff1ef] px-3 py-2 text-[13px] font-semibold text-[#b23e31]">{errorText(start.error)}</p>}
         </div>}
 
-        {latest && <RunBlock run={latest} cancelBusy={cancel.isPending} onCancel={() => { cancel.reset(); setCancelling(latest) }} />}
-        {running && cancel.isError && !cancelling && <p role="alert" className="text-xs font-semibold text-[#b23e31]">{errorText(cancel.error)}</p>}
+        {latest && <RunBlock run={latest} cancelBusy={cancel.isPending} onCancel={readOnly ? undefined : () => { cancel.reset(); setCancelling(latest) }} />}
+        {!readOnly && running && cancel.isError && !cancelling && <p role="alert" className="text-xs font-semibold text-[#b23e31]">{errorText(cancel.error)}</p>}
 
         {runs.length > 0 && <RunHistory runs={runs} />}
         {evidenceLegs.length > 0 && <LegEvidence legs={evidenceLegs} />}
       </div>
 
-      {cancelling && <ConfirmationDialog
+      {!readOnly && cancelling && <ConfirmationDialog
         open
         tone="danger"
         withReason={false}
@@ -149,7 +149,7 @@ function NoReadyRobotHelp({ mapVersionId, returnTo }: { mapVersionId: string; re
 }
 
 /** The newest run: one summary line, the point sequence with each leg's state, and Hủy while the robot is on it. */
-function RunBlock({ run, cancelBusy, onCancel }: { run: RouteRobotTestRunView; cancelBusy: boolean; onCancel: () => void }) {
+function RunBlock({ run, cancelBusy, onCancel }: { run: RouteRobotTestRunView; cancelBusy: boolean; onCancel?: () => void }) {
   const open = isOpenRouteTestRun(run.status)
   const summaryTone = run.status === 'Passed' ? 'text-[#166534]' : run.status === 'Failed' || run.status === 'TimedOut' ? 'text-[#b23e31]' : open ? 'text-[#1d4ed8]' : 'text-[#475569]'
   return (
@@ -162,7 +162,7 @@ function RunBlock({ run, cancelBusy, onCancel }: { run: RouteRobotTestRunView; c
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p role="status" className={`min-w-0 text-[13.5px] font-semibold ${summaryTone}`}>{runSummaryText(run)}</p>
-        {open && <button type="button" className={buttonClass('danger', 'sm')} disabled={cancelBusy} onClick={onCancel}>Hủy</button>}
+        {open && onCancel && <button type="button" className={buttonClass('danger', 'sm')} disabled={cancelBusy} onClick={onCancel}>Hủy</button>}
       </div>
       <PointSequence run={run} />
     </section>

@@ -1,4 +1,4 @@
-import { ApiError, apiErrorDetail } from '../../api/client'
+import { ApiError, apiErrorDetail, apiServerErrorText } from '../../api/client'
 import { formatDateTime, formatDayMonth, formatTime } from '../../components/ui/date-time'
 import type { StatusTone } from '../../components/ui/status-tone'
 import type { BridgeVersionView, DeploymentCheck, MapVersion, MapVersionItem, PhysicalRobotConnectionStatus, PhysicalRobotOption, RobotCredentialView } from './api/technical'
@@ -609,6 +609,8 @@ export function robotRenameErrorText(error: unknown): string {
 }
 
 export function errorText(error: unknown) {
+  const server = apiServerErrorText(error)
+  if (server) return server
   const detail = apiErrorDetail(error)
   if (detail) return detail
   if (error instanceof ApiError && error.body) {

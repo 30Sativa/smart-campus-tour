@@ -4,7 +4,7 @@ import type { TourBallot } from '../../tour-vote/vote'
 import type { ViewerRobotPosition } from '../invitation/student-tour-view'
 import type { PoiDetail } from '../student-types'
 import {
-  VIEWER_ROBOT_ID, ballotStopId, countdownFraction, framePoints, placedPois, stopStatesOf, twinCalibrated, viewerModelKey, viewerLeadPoints, viewerStopViews, viewerTwinRobot, viewerTwinRoute, voteColumnsOf,
+  VIEWER_ROBOT_ID, ballotStopId, countdownFraction, framePoints, placedPois, stopStatesOf, twinAvailable, twinCalibrated, viewerModelKey, viewerLeadPoints, viewerStopViews, viewerTwinRobot, viewerTwinRoute, voteColumnsOf,
   type PlacedPoi,
 } from './viewer-twin-model'
 
@@ -29,6 +29,14 @@ describe('viewer twin model (ADR-0091)', () => {
       expect(twinCalibrated(mapKey)).toBe(false)
     }
     expect(twinCalibrated('betea-v2')).toBe(true)
+  })
+
+  it('offers the 3D map for a fitted map or for a map version with an uploaded model (ADR-0100)', () => {
+    const model = { url: 'https://res.cloudinary.com/demo/raw/upload/v1/tang-2.glb', theta: 0, scale: 1, x0: 0, y0: 0 }
+    expect(twinAvailable('map2-v1', null)).toBe(true)
+    expect(twinAvailable('tang-2-v1', model)).toBe(true)
+    expect(twinAvailable('tang-2-v1', null)).toBe(false)
+    expect(twinAvailable(null, model)).toBe(false)
   })
 
   it('names each stop from the server progress, the snapshot current/next and the ballot', () => {

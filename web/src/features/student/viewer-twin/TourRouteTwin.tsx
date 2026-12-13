@@ -5,7 +5,8 @@ import { useFpsGuard, useTwinCapability } from './device-capability'
 import { RouteScanMap } from './RouteScanMap'
 import type { ScanMapMeta } from './scan-map'
 import { ViewerTwin } from './ViewerTwin'
-import { journeyStops, placedPois, twinCalibrated } from './viewer-twin-model'
+import type { UploadedModelRef } from '../../digital-twin/use-uploaded-model'
+import { journeyStops, placedPois, twinAvailable } from './viewer-twin-model'
 
 type Kind = 'preview' | 'journey'
 type Props = {
@@ -14,6 +15,8 @@ type Props = {
   mapKey: string | null | undefined
   /** ADR-0099: the route's scanned map, drawn where the 3D map is left out. */
   scanMap?: ScanMapMeta | null
+  /** ADR-0100: the model uploaded for the route's map version. */
+  model?: UploadedModelRef | null
   /** `preview`: the waiting room, before the Tour. `journey`: the end screen, the stops it went through. */
   kind: Kind
 }
@@ -36,7 +39,7 @@ export type RouteTwin = {
  * ADR-0099: wherever the 3D map is left out, the route is drawn on the robot's scanned 2D map instead, when it has one.
  * The open state belongs to one screen: the end screen does not open with the waiting room's preview left open.
  */
-export function useTourRouteTwin({ tourId, pois, mapKey, scanMap = null, kind }: Props): RouteTwin {
+export function useTourRouteTwin({ tourId, pois, mapKey, scanMap = null, model = null, kind }: Props): RouteTwin {
   const capability = useTwinCapability()
   const { tooSlow, onFrameDelta } = useFpsGuard()
   const [openKind, setOpenKind] = useState<Kind | null>(null)
@@ -44,10 +47,10 @@ export function useTourRouteTwin({ tourId, pois, mapKey, scanMap = null, kind }:
   const title = kind === 'journey' ? 'Hành trình của bạn' : 'Xem trước tuyến'
   if (stops.length === 0) return { card: null }
   const flat = scanMap ? <RouteScanMap tourId={tourId} scanMap={scanMap} stops={stops} title={title} journey={kind === 'journey'} /> : null
-  if (capability === 'none' || !twinCalibrated(mapKey)) return { card: flat }
+  if (capability === 'none' || !twinAvailable(mapKey, model)) return { card: flat }
   if (tooSlow) return { card: <><p className="st-vt__notice st-vt-slow" role="status">{ROUTE_TWIN_TOO_SLOW_TEXT}</p>{flat}</> }
   const twin = {
-    tourId, pois, mapKey, ballot: null, locked: [], shared: false, preview: true,
+    tourId, pois, mapKey, model, ballot: null, locked: [], shared: false, preview: true,
     journey: kind === 'journey' ? stops : undefined, title,
   }
   if (openKind !== kind) return { card: <ViewerTwin {...twin} collapsed onToggle={() => setOpenKind(kind)} /> }

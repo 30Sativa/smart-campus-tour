@@ -36,7 +36,7 @@ type Props = {
  */
 export function ViewerTwinPanel({ slot, mode, tourId, snapshot, robot, ballot, locked, shared, onAskAi, onRobotScreen, viewInset }: Props) {
   if (slot === 'stage') {
-    return <ViewerTwin variant="stage" tourId={tourId} pois={snapshot.pois} mapKey={snapshot.mapKey} ballot={ballot} locked={locked}
+    return <ViewerTwin variant="stage" tourId={tourId} pois={snapshot.pois} mapKey={snapshot.mapKey} model={snapshot.model} ballot={ballot} locked={locked}
       shared={shared} onAskAi={onAskAi} robot={robot} currentPoiId={snapshot.currentPoi?.id} nextPoiId={snapshot.nextPoi?.id}
       leadPoiId={snapshot.step === 'navigating' ? snapshot.nextPoi?.id : null}
       onFrameDelta={mode.onFrameDelta} onRobotScreen={onRobotScreen} viewInset={viewInset} collapsed={false} onToggle={() => mode.setOpen(false)} closeLabel="Tắt bản đồ 3D" />

@@ -17,7 +17,9 @@ public sealed record MapVersionListItem(MapVersionView Map, MapDeploymentCheckVi
     // ADR-0076: Routes:NarrationCharsPerSecond, the pace the READY check estimates narration with.
     decimal RouteNarrationCharsPerSecond = Routes.RouteRuleSettings.DefaultNarrationCharsPerSecond,
     LatestPassedDeploymentView? LatestPassedDeployment = null,
-    IReadOnlyList<AssignedRobotView>? AssignedRobots = null)
+    IReadOnlyList<AssignedRobotView>? AssignedRobots = null,
+    // ADR-0100: the active uploaded 3D model and its fit, or null.
+    MapVersionModelView? Model = null)
 {
     public static IReadOnlyList<AssignedRobotView> AssignedTo(Guid mapVersionId, IEnumerable<Robot> assignedRobots) =>
         assignedRobots.Where(robot => robot.AssignedMapVersionId == mapVersionId).OrderBy(robot => robot.RobotCode, StringComparer.Ordinal)

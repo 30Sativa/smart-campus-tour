@@ -307,6 +307,7 @@ public sealed class EfMapVersionRepository(ApplicationDbContext dbContext) : IMa
             return null;
 
         robot.AssignedMapVersionId = newVersion.Id;
+        robot.AssignedAreaKey = newVersion.AreaKey;
         robot.MapAssignedAt = now;
         robot.MapAssignedByUserId = actorUserId;
         robot.IsDispatchEnabled = false;
@@ -319,12 +320,24 @@ public sealed class EfMapVersionRepository(ApplicationDbContext dbContext) : IMa
         var openLoadMaps = await dbContext.RobotCommands
             .Where(cmd => cmd.RobotId == robot.Id && cmd.Kind == RobotCommandKinds.LoadMap && cmd.IsOpen)
             .ToListAsync(cancellationToken);
-        foreach (var open in openLoadMaps)
-            open.CancelSuperseded(now, UncheckedMapVersionReplacer.SupersededReason);
+        if (openLoadMaps.Count > 0)
+        {
+            foreach (var open in openLoadMaps)
+                open.CancelSuperseded(now, UncheckedMapVersionReplacer.SupersededReason);
+            // Persist closure before inserting the replacement so UX_RobotCommands_OneOpenPrimary never collides.
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
 
-        var loadCommand = RobotCommand.LoadMap(
-            robot.Id, newVersion.Id, newVersion.MapKey, newVersion.FrameId, newVersion.PackageSha256, now, actorUserId);
-        dbContext.RobotCommands.Add(loadCommand);
+        var hasBlockingOpenPrimary = await dbContext.RobotCommands.AnyAsync(
+            cmd => cmd.RobotId == robot.Id && cmd.Kind != RobotCommandKinds.Cancel && cmd.Kind != RobotCommandKinds.LoadMap && cmd.IsOpen,
+            cancellationToken);
+        RobotCommand? loadCommand = null;
+        if (!hasBlockingOpenPrimary)
+        {
+            loadCommand = RobotCommand.LoadMap(
+                robot.Id, newVersion.Id, newVersion.MapKey, newVersion.FrameId, newVersion.PackageSha256, now, actorUserId);
+            dbContext.RobotCommands.Add(loadCommand);
+        }
 
         await SetMapVersionRetirementAsync(
             oldVersionId, now, actorUserId, UncheckedMapVersionReplacer.RetireReason(newVersion.VersionNumber), cancellationToken);
@@ -346,7 +359,7 @@ public sealed class EfMapVersionRepository(ApplicationDbContext dbContext) : IMa
                 toVersion = newVersion.VersionNumber,
                 oldMapVersionId = oldVersionId,
                 newMapVersionId = newVersion.Id,
-                loadCommandId = loadCommand.Id
+                loadCommandId = loadCommand?.Id
             })
         });
 

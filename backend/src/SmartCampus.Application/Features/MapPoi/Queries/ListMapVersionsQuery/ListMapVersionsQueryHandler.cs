@@ -7,7 +7,8 @@ using SmartCampus.Application.Common.Exceptions;
 namespace SmartCampus.Application.Features.MapPoi;
 
 public sealed class ListMapVersionsQueryHandler(IMapVersionRepository repository, MapPoiSettings settings, Routes.RouteRuleSettings routeRules,
-    IFleetTelemetryStore telemetryStore, FleetSyncSettings fleetSyncSettings, TimeProvider timeProvider)
+    IFleetTelemetryStore telemetryStore, FleetSyncSettings fleetSyncSettings, TimeProvider timeProvider,
+    IMapVersionModelRepository models)
     : IRequestHandler<ListMapVersionsQuery, IReadOnlyList<MapVersionListItem>>
 {
     public async Task<IReadOnlyList<MapVersionListItem>> Handle(ListMapVersionsQuery query, CancellationToken ct)
@@ -16,6 +17,7 @@ public sealed class ListMapVersionsQueryHandler(IMapVersionRepository repository
         var maps = await repository.ListMapVersionsAsync(query.AreaKey, query.Take, query.IncludeRetired, ct);
         var currentDeployments = await repository.ListLatestDeploymentChecksForPhysicalRobotsAsync(ct);
         var assignedRobots = await repository.ListAssignedPhysicalRobotsAsync(ct);
+        var activeModels = await models.ListActiveAsync(maps.Select(map => map.Id).ToArray(), ct);
         var telemetry = telemetryStore.GetLatest();
         var now = timeProvider.GetUtcNow();
         var result = new List<MapVersionListItem>(maps.Count);
@@ -31,7 +33,8 @@ public sealed class ListMapVersionsQueryHandler(IMapVersionRepository repository
                 MapRunningRobot.ForMap(map, assignedRobots, currentDeployments, telemetry, now, fleetSyncSettings),
                 routeRules.NarrationCharsPerSecond,
                 eligibility.LatestPassedDeployment is null ? null : MapPoiReadModelMapper.ToLatestPassedDeploymentView(eligibility.LatestPassedDeployment),
-                MapVersionListItem.AssignedTo(map.Id, assignedRobots)));
+                MapVersionListItem.AssignedTo(map.Id, assignedRobots),
+                activeModels.TryGetValue(map.Id, out var model) ? MapVersionModels.ToView(model) : null));
         }
         return result;
     }

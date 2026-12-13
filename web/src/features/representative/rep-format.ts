@@ -1,4 +1,4 @@
-import { ApiError } from '../../api/client'
+import { ApiError, apiServerErrorText } from '../../api/client'
 import type { RegistrationGroup, RegistrationSummary, TourState } from './api/types'
 import type { StatusTone } from '../../components/ui/status-tone'
 import { formatDate as sharedDate, formatDateTime as sharedDateTime, formatRelative as sharedRelative, formatTime as sharedTime } from '../../components/ui/date-time'
@@ -50,6 +50,8 @@ export function readRepError(error: unknown, fallback = 'Không thực hiện đ
     message: 'Hệ thống chưa phản hồi sau 15 giây. Kiểm tra kết nối hoặc thử tải lại dữ liệu.', fieldErrors: {},
   }
   if (!(error instanceof ApiError)) return { message: fallback, fieldErrors: {} }
+  const server = apiServerErrorText(error)
+  if (server) return { status: error.status, message: server, fieldErrors: {} }
   try {
     const body = JSON.parse(error.body) as {
       message?: string

@@ -273,6 +273,44 @@ export type MapVersionItem = {
   routeMinStopSeparationMeters: number
   /** ADR-0076: the reading pace (characters per second) the server's READY check estimates narration length with. */
   routeNarrationCharsPerSecond?: number
+  /** ADR-0100: the version's active 3D model and its fit, or null. Absent from an older server. */
+  model?: MapVersionModel | null
+}
+
+/** ADR-0100: one landmark pair, a point of the ROS `map` frame and the same point of the model (glTF x and z, metres). */
+export type MapModelLandmark = { mapX: number; mapY: number; modelX: number; modelZ: number }
+
+export type MapModelFitMethod = 'IDENTITY' | 'LANDMARKS'
+
+/** ADR-0100: a public .glb on Cloudinary drawn with `plan = scale·R(theta)·(x, y) + (x0, y0)`. */
+export type MapVersionModel = {
+  id: string
+  mapVersionId: string
+  url: string
+  sha256: string
+  sizeBytes: number
+  fitMethod: MapModelFitMethod
+  theta: number
+  scale: number
+  x0: number
+  y0: number
+  landmarks: MapModelLandmark[] | null
+  medianResidualMeters: number | null
+  maxResidualMeters: number | null
+  uploadedAt: string
+}
+
+/** What the backend signs for one direct upload of a model (ADR-0100 decision 3). */
+export type MapModelUploadTicket = { uploadUrl: string; fields: Record<string, string>; storedUrl: string; maxBytes: number; budgetBytes: number }
+
+export type SaveMapVersionModelInput = {
+  mapVersionId: string
+  requestId: string
+  modelUrl: string
+  sha256: string
+  sizeBytes: number
+  fitMethod: MapModelFitMethod
+  landmarks: MapModelLandmark[] | null
 }
 
 export type MapRunningRobot = { id: string; robotCode: string; displayName: string | null; readiness: RobotReadiness }
@@ -440,6 +478,14 @@ export const technicalApi = {
     apiClient<Envelope<MapVersion>>(`/api/technical/map-versions/${map.id}/retire`, { method: 'POST', json: { reason, expectedRowVersion: map.rowVersion ?? '' } }).then(response => response.data!),
   reopenMap: (map: MapVersion) =>
     apiClient<Envelope<MapVersion>>(`/api/technical/map-versions/${map.id}/reopen`, { method: 'POST', json: { expectedRowVersion: map.rowVersion ?? null } }).then(response => response.data!),
+  /** ADR-0100: signs one upload of a .glb straight to Cloudinary; 503 MAP_MODEL_UPLOAD_UNAVAILABLE without Cloudinary. */
+  getMapModelUpload: (mapVersionId: string, signal?: AbortSignal) =>
+    apiClient<Envelope<MapModelUploadTicket>>(`/api/technical/map-versions/${mapVersionId}/model-upload`, { method: 'POST', signal }).then(response => response.data!),
+  /** Attaches the uploaded (or reused) model and its fit, replacing the version's active one. */
+  saveMapVersionModel: ({ mapVersionId, ...json }: SaveMapVersionModelInput) =>
+    apiClient<Envelope<MapVersionModel>>(`/api/technical/map-versions/${mapVersionId}/model`, { method: 'POST', json }).then(response => response.data!),
+  removeMapVersionModel: (mapVersionId: string) =>
+    apiClient<Envelope<{ mapVersionId: string; removed: boolean }>>(`/api/technical/map-versions/${mapVersionId}/model`, { method: 'DELETE' }).then(response => response.data!),
   listMapAreas: () => apiClient<Envelope<MapAreaOption[]>>('/api/technical/map-areas').then(response => response.data ?? []),
   /** ADR-0097: retires every version of the area still in use, or 409 AREA_IN_USE naming the robots and Tours. */
   /** The reason is optional (ADR-0097): sent only when the technician wrote one. */

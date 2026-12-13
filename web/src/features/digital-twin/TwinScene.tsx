@@ -7,6 +7,7 @@ import { CampusModel } from './CampusModel'
 import { mapToScene } from './demo-motion'
 import { RobotModel } from './RobotModel'
 import type { Affine2D } from './map-config'
+import type { Object3D } from 'three'
 import type { CampusModelKey } from './campus-model'
 import { PATROL_POIS, PATROL_TRANSFORM, PATROL_FLOOR_Y } from './patrol-demo'
 import { mapToScenePose } from './map-config'
@@ -93,6 +94,8 @@ export type TwinLeg = { from: MapPose; to: MapPose; kind: 'visited' | 'next' }
 
 export type TwinSceneProps = {
   modelKey?: CampusModelKey
+  /** With `modelKey` `uploaded`: the map version's own model, already loaded and fitted (ADR-0100, `useTwinMap`). */
+  uploadedModel?: Object3D | null
   robots: TwinRobot[]
   route?: TwinRoute | null
   selectedStopId?: string | null
@@ -269,9 +272,9 @@ function useStaticShadows() {
   }, [get])
 }
 
-function StaticCampus({ modelKey }: { modelKey?: CampusModelKey }) {
+function StaticCampus({ modelKey, uploadedModel }: { modelKey?: CampusModelKey; uploadedModel?: Object3D | null }) {
   const bake = useStaticShadows()
-  return <CampusModel modelKey={modelKey} onLoaded={bake} />
+  return <CampusModel modelKey={modelKey} uploadedModel={uploadedModel} onLoaded={bake} />
 }
 
 /** Reports every drawn frame's delta; an idle on-demand canvas draws none, so idle time is never counted as slow. */
@@ -452,10 +455,11 @@ function AdaptiveResolution() {
   return <PerformanceMonitor bounds={() => [45, 58]} onDecline={() => setDpr(DPR_MIN)} onIncline={() => setDpr(DPR_MAX)} />
 }
 
-export function TwinScene({ robots, route, selectedStopId, overhead, showLabels, modelKey, syntheticPatrol = false, patrolPaths = [], seconds = 0, onSelectRobot, heat = {}, viewMode = 'scene', sensors = false, showCameras = false, cameraPoint = 0, onSelectCamera, tool = 'select', focus, showRoute, frameloop = 'always', onPerf, follow, trails = [], onSelectStop, stopStates, voteColumns, stopVotes, onVoteStop, countdown, onFrameDelta, onCameraInteraction, projectPoint, viewInset, lead }: TwinSceneProps) {
+export function TwinScene({ robots, route, selectedStopId, overhead, showLabels, modelKey, uploadedModel, syntheticPatrol = false, patrolPaths = [], seconds = 0, onSelectRobot, heat = {}, viewMode = 'scene', sensors = false, showCameras = false, cameraPoint = 0, onSelectCamera, tool = 'select', focus, showRoute, frameloop = 'always', onPerf, follow, trails = [], onSelectStop, stopStates, voteColumns, stopVotes, onVoteStop, countdown, onFrameDelta, onCameraInteraction, projectPoint, viewInset, lead }: TwinSceneProps) {
   // The fitted campus models (NVH tầng 6, FPT HCM tầng 1, Quán Cafe Beta) share the dark stage, the baked sun shadow and the orbit range.
   const fpt = modelKey === 'fpt-hcm-f1'
-  const beta = modelKey === 'fpt-beta'
+  // An uploaded model (ADR-0100) is framed and lit like the built FPT models: a floor at y = 0, fitted to 20 units.
+  const beta = modelKey === 'fpt-beta' || modelKey === 'uploaded'
   const campusView = modelKey === 'nvh-v3' || fpt || beta
   const viewYaw = fpt ? FPT_VIEW_YAW : beta ? BETA_VIEW_YAW : CAMPUS_VIEW_YAW
   const lookY = fpt || beta ? 0.1 : 0.6
@@ -494,9 +498,9 @@ export function TwinScene({ robots, route, selectedStopId, overhead, showLabels,
       <color attach="background" args={[campusView ? '#20313f' : '#edf2fa']} />
       {modelKey === 'nvh-v3' ? <CampusLighting /> : (fpt || beta) ? <FptLighting /> : <group><ambientLight intensity={1.5} /><directionalLight position={[5, 12, 6]} intensity={2} /></group>}
       <Grid position={[0, -0.32, 0]} rotation={[0, campusView ? viewYaw : 0, 0]} args={[26, 26]} cellSize={1} cellColor={campusView ? '#2d4353' : '#dce9fb'} sectionSize={5} sectionColor={campusView ? '#415e72' : '#b8c9e0'} fadeDistance={38} />
-      <SceneRuler enabled={tool === 'measure'}><StaticCampus modelKey={modelKey} /></SceneRuler>
+      <SceneRuler enabled={tool === 'measure'}><StaticCampus modelKey={modelKey} uploadedModel={uploadedModel} /></SceneRuler>
       {fpt && <FptDecor />}
-      {beta && <BetaDecor />}
+      {modelKey === 'fpt-beta' && <BetaDecor />}
       {syntheticPatrol && <group>
         {showCameras && onSelectCamera && <PointCameras selected={cameraPoint} onSelect={onSelectCamera} />}
         {mergeFleetRoutes(patrolPaths).map(path => <FleetPathLine key={path.id} route={path} seconds={seconds} />)}
