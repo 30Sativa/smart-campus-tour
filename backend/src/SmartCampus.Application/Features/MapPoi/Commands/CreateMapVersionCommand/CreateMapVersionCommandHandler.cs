@@ -99,10 +99,19 @@ public sealed class CreateMapVersionCommandHandler(
             ? await repository.FindMapVersionByNumberAsync(area!.AreaKey, fromVersionNumber, cancellationToken) ?? latest
             : latest;
         var origin = sourceVersion is null ? MapVersionOrigin.Upload : new MapVersionOrigin(MapVersionSources.Edited, SourceMapVersionId: sourceVersion.Id);
+        var now = timeProvider.GetUtcNow();
         var mapVersion = await MapVersionCreator.CreateAsync(repository, area!, package, extracted.CleanPackageBytes, requestHash,
-            command.ActorUserId, request.RequestId, timeProvider.GetUtcNow(), origin, "MAP_VERSION_UPLOADED",
+            command.ActorUserId, request.RequestId, now, origin, "MAP_VERSION_UPLOADED",
             cancellationToken);
-        return MapPoiReadModelMapper.ToMapView(mapVersion, areaName) with { SourceVersionNumber = sourceVersion?.VersionNumber };
+        var replacement = await UncheckedMapVersionReplacer.ApplyAsync(
+            repository, area!, mapVersion, command.ActorUserId, now, cancellationToken);
+        return MapPoiReadModelMapper.ToMapView(mapVersion, areaName) with
+        {
+            SourceVersionNumber = sourceVersion?.VersionNumber,
+            ReplacedVersionNumber = replacement?.ReplacedVersionNumber,
+            ReassignedRobotId = replacement?.RobotId,
+            ReassignedRobotCode = replacement?.RobotCode
+        };
     }
 
     private static void EnsureMatchingDimensions(MapPackageMetadata next, MapVersion prev)

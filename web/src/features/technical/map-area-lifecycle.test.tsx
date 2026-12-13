@@ -186,7 +186,7 @@ describe('Map area retire and delete', () => {
     expect(within(tang6Actions).queryByRole('button', { name: 'Ngừng sử dụng khu vực' })).not.toBeInTheDocument()
     fireEvent.click(within(tang6).getByRole('button', { name: 'Đóng bảng chi tiết' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Thao tác khác cho Tầng 6 · v2' }))
-    const entry = await screen.findByRole('menuitem', { name: 'Ngừng sử dụng khu vực' })
+    const entry = await screen.findByRole('menuitem', { name: 'Ngừng cả khu vực' })
     expect(entry).toBeDisabled()
     expect(entry).toHaveAttribute('title', mapText.areaHeldByRobot('amr_07'))
     expect(requests.some(request => request.url.pathname.endsWith('/retire'))).toBe(false)

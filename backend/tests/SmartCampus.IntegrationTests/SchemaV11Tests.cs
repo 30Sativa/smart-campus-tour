@@ -2235,7 +2235,7 @@ public sealed class SchemaV11Tests
         public string ConnectionString => settings.ConnectionString;
         private bool created;
 
-        public static async Task<TestDatabase> CreateAsync(string snapshot = "snapshot-v1.35.sql")
+        public static async Task<TestDatabase> CreateAsync(string snapshot = "snapshot-v1.36.sql")
         {
             var db = new TestDatabase();
             var watch = System.Diagnostics.Stopwatch.StartNew();

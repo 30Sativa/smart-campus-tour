@@ -302,23 +302,17 @@ export const dispatchText = {
 /** Map management (1.7, 2.8, one-way assignment 05/12). */
 export const mapText = {
   usedByRobot: (name: string | null, code: string) => name ? `Robot đang dùng: ${name} (${code})` : `Robot đang dùng: ${code}`,
-  /** A map row's next step when it is done on the Robot page: plain text, the user opens the robot there. */
-  checkOnRobotPage: 'Kiểm tra trong trang Robot',
-  robotNotReadyOnRobotPage: 'Xem lý do trong trang Robot',
   /** Area title badge when no robot is assigned to any of its versions. */
   noRobotForArea: 'Chưa có robot',
   /** An area's header once a robot holds one of its versions. */
   areaAssigned: (robotCode: string, checked: boolean) => `Đã gán · ${robotCode} · ${checked ? 'đã kiểm' : 'chưa kiểm'}`,
-  noRobotUsingMap: 'Chưa robot nào dùng phiên bản này. Gán bản đồ ở bước thiết lập của robot trong trang Robot.',
-  /** The map page links straight to the Robot page with this map version pre-selected. */
-  assignOnRobotPage: 'Gán trong trang Robot',
-  uncheckedDetail: 'Chưa qua kiểm tra triển khai nên chưa dùng được cho POI và Tour. Hình bản đồ sạch → Gán robot để kiểm. Bẩn → Tải .zip về sửa rồi Tải lên phiên bản đã sửa.',
+  noRobotUsingMap: 'Chưa robot nào dùng phiên bản này.',
+  uncheckedDetail: 'Chưa qua kiểm tra triển khai nên chưa dùng được cho POI và Tour. Hình sạch → Gán robot để kiểm. Bẩn → Tải .zip về sửa rồi Tải lên phiên bản đã sửa.',
   downloadToEdit: 'Tải .zip về sửa',
   assignToCheck: 'Gán robot để kiểm',
   uploadEditedZip: 'Tải lên phiên bản đã sửa (.zip)',
   downloadedToast: (fileName: string) => `Đã tải ${fileName}. Sửa xong, nén lại và bấm Tải lên phiên bản đã sửa.`,
-  unassignOnRobotPage: 'Gỡ gán làm trong trang Robot.',
-  areaHeldByRobot: (robot: string) => `${robot} đang giữ bản đồ của khu vực này. Gỡ gán trong trang Robot trước khi ngừng sử dụng hoặc xóa khu vực.`,
+  areaHeldByRobot: (robot: string) => `${robot} đang giữ bản đồ của khu vực này. Gỡ gán trước khi ngừng sử dụng hoặc xóa khu vực.`,
   openRobotsPage: 'Mở trang Robot',
   openRobotSetup: 'Mở thiết lập robot',
   download: 'Tải tệp bản đồ (.zip)',

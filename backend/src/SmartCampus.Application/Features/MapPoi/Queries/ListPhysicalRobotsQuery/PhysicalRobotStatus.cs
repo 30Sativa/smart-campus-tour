@@ -69,4 +69,7 @@ public sealed record PhysicalRobotStatus(
     DateTimeOffset? LastNavErrorAt = null,
     NavStartGateView? NavStartGate = null,
     // ADR-0096: which fleet_bridge runtime the robot last reported, and whether it is older than this server needs.
-    BridgeVersionView? Bridge = null);
+    BridgeVersionView? Bridge = null,
+    // Rule A2 (ADR-0099): lets the scan picker allow a robot holding an unchecked version of the chosen area.
+    string? AssignedAreaKey = null,
+    bool? AssignedMapVersionChecked = null);

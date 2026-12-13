@@ -232,7 +232,7 @@ describe('Maps & Robots UX improvements (13/12)', () => {
 
     const tbRow = screen.getByRole('listitem', { name: 'testbeata testbeata' })
     expect(tbRow).toHaveTextContent('Chưa kiểm triển khai')
-    expect(within(tbRow).getAllByRole('link', { name: 'Gán trong trang Robot' })[0]).toHaveAttribute('href', '/technical/robots?mapVersion=map-tb')
+    expect(within(tbRow).getAllByRole('button', { name: 'Gán robot' })[0]).toBeInTheDocument()
 
     const beteaRow = screen.getByRole('listitem', { name: 'Betea betea' })
     expect(beteaRow).toHaveTextContent('Dùng được để soạn POI')
@@ -243,7 +243,7 @@ describe('Maps & Robots UX improvements (13/12)', () => {
     const dialog = within(screen.getByRole('dialog', { name: 'testbeata · v2' }))
     expect(dialog.getByText(mapText.uncheckedDetail)).toBeInTheDocument()
     expect(dialog.getByRole('button', { name: 'Tải .zip về sửa' })).toBeInTheDocument()
-    expect(dialog.getByRole('link', { name: 'Gán robot để kiểm' })).toHaveAttribute('href', '/technical/robots?mapVersion=map-tb')
+    expect(dialog.getByRole('button', { name: 'Gán robot để kiểm' })).toBeInTheDocument()
     expect(dialog.getByRole('button', { name: 'Tải lên phiên bản đã sửa (.zip)' })).toBeInTheDocument()
 
     const techDetails = dialog.getByText('Kỹ thuật').closest('details')!
@@ -422,7 +422,7 @@ describe('Maps & Robots UX improvements (13/12)', () => {
     expect(screen.getByText(deploymentFormText.subtitle)).toBeInTheDocument()
     expect(screen.getByText('Khóa MiniPC đã xác thực')).toBeInTheDocument()
     expect(screen.getByText('Robot đã báo vị trí trên bản đồ này')).toBeInTheDocument()
-    expect(screen.getByText(/robot viewer/)).toBeInTheDocument()
+    expect(screen.queryByText(/robot viewer/i)).not.toBeInTheDocument()
     expect(await screen.findByTestId('deployment-robot-dot')).toBeInTheDocument()
 
     fireEvent.click(within(screen.getByText('Dẫn đường đang chạy').closest('li')!).getByRole('button', { name: 'Bật dẫn đường' }))
@@ -438,6 +438,6 @@ describe('Maps & Robots UX improvements (13/12)', () => {
     )
     const navRow = within(screen.getByText('Dẫn đường đang chạy').closest('li')!)
     expect(navRow.getByRole('button', { name: 'Bật dẫn đường' })).toBeDisabled()
-    expect(navRow.getByText('Robot mất kết nối từ 19:28')).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent('Robot mất kết nối từ 19:28 — không kiểm được')
   })
 })

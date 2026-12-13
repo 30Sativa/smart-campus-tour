@@ -38,7 +38,7 @@ function renderPage() {
 
 async function openRetireDialog(label: string) {
   fireEvent.click(await screen.findByRole('button', { name: `Xem chi tiết ${label}` }))
-  fireEvent.click(screen.getByRole('button', { name: 'Ngừng sử dụng phiên bản này' }))
+  fireEvent.click(screen.getAllByRole('button', { name: /Ngừng phiên bản v\d+/ })[0])
   return screen.findByRole('dialog', { name: `Ngừng sử dụng ${label}?` })
 }
 

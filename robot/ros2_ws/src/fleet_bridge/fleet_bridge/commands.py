@@ -55,6 +55,18 @@ class StopNavCommand:
 
 
 @dataclass(frozen=True)
+class SetInitialPoseCommand:
+    """ADR-0100: publish PoseWithCovarianceStamped to initialpose while navigation is active."""
+
+    command_id: str
+    map_key: str
+    frame_id: str
+    x: float
+    y: float
+    yaw: float
+
+
+@dataclass(frozen=True)
 class LoadMapCommand:
     """ADR-0090: instruct robot to self-download, verify and load its assigned map (or unload when map_version_id is None)."""
 
@@ -94,6 +106,7 @@ AnyCommand = (
     | StopMappingCommand
     | StartNavCommand
     | StopNavCommand
+    | SetInitialPoseCommand
 )
 
 
@@ -171,6 +184,13 @@ def parse_poll_response(body: object) -> AnyCommand | None:
         return StartNavCommand(command_id)
     if kind == 'StopNav':
         return StopNavCommand(command_id)
+    if kind == 'SetInitialPose':
+        map_key, frame_id = command.get('mapKey'), command.get('frameId')
+        if not isinstance(map_key, str) or not map_key or not isinstance(frame_id, str) or not frame_id:
+            raise ValueError('SetInitialPose needs mapKey and frameId')
+        return SetInitialPoseCommand(command_id, map_key, frame_id,
+                                     _finite(command.get('x')), _finite(command.get('y')),
+                                     _finite(command.get('yaw')))
     raw_leg_id = command.get('legId')
     leg_id = None if raw_leg_id is None else _uuid(raw_leg_id)
     if kind == 'Cancel':
@@ -180,7 +200,7 @@ def parse_poll_response(body: object) -> AnyCommand | None:
             raise ValueError('Cancel needs legId or targetCommandId')
         return CancelCommand(command_id, leg_id, target_command_id)
     if kind != 'GoTo':
-        raise ValueError('command kind is not GoTo, Cancel, LoadMap, StartMapping, StopMapping, StartNav or StopNav')
+        raise ValueError('command kind is not GoTo, Cancel, LoadMap, StartMapping, StopMapping, StartNav, StopNav or SetInitialPose')
     map_key, frame_id = command.get('mapKey'), command.get('frameId')
     if not isinstance(map_key, str) or not map_key or not isinstance(frame_id, str) or not frame_id:
         raise ValueError('GoTo needs mapKey and frameId')
@@ -249,7 +269,8 @@ class CommandExecutor:
                  nav_transition_acquire: Callable[[], None] | None = None,
                  nav_transition_release: Callable[[], None] | None = None,
                  arrived_pose_provider: Callable[[], dict[str, object] | None] | None = None,
-                 map_version_id: str | None = None):
+                 map_version_id: str | None = None,
+                 initial_pose_publisher: Callable[[SetInitialPoseCommand], tuple[str, str | None, dict[str, object] | None]] | None = None):
         # Returns the reason a GoTo must be refused right now, or None (ADR-0049, Decision 3).
         self._goto_guard = goto_guard or (lambda: None)
         self._map_loader = map_loader
@@ -262,6 +283,7 @@ class CommandExecutor:
         self._nav_transition_release = nav_transition_release
         self._arrived_pose_provider = arrived_pose_provider
         self._map_version_id = map_version_id
+        self._initial_pose_publisher = initial_pose_publisher
         self._mapping_command: MappingCommand | None = None
         self._nav_command: NavControlCommand | None = None
         self._nav_transition_ids: set[str] = set()
@@ -326,8 +348,23 @@ class CommandExecutor:
                 self._handle_mapping(command, stream_id)
             elif isinstance(command, (StartNavCommand, StopNavCommand)):
                 self._handle_nav_control(command, stream_id)
+            elif isinstance(command, SetInitialPoseCommand):
+                self._handle_set_initial_pose(command, stream_id)
             else:
                 self._handle_goto(command, stream_id)
+
+    def _handle_set_initial_pose(self, command: SetInitialPoseCommand, stream_id: str) -> None:
+        if (self._active is not None or self._mapping_busy() or self._nav_command is not None
+                or len(self._results) >= self._max_results):
+            self._add(build_result(command.command_id, None, stream_id, self._now(), 'REJECTED', None, 'BUSY'))
+            return
+        if self._initial_pose_publisher is None:
+            self._add(build_result(command.command_id, None, stream_id, self._now(), 'REJECTED', None,
+                                   'INITIAL_POSE_UNSUPPORTED'))
+            return
+        self._add(build_result(command.command_id, None, stream_id, self._now(), 'ACCEPTED'))
+        outcome, reason, payload = self._initial_pose_publisher(command)
+        self._add(build_result(command.command_id, None, stream_id, self._now(), 'TERMINAL', outcome, reason, payload))
 
     def _mapping_busy(self) -> bool:
         return self._mapping_command is not None or self._mapping_active()

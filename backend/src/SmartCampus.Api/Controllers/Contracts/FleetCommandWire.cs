@@ -16,6 +16,8 @@ public static class FleetCommandWire
         RobotCommandKinds.StopMapping => new FleetStopMappingCommand(command.Id, command.Kind, mapping!.MappingSessionId, mapping.AreaKey,
             mapping.Discard, command.IssuedAt),
         RobotCommandKinds.StartNav or RobotCommandKinds.StopNav => new FleetNavCommand(command.Id, command.Kind, command.IssuedAt),
+        RobotCommandKinds.SetInitialPose => new FleetSetInitialPoseCommand(command.Id, command.Kind, command.MapKey!, command.FrameId!,
+            (double)command.X!.Value, (double)command.Y!.Value, (double)command.Yaw!.Value, command.IssuedAt),
         RobotCommandKinds.GoTo => new FleetGoToCommand(command.Id, command.Kind, command.LegId, command.MapKey!, command.FrameId!, (double)command.X!.Value,
             (double)command.Y!.Value, (double)command.Yaw!.Value, command.RouteRevisionStopId, command.IssuedAt, command.AcceptBy!.Value),
         RobotCommandKinds.LoadMap => new FleetLoadMapCommand(command.Id, command.Kind, command.MapVersionId, command.MapKey, command.FrameId,

@@ -320,7 +320,7 @@ describe('Technical Staff API integration', () => {
     renderPage(<TechnicalMapsPage />)
     fireEvent.click(await screen.findByRole('button', { name: 'Xem chi tiết Library · v1' }))
     const detail = within(await screen.findByRole('dialog', { name: 'Library · v1' }))
-    expect(detail.getByText('Chưa robot nào dùng phiên bản này. Gán bản đồ ở bước thiết lập của robot trong trang Robot.')).toBeInTheDocument()
+    expect(detail.getByText('Chưa robot nào dùng phiên bản này.')).toBeInTheDocument()
     expect(detail.getByRole('link', { name: 'Mở trang Robot' })).toHaveAttribute('href', '/technical/robots?mapVersion=map-v1')
     expect(detail.queryByRole('button', { name: 'Gán cho robot…' })).not.toBeInTheDocument()
   })
@@ -392,7 +392,7 @@ describe('Technical Staff API integration', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Thêm bản đồ' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Thao tác khác cho Library · v1' }))
-    fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Tải phiên bản mới' }))
+    fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Tải lên phiên bản đã sửa' }))
     const panel = within(screen.getByRole('dialog', { name: 'Tải phiên bản mới' }))
     const fileInput = panel.getByLabelText('Tệp bản đồ (.zip)') as HTMLInputElement
     const file = new File(['zip'], 'new-map.zip', { type: 'application/zip' })
@@ -408,7 +408,7 @@ describe('Technical Staff API integration', () => {
     expect(form.get('areaName')).toBe('Library')
     expect(form.get('requestId')).toBeTruthy()
     expect(useToastStore.getState().toasts.at(-1)?.title).toBe('Đã lưu Library · v2')
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Tải phiên bản mới' })).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Tải lên phiên bản đã sửa' })).not.toBeInTheDocument())
   })
 
   it('shows area lookup errors and retries the complete catalog', async () => {
@@ -422,7 +422,7 @@ describe('Technical Staff API integration', () => {
     failMapAreaLookup = false
     fireEvent.click(panel.getByRole('button', { name: 'Tải lại danh sách khu vực' }))
     await waitFor(() => expect(panel.queryByText('Area lookup unavailable.')).not.toBeInTheDocument())
-    fireEvent.change(panel.getByLabelText('Tên khu vực'), { target: { value: 'Library' } })
+    fireEvent.change(panel.getByLabelText('Khu vực'), { target: { value: 'Library' } })
     expect(await panel.findByRole('alert')).toHaveTextContent('Đã có khu vực tên Library (library).')
   })
 

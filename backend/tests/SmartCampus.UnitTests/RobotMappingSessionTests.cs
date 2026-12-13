@@ -830,6 +830,10 @@ public sealed class RobotMappingSessionTests
             nameof(IMapVersionRepository.AddAuditLog) => null,
             nameof(IMapVersionRepository.FindMapUploadRequestAsync) => Task.FromResult(Versions
                 .SingleOrDefault(v => v.UploadedByUserId == (Guid)args[0]! && v.UploadRequestId == (Guid)args[1]!)),
+            nameof(IMapVersionRepository.FlushAsync) => Task.CompletedTask,
+            nameof(IMapVersionRepository.HasPassedDeploymentCheckAsync) => Task.FromResult(false),
+            nameof(IMapVersionRepository.TryReplaceUncheckedAssignedInAreaAsync) => Task.FromResult<MapVersionReplacementInfo?>(null),
+            nameof(IMapVersionRepository.ReplaceUncheckedVersionForRobotAsync) => Task.FromResult<MapVersionReplacementInfo?>(null),
             _ => throw new NotSupportedException(method.Name)
         };
 

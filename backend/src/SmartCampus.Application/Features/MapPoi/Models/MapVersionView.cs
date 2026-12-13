@@ -14,7 +14,9 @@ public sealed record MapVersionView(
     // ADR-0092: UPLOAD | ROBOT_SCAN | EDITED; the scan robot and times only for ROBOT_SCAN, the source version only for EDITED.
     string Source = MapVersionSources.Upload, Guid? SourceMapVersionId = null, int? SourceVersionNumber = null,
     Guid? ScannedByRobotId = null, string? ScannedByRobotCode = null, DateTimeOffset? ScanStartedAt = null,
-    DateTimeOffset? ScanEndedAt = null);
+    DateTimeOffset? ScanEndedAt = null,
+    // Rule A1 (ADR-0099): populated when this new version replaced an unchecked version and auto-reassigned its robot.
+    int? ReplacedVersionNumber = null, Guid? ReassignedRobotId = null, string? ReassignedRobotCode = null);
 
 /// <summary>Stored values of MapVersions.Source (ADR-0092).</summary>
 public static class MapVersionSources
