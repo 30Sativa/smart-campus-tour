@@ -1,4 +1,4 @@
--- SQLCMD input: SchemaHash is the current v1.36 snapshot hash; prior hashes are used only for controlled upgrades.
+-- SQLCMD input: SchemaHash is the current v1.37 snapshot hash; prior hashes are used only for controlled upgrades.
 -- Upgrade paths preserve the original bootstrap hash and advance only CampusTourSchemaVersion.
 SET NOCOUNT ON;
 DECLARE @hash nvarchar(64) = (
@@ -13,6 +13,7 @@ DECLARE @v18 nvarchar(64) = N'$(SchemaHashV18)';
 DECLARE @v110 nvarchar(64) = N'$(SchemaHashV110)';
 DECLARE @v111 nvarchar(64) = N'$(SchemaHashV111)';
 DECLARE @v112 nvarchar(64) = N'$(SchemaHashV112)';
+DECLARE @v136 nvarchar(64) = N'$(SchemaHashV136)';
 DECLARE @v135 nvarchar(64) = N'$(SchemaHashV135)';
 DECLARE @v134 nvarchar(64) = N'$(SchemaHashV134)';
 DECLARE @v133 nvarchar(64) = N'$(SchemaHashV133)';
@@ -85,6 +86,7 @@ DECLARE @knownPriorHash bit = CASE WHEN @hash IN (
     @v115,
     @v116,
     @v117,
+    @v136,
     @v135,
     @v134,
     @v133,
@@ -431,6 +433,22 @@ DECLARE @v135ObjectsPresent bit = CASE WHEN
 
 DECLARE @v136ObjectsPresent bit = CASE WHEN
     @v135ObjectsPresent = 1 AND
+    COL_LENGTH(N'dbo.MappingSessions', N'ReassignRobotAfterSave') IS NOT NULL AND
+    COL_LENGTH(N'dbo.MappingSessions', N'ReplacedMapVersionId') IS NOT NULL AND
+    EXISTS (SELECT 1 FROM sys.foreign_keys WHERE parent_object_id=OBJECT_ID(N'dbo.MappingSessions')
+        AND name=N'FK_MappingSessions_ReplacedMapVersionId' AND is_disabled=0 AND is_not_trusted=0) AND
+    EXISTS (SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'dbo.RobotCommands')
+        AND name=N'CK_RobotCommands_Kind' AND is_disabled=0 AND is_not_trusted=0) AND
+    EXISTS (SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'dbo.RobotCommands')
+        AND name=N'CK_RobotCommands_Target' AND is_disabled=0 AND is_not_trusted=0) AND
+    EXISTS (SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'dbo.RobotCommands')
+        AND name=N'CK_RobotCommands_IsOpen' AND is_disabled=0 AND is_not_trusted=0) AND
+    EXISTS (SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'dbo.RobotCommands')
+        AND name=N'CK_RobotCommands_Delivery' AND is_disabled=0 AND is_not_trusted=0)
+    THEN 1 ELSE 0 END;
+
+DECLARE @v137ObjectsPresent bit = CASE WHEN
+    @v136ObjectsPresent = 1 AND
     OBJECT_ID(N'dbo.MapVersionModels', N'U') IS NOT NULL AND
     (SELECT COUNT(*) FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'dbo.MapVersionModels')
         AND name IN (N'CK_MapVersionModels_Url', N'CK_MapVersionModels_Size', N'CK_MapVersionModels_Fit', N'CK_MapVersionModels_Removed')
@@ -439,8 +457,12 @@ DECLARE @v136ObjectsPresent bit = CASE WHEN
         AND name=N'UX_MapVersionModels_ActiveVersion' AND has_filter=1 AND is_unique=1)
     THEN 1 ELSE 0 END;
 
-IF @schemaVersion = N'1.36' AND @v136ObjectsPresent = 1 AND (@hash = @current OR @knownPriorHash = 1)
+IF @schemaVersion = N'1.37' AND @v137ObjectsPresent = 1 AND (@hash = @current OR @knownPriorHash = 1)
     SELECT 'READY';
+ELSE IF @schemaVersion = N'1.37'
+    THROW 51001, 'Database schema version marker is 1.37 but the snapshot marker or required structure is invalid; inspect and repair from a verified backup.', 1;
+ELSE IF @schemaVersion = N'1.36' AND @v136ObjectsPresent = 1 AND (@hash = @v136 OR @knownPriorHash = 1)
+    SELECT 'UPGRADE_REQUIRED';
 ELSE IF @schemaVersion = N'1.36'
     THROW 51001, 'Database schema version marker is 1.36 but the snapshot marker or required structure is invalid; inspect and repair from a verified backup.', 1;
 ELSE IF @schemaVersion = N'1.35' AND @v135ObjectsPresent = 1 AND (@hash = @v135 OR @knownPriorHash = 1)

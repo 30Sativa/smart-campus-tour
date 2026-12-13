@@ -186,11 +186,30 @@ class FleetBridgeNode(Node):
         from lifecycle_msgs.srv import GetState
         from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 
+        from .initial_pose import InitialPoseExecutor
         from .nav_control import NavLifecycleController, RobotScriptNavLauncher
 
         latched = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
                              durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self.create_subscription(PoseWithCovarianceStamped, 'amcl_pose', self._on_amcl_pose, latched)
+        # Relative topic 'initialpose' resolves under the robot namespace, matching AMCL and initialpose_guard.
+        self._initial_pose_pub = self.create_publisher(PoseWithCovarianceStamped, 'initialpose', 10)
+
+        def publish_initial_pose(data: dict[str, object]) -> None:
+            msg = PoseWithCovarianceStamped()
+            msg.header.stamp = self.get_clock().now().to_msg()
+            msg.header.frame_id = str(data['frame_id'])
+            msg.pose.pose.position.x = float(data['x'])
+            msg.pose.pose.position.y = float(data['y'])
+            msg.pose.pose.position.z = float(data['z'])
+            msg.pose.pose.orientation.x = float(data['qx'])
+            msg.pose.pose.orientation.y = float(data['qy'])
+            msg.pose.pose.orientation.z = float(data['qz'])
+            msg.pose.pose.orientation.w = float(data['qw'])
+            msg.pose.covariance = [float(v) for v in data['covariance']]
+            self._initial_pose_pub.publish(msg)
+
+        self._initial_pose_executor = InitialPoseExecutor(publish_initial_pose, on_log=self.get_logger().warning)
         self._nav_launcher = RobotScriptNavLauncher(on_log=self.get_logger().warning)
         self._bt_state_client = self.create_client(GetState, 'bt_navigator/get_state')
         self._amcl_state_client = self.create_client(GetState, 'amcl/get_state')
@@ -265,7 +284,8 @@ class FleetBridgeNode(Node):
             nav_transition_acquire=self._nav_launcher.acquire_transition_lock,
             nav_transition_release=self._nav_launcher.release_transition_lock,
             arrived_pose_provider=self._arrived_pose,
-            map_version_id=self._map_version_id)
+            map_version_id=self._map_version_id,
+            initial_pose_publisher=self._initial_pose_executor.execute)
         if path is not None:
             self._commands, self._command_worker = path
             # Imported only here: the telemetry-only bridge publishes nothing.
@@ -303,7 +323,8 @@ class FleetBridgeNode(Node):
                 nav_transition_acquire=self._nav_launcher.acquire_transition_lock,
                 nav_transition_release=self._nav_launcher.release_transition_lock,
                 arrived_pose_provider=self._arrived_pose,
-                map_version_id=self._map_version_id)
+                map_version_id=self._map_version_id,
+                initial_pose_publisher=self._initial_pose_executor.execute)
             self._command_worker = FleetCommandWorker(
                 CommandWorkerConfig(float(self.get_parameter('command_poll_period_sec').value), retry_max_sec, 0.0),
                 self._commands, cmd_transport, lambda: report_state.stream_id, self.get_logger().warning)

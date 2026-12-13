@@ -1,0 +1,129 @@
+import json
+import math
+import unittest
+from datetime import datetime, timezone
+from pathlib import Path
+
+from fleet_bridge.commands import (
+    CommandExecutor,
+    GoToCommand,
+    SetInitialPoseCommand,
+    parse_poll_response,
+)
+from fleet_bridge.initial_pose import (
+    RVIZ_XY_VARIANCE,
+    RVIZ_YAW_VARIANCE,
+    InitialPoseExecutor,
+    build_initial_pose_data,
+)
+
+FIXTURES = Path(__file__).resolve().parent / 'fixtures/fleet-commands'
+NOW = datetime(2026, 12, 13, 8, 0, 5, tzinfo=timezone.utc)
+STREAM = '5b0f7d0e-2a51-4c55-9f43-7d3a6c1e9b10'
+
+
+class _FakeNavigator:
+    def send_goal(self, x, y, yaw, frame_id, on_response, on_result):
+        pass
+
+    def cancel(self):
+        pass
+
+
+def _drain(executor):
+    out = []
+    while (item := executor.next_result()) is not None:
+        out.append(json.loads(item.body))
+        executor.acknowledge(item)
+    return out
+
+
+class InitialPoseTests(unittest.TestCase):
+    def test_parse_poll_response_matches_shared_fixture(self):
+        body = json.loads((FIXTURES / 'poll-response-setinitialpose.json').read_text(encoding='utf-8'))
+        cmd = parse_poll_response(body)
+        self.assertIsInstance(cmd, SetInitialPoseCommand)
+        self.assertEqual(cmd.command_id, '90000000-0000-4000-8000-000000000001')
+        self.assertEqual(cmd.map_key, 'room-a-v1')
+        self.assertEqual(cmd.frame_id, 'map')
+        self.assertAlmostEqual(cmd.x, 1.25)
+        self.assertAlmostEqual(cmd.y, -0.5)
+        self.assertAlmostEqual(cmd.yaw, 1.570796)
+
+    def test_build_initial_pose_data_uses_map_frame_and_rviz_covariance(self):
+        yaw = math.pi / 2.0
+        data = build_initial_pose_data(1.25, -0.5, yaw, frame_id='map')
+        self.assertEqual(data['frame_id'], 'map')
+        self.assertAlmostEqual(data['x'], 1.25)
+        self.assertAlmostEqual(data['y'], -0.5)
+        self.assertEqual(data['z'], 0.0)
+        self.assertEqual(data['qx'], 0.0)
+        self.assertEqual(data['qy'], 0.0)
+        self.assertAlmostEqual(data['qz'], math.sin(yaw / 2.0))
+        self.assertAlmostEqual(data['qw'], math.cos(yaw / 2.0))
+        cov = data['covariance']
+        self.assertEqual(len(cov), 36)
+        self.assertEqual(cov[0], RVIZ_XY_VARIANCE)
+        self.assertEqual(cov[7], RVIZ_XY_VARIANCE)
+        self.assertEqual(cov[35], RVIZ_YAW_VARIANCE)
+        for idx, value in enumerate(cov):
+            if idx not in (0, 7, 35):
+                self.assertEqual(value, 0.0)
+
+    def test_executor_publishes_and_reports_accepted_then_arrived(self):
+        published = []
+        pose_exec = InitialPoseExecutor(lambda data: published.append(data))
+        executor = CommandExecutor(
+            'room-a-v1',
+            'map',
+            _FakeNavigator(),
+            wall_clock=lambda: NOW,
+            initial_pose_publisher=pose_exec.execute,
+        )
+        cmd = SetInitialPoseCommand(
+            '90000000-0000-4000-8000-000000000001', 'room-a-v1', 'map', 2.0, 3.0, 0.0
+        )
+        executor.handle(cmd, STREAM)
+        res = _drain(executor)
+        self.assertEqual([r['phase'] for r in res], ['ACCEPTED', 'TERMINAL'])
+        self.assertEqual(res[1]['outcome'], 'ARRIVED')
+        self.assertIsNone(res[1]['reason'])
+        self.assertEqual(len(published), 1)
+        self.assertEqual(published[0]['frame_id'], 'map')
+        self.assertEqual(published[0]['covariance'][0], 0.25)
+        self.assertEqual(published[0]['covariance'][7], 0.25)
+        self.assertEqual(published[0]['covariance'][35], 0.068)
+
+    def test_executor_rejects_set_initial_pose_when_busy_with_goto(self):
+        published = []
+        pose_exec = InitialPoseExecutor(lambda data: published.append(data))
+        executor = CommandExecutor(
+            'room-a-v1',
+            'map',
+            _FakeNavigator(),
+            wall_clock=lambda: NOW,
+            initial_pose_publisher=pose_exec.execute,
+        )
+        goto_cmd = GoToCommand(
+            '0d6c2f4a-8f0e-4b8c-9a51-2c7e4f1a3b01',
+            '7a3e9c12-4b6d-4f1e-8c2a-9d0b1e2f3a41',
+            'room-a-v1',
+            'map',
+            1.0,
+            2.0,
+            0.0,
+            datetime(2026, 12, 13, 8, 1, 0, tzinfo=timezone.utc),
+        )
+        executor.handle(goto_cmd, STREAM)
+        cmd = SetInitialPoseCommand(
+            '90000000-0000-4000-8000-000000000002', 'room-a-v1', 'map', 2.0, 3.0, 0.0
+        )
+        executor.handle(cmd, STREAM)
+        res = _drain(executor)
+        self.assertEqual(res[0]['phase'], 'REJECTED')
+        self.assertEqual(res[0]['reason'], 'BUSY')
+        self.assertEqual(published, [])
+
+
+if __name__ == '__main__':
+    unittest.main()

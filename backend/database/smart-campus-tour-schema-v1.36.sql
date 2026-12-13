@@ -1114,7 +1114,7 @@ CREATE TABLE dbo.RobotCommands
     CONSTRAINT CK_RobotCommands_PurposeTour CHECK
         ((Purpose = 'TOUR' AND TourId IS NOT NULL AND LegId IS NOT NULL AND LegKind IS NOT NULL)
          OR (Purpose <> 'TOUR' AND TourId IS NULL AND LegId IS NULL AND LegKind IS NULL)),
-    CONSTRAINT CK_RobotCommands_Kind CHECK (Kind IN ('GoTo','Cancel','LoadMap','StartMapping','StopMapping','StartNav','StopNav')),
+    CONSTRAINT CK_RobotCommands_Kind CHECK (Kind IN ('GoTo','Cancel','LoadMap','StartMapping','StopMapping','StartNav','StopNav','SetInitialPose')),
     CONSTRAINT CK_RobotCommands_LegKind CHECK (LegKind IS NULL OR LegKind IN ('TO_POI','TO_END')),
     CONSTRAINT CK_RobotCommands_State CHECK (State IN ('PENDING','DELIVERED','ACCEPTED','ARRIVED','FAILED','CANCELLED','REJECTED','EXPIRED','UNKNOWN','RECONCILED')),
     CONSTRAINT CK_RobotCommands_CancelState CHECK (Kind <> 'Cancel' OR State IN ('PENDING','DELIVERED','ACCEPTED','REJECTED','EXPIRED','UNKNOWN')),
@@ -1134,21 +1134,24 @@ CREATE TABLE dbo.RobotCommands
             AND MapKey IS NULL AND FrameId IS NULL AND X IS NULL AND Y IS NULL AND Yaw IS NULL AND AcceptBy IS NULL)
          OR (Kind IN ('StartNav','StopNav') AND Purpose = 'NAV' AND MappingSessionId IS NULL
             AND TargetCommandId IS NULL AND RouteRevisionStopId IS NULL AND MapVersionId IS NULL AND PackageSha256 IS NULL
-            AND MapKey IS NULL AND FrameId IS NULL AND X IS NULL AND Y IS NULL AND Yaw IS NULL AND AcceptBy IS NULL)),
+            AND MapKey IS NULL AND FrameId IS NULL AND X IS NULL AND Y IS NULL AND Yaw IS NULL AND AcceptBy IS NULL)
+         OR (Kind = 'SetInitialPose' AND Purpose = 'NAV' AND MappingSessionId IS NULL
+            AND TargetCommandId IS NULL AND RouteRevisionStopId IS NULL AND MapVersionId IS NULL AND PackageSha256 IS NULL
+            AND MapKey IS NOT NULL AND FrameId IS NOT NULL AND X IS NOT NULL AND Y IS NOT NULL AND Yaw IS NOT NULL AND AcceptBy IS NULL)),
     CONSTRAINT CK_RobotCommands_Stop CHECK
         (Kind <> 'GoTo' OR Purpose <> 'TOUR' OR (LegKind = 'TO_POI' AND RouteRevisionStopId IS NOT NULL) OR (LegKind = 'TO_END' AND RouteRevisionStopId IS NULL)),
     CONSTRAINT CK_RobotCommands_AcceptBy CHECK (AcceptBy IS NULL OR AcceptBy > IssuedAt),
     CONSTRAINT CK_RobotCommands_IsOpen CHECK (IsOpen = CASE
         WHEN Kind = 'GoTo' AND State IN ('PENDING','DELIVERED','ACCEPTED','UNKNOWN') THEN 1
         WHEN Kind = 'Cancel' AND State IN ('PENDING','DELIVERED','ACCEPTED') THEN 1
-        WHEN Kind IN ('LoadMap','StartMapping','StopMapping','StartNav','StopNav') AND State IN ('PENDING','DELIVERED','ACCEPTED') THEN 1
+        WHEN Kind IN ('LoadMap','StartMapping','StopMapping','StartNav','StopNav','SetInitialPose') AND State IN ('PENDING','DELIVERED','ACCEPTED') THEN 1
         ELSE 0 END),
     CONSTRAINT CK_RobotCommands_Outcome CHECK
         ((State IN ('ARRIVED','FAILED','CANCELLED') AND Outcome IS NOT NULL AND Outcome = State)
          OR (State NOT IN ('ARRIVED','FAILED','CANCELLED') AND Outcome IS NULL)),
     CONSTRAINT CK_RobotCommands_Delivery CHECK
         ((State IN ('PENDING','EXPIRED') AND DeliveredStreamId IS NULL AND DeliveredAt IS NULL)
-         OR (Kind IN ('LoadMap','StartMapping','StopMapping','StartNav','StopNav') AND State = 'CANCELLED' AND ((DeliveredStreamId IS NULL AND DeliveredAt IS NULL) OR (DeliveredStreamId IS NOT NULL AND DeliveredAt IS NOT NULL)))
+         OR (Kind IN ('LoadMap','StartMapping','StopMapping','StartNav','StopNav','SetInitialPose') AND State = 'CANCELLED' AND ((DeliveredStreamId IS NULL AND DeliveredAt IS NULL) OR (DeliveredStreamId IS NOT NULL AND DeliveredAt IS NOT NULL)))
          OR (State NOT IN ('PENDING','EXPIRED') AND DeliveredStreamId IS NOT NULL AND DeliveredAt IS NOT NULL)),
     CONSTRAINT CK_RobotCommands_Accepted CHECK
         ((State = 'ACCEPTED' AND AcceptedAt IS NOT NULL)
@@ -1509,6 +1512,8 @@ CREATE TABLE dbo.MappingSessions
     StopCommandId            UNIQUEIDENTIFIER          NULL,     -- FK tới RobotCommands.Id; lệnh StopMapping lưu gói (không phải lệnh hủy discard).
     LastPreviewAt            DATETIMEOFFSET(3)         NULL,     -- Lần gần nhất server nhận khung xem trước (ghi thưa); khung ảnh chỉ ở bộ nhớ.
     FirstPreviewAt           DATETIMEOFFSET(3)         NULL,     -- v1.31: giờ server nhận khung xem trước đầu tiên được chấp nhận; ghi một lần, NULL với phiên cũ hơn v1.31.
+    ReassignRobotAfterSave   BIT                       NOT NULL CONSTRAINT DF_MappingSessions_ReassignRobotAfterSave DEFAULT (0), -- v1.36: tự gán lại robot sau khi quét lại bản chưa kiểm.
+    ReplacedMapVersionId     UNIQUEIDENTIFIER          NULL,     -- v1.36: FK tới MapVersions.Id; phiên bản chưa kiểm bị gỡ gán lúc bắt đầu quét lại.
     RowVersion               ROWVERSION                NOT NULL, -- Token đồng thời do SQL Server tự đổi khi ghi.
 
     CONSTRAINT PK_MappingSessions PRIMARY KEY (Id),
@@ -1516,6 +1521,7 @@ CREATE TABLE dbo.MappingSessions
     CONSTRAINT FK_MappingSessions_AreaKey FOREIGN KEY (AreaKey) REFERENCES dbo.MapAreas(AreaKey),
     CONSTRAINT FK_MappingSessions_StartedByUserId FOREIGN KEY (StartedByUserId) REFERENCES dbo.Users(Id),
     CONSTRAINT FK_MappingSessions_ResultMapVersionId FOREIGN KEY (ResultMapVersionId) REFERENCES dbo.MapVersions(Id),
+    CONSTRAINT FK_MappingSessions_ReplacedMapVersionId FOREIGN KEY (ReplacedMapVersionId) REFERENCES dbo.MapVersions(Id),
     CONSTRAINT FK_MappingSessions_StartCommandId FOREIGN KEY (StartCommandId) REFERENCES dbo.RobotCommands(Id),
     CONSTRAINT FK_MappingSessions_StopCommandId FOREIGN KEY (StopCommandId) REFERENCES dbo.RobotCommands(Id),
     CONSTRAINT UQ_MappingSessions_StarterRequest UNIQUE (StartedByUserId, RequestId),
@@ -1679,46 +1685,4 @@ CREATE TABLE dbo.RobotLegEvidence
 );
 GO
 CREATE INDEX IX_RobotLegEvidence_MapLeg ON dbo.RobotLegEvidence(MapVersionId, FromNode, ToNode);
-GO
-
--- v1.36 (ADR-0100): mô hình 3D tải lên cho một phiên bản bản đồ, file .glb trên Cloudinary.
--- Mỗi phiên bản có tối đa một mô hình đang dùng (RemovedAt IS NULL); thay hoặc gỡ chỉ đánh dấu RemovedAt, giữ dòng cũ để đối chiếu.
--- Khớp: plan = Scale·R(Theta)·(x, y) + (X0, Y0), mét bản đồ sang mét mặt bằng mô hình (glTF x, −z).
-CREATE TABLE dbo.MapVersionModels
-(
-    Id                       UNIQUEIDENTIFIER          NOT NULL,
-    MapVersionId             UNIQUEIDENTIFIER          NOT NULL, -- FK tới MapVersions.Id.
-    ModelUrl                 NVARCHAR(500)             NOT NULL, -- URL Cloudinary của file .glb.
-    ModelSha256              BINARY(32)                NOT NULL, -- SHA-256 trình duyệt tính trước khi tải.
-    SizeBytes                INT                       NOT NULL,
-    FitMethod                VARCHAR(20)               NOT NULL, -- IDENTITY | LANDMARKS.
-    Theta                    FLOAT                     NOT NULL, -- Góc quay, radian.
-    Scale                    FLOAT                     NOT NULL,
-    X0                       FLOAT                     NOT NULL,
-    Y0                       FLOAT                     NOT NULL,
-    LandmarksJson            NVARCHAR(4000)            NULL,     -- Chỉ LANDMARKS: các cặp điểm đã dùng để khớp.
-    MedianResidualMeters     FLOAT                     NULL,     -- Chỉ LANDMARKS: sai lệch trung vị sau khớp.
-    MaxResidualMeters        FLOAT                     NULL,     -- Chỉ LANDMARKS: sai lệch lớn nhất sau khớp.
-    UploadedByUserId         UNIQUEIDENTIFIER          NOT NULL,
-    UploadRequestId          UNIQUEIDENTIFIER          NOT NULL,
-    UploadedAt               DATETIMEOFFSET(3)         NOT NULL,
-    RemovedAt                DATETIMEOFFSET(3)         NULL,     -- Lúc bị thay hoặc gỡ, UTC.
-    RemovedByUserId          UNIQUEIDENTIFIER          NULL,
-
-    CONSTRAINT PK_MapVersionModels PRIMARY KEY (Id),
-    CONSTRAINT FK_MapVersionModels_MapVersionId FOREIGN KEY (MapVersionId) REFERENCES dbo.MapVersions(Id),
-    CONSTRAINT FK_MapVersionModels_UploadedByUserId FOREIGN KEY (UploadedByUserId) REFERENCES dbo.Users(Id),
-    CONSTRAINT FK_MapVersionModels_RemovedByUserId FOREIGN KEY (RemovedByUserId) REFERENCES dbo.Users(Id),
-    CONSTRAINT UQ_MapVersionModels_UploaderRequest UNIQUE (UploadedByUserId, UploadRequestId),
-    CONSTRAINT CK_MapVersionModels_Url CHECK (ModelUrl LIKE N'https://%'),
-    CONSTRAINT CK_MapVersionModels_Size CHECK (SizeBytes BETWEEN 1 AND 10485760),
-    CONSTRAINT CK_MapVersionModels_Fit CHECK (Scale > 0 AND
-        ((FitMethod = 'IDENTITY' AND LandmarksJson IS NULL AND MedianResidualMeters IS NULL AND MaxResidualMeters IS NULL)
-         OR (FitMethod = 'LANDMARKS' AND LandmarksJson IS NOT NULL AND ISJSON(LandmarksJson) = 1
-             AND MedianResidualMeters >= 0 AND MaxResidualMeters >= MedianResidualMeters))),
-    CONSTRAINT CK_MapVersionModels_Removed CHECK
-        ((RemovedAt IS NULL AND RemovedByUserId IS NULL) OR (RemovedAt IS NOT NULL AND RemovedByUserId IS NOT NULL))
-);
-GO
-CREATE UNIQUE INDEX UX_MapVersionModels_ActiveVersion ON dbo.MapVersionModels(MapVersionId) WHERE RemovedAt IS NULL;
 GO

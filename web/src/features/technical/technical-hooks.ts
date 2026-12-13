@@ -252,10 +252,18 @@ function useTechnicalMutation<T, R>(run: (input: T) => Promise<R>, invalidate: r
 
 export function useUploadMap() {
   const duplicates = useDuplicateAreaNames()
-  return useTechnicalMutation(technicalApi.uploadMap, keys.maps, (input, map) => ({
-    title: `Đã lưu ${map ? mapShortLabel(map, duplicates) : input.package.name}`,
-    detail: 'Đã lưu phiên bản bản đồ (chưa kiểm). Gán cho robot và kiểm triển khai trước khi dùng.',
-  }), [['technical', 'map-areas']])
+  return useTechnicalMutation(technicalApi.uploadMap, keys.maps, (input, map) => {
+    if (map?.replacedVersionNumber != null && map?.reassignedRobotCode) {
+      return {
+        tone: 'info',
+        title: `v${map.versionNumber} đã thay v${map.replacedVersionNumber} (chưa kiểm). ${map.reassignedRobotCode} đang nạp v${map.versionNumber}.`,
+      }
+    }
+    return {
+      title: `Đã lưu ${map ? mapShortLabel(map, duplicates) : input.package.name}`,
+      detail: 'Đã lưu phiên bản bản đồ (chưa kiểm triển khai). Gán cho robot và kiểm triển khai trước khi dùng.',
+    }
+  }, [['technical', 'map-areas'], keys.physicalRobots])
 }
 
 /** ADR-0100: the version's 3D model and its fit; the Student view draws it from the next read. */
@@ -465,6 +473,17 @@ export function useSetRobotNav() {
       return refresh()
     },
     onError: () => refresh(),
+  })
+}
+
+export function useSetRobotInitialPose() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, x, y, yawDeg }: { id: string; robotCode: string; x: number; y: number; yawDeg: number }) =>
+      technicalApi.setRobotInitialPose(id, { x, y, yawDeg }),
+    onSuccess: () => Promise.all([
+      client.invalidateQueries({ queryKey: keys.physicalRobots }),
+    ]),
   })
 }
 

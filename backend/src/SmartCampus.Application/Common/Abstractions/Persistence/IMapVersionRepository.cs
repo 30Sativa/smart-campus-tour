@@ -51,4 +51,29 @@ public interface IMapVersionRepository
     void Add(MapVersion mapVersion);
     void Add(MapDeploymentCheck deploymentCheck);
     void AddAuditLog(AuditLog auditLog);
+
+    /// <summary>Flushes tracked changes inside the active transaction without committing it (needed before FK/LoadMap references to a new MapVersion).</summary>
+    Task FlushAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    /// <summary>True when <paramref name="mapVersionId"/> has at least one PASS deployment check (LocalizationPassed &amp;&amp; DisplayPassed).</summary>
+    Task<bool> HasPassedDeploymentCheckAsync(Guid mapVersionId, CancellationToken cancellationToken) => Task.FromResult(false);
+
+    /// <summary>
+    /// Rule A1: if <paramref name="areaKey"/> has an active physical robot assigned to an active, UNCHECKED version
+    /// (other than <paramref name="newVersion"/>), switches the robot to <paramref name="newVersion"/>, queues LoadMap,
+    /// retires the old version as <c>replaced_by vN</c>, and logs audit — all inside the active transaction.
+    /// Returns null if no robot holds an active version or if the held version already has a PASS deployment check.
+    /// </summary>
+    Task<MapVersionReplacementInfo?> TryReplaceUncheckedAssignedInAreaAsync(
+        string areaKey, MapVersion newVersion, Guid actorUserId, DateTimeOffset now, CancellationToken cancellationToken) =>
+        Task.FromResult<MapVersionReplacementInfo?>(null);
+
+    /// <summary>
+    /// Rule A1 (rescan path with ReassignRobotAfterSave = true): reassigns <paramref name="robotId"/> to
+    /// <paramref name="newVersion"/>, queues LoadMap, retires <paramref name="oldMapVersionId"/> if active and unchecked,
+    /// and logs audit — all inside the active transaction.
+    /// </summary>
+    Task<MapVersionReplacementInfo?> ReplaceUncheckedVersionForRobotAsync(
+        Guid robotId, Guid oldMapVersionId, MapVersion newVersion, Guid actorUserId, DateTimeOffset now, CancellationToken cancellationToken) =>
+        Task.FromResult<MapVersionReplacementInfo?>(null);
 }

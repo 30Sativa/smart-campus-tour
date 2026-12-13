@@ -966,6 +966,7 @@ public partial class ApplicationDbContext : DbContext
             entity.Property(e => e.EndedAt).HasPrecision(3);
             entity.Property(e => e.FirstPreviewAt).HasPrecision(3);
             entity.Property(e => e.LastPreviewAt).HasPrecision(3);
+            entity.Property(e => e.ReassignRobotAfterSave).HasDefaultValue(false);
             entity.Property(e => e.RowVersion)
                 .IsRowVersion()
                 .IsConcurrencyToken();
@@ -982,6 +983,10 @@ public partial class ApplicationDbContext : DbContext
             entity.HasOne(d => d.ResultMapVersion).WithMany()
                 .HasForeignKey(d => d.ResultMapVersionId)
                 .HasConstraintName("FK_MappingSessions_ResultMapVersionId");
+
+            entity.HasOne(d => d.ReplacedMapVersion).WithMany()
+                .HasForeignKey(d => d.ReplacedMapVersionId)
+                .HasConstraintName("FK_MappingSessions_ReplacedMapVersionId");
 
             entity.HasOne(d => d.Robot).WithMany()
                 .HasForeignKey(d => d.RobotId)

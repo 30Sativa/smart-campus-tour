@@ -95,7 +95,7 @@ GRANT UPDATE (ActiveVersionIdAtRetire) ON OBJECT::dbo.MapAreas TO campus_tour_ap
 GRANT DELETE ON OBJECT::dbo.MapVersions TO campus_tour_app;
 GRANT DELETE ON OBJECT::dbo.MappingSessions TO campus_tour_app;
 GRANT DELETE ON OBJECT::dbo.RobotCommands TO campus_tour_app;
--- v1.36 (ADR-0100): uploaded 3D models of a map version. A model keeps its file, fit and uploader from INSERT; replacing
+-- v1.37 (ADR-0100): uploaded 3D models of a map version. A model keeps its file, fit and uploader from INSERT; replacing
 -- or removing it only stamps RemovedAt/RemovedByUserId (column-limited UPDATE). DELETE is used only by the ADR-0097 area
 -- delete, which removes the model rows of the versions it deletes.
 GRANT SELECT, INSERT ON OBJECT::dbo.MapVersionModels TO campus_tour_app;

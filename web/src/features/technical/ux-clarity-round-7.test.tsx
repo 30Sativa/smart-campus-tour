@@ -571,7 +571,7 @@ describe('round 7: the Technical area for someone new', () => {
 
       expect(detailDialog.queryByRole('button', { name: 'Gán cho robot…' })).not.toBeInTheDocument()
       expect(detailDialog.getByText(mapText.noRobotUsingMap)).toBeInTheDocument()
-      expect(detailDialog.getByRole('link', { name: mapText.openRobotsPage })).toHaveAttribute('href', '/technical/robots?mapVersion=map-betea')
+      expect(detailDialog.getByRole('button', { name: mapText.downloadToEdit })).toBeInTheDocument()
     })
 
     it('1.9 opens the version a "bản đồ chưa có robot" item links to', async () => {

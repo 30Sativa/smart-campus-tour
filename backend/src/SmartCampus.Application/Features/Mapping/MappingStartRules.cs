@@ -8,7 +8,8 @@ namespace SmartCampus.Application.Features.Mapping;
 /// <param name="ReservedForTourName">The Tour an effective reservation holds the robot for, if any.</param>
 /// <param name="HasBlockingOpenCommand">An open primary command other than an undelivered LoadMap (which a start withdraws).</param>
 public sealed record MappingStartFacts(
-    Robot Robot, DateTimeOffset? LastPollAt, MappingSession? ActiveSession, string? ReservedForTourName, bool HasBlockingOpenCommand);
+    Robot Robot, DateTimeOffset? LastPollAt, MappingSession? ActiveSession, string? ReservedForTourName, bool HasBlockingOpenCommand,
+    string? TargetAreaKey = null, string? AssignedAreaKey = null, bool AssignedVersionChecked = false);
 
 /// <summary>Why a scan cannot start on this robot now: the 409 code and its Vietnamese message.</summary>
 public sealed record MappingStartBlock(string Code, string Message);
@@ -33,6 +34,7 @@ public static class MappingStartRules
     public const string OfflineCode = "ROBOT_OFFLINE";
     public const string AssignedCode = "ROBOT_MAP_ASSIGNED";
     public const string AssignedMessage = "Bỏ gán bản đồ cho robot trước khi quét.";
+    public const string AssignedCheckedMessage = "đang gán bản đã kiểm, gỡ gán trước";
     public const string RobotMappingCode = "ROBOT_MAPPING";
     public const string InTourCode = "ROBOT_IN_TOUR";
     public const string ReservedCode = "ROBOT_RESERVED";
@@ -51,7 +53,14 @@ public static class MappingStartRules
                 ? $"Robot {robot.RobotCode} chưa nhận lệnh từ khi máy chủ khởi động. Kiểm tra dịch vụ fleet trên MiniPC."
                 : $"Robot {robot.RobotCode} mất kết nối: lần nhận lệnh cuối cách đây hơn {(int)settings.OnlineWindow.TotalSeconds} giây.");
         if (robot.AssignedMapVersionId is not null)
-            return new(AssignedCode, AssignedMessage);
+        {
+            var sameTargetArea = !string.IsNullOrWhiteSpace(facts.TargetAreaKey)
+                && string.Equals(facts.AssignedAreaKey, facts.TargetAreaKey, StringComparison.OrdinalIgnoreCase);
+            if (!sameTargetArea)
+                return new(AssignedCode, AssignedMessage);
+            if (facts.AssignedVersionChecked)
+                return new(AssignedCode, AssignedCheckedMessage);
+        }
         if (facts.ActiveSession is { } running)
             return new(RobotMappingCode, $"Robot {robot.RobotCode} đang quét khu vực {running.AreaKey}.");
         if (robot.CurrentTourId is not null)

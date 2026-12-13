@@ -2,7 +2,7 @@
 
 - **Status:** Proposed 13/12/2026 at the request of team member Thanh ("lưu map trên cloudinary", after asking how a
   3D map made from the robot's 2D scan gets onto the system); implemented 13/12/2026 at the same request ("duyệt code
-  đi"), schema v1.36. **Pending the repository owner's acceptance**, including Decision 9.
+  đi"), schema v1.37. **Pending the repository owner's acceptance**, including Decision 9.
 - **Date:** 2026-12-13
 - **Related / updates:**
   - Extends [ADR-0091](0091-viewer-digital-twin.md) (3D Twin, its calibration in
@@ -78,11 +78,11 @@ put it on the system themselves, stored on Cloudinary like the other uploaded me
    browser must download the file, and a signed delivery URL does not expire on the Free plan, so it leaks as easily
    as the public one. Anyone holding the URL can download a 3D model of the indoor area. **The owner should accept
    this exposure explicitly.**
-10. **Schema v1.36 (additive).** New table `dbo.MapVersionModels`: `Id`, `MapVersionId` (FK), `ModelUrl`,
+10. **Schema v1.37 (additive).** New table `dbo.MapVersionModels`: `Id`, `MapVersionId` (FK), `ModelUrl`,
     `ModelSha256 BINARY(32)`, `SizeBytes`, `FitMethod` (`IDENTITY`/`LANDMARKS`), `Theta`, `Scale`, `X0`, `Y0`,
     `LandmarksJson` (null for `IDENTITY`, `ISJSON` check), `MedianResidualMeters`, `MaxResidualMeters`,
     `UploadedByUserId`, `UploadRequestId` (unique), `UploadedAt`, `RemovedAt`, `RemovedByUserId`, plus a filtered
-    unique index on `MapVersionId WHERE RemovedAt IS NULL`. Patch `upgrade-v1.35-to-v1.36-map-version-models.sql`.
+    unique index on `MapVersionId WHERE RemovedAt IS NULL`. Patch `upgrade-v1.36-to-v1.37-map-version-models.sql`.
 11. **No cleanup on Cloudinary.** A removed or never-saved upload stays on Cloudinary, as in ADR-0078.
 
 ## Rejected alternatives
@@ -109,7 +109,7 @@ put it on the system themselves, stored on Cloudinary like the other uploaded me
 - Cloudinary's free storage and bandwidth now also carry 3D models. Each Viewer downloads the model once per Tour
   (browser cache); at 10 MB and a class of 40 phones that is 400 MB per Tour, so models near the 4 MB budget matter.
 - The model is public by URL (Decision 9).
-- This is an integration change: backend (schema v1.36, three Technical endpoints, two read fields), web (upload,
+- This is an integration change: backend (schema v1.37, three Technical endpoints, two read fields), web (upload,
   fit-check page, model loading in the Staff and Viewer twins) and `docs/architecture.md`. The robot is unchanged.
 
 ## Status
