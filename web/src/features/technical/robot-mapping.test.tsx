@@ -10,7 +10,7 @@ import { useAuthStore } from '../../stores/auth-store'
 import type { PhysicalRobotOption, RobotCredentialView } from './api/technical'
 import type { MappingSessionView } from './api/mapping-sessions'
 import type { TechnicalDashboard } from './api/diagnostics-api'
-import { mappingStartBlockText, mappingText, setupText } from './technical-format'
+import { mapText, mappingStartBlockText, mappingText, setupText } from './technical-format'
 import { formatTime } from '../../components/ui/date-time'
 
 const rasterCalls = vi.hoisted(() => [] as Array<string | null | undefined>)
@@ -613,8 +613,12 @@ describe('ADR-0092 robot mapping on the web', () => {
       const panel = within(screen.getByRole('region', { name: 'Phiên quét' }))
       expect(panel.getByText(/^2 phút \d+ giây$/)).toBeInTheDocument()
       expect(panel.getByText('Lái robot bằng teleop trên MiniPC. Bấm Kết thúc khi đã đi hết khu vực.')).toBeInTheDocument()
-      // The picture's time is printed only beside a picture.
-      expect(panel.getByText(mappingText.lastPreview(formatTime('2026-12-09T03:01:02Z')))).toBeInTheDocument()
+      // "Đang quét · ảnh mới … trước" already dates the picture, so the clock time under the panel is not printed twice.
+      expect(panel.getByText(/^Đang quét · ảnh mới /)).toBeInTheDocument()
+      expect(panel.queryByText(/Ảnh mới nhất lúc/)).not.toBeInTheDocument()
+      // The robot's grey picture is repainted in the page's colours by the panel's own SVG filter.
+      expect(image).toHaveStyle({ filter: 'url(#scan-map-palette)' })
+      expect(document.getElementById('scan-map-palette')?.tagName.toLowerCase()).toBe('filter')
       const title = screen.getByRole('heading', { level: 1 })
       expect(title).toHaveTextContent('Quét bản đồ Tầng 6 thử')
       // Robot, area and who started it, each named once under the title (no "Robot Robot 5").
@@ -631,6 +635,8 @@ describe('ADR-0092 robot mapping on the web', () => {
 
     const ago = (ms: number) => new Date(Date.now() - ms).toISOString()
     const sessionPanel = () => within(screen.getByRole('region', { name: 'Phiên quét' }))
+    /** Each scan stage's state in the right-hand column, in order. */
+    const stepStates = async () => within(await screen.findByRole('list', { name: 'Các bước quét' })).getAllByRole('listitem').map(item => item.getAttribute('data-step'))
     /** The value printed beside a fact label in the session panel. */
     const fact = (label: string) => sessionPanel().getByText(label).nextElementSibling as HTMLElement
 
@@ -653,6 +659,8 @@ describe('ADR-0092 robot mapping on the web', () => {
       expect(screen.getByText(mappingText.waitingFirstImageDetail)).toBeInTheDocument()
       expect(screen.queryByRole('img', { name: mappingText.previewAlt('Tầng 6 thử') })).not.toBeInTheDocument()
       expect(screen.queryByText(/Ảnh mới nhất lúc/)).not.toBeInTheDocument()
+      // The stage column: the robot has not taken the command yet, so the first stage spins and the rest wait.
+      expect(await stepStates()).toEqual(['run', 'wait', 'wait', 'wait'])
     })
 
     it('turns the wait to the warning colour after a minute, with the one hint naming robot fleet status as code', async () => {
@@ -703,6 +711,15 @@ describe('ADR-0092 robot mapping on the web', () => {
       expect(fact(mappingText.waitingForRobot)).toHaveTextContent(/^1 phút 1\d giây$/)
     })
 
+    it('prints the picture\'s clock time when the status line says something other than "Đang quét"', async () => {
+      current = session({ startedAt: ago(300_000), firstPreviewAt: ago(120_000), lastPreviewAt: '2026-12-09T03:01:02Z', lastMapChangeAt: ago(45_000), lastPollAt: ago(1_000),
+        startCommand: { status: 'ACCEPTED', failureReason: null, updatedAt: ago(290_000) }, stopCommand: null })
+      renderAt('/technical/maps/scans/scan-1')
+      const panel = within(await screen.findByRole('region', { name: 'Phiên quét' }))
+      expect(await panel.findByText(/^Robot đứng yên quá 30 giây/)).toBeInTheDocument()
+      expect(await panel.findByText(mappingText.lastPreview(formatTime('2026-12-09T03:01:02Z')))).toBeInTheDocument()
+    })
+
     it('reads "Đang quét · ảnh mới … · đã quét X m²" and draws the robot on the picture from robotPose', async () => {
       current = session({ startedAt: ago(300_000), firstPreviewAt: ago(90_000), lastPreviewAt: ago(3_000), lastMapChangeAt: ago(2_000), lastPollAt: ago(1_000),
         startCommand: { status: 'ACCEPTED', failureReason: null, updatedAt: ago(290_000) }, stopCommand: null, knownCells: 40_000, resolution: 0.05,
@@ -715,6 +732,9 @@ describe('ADR-0092 robot mapping on the web', () => {
       expect(marker).toHaveStyle({ left: '20%', top: '60%' })
       expect(marker.querySelector('g')).toHaveAttribute('transform', 'rotate(-90)')
       expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+      // Command taken and first picture in (3 min 30 s after the start), the scan itself is the running stage.
+      expect(await stepStates()).toEqual(['done', 'done', 'run', 'wait'])
+      expect(within(screen.getByRole('list', { name: 'Các bước quét' })).getAllByRole('listitem')[1]).toHaveTextContent(/sau 3 phút 30 giây$/)
     })
 
     it('opens the Robot page Bản đồ dialog from ?robot=<code>&mapVersion=<id>, listing every area and warning on a same-area change', async () => {
@@ -745,7 +765,19 @@ describe('ADR-0092 robot mapping on the web', () => {
       expect(result.getByRole('heading', { level: 2 })).toHaveTextContent('Đã tạo phiên bản v2 cho Tầng 6 thử')
       expect(result.getByText(mappingText.doneNext)).toBeInTheDocument()
       expect(result.getByText(mappingText.versionFact).nextElementSibling).toHaveTextContent('v2 · chưa kiểm')
-      expect(result.getByRole('link', { name: 'Xem phiên bản v2' })).toHaveAttribute('href', '/technical/maps?map=map-new')
+      // "Xem phiên bản v2" used to leave for /technical/maps?map=map-new; it now opens the version over this page so the
+      // scan's flow does not jump to another screen (owner's request), with the map, its facts and the next steps.
+      expect(result.queryByRole('link', { name: 'Xem phiên bản v2' })).not.toBeInTheDocument()
+      fireEvent.click(result.getByRole('button', { name: 'Xem phiên bản v2' }))
+      const version = within(screen.getByRole('dialog', { name: 'Xem phiên bản v2' }))
+      expect(screen.getByTestId('location')).toHaveTextContent('/technical/maps/scans/scan-1')
+      expect(version.getByRole('img', { name: 'Bản đồ Tầng 6 thử · v2 (phóng to)' })).toHaveAttribute('src', 'data:image/png;base64,map-new')
+      expect(await version.findByText('tang-6-v2.zip')).toBeInTheDocument()
+      expect(version.getByText('Chưa kiểm triển khai')).toBeInTheDocument()
+      expect(version.getByText('10×10 · 0.05 m/ô')).toBeInTheDocument()
+      expect(version.getByRole('button', { name: mapText.downloadToEdit })).toBeInTheDocument()
+      fireEvent.click(version.getAllByRole('button', { name: 'Đóng' }).at(-1)!)
+      expect(screen.queryByRole('dialog', { name: 'Xem phiên bản v2' })).not.toBeInTheDocument()
       expect(screen.queryByRole('region', { name: 'Phiên quét' })).not.toBeInTheDocument()
       expect(screen.getByRole('region', { name: 'Bản đồ đã lưu' })).toBeInTheDocument()
       expect(screen.getByRole('img', { name: 'Bản đồ Tầng 6 thử · v2' })).toHaveAttribute('src', 'data:image/png;base64,map-new')
@@ -775,6 +807,9 @@ describe('ADR-0092 robot mapping on the web', () => {
       expect(screen.queryByText(mappingText.noImageAfterEnd)).not.toBeInTheDocument()
       expect(previewCalls).toBe(0)
       expect(rasterCalls).toContain('map-new')
+      // The stage column keeps its place and only completes, with the saved version on its last stage.
+      expect(await stepStates()).toEqual(['done', 'done', 'done', 'done'])
+      expect(within(screen.getByRole('list', { name: 'Các bước quét' })).getAllByRole('listitem')[3]).toHaveTextContent(/v2$/)
     })
 
     it('Hủy asks first, with a reason, then sends the cancel', async () => {
@@ -806,6 +841,8 @@ describe('ADR-0092 robot mapping on the web', () => {
       expect(alert).toHaveTextContent(mappingText.noVersion)
       expect(alert).toHaveTextContent('Mã lỗi: UPLOAD_FAILED')
       expect(within(alert).getByText('UPLOAD_FAILED')).toHaveClass('font-mono')
+      // The stage column stops where the scan ended: the pictures came, the scan never got saved.
+      expect(await stepStates()).toEqual(['done', 'done', 'stopped', 'wait'])
       // A finished session never asks for its picture (the server dropped it) and prints no picture time.
       expect(previewCalls).toBe(0)
       expect(screen.queryByText(/Ảnh mới nhất lúc/)).not.toBeInTheDocument()
