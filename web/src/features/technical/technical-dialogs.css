@@ -107,9 +107,9 @@
 .tdlg-shake { animation: tdlg-shake .35s; }
 @keyframes tdlg-shake { 25%, 75% { transform: translateX(-4px); } 50% { transform: translateX(4px); } }
 
-/* #273 Side panel: slides in from the right; the open row keeps an accent bar. */
-.tdlg-panel { animation: tdlg-panel-in .45s cubic-bezier(.3, 1.1, .4, 1) both; }
-@keyframes tdlg-panel-in { from { transform: translateX(calc(100% + 16px)); } to { transform: none; } }
+/* #273 Detail panel, centred: rises and grows in from slightly smaller; the open row keeps an accent bar. */
+.tdlg-panel { animation: tdlg-panel-in .32s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes tdlg-panel-in { from { transform: translateY(12px) scale(.97); opacity: 0; } to { transform: none; opacity: 1; } }
 .tdlg-panel-page { animation: tdlg-page-in .4s cubic-bezier(.3, 1.1, .4, 1) both; }
 .tdlg-panel-page.is-up { animation-name: tdlg-page-in-up; }
 @keyframes tdlg-page-in { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }

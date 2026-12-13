@@ -172,7 +172,7 @@ function assignedRobotName(versions: MapVersionItem[]) {
 const panelIconButton = 'grid size-8 shrink-0 place-items-center rounded-lg text-[#64748b] transition-colors duration-150 hover:bg-[#f1f5f9] hover:text-[#0f172a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent motion-reduce:transition-none'
 
 /**
- * What the table leaves out, for one version of the area, in a panel on the right (port of Lucian #273): the list stays
+ * What the table leaves out, for one version of the area, in a panel centred over the list (port of Lucian #273): the list stays
  * in sight, the open row keeps an accent bar, and the arrows (or J / K) move to the area above or below without closing.
  * The checksum is here so the file on the robot can be compared with the one uploaded; the version list switches which
  * version the panel shows. Assigning or unassigning a map is done on the Robot page, so the panel only says who holds it.
@@ -223,10 +223,10 @@ function MapVersionDetail({ mapVersionLabel, area, areaInfo, areaTitle, itemId, 
     else if (key === 'k') step(-1)
   }
   return (
-    <div className="fixed inset-0 z-50">
+    <div className="fixed inset-0 z-50 grid place-items-center p-3 sm:p-6">
       <div className="fixed inset-0 bg-[#0f172a]/20 transition-opacity duration-300 starting:opacity-0 motion-reduce:transition-none" onClick={onClose} aria-hidden="true" />
       <div ref={panelRef} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} onKeyDown={onKeyDown}
-        className="tdlg-panel absolute inset-y-0 right-0 flex w-full max-w-[580px] flex-col bg-white shadow-[0_24px_64px_rgba(31,49,77,0.28)] focus-visible:outline-none sm:inset-y-3 sm:right-3 sm:rounded-2xl sm:border sm:border-[#e2e8f0]">
+        className="tdlg-panel relative flex max-h-[calc(100dvh-1.5rem)] w-full max-w-[640px] flex-col rounded-2xl border border-[#e2e8f0] bg-white shadow-[0_24px_64px_rgba(31,49,77,0.28)] focus-visible:outline-none sm:max-h-[calc(100dvh-3rem)]">
         <div className="flex items-center gap-1 border-b border-[#eef1f4] px-3 py-2">
           <button type="button" className={panelIconButton} aria-label="Khu vực trước" title="Khu vực trước (K)" disabled={!canPrev} onClick={() => step(-1)}><ChevronUp size={16} aria-hidden="true" /></button>
           <button type="button" className={panelIconButton} aria-label="Khu vực sau" title="Khu vực sau (J)" disabled={!canNext} onClick={() => step(1)}><ChevronDown size={16} aria-hidden="true" /></button>
@@ -408,7 +408,7 @@ function MapAreaRow({ area, areaInfo, shown, title, label, filtered, active, rob
   title: string
   label: (map: MapVersionItem['map']) => string
   filtered: boolean
-  /** The side panel shows this area: the row keeps an accent bar so the eye finds it again. */
+  /** The detail panel shows this area: the row keeps an accent bar so the eye finds it again. */
   active: boolean
   robotsByCode?: Map<string, PhysicalRobotOption>
   onOpen: (item: MapVersionItem) => void
