@@ -66,7 +66,7 @@ describe('CameraRecorder (ADR-0080)', () => {
     const holding = renderRecorder(liveVideo())
     await recordAndStop()
     expect(FakeRecorder.last.options.mimeType).toBe('video/webm;codecs=vp9,opus')
-    expect(holding).toHaveBeenLastCalledWith(true)
+    await waitFor(() => expect(holding).toHaveBeenLastCalledWith(true))
     expect(api.list).toHaveBeenCalledWith(expect.objectContaining({ state: 'SCHEDULED', sort: 'scheduledStartAt' }))
 
     // Only the other SCHEDULED Tour of this route is offered, not this Tour nor another route's.
@@ -86,7 +86,7 @@ describe('CameraRecorder (ADR-0080)', () => {
     expect(api.update).toHaveBeenCalledWith('tour-2', { requestId: expect.any(String), expectedRowVersion: 'rv-tour-2', expectedRouteVersion: null,
       configuration: { name: 'Tour thứ Tư', description: 'Mô tả Tour thứ Tư', routeId: 'route-1', scheduledStartAt: '2026-12-09T02:00:00Z', fallbackVideoUrl: STORED } })
     expect(screen.getByRole('link', { name: 'Mở trang sửa Tour' })).toHaveAttribute('href', '/staff/manage/tours/tour-2/edit')
-    expect(holding).toHaveBeenLastCalledWith(false)
+    await waitFor(() => expect(holding).toHaveBeenLastCalledWith(false))
   })
 
   it('retries a failed save without uploading the recording again', async () => {
@@ -150,7 +150,7 @@ describe('CameraRecorder (ADR-0080)', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Bỏ bản ghi' }))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Bắt đầu ghi' })).toBeEnabled())
     expect(screen.queryByLabelText('Xem lại bản ghi camera')).not.toBeInTheDocument()
-    expect(holding).toHaveBeenLastCalledWith(false)
+    await waitFor(() => expect(holding).toHaveBeenLastCalledWith(false))
     expect(api.upload).not.toHaveBeenCalled()
   })
 })
