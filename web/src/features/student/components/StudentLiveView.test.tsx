@@ -129,6 +129,50 @@ describe('Student live workspace navigation', () => {
   })
 })
 
+// Between stops the narration tab previews the stop ahead instead of an idle line.
+describe('Student live view while the robot drives to a stop', () => {
+  const driving = buildLiveSnapshot({ tourId: 'tour', tourName: 'Buổi tham quan', tourState: 'RUNNING',
+    scheduledStartAt: '2026-11-05T08:00:00Z', invitationExpiresAt: '2026-11-06T08:00:00Z', rowType: 'INDIVIDUAL', hasFallbackVideo: false }, {
+    stops: [
+      { order: 1, poiId: 'library', name: 'Thư viện', description: 'Không gian học tập.', narrationText: null, audioUrl: null, narrationSeconds: null, dwellSeconds: 60 },
+      { order: 2, poiId: 'lab', name: 'Phòng thí nghiệm', description: 'Nơi sinh viên thực hành.', narrationText: null, audioUrl: null, narrationSeconds: null, dwellSeconds: 180 },
+    ],
+    progress: { step: 'NAVIGATING', currentPoiId: 'lab', lastArrivedPoiId: 'library', needsAssistance: false, isHeld: false },
+  })
+
+  it('names the stop ahead in the status line', () => {
+    render(<StudentLiveView snapshot={driving} showMap={false} />)
+    expect(screen.getByText('Đang di chuyển tới Phòng thí nghiệm')).toBeInTheDocument()
+  })
+
+  it('previews the stop ahead with its approved description and how long the robot stays', () => {
+    render(<StudentLiveView snapshot={driving} showMap={false} />)
+    const card = screen.getByRole('region', { name: 'Điểm sắp tới' })
+    expect(within(card).getByRole('heading', { name: 'Phòng thí nghiệm' })).toBeInTheDocument()
+    expect(card).toHaveTextContent('Robot đang đi tới, Điểm 2 / 2')
+    expect(card).toHaveTextContent('Nơi sinh viên thực hành.')
+    expect(card).toHaveTextContent('Robot dừng ở đây khoảng 3 phút. Thuyết minh sẽ phát khi robot tới nơi.')
+  })
+
+  it('asks the AI about the stop ahead on an individual invitation', () => {
+    const onAskAi = vi.fn()
+    render(<StudentLiveView snapshot={driving} showMap={false} onAskAi={onAskAi} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Hỏi AI về Phòng thí nghiệm' }))
+    expect(onAskAi).toHaveBeenCalledWith(expect.objectContaining({ id: 'lab', title: 'Phòng thí nghiệm' }))
+  })
+
+  it('offers no AI shortcut on a shared screen, which has no private Q&A', () => {
+    render(<StudentLiveView snapshot={driving} showMap={false} />)
+    expect(screen.getByRole('region', { name: 'Điểm sắp tới' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Hỏi AI về/ })).not.toBeInTheDocument()
+  })
+
+  it('keeps the narration at a stop', () => {
+    render(<StudentLiveView snapshot={snapshot} showMap={false} onAskAi={vi.fn()} />)
+    expect(screen.queryByRole('region', { name: 'Điểm sắp tới' })).not.toBeInTheDocument()
+  })
+})
+
 // ADR-0091 Twin-first: the Twin is the stage, the camera floats in a lens and the ballot sits above the tabs.
 describe('Student live Twin-first layout', () => {
   const stage = vi.fn((onRobotScreen: (point: { x: number; y: number } | null) => void) => <div data-testid="twin" onClick={() => onRobotScreen({ x: 900, y: 400 })} />)

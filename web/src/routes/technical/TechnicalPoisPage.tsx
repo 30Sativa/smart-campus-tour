@@ -182,7 +182,9 @@ export default function TechnicalPoisPage() {
         {/* Wide: the list and the run history stay in view beside the map and the detail under it, each scrolling
             inside when the column runs short. Stacked: they are grid items, the history last, after the detail. */}
         <div className="contents xl:sticky xl:top-4 xl:flex xl:max-h-[calc(100dvh-7rem)] xl:min-w-0 xl:flex-col xl:gap-4 xl:self-start">
-          <section className={`${techPanelClass} xl:flex xl:min-h-0 xl:flex-col`} aria-label="Danh sách kiểm chứng POI">
+          {/* The list keeps the height it asks for (`shrink-0`), so a POI tried many times cannot squeeze the queue
+              down to one row: the history alone gives up the space and scrolls inside. */}
+          <section className={`${techPanelClass} xl:flex xl:shrink-0 xl:flex-col`} aria-label="Danh sách kiểm chứng POI">
             <TechPanelHead title={filterText[filter].title} description={filterText[filter].intro ?? (proposals.isSuccess && mapId ? `${tabs.find(tab => tab.id === mapId)?.label} · ${visible.length} POI, gửi mới nhất đứng đầu` : undefined)} />
             {!proposals.isPending && !proposals.error && (
               <section aria-label="Lọc POI theo trạng thái kiểm chứng" className="flex flex-wrap gap-1.5 border-b border-[#f1f5f9] px-3.5 py-2.5">
@@ -200,7 +202,9 @@ export default function TechnicalPoisPage() {
             {proposals.isPending ? <p className="flex items-center justify-center gap-2 px-4 py-10 text-[13px] font-semibold text-[#5b6b7f]" aria-busy="true"><LoaderCircle size={16} className="animate-spin text-[#2d719e] motion-reduce:animate-none" aria-hidden="true" />Đang tải…</p>
               : proposals.error ? <p role="alert" className="px-[18px] py-4 text-[13px] text-[#b23e31]">{errorText(proposals.error)}</p>
               : visible.length ? (
-                <ul ref={listRef} className="max-h-[360px] space-y-0.5 overflow-auto p-1.5 xl:max-h-[300px] xl:min-h-[96px]">
+                /* Capped against the viewport as well, so the list asking for its full height still leaves the
+                   history beside it a readable column on a short screen. */
+                <ul ref={listRef} className="max-h-[360px] space-y-0.5 overflow-auto p-1.5 xl:max-h-[min(300px,30dvh)] xl:min-h-[96px]">
                   {visible.map(item => {
                     const current = item.proposalId === active?.proposalId
                     return <li key={`${item.proposalId}:${item.revision.revisionNumber}`}>

@@ -2,7 +2,7 @@ import { Line } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, type ComponentRef } from 'react'
 import { mapToScenePose, type Affine2D } from './map-config'
-import { leadLook } from './lead-look'
+import { LEAD_DASH_SIZE, LEAD_GAP_SIZE, leadDashShift, leadLook } from './lead-look'
 import type { ScenePoint } from './trail'
 
 type MapPoint = { x: number; y: number }
@@ -35,9 +35,13 @@ const toScene = (point: MapPoint, transform: Affine2D | undefined, y: number): S
   return [position[0], y, position[2]]
 }
 
+/** The viewer asked for less motion: the dashes stand still, like the flowing line on the 2D maps. */
+const stillDashes = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true
+
 /**
  * A dashed white line over the floor from the robot to its next stop, drawn through walls (the robot's own locator
- * ring is too) so the stop it heads for is never hidden. Following the robot adds a soft blue glow under it.
+ * ring is too) so the stop it heads for is never hidden. Its dashes run towards the stop, the way the Nav2 path flows
+ * on the 2D maps. Following the robot adds a soft blue glow under it.
  */
 export function LeadPath({ lead }: { lead: TwinLead }) {
   const { transform, groundY = 0, scale = 1, start } = lead
@@ -46,7 +50,13 @@ export function LeadPath({ lead }: { lead: TwinLead }) {
   const core = useRef<LineRef>(null)
   const halo = useRef<LineRef>(null)
   const drawnStart = useRef<ScenePoint | null>(null)
-  useFrame(() => {
+  const still = useMemo(() => stillDashes(), [])
+  useFrame((state, delta) => {
+    // The scene draws on demand, so the flow asks for the next frame itself; it only runs while a leg is being driven.
+    if (!still && core.current) {
+      core.current.material.dashOffset += leadDashShift(delta, scale)
+      state.invalidate()
+    }
     const live = start?.(performance.now())
     if (!live || points.length < 2) return
     const first = toScene(live, transform, y)
@@ -68,7 +78,7 @@ export function LeadPath({ lead }: { lead: TwinLead }) {
   return <group name="tour-lead">
     {look.halo && <Line ref={halo} name="tour-lead-glow" points={points} color={look.halo.color} lineWidth={look.halo.width}
       transparent opacity={look.halo.opacity} depthTest={false} depthWrite={false} toneMapped={false} renderOrder={8} />}
-    <Line ref={core} name="tour-lead-line" points={points} color={look.color} lineWidth={look.width} dashed dashSize={0.35 * scale} gapSize={0.22 * scale}
+    <Line ref={core} name="tour-lead-line" points={points} color={look.color} lineWidth={look.width} dashed dashSize={LEAD_DASH_SIZE * scale} gapSize={LEAD_GAP_SIZE * scale}
       transparent opacity={look.opacity} depthTest={false} depthWrite={false} toneMapped={false} renderOrder={9} />
   </group>
 }

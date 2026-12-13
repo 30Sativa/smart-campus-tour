@@ -2,17 +2,18 @@ import { useId } from 'react'
 import { Bot } from 'lucide-react'
 import { fitView, type FittedView } from '../../../administration/pois/map/fit-view'
 import { rosToImage, type RosPoint } from '../../../administration/pois/map/occupancy-grid'
-import { ROBOT_LENGTH, ROBOT_WIDTH } from '../../../administration/pois/map/robot-footprint'
+import { RobotMark } from '../../../administration/pois/map/RobotMark'
+import { robotMarkLength } from '../../../administration/pois/map/robot-footprint'
 import { useMapRaster } from '../../../administration/pois/map/use-map-raster'
 import { ZoomableMap } from '../../../administration/pois/map/ZoomableMap'
 import type { TourDetails } from '../../../administration/tours/types'
 import { tourLegs } from '../../components/fleet-twin'
 import { useFleetRobot } from '../fleet-telemetry'
-import { endsAt, miniMapLegs, trimEnd } from './mini-map-legs'
+import { endsAt, trimEnd } from '../../../administration/pois/map/planned-path'
+import { miniMapLegs } from './mini-map-legs'
 
 const STOP = '#173b5f'
 const CURRENT = '#2563eb'
-const ROBOT = '#dc2626'
 
 const sameId = (a: string | null | undefined, b: string | null | undefined) => !!a && !!b && a.toLowerCase() === b.toLowerCase()
 
@@ -108,7 +109,7 @@ export function LiveMiniMap({ detail }: { detail: TourDetails }) {
         const isCurrent = current === stop
         return <circle key={`${stop.stopOrder}-${stop.poiRevisionId}`} cx={point.u} cy={point.v} r={(isCurrent ? 10 : 7) * u} fill={isCurrent ? CURRENT : STOP} stroke="#fff" strokeWidth={2 * u} />
       })}
-      {robotAt && pose && <RobotMark at={robotAt} heading={map.origin[2] - pose.yaw} length={Math.max(ROBOT_LENGTH / map.resolution, ROBOT_MIN_LENGTH * u)} unit={u} fresh={!!robot?.poseFresh} />}
+      {robotAt && pose && <RobotMark at={robotAt} heading={map.origin[2] - pose.yaw} length={robotMarkLength(map.resolution, u)} unit={u} fresh={!!robot?.poseFresh} />}
       </>
     }
     body = <ZoomableMap key={map.imageUrl} map={map} fitted={fitted} reveal={robotAt ?? undefined} className="h-64" role="img"
@@ -130,27 +131,3 @@ export function LiveMiniMap({ detail }: { detail: TourDetails }) {
   )
 }
 
-/** The shortest the robot is drawn, as long as a stop's dot is wide: still findable, yet narrower than a corridor on a zoomed-out map. */
-const ROBOT_MIN_LENGTH = 10
-
-/**
- * The robot seen from above at its real footprint (never smaller than a mark that can be found), turned to the
- * heading it reports, with wheels and a nose; the robot icon on it stays upright so it reads as the robot.
- * An old pose is drawn faded.
- */
-function RobotMark({ at, heading, length, unit, fresh }: { at: { u: number; v: number }; heading: number; length: number; unit: number; fresh: boolean }) {
-  const width = length * ROBOT_WIDTH / ROBOT_LENGTH
-  const wheel = { length: length * 0.32, width: width * 0.16 }
-  const icon = width * 0.78
-  // The white edge thins with a small robot, so it does not swallow the red body.
-  const edge = Math.min(2 * unit, width * 0.12)
-  return <g data-testid="robot-mark" transform={`translate(${at.u} ${at.v})`} opacity={fresh ? 1 : 0.45}>
-    <g transform={`rotate(${heading * 180 / Math.PI})`}>
-      {[-1, 1].flatMap(side => [-1, 1].map(end =>
-        <rect key={`${side}${end}`} x={end * length * 0.24 - wheel.length / 2} y={side * (width / 2 + wheel.width * 0.1) - wheel.width / 2} width={wheel.length} height={wheel.width} rx={wheel.width / 2} fill="#1e293b" />))}
-      <rect x={-length / 2} y={-width / 2} width={length} height={width} rx={width * 0.28} fill={ROBOT} stroke="#fff" strokeWidth={edge} />
-      <path d={`M ${length / 2 + width * 0.05} ${-width * 0.2} L ${length / 2 + width * 0.38} 0 L ${length / 2 + width * 0.05} ${width * 0.2} Z`} fill={ROBOT} stroke="#fff" strokeWidth={edge * 0.75} strokeLinejoin="round" />
-    </g>
-    <Bot x={-icon / 2} y={-icon / 2} width={icon} height={icon} color="#fff" strokeWidth={2.4} aria-hidden="true" />
-  </g>
-}

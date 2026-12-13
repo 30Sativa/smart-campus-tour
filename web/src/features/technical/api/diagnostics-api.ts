@@ -1,6 +1,6 @@
 import { apiClient } from '../../../api/client'
 import type { ApiResponse } from '../../../api/contracts/shared'
-import type { FleetPose } from '../../staff/operations/fleet-telemetry'
+import type { FleetPlannedPath, FleetPose } from '../../staff/operations/fleet-telemetry'
 import type { RejectedFleetReport } from './technical'
 
 export type TechnicalKpiSummary = {
@@ -160,6 +160,10 @@ export type RobotDiagnosticsDetail = {
   miniPc: MiniPcResourcesReport | null
   ros2: Ros2SystemReport | null
   sensors: SensorHealthReport | null
+  /** The robot's own Nav2 plan for the goal it is driving to (ADR-0082). Older servers omit it. */
+  plannedPath?: FleetPlannedPath | null
+  plannedPathAgeSeconds?: number | null
+  plannedPathFresh?: boolean
 }
 
 export const diagnosticsApi = {

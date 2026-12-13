@@ -21,7 +21,7 @@ import { RouteScheduledToursList } from '../../../features/administration/routes
 import { RouteFailBanner } from '../../../features/administration/routes/RouteFailBanner'
 import { routeChanges, saveResultText } from '../../../features/administration/routes/route-messages'
 import { useRouteScheduledTours } from '../../../features/administration/routes/hooks'
-import { PoiPosePicker, type PickerMode, type PickerPose } from '../../../features/administration/pois/map/PoiPosePicker'
+import { PoiPosePicker, type PickerPose } from '../../../features/administration/pois/map/PoiPosePicker'
 import { latestRouteMap } from '../../../features/administration/routes/route-map-update'
 import { RouteMap } from '../../../features/administration/routes/RouteMap'
 import { ShiftLengthWarning } from '../../../features/administration/routes/ShiftLengthWarning'
@@ -88,6 +88,8 @@ export default function StaffManageRouteFormPage() {
   const [draftOverride, setDraftOverride] = useState<Draft | null>(null)
   const [stopsOverride, setStopsOverride] = useState<StopDraft[] | null>(null)
   const [step, setStep] = useState(0)
+  // A temporary start point on the map that is not confirmed yet holds the step open.
+  const [startPending, setStartPending] = useState(false)
   // An existing route already has every step filled in, so all of them can be opened directly.
   const [furthest, setFurthest] = useState(routeId ? STEPS.length - 1 : 0)
   const [endChoiceOverride, setEndChoice] = useState<EndChoice | null>(null)
@@ -225,13 +227,15 @@ export default function StaffManageRouteFormPage() {
       shortDwellStops.length > 0 && `tăng thời gian dừng của ${shortDwellStops.map(stop => `${stop.name} lên ít nhất ${stop.narration} giây`).join(', ')} (ngắn hơn thuyết minh ước lượng)`],
     [!placed(startPose) && 'chọn điểm bắt đầu và hướng', startTooClose && 'điểm bắt đầu quá sát vật cản',
       startNearStop && `điểm bắt đầu quá gần điểm dừng ${startNearStop.name}`,
-      endChoice === null && 'chọn điểm kết thúc'],
+      endChoice === null && 'chọn điểm kết thúc',
+      startPending && 'xác nhận hoặc bỏ điểm tạm trên bản đồ'],
     [],
   ].map(list => list.filter((item): item is string => Boolean(item)))
   const firstOpen = missingByStep.findIndex(list => list.length > 0)
   // Red only for a real problem (too close, against an obstacle, a map that lost its check); what is simply still to do reads grey.
   const problemByStep = [mapNotReady, Boolean(closeStops) || unapprovedStops.length > 0 || retiredStops.length > 0 || shortDwellStops.length > 0, Boolean(startTooClose || startNearStop), false]
-  const goTo = (index: number) => { setStep(index); setFurthest(current => Math.max(current, index)); setError(null) }
+  // Leaving the step unmounts the map and drops its temporary point with it.
+  const goTo = (index: number) => { if (index !== step) setStartPending(false); setStep(index); setFurthest(current => Math.max(current, index)); setError(null) }
 
   const moveStop = (index: number, offset: number) => setStopsOverride(current => {
     const next = [...(current ?? stops)]
@@ -410,7 +414,7 @@ export default function StaffManageRouteFormPage() {
       {step === 2 && <div className="space-y-4">
         <PoseStep title="Điểm bắt đầu" help="Nơi robot đứng chờ trước khi Tour bắt đầu, ví dụ chỗ đỗ. Không bắt buộc trùng một POI."
           pose={startPose} onChange={pose => updateDraft({ startX: pose.x, startY: pose.y, startYaw: pose.yaw, ...(endChoice === 'START' && { endX: pose.x, endY: pose.y, endYaw: pose.yaw }) })}
-          raster={raster} clearance={clearance} tooClose={startTooClose} pois={available} stopIds={takenPoiRevisions}
+          onPendingChange={setStartPending} raster={raster} clearance={clearance} tooClose={startTooClose} pois={available} stopIds={takenPoiRevisions}
           nearStop={startNearStop} nearStopLabel="Điểm bắt đầu" minSeparation={minSeparation} placing="điểm bắt đầu" stops={stopPois} />
         <section aria-label="Điểm kết thúc" className={`${panelClass} space-y-3 p-4`}>
           <div><h2 className="font-semibold">Điểm kết thúc</h2><p className="mt-1 text-xs text-[#64748b]">Robot dừng ở đâu khi hết tuyến.</p></div>
@@ -522,13 +526,12 @@ function routeSaveError(cause: unknown) {
 }
 
 /** One pose on the route's map: pick it on the map, or copy a POI's pose as a shortcut. */
-function PoseStep({ title, help, pose, onChange, raster, clearance, tooClose, pois, stopIds, nearStop, nearStopLabel, minSeparation, placing, stops }: {
-  title: string; help: string; pose: PickerPose; onChange: (pose: PickerPose) => void
+function PoseStep({ title, help, pose, onChange, onPendingChange, raster, clearance, tooClose, pois, stopIds, nearStop, nearStopLabel, minSeparation, placing, stops }: {
+  title: string; help: string; pose: PickerPose; onChange: (pose: PickerPose) => void; onPendingChange: (pending: boolean) => void
   raster: ReturnType<typeof useMapRaster>; clearance: number | undefined; tooClose: boolean; pois: PoiProposal[]
   stopIds: Set<string>; nearStop: NearStop | null; nearStopLabel: string; minSeparation: number | undefined
   placing: string; stops: Array<{ x: number; y: number; name: string }>
 }) {
-  const [mode, setMode] = useState<PickerMode>('position')
   const copy = (value: string) => {
     const poi = pois.find(proposal => proposal.revision.id === value)
     if (poi) onChange({ x: poi.revision.x, y: poi.revision.y, yaw: poi.revision.yaw })
@@ -538,20 +541,22 @@ function PoseStep({ title, help, pose, onChange, raster, clearance, tooClose, po
   return <section aria-label={title} className={`${panelClass} space-y-3 p-4`}>
     <div><h2 className="font-semibold">{title}</h2><p className="mt-1 text-xs text-[#64748b]">{help}</p></div>
     <label className="block text-sm">Lấy vị trí có sẵn<select title="" className={`${inputClass} mt-1`} value={source} onChange={e => copy(e.target.value)}>
-      <option value="">{placed(pose) ? 'Vị trí tự chọn trên bản đồ' : '— Chọn để chép vị trí và hướng —'}</option>
+      <option value="">{placed(pose) ? 'Vị trí tự chọn trên bản đồ' : 'Chọn để chép vị trí và hướng'}</option>
       {/* A stop's own pose would leave the robot nowhere to go, so stops are shown but cannot be picked. */}
       {pois.map(poi => stopIds.has(poi.revision.id)
         ? <option key={poi.revision.id} value={poi.revision.id} disabled className="text-[#94a3b8]">POI {poi.revision.name} (đang là điểm dừng)</option>
         : <option key={poi.revision.id} value={poi.revision.id}>POI {poi.revision.name}</option>)}
     </select></label>
-    {raster.error
-      ? <Notice tone="danger" action={<button type="button" onClick={raster.retry} className={buttonClass('secondary', 'sm')}>Thử lại</button>}>{raster.error}</Notice>
-      : raster.map
-        ? <PoiPosePicker map={raster.map} pose={pose} editable mode={mode} onModeChange={setMode} onPoseChange={onChange} clearanceMeters={clearance}
-          placing={placing} landmarks={stops.map((stop, index) => ({ x: stop.x, y: stop.y, name: stop.name, label: String(index + 1) }))} landmarkRadiusMeters={minSeparation} />
-        : <p role="status" className="grid min-h-48 place-items-center rounded-xl bg-[#f8fafc] text-sm text-[#64748b]">Đang tải bản đồ…</p>}
+    {/* Above the map, not below it: the map is taller than what is left of the screen under the sticky "Tiếp" bar,
+        so a warning printed after it is only seen by scrolling down and back up. */}
     {!placed(pose) && <p className="text-sm text-[#64748b]">Chưa chọn</p>}
     {tooClose && clearance != null && <p role="alert" className="text-xs text-[#b23e18]">{clearanceMessage(clearance)}</p>}
     {nearStop && minSeparation != null && <p role="alert" className="text-xs text-[#b23e18]">{nearStopLabel} cách điểm dừng {nearStop.name} {metres(nearStop.meters)} m, cần ít nhất {metres(minSeparation)} m. Chọn vị trí xa hơn.</p>}
+    {raster.error
+      ? <Notice tone="danger" action={<button type="button" onClick={raster.retry} className={buttonClass('secondary', 'sm')}>Thử lại</button>}>{raster.error}</Notice>
+      : raster.map
+        ? <PoiPosePicker map={raster.map} pose={pose} editable onPoseChange={onChange} onPendingChange={onPendingChange} clearanceMeters={clearance}
+          placing={placing} landmarks={stops.map((stop, index) => ({ x: stop.x, y: stop.y, name: stop.name, label: String(index + 1) }))} landmarkRadiusMeters={minSeparation} />
+        : <p role="status" className="grid min-h-48 place-items-center rounded-xl bg-[#f8fafc] text-sm text-[#64748b]">Đang tải bản đồ…</p>}
   </section>
 }

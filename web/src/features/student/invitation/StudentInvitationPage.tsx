@@ -336,6 +336,7 @@ export function StudentInvitationPage({ tourId }: { tourId: string }) {
         talkUnread={talk.unread}
         guideVoice={<div className="st-video__guide"><StudentGuideVoice voice={guideVoice} /></div>}
         talkVoteOpen={twinFirst && voting}
+        onAskAi={askAiAbout}
       />
       <div className="st-ctn st-invitation-status">{status}</div>
     </>

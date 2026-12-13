@@ -161,6 +161,65 @@ public sealed class RobotDiagnosticsTests
         Assert.Null(result.Sensors);
     }
 
+    [Theory]
+    [InlineData(-2, true)]
+    [InlineData(-30, false)]
+    public async Task GetRobotDiagnostics_ReturnsReportedPlannedPath_WithItsOwnFreshness(int capturedSecondsAgo, bool expectedFresh)
+    {
+        // ADR-0082: the Technical route test draws the robot's own Nav2 plan, so the diagnostics read carries it.
+        var robot = new Robot
+        {
+            Id = Guid.NewGuid(),
+            RobotCode = "amr-01",
+            FirstAcceptedSyncAt = Now.AddDays(-1),
+            RowVersion = [1, 2, 3]
+        };
+
+        var path = new FleetPlannedPath(Now.AddSeconds(capturedSecondsAgo),
+            [new FleetPathPoint(1.0, 2.0), new FleetPathPoint(3.0, 4.0)]);
+        var report = new FleetTelemetryReport(
+            "amr-01", Guid.NewGuid(), 10, Now.AddSeconds(-2), "map_01", "odom",
+            new FleetPose(1.0, 2.0, 0.5, Now.AddSeconds(-2)), "NAVIGATING", null, true, true, null, 85.0, path);
+
+        var handler = new GetRobotDiagnosticsQueryHandler(
+            new TestRobotRepository([robot], []),
+            new TestTelemetryStore([new FleetTelemetrySnapshot(TestIdentity("amr-01"), report, Now.AddSeconds(-2))]),
+            new TestDiagnosticsStore(), Settings, new FixedTimeProvider(Now));
+
+        var result = await handler.Handle(new GetRobotDiagnosticsQuery("amr-01"), CancellationToken.None);
+
+        Assert.Equal(path, result.PlannedPath);
+        Assert.Equal(-capturedSecondsAgo, result.PlannedPathAgeSeconds);
+        Assert.Equal(expectedFresh, result.PlannedPathFresh);
+    }
+
+    [Fact]
+    public async Task GetRobotDiagnostics_ReturnsNoPlannedPath_WhenRobotReportedNone()
+    {
+        var robot = new Robot
+        {
+            Id = Guid.NewGuid(),
+            RobotCode = "amr-01",
+            FirstAcceptedSyncAt = Now.AddDays(-1),
+            RowVersion = [1, 2, 3]
+        };
+
+        var report = new FleetTelemetryReport(
+            "amr-01", Guid.NewGuid(), 10, Now.AddSeconds(-2), "map_01", "odom",
+            new FleetPose(1.0, 2.0, 0.5, Now.AddSeconds(-2)), "IDLE", null, true, true, null, 85.0);
+
+        var handler = new GetRobotDiagnosticsQueryHandler(
+            new TestRobotRepository([robot], []),
+            new TestTelemetryStore([new FleetTelemetrySnapshot(TestIdentity("amr-01"), report, Now.AddSeconds(-2))]),
+            new TestDiagnosticsStore(), Settings, new FixedTimeProvider(Now));
+
+        var result = await handler.Handle(new GetRobotDiagnosticsQuery("amr-01"), CancellationToken.None);
+
+        Assert.Null(result.PlannedPath);
+        Assert.Null(result.PlannedPathAgeSeconds);
+        Assert.False(result.PlannedPathFresh);
+    }
+
     [Fact]
     public async Task GetTechnicalDashboard_AggregatesKpisAndFlagsActionItems()
     {

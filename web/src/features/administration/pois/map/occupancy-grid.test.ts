@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_POI_MAP, occupancyMapFor } from './catalog'
-import { cellAtPose, clearanceMessage, headingFromPoints, imageToRos, poseClearance, quantizePosition, quantizeYaw, rosToImage, sampleCell, screenToImage } from './occupancy-grid'
+import { cellAtPose, clearanceMessage, headingFromPoints, imageToRos, placementProblem, poseClearance, quantizePosition, quantizeYaw, rosToImage, sampleCell, screenToImage } from './occupancy-grid'
 
 describe('occupancy-grid coordinates', () => {
   const map = DEFAULT_POI_MAP
@@ -106,5 +106,17 @@ describe('pose clearance', () => {
 
   it('words the radius the way the server does', () => {
     expect(clearanceMessage(0.3)).toBe('Điểm quá sát vật cản (cần trống bán kính 0,30 m).')
+  })
+
+  it('says why the server would refuse a new position, and nothing while the raster is unknown', () => {
+    const pixels = raster([14, 10, 0], [5, 5, 128])
+    expect(placementProblem(grid, pixels, { x: 1.45, y: 1.05 }, 0.3)).toBe('Điểm nằm trên ô có vật cản. Chọn một ô trắng.')
+    expect(placementProblem(grid, pixels, { x: 0.55, y: 0.55 }, 0.3)).toBe('Điểm nằm trên ô chưa biết (chưa được quét). Chọn một ô trắng.')
+    expect(placementProblem(grid, pixels, { x: -0.01, y: 1 }, 0.3)).toBe('Điểm nằm ngoài bản đồ. Chọn một điểm bên trong bản đồ.')
+    expect(placementProblem(grid, null, { x: -0.01, y: 1 })).toBe('Điểm nằm ngoài bản đồ. Chọn một điểm bên trong bản đồ.')
+    expect(placementProblem(grid, pixels, { x: 1.1, y: 1.05 }, 0.3)).toBe('Điểm quá sát vật cản (cần trống bán kính 0,30 m).')
+    expect(placementProblem(grid, pixels, { x: 1.1, y: 1.05 })).toBeNull()
+    expect(placementProblem(grid, pixels, { x: 1.05, y: 1.65 }, 0.3)).toBeNull()
+    expect(placementProblem(grid, null, { x: 1.05, y: 1.05 }, 0.3)).toBeNull()
   })
 })

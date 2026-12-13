@@ -1,3 +1,4 @@
+import { fireEvent } from '@testing-library/react'
 import { vi } from 'vitest'
 
 /** jsdom has no SVG layout; emulate its screen CTM, not the picker transform. */
@@ -30,4 +31,11 @@ export function installSvgLayout() {
 export function pointerAt(svg: SVGSVGElement, u: number, v: number) {
   const matrix = svg.getScreenCTM()!
   return { clientX: matrix.a * u + matrix.c * v + matrix.e, clientY: matrix.b * u + matrix.d * v + matrix.f, button: 0, pointerId: 1 }
+}
+
+/** A press and release on the same spot: the picker counts it as a click, not a pan. */
+export function clickAt(svg: SVGSVGElement, u: number, v: number) {
+  const at = pointerAt(svg, u, v)
+  fireEvent.pointerDown(svg, at)
+  fireEvent.pointerUp(svg, at)
 }

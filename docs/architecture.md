@@ -1383,6 +1383,15 @@ the whole queues, except that routes Staff stopped using are not counted or
 reported at all (spec 30/11/2026 A4). Both are reads; nothing is
 changed. Queue links are `/technical/pois` and `/technical/route-tests`.
 
+The per-robot diagnostics view also carries the Nav2 plan the robot reported for
+the goal it is driving to (ADR-0082), as the Staff fleet projection does:
+`plannedPath` `{capturedAt, points:[{x,y}]}` with `plannedPathAgeSeconds` and
+`plannedPathFresh` (`FleetSync:PoseFreshnessSeconds`, same window as the pose).
+It is display only: `/technical/route-tests` draws the real path the robot is
+following on the route's map instead of a straight line to the stop, and a stale
+path is drawn faded rather than dropped. The fields are absent when the robot
+reported no plan; nothing substitutes a computed path for them.
+
 `GET /api/admin/infrastructure/health` requires the `Admin` role and reports
 the API process host/runtime, a bounded database connectivity check, Docker
 availability, and the last-backup marker. Docker container details are

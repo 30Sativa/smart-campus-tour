@@ -1713,9 +1713,10 @@ describe('Technical Staff API integration', () => {
     const run = within(await screen.findByRole('region', { name: 'Chi tiết lần chạy' }))
     expect(await run.findByText(/Lần hai đạt/)).toBeInTheDocument()
     expect(run.queryByText(/Lần một/)).not.toBeInTheDocument()
-    fireEvent.click(within(screen.getByRole('region', { name: /Lần chạy 30\/10/ })).getByRole('button'))
+    // A passed route lists its runs as a table; the time cell of a row opens that run's evidence.
+    fireEvent.click(screen.getByRole('button', { name: /^30\/10/ }))
     expect(run.getByText(/Lần một/)).toBeInTheDocument()
     expect(run.getByText(/Lệch điểm 2/)).toBeInTheDocument()
-    expect(within(screen.getByRole('region', { name: /Lần chạy 30\/10/ })).getByRole('button')).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: /^30\/10/ })).toHaveAttribute('aria-pressed', 'true')
   })
 })

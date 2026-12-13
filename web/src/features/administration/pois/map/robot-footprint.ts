@@ -4,3 +4,9 @@
  */
 export const ROBOT_LENGTH = 0.8
 export const ROBOT_WIDTH = 0.56
+
+/** The shortest the robot is drawn, as long as a stop's dot is wide: still findable, yet narrower than a corridor on a zoomed-out map. */
+const ROBOT_MIN_LENGTH = 10
+
+/** The robot at its real footprint on this raster, never shorter than a mark that can still be found. */
+export const robotMarkLength = (resolution: number, unit: number) => Math.max(ROBOT_LENGTH / resolution, ROBOT_MIN_LENGTH * unit)
