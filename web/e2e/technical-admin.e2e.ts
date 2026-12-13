@@ -219,7 +219,7 @@ test('technical: map management splits in-use and retired versions, and retiring
   await capturePage(page, 'technical', 'maps-in-use', { title: 'Bản đồ', technical: true })
 
   await page.getByRole('button', { name: 'Xem chi tiết Campus Hồ Chí Minh · v2' }).click()
-  await page.getByRole('button', { name: 'Ngừng sử dụng phiên bản này' }).click()
+  await page.getByRole('button', { name: 'Ngừng phiên bản v2' }).click()
   const dialog = page.getByRole('dialog', { name: 'Ngừng sử dụng Campus Hồ Chí Minh · v2?' })
   await expect(dialog.getByRole('link', { name: 'AMR-01' })).toBeVisible()
   await expect(dialog.getByRole('button', { name: 'Ngừng sử dụng' })).toBeDisabled()
@@ -228,7 +228,7 @@ test('technical: map management splits in-use and retired versions, and retiring
 
   // ADR-0097: an area a robot holds names that robot instead of offering the delete; an unused one offers a typed-key delete.
   await page.getByRole('button', { name: 'Xem chi tiết Campus Hồ Chí Minh · v2' }).click()
-  await expect(page.getByRole('region', { name: 'Thao tác với khu vực' })).toContainText('Robot số 1 đang giữ bản đồ của khu vực này. Gỡ gán trong trang Robot trước khi ngừng sử dụng hoặc xóa khu vực.')
+  await expect(page.getByRole('region', { name: 'Thao tác với khu vực' })).toContainText('Robot số 1 đang giữ bản đồ của khu vực này. Gỡ gán trước khi ngừng sử dụng hoặc xóa khu vực.')
   await capturePage(page, 'technical', 'map-area-has-data', { title: 'Bản đồ', technical: true })
   await page.getByRole('button', { name: 'Đóng', exact: true }).click()
   await page.getByRole('button', { name: 'Xem chi tiết Tầng 6 · toa-b-tang-6 · v1' }).click()

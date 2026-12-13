@@ -13,6 +13,7 @@ DECLARE @v18 nvarchar(64) = N'$(SchemaHashV18)';
 DECLARE @v110 nvarchar(64) = N'$(SchemaHashV110)';
 DECLARE @v111 nvarchar(64) = N'$(SchemaHashV111)';
 DECLARE @v112 nvarchar(64) = N'$(SchemaHashV112)';
+DECLARE @v135 nvarchar(64) = N'$(SchemaHashV135)';
 DECLARE @v134 nvarchar(64) = N'$(SchemaHashV134)';
 DECLARE @v133 nvarchar(64) = N'$(SchemaHashV133)';
 DECLARE @v132 nvarchar(64) = N'$(SchemaHashV132)';
@@ -84,6 +85,7 @@ DECLARE @knownPriorHash bit = CASE WHEN @hash IN (
     @v115,
     @v116,
     @v117,
+    @v135,
     @v134,
     @v133,
     @v132,
@@ -434,9 +436,9 @@ DECLARE @v136ObjectsPresent bit = CASE WHEN
     EXISTS (SELECT 1 FROM sys.foreign_keys WHERE parent_object_id=OBJECT_ID(N'dbo.MappingSessions')
         AND name=N'FK_MappingSessions_ReplacedMapVersionId' AND is_disabled=0 AND is_not_trusted=0) AND
     EXISTS (SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'dbo.RobotCommands')
-        AND name=N'CK_RobotCommands_Kind' AND is_disabled=0 AND is_not_trusted=0) AND
+        AND name=N'CK_RobotCommands_Kind' AND is_disabled=0 AND is_not_trusted=0 AND definition LIKE N'%SetInitialPose%') AND
     EXISTS (SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'dbo.RobotCommands')
-        AND name=N'CK_RobotCommands_Target' AND is_disabled=0 AND is_not_trusted=0) AND
+        AND name=N'CK_RobotCommands_Target' AND is_disabled=0 AND is_not_trusted=0 AND definition LIKE N'%SetInitialPose%') AND
     EXISTS (SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'dbo.RobotCommands')
         AND name=N'CK_RobotCommands_IsOpen' AND is_disabled=0 AND is_not_trusted=0) AND
     EXISTS (SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'dbo.RobotCommands')

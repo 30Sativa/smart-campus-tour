@@ -1444,7 +1444,7 @@ public sealed class SchemaV11Tests
         Assert.Equal("1.34", await db.ScalarAsync<string>("SELECT CONVERT(nvarchar(32),value) FROM sys.extended_properties WHERE class=0 AND name=N'CampusTourSchemaVersion';"));
         Assert.Equal(bootstrapHash, await db.ScalarAsync<string>("SELECT CONVERT(nvarchar(64),value) FROM sys.extended_properties WHERE class=0 AND name=N'CampusTourBootstrapHash';"));
         Assert.Equal(robotsBefore, await db.ScalarAsync<string>(robots));
-        await using var snapshot = await TestDatabase.CreateAsync();
+        await using var snapshot = await TestDatabase.CreateAsync("snapshot-v1.34.sql");
         const string tables = "('PoiCheckRuns','RouteTestRuns','RouteRobotTestRuns','RouteRobotTestLegs','RobotLegEvidence')";
         var shapes = new[]
         {
