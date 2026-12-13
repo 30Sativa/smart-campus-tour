@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
 using SmartCampus.Api.Common.Authentication;
@@ -31,6 +32,43 @@ public sealed class StudentTourController(ISender sender, IConfiguration configu
         Response.Headers.CacheControl = "no-store";
         return Ok(new BaseResponse<StudentRobotPosition?> { Success = true, Message = "OK", Data = position });
     }
+
+    /// <summary>
+    /// ADR-0099: the scanned PGM image of the Tour's map version for the Viewer 2D map. A package never changes, so the
+    /// image is cached privately for a day under the package hash and revalidated with If-None-Match.
+    /// </summary>
+    [HttpGet("map")]
+    public async Task<IActionResult> Map(Guid tourId, CancellationToken ct)
+    {
+        StudentSessionCookie.EnsureAllowedOrigin(Request, configuration);
+        var image = await sender.Send(new GetStudentTourMapQuery(tourId, Request.Cookies[StudentSessionCookie.Name(tourId)]), ct);
+        var etag = $"\"{image.Sha256}\"";
+        Response.Headers.CacheControl = "private, max-age=86400, immutable";
+        Response.Headers.ETag = etag;
+        Response.Headers.Vary = "Accept-Encoding";
+        if (Request.Headers.IfNoneMatch.SelectMany(value => (value ?? "").Split(','))
+                .Any(tag => tag.Trim() == etag || tag.Trim() == "*"))
+            return StatusCode(StatusCodes.Status304NotModified);
+        if (!AcceptsGzip(Request.Headers.AcceptEncoding)) return File(image.Pgm, PgmMediaType);
+
+        // A scanned map is mostly one grey value, so gzip shrinks it many times; the API has no compression middleware.
+        using var compressed = new MemoryStream();
+        await using (var gzip = new GZipStream(compressed, CompressionLevel.Fastest, leaveOpen: true))
+            await gzip.WriteAsync(image.Pgm, ct);
+        Response.Headers.ContentEncoding = "gzip";
+        return File(compressed.ToArray(), PgmMediaType);
+    }
+
+    private const string PgmMediaType = "image/x-portable-graymap";
+
+    /// <summary>True when an <c>Accept-Encoding</c> entry names gzip without <c>q=0</c>.</summary>
+    public static bool AcceptsGzip(IEnumerable<string?> acceptEncoding) =>
+        acceptEncoding.SelectMany(value => (value ?? "").Split(','))
+            .Select(entry => entry.Split(';', StringSplitOptions.TrimEntries))
+            .Any(parts => parts[0].Equals("gzip", StringComparison.OrdinalIgnoreCase)
+                && !parts.Skip(1).Any(parameter => parameter.StartsWith("q=", StringComparison.OrdinalIgnoreCase)
+                    && double.TryParse(parameter[2..], System.Globalization.NumberStyles.Float,
+                        System.Globalization.CultureInfo.InvariantCulture, out var q) && q <= 0));
 
     public sealed record VoteRequest(Guid StopVisitId, Guid StopId);
 

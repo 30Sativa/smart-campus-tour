@@ -10,7 +10,6 @@ import { getStudentStatusDisplay } from '../student-status'
 import { journeyProgress, poiMinutes, poiProgress, poiStatusText, stopPosition } from '../student-route'
 import { StudentVideoPlayer } from './StudentVideoPlayer'
 import type { QuestSource } from '../../quest-stream/stream-access'
-import { Student2DMap } from './Student2DMap'
 import { StudentNarrationBar } from './StudentNarrationBar'
 import { StudentMetroFlow } from './StudentMetroFlow'
 import { useStudentStore, type StudentLiveTab } from '../student-store'
@@ -32,9 +31,9 @@ interface StudentLiveViewProps {
   talkUnread?: number
   /** ADR-0065: a ballot is open; it lives in the guide chat, so its tab says so while another tab is shown. */
   talkVoteOpen?: boolean
-  /** False hides the 2D map tab, for Tours without a robot pose feed. */
+  /** False hides the 2D map tab, for Tours with nothing to draw on a map. */
   showMap?: boolean
-  /** ADR-0091: the map tab's content, in place of the plain 2D map. */
+  /** ADR-0091/0099: the map tab's content; without it there is no map tab. */
   map?: ReactNode
   /** ADR-0091: under the video and the journey, a note about the 3D Twin (e.g. it was turned off as too slow). */
   twin?: ReactNode
@@ -90,7 +89,7 @@ const TABS: StudentPanelTab<StudentLiveTab>[] = [
  */
 export function StudentLiveView({ snapshot, ai, talk, talkUnread = 0, talkVoteOpen = false, showMap = true, map, twin, stage, vote, stageVote, modeSwitch, ballot = null, polledAt, questions, idleTitle, narrationIdleText, video, quest, fallback, guideVoice }: StudentLiveViewProps) {
   const twinFirst = stage !== undefined
-  const mapTab = showMap && !twinFirst
+  const mapTab = showMap && map !== undefined && !twinFirst
   // Owner update 10/12/2026: a wide screen lays the Twin-first page out as a console, with the route in its left column.
   const consoleLayout = useMediaQuery(CONSOLE) && twinFirst
   const tabs = TABS.filter((t) => (mapTab || t.key !== 'map') && (talk !== undefined || t.key !== 'talk') && (!consoleLayout || t.key !== 'route'))
@@ -185,12 +184,7 @@ export function StudentLiveView({ snapshot, ai, talk, talkUnread = 0, talkVoteOp
 
     {mapTab && (
       <div {...panel('map')}>
-        {map ?? <Student2DMap
-          pois={snapshot.pois}
-          currentPoi={snapshot.currentPoi}
-          nextPoi={snapshot.nextPoi}
-          robotPose={snapshot.robotPose}
-        />}
+        {map}
       </div>
     )}
 

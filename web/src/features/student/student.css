@@ -173,6 +173,9 @@ html.dark .st .st-brand__mark { filter: brightness(0) invert(1); }
 .st .st-legend__next { background: var(--st-selected); border: 1px solid var(--st-field-line); }
 .st .st-legend__robot { background: var(--st-paper); border: 2px solid var(--st-green); }
 .st .st-legend__route { border-top: 2px dashed var(--st-green); }
+/* ADR-0099: the scanned map draws its route in fixed blue over the map's own grey, whatever the page theme. */
+.st .st-scan .st-legend__route { width: 16px; height: 0; border-radius: 0; border-top: 2px dashed #2563eb; }
+.st .st-map__stale { display: inline-flex; align-items: center; gap: 4px; color: var(--st-warning); }
 .st .st-mono { display: inline-flex; align-items: center; gap: 8px; font-size: var(--st-font-xs); }
 @media (max-width: 959px) { .st .st-portal { max-width: 145px; } }
 @media (max-width: 599px) {
