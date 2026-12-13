@@ -99,6 +99,7 @@ export const AUDIT_ACTION_GROUPS: { label: string; actions: Record<string, strin
   { label: 'Bản đồ và robot', actions: {
     MAP_VERSION_UPLOADED: 'Tải lên bản đồ', MAP_DEPLOYMENT_CHECK_RECORDED: 'Kiểm tra triển khai bản đồ',
     MAP_VERSION_RETIRED: 'Ngừng sử dụng phiên bản bản đồ', MAP_VERSION_REOPENED: 'Mở lại phiên bản bản đồ',
+    MAP_VERSION_REPLACED_UNCHECKED: 'Thay phiên bản bản đồ chưa kiểm',
     MAP_AREA_RETIRED: 'Ngừng sử dụng khu vực bản đồ', MAP_AREA_RESTORED: 'Khôi phục khu vực bản đồ', MAP_AREA_DELETED: 'Xóa khu vực bản đồ',
     MAP_VERSION_SCANNED: 'Tạo phiên bản bản đồ từ robot quét', MAP_VERSION_EDITED_UPLOADED: 'Tải lên bản đồ đã chỉnh',
     MAPPING_SESSION_STARTED: 'Bắt đầu quét bản đồ', MAPPING_SESSION_STOP_REQUESTED: 'Kết thúc quét bản đồ',
@@ -108,6 +109,7 @@ export const AUDIT_ACTION_GROUPS: { label: string; actions: Record<string, strin
     ROBOT_MAP_ASSIGNED: 'Gán bản đồ cho robot', ROBOT_MAP_CLEARED: 'Gỡ bản đồ khỏi robot', ROBOT_MAP_RELOAD_REQUESTED: 'Yêu cầu robot nạp lại bản đồ',
     ROBOT_CREDENTIAL_ISSUED: 'Cấp khóa robot', ROBOT_CREDENTIAL_ROTATED: 'Cấp lại khóa robot', ROBOT_CREDENTIAL_REVOKED: 'Thu hồi khóa robot',
     ROBOT_NAV_START_REQUESTED: 'Yêu cầu bật dẫn đường robot', ROBOT_NAV_STOP_REQUESTED: 'Yêu cầu tắt dẫn đường robot',
+    ROBOT_INITIAL_POSE_SET: 'Đặt vị trí ban đầu cho robot',
   } },
 ]
 
