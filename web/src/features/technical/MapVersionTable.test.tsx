@@ -70,6 +70,9 @@ describe('MapVersionTable', () => {
     const { onUpload } = show([later, version('a', 'A', 1)])
     fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết A · v2' }))
     const detail = screen.getByRole('dialog', { name: 'A · v2' })
+    // The detail opens as a popup centred over the list, not a panel pinned to the right edge.
+    expect(detail.parentElement).toHaveClass('grid', 'place-items-center')
+    expect(detail).not.toHaveClass('right-0')
     expect(detail).toHaveTextContent('Dùng được để soạn POI')
     expect(detail).toHaveTextContent('a-v2.zip')
     expect(detail).toHaveTextContent('a'.repeat(64))
