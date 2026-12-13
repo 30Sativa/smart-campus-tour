@@ -13,7 +13,7 @@ if [[ "$mode" == --bootstrap && ! ${SQL_APP_PASSWORD:-} =~ ^[A-Za-z0-9!_-]{32,12
 fi
 : "${SQLCMDPASSWORD:?SQL admin password is required}"
 sql=(/opt/mssql-tools18/bin/sqlcmd -S sqlserver -U sa -C -b -l 15 -r 1)
-schema_hash=$(sed 's/\r$//' /database/smart-campus-tour-schema-v1.35.sql | sha256sum | cut -d ' ' -f 1)
+schema_hash=$(sed 's/\r$//' /database/smart-campus-tour-schema-v1.36.sql | sha256sum | cut -d ' ' -f 1)
 schema_hash_v134=$(sed 's/\r$//' /database/smart-campus-tour-schema-v1.34.sql | sha256sum | cut -d ' ' -f 1)
 schema_hash_v133=$(sed 's/\r$//' /database/smart-campus-tour-schema-v1.33.sql | sha256sum | cut -d ' ' -f 1)
 schema_hash_v132=$(sed 's/\r$//' /database/smart-campus-tour-schema-v1.32.sql | sha256sum | cut -d ' ' -f 1)
@@ -66,18 +66,18 @@ if [[ "$state" == EMPTY ]]; then
 SET XACT_ABORT ON;
 BEGIN TRANSACTION;
 GO
-  :r /database/smart-campus-tour-schema-v1.35.sql
+  :r /database/smart-campus-tour-schema-v1.36.sql
 :r /database/smart-campus-tour-permissions.sql
   :r /database/smart-campus-tour-map-poi-permissions.sql
   :r /database/smart-campus-tour-route-revision-permissions.sql
 EXEC sys.sp_addextendedproperty @name=N'CampusTourBootstrapHash', @value=N'$(SchemaHash)';
-EXEC sys.sp_addextendedproperty @name=N'CampusTourSchemaVersion', @value=N'1.35';
+EXEC sys.sp_addextendedproperty @name=N'CampusTourSchemaVersion', @value=N'1.36';
 COMMIT TRANSACTION;
 GO
 SQL
 elif [[ "$state" != READY ]]; then
   if [[ "$state" == UPGRADE_REQUIRED ]]; then
-    echo 'Database schema is older than v1.35. Stop the deployment and follow the reviewed, backed-up Database First upgrade path; this initializer never migrates existing data.' >&2
+    echo 'Database schema is older than v1.36. Stop the deployment and follow the reviewed, backed-up Database First upgrade path; this initializer never migrates existing data.' >&2
     exit 1
   fi
   echo 'Unexpected database bootstrap state.' >&2

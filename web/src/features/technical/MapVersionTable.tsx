@@ -1,9 +1,9 @@
 // Lucian UX/UI Prompt #044 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#044
 // Lucian UX/UI Prompt #273 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#273
 import { useId, useState, type KeyboardEvent } from 'react'
-import { Link } from 'react-router'
-import { robotMapLinkPath, robotOfflineWarning, robotSetupPath } from './robot-readiness'
-import { Ban, ChevronDown, ChevronUp, Download, Eye, Radar, Trash2, Upload, X } from 'lucide-react'
+import { Link, useNavigate } from 'react-router'
+import { robotOfflineWarning } from './robot-readiness'
+import { Ban, Bot, ChevronDown, ChevronUp, Download, Eye, Radar, Trash2, Upload, X } from 'lucide-react'
 import { Pagination, SearchField } from '../../components/ui/ConsolePrimitives'
 import { buttonClass } from '../../components/ui/ui-classes'
 import { useOverlay } from '../../components/ui/use-overlay'
@@ -28,6 +28,11 @@ type Actions = {
   onRescan?: (area: MapAreaOption) => void
   onUpload: (area: MapAreaOption) => void
   onRetire: (item: MapVersionItem) => void
+  /** In-place popups reusing Robot page components (no navigation). */
+  onAssignMap?: (mapVersionId: string) => void
+  onDeployCheck?: (robotCode: string, mapVersionId: string) => void
+  onViewRobot?: (robotId: string, robotCode: string) => void
+  onUnassignRobot?: (robot: PhysicalRobotOption) => void
   /** ADR-0097: "Ngừng sử dụng khu vực" and "Xóa khu vực"; `title` is the area as the row prints it. */
   onRetireArea?: (area: MapAreaOption, title: string) => void
   onDeleteArea?: (area: MapAreaOption, title: string) => void
@@ -57,12 +62,17 @@ function areaAssignedRobot(versions: MapVersionItem[]) {
 }
 
 /** The one step a row offers beside its status; everything else waits in the row's "..." menu. */
-type NextStep = { kind: 'robotPage'; text: string; to: string } | { kind: 'upload' } | null
+type NextStep =
+  | { kind: 'assign'; label: string; mapVersionId: string }
+  | { kind: 'deployCheck'; label: string; robotCode: string; mapVersionId: string }
+  | { kind: 'viewRobot'; label: string; robotId: string; robotCode: string }
+  | { kind: 'checkPoi'; label: string; to: string }
+  | { kind: 'upload' }
+  | null
 
 /**
- * Where the area's shown version stands, said once per row: one badge, one grey line, an optional offline warning, and
- * the next step link/button. Invalid file → upload a new one. A robot holds it: checked by that robot or waiting for
- * its deployment check. No robot: checked earlier (usable for POI) or never checked (deep-link to Robot page).
+ * Where the area's shown version stands, said once per row (B2/B6): one badge, one grey line, an optional offline
+ * warning, and exactly one next-step action opening an in-place popup (except "Kiểm POI" which navigates to POIs).
  */
 function areaStage(
   item: MapVersionItem,
@@ -77,30 +87,39 @@ function areaStage(
     const name = running ? robotLabel(running) : robot.robotCode
     const physical = robotsByCode?.get(robot.robotCode)
     const offlineWarning = physical ? robotOfflineWarning(physical) : null
+    const robotId = physical?.id ?? running?.id ?? ('robotId' in robot ? robot.robotId : robot.id)
     const checked = status.checked && (status.robotCode === null || status.robotCode === robot.robotCode)
+    if (offlineWarning) {
+      return {
+        tone: checked ? 'ok' : 'info',
+        label: checked ? 'Đã kiểm · dùng được cho POI và Tour' : 'Chờ kiểm tra triển khai',
+        hint: checked ? `Đang gán: ${robot.robotCode}` : `Đã gán cho ${name}`,
+        offlineWarning,
+        next: { kind: 'viewRobot', label: 'Xem robot', robotId, robotCode: robot.robotCode },
+      }
+    }
     if (!checked) {
       return {
         tone: 'info',
         label: 'Chờ kiểm tra triển khai',
         hint: `Đã gán cho ${name}`,
-        offlineWarning,
-        next: { kind: 'robotPage', text: mapText.checkOnRobotPage, to: robotSetupPath(robot.robotCode) },
+        offlineWarning: null,
+        next: { kind: 'deployCheck', label: 'Kiểm tra triển khai', robotCode: robot.robotCode, mapVersionId: item.map.id },
       }
     }
-    const notReady = running !== null && running.readiness.state !== 'READY'
     return {
       tone: 'ok',
       label: 'Đã kiểm · dùng được cho POI và Tour',
-      hint: notReady ? `Đang gán: ${robot.robotCode} · chưa sẵn sàng` : `Đang gán: ${robot.robotCode}`,
-      offlineWarning,
-      next: notReady ? { kind: 'robotPage', text: mapText.robotNotReadyOnRobotPage, to: robotSetupPath(robot.robotCode) } : null,
+      hint: `Đang gán: ${robot.robotCode}`,
+      offlineWarning: null,
+      next: { kind: 'checkPoi', label: 'Kiểm POI', to: `/technical/pois?area=${encodeURIComponent(item.map.areaKey)}` },
     }
   }
   if (status.checked) {
     const formerHint = status.robotCode ? `Từng kiểm đạt (${status.robotCode}) · hiện chưa gán robot` : 'Từng kiểm đạt · hiện chưa gán robot'
     return item.canUseForPoiPreparation
-      ? { tone: 'ok', label: 'Dùng được để soạn POI', hint: formerHint, offlineWarning: null, next: null }
-      : { tone: 'ok', label: status.label, hint: item.preparationBlockReason ?? formerHint, offlineWarning: null, next: null }
+      ? { tone: 'ok', label: 'Dùng được để soạn POI', hint: formerHint, offlineWarning: null, next: { kind: 'assign', label: 'Gán robot', mapVersionId: item.map.id } }
+      : { tone: 'ok', label: status.label, hint: item.preparationBlockReason ?? formerHint, offlineWarning: null, next: { kind: 'assign', label: 'Gán robot', mapVersionId: item.map.id } }
   }
   const elsewhere = area.running && area.running.versionNumber !== item.map.versionNumber
     ? `${robotLabel(area.running.robot)} đang chạy v${area.running.versionNumber}`
@@ -110,7 +129,7 @@ function areaStage(
     label: status.label,
     hint: elsewhere,
     offlineWarning: null,
-    next: { kind: 'robotPage', text: mapText.assignOnRobotPage, to: robotMapLinkPath(area.running?.robot.robotCode, item.map.id) },
+    next: { kind: 'assign', label: 'Gán robot', mapVersionId: item.map.id },
   }
 }
 
@@ -156,7 +175,7 @@ const panelIconButton = 'grid size-8 shrink-0 place-items-center rounded-lg text
  * The checksum is here so the file on the robot can be compared with the one uploaded; the version list switches which
  * version the panel shows. Assigning or unassigning a map is done on the Robot page, so the panel only says who holds it.
  */
-function MapVersionDetail({ mapVersionLabel, area, areaInfo, areaTitle, itemId, position, onSelect, onStep, onClose, onUpload, onRetire, onRetireArea, onDeleteArea }: {
+function MapVersionDetail({ mapVersionLabel, area, areaInfo, areaTitle, itemId, position, robotsByCode, onSelect, onStep, onClose, onUpload, onRetire, onAssignMap, onUnassignRobot, onRetireArea, onDeleteArea }: {
   mapVersionLabel: (map: MapVersionItem['map']) => string
   area: AreaRow
   areaInfo: AreaInfo
@@ -164,6 +183,7 @@ function MapVersionDetail({ mapVersionLabel, area, areaInfo, areaTitle, itemId, 
   itemId: string
   /** Where the area sits in the filtered list, or null when the list does not show it. */
   position: { index: number; count: number } | null
+  robotsByCode: Map<string, PhysicalRobotOption>
   onSelect: (id: string) => void
   onStep: (direction: 1 | -1) => void
   onClose: () => void
@@ -174,6 +194,8 @@ function MapVersionDetail({ mapVersionLabel, area, areaInfo, areaTitle, itemId, 
   const item = area.versions.find(version => version.map.id === itemId) ?? area.latest
   const { map, preparationEvidence: evidence, runningRobot } = item
   const assignedVersionRobot = !runningRobot ? assignedRobotOf(item) : null
+  const assignedRobotCode = (runningRobot ?? assignedVersionRobot)?.robotCode
+  const assignedPhysicalRobot = assignedRobotCode ? robotsByCode.get(assignedRobotCode) : undefined
   const status = mapCheckStatus(item)
   const statusDetail = map.validationStatus !== 'VALID'
     ? item.preparationBlockReason
@@ -181,7 +203,6 @@ function MapVersionDetail({ mapVersionLabel, area, areaInfo, areaTitle, itemId, 
       ? (item.canUseForPoiPreparation ? 'Dùng được để soạn POI' : item.preparationBlockReason)
       : mapText.uncheckedDetail
   const isLatest = item === area.latest
-  const assignLinkCode = (runningRobot ?? assignedVersionRobot ?? area.running?.robot)?.robotCode
   const isUncheckedValid = map.validationStatus === 'VALID' && !status.checked
   // History only: the checks that once passed on this version, whichever robot holds it now.
   const passedChecks = [evidence, item.latestDeployment?.passed ? item.latestDeployment : null]
@@ -217,7 +238,16 @@ function MapVersionDetail({ mapVersionLabel, area, areaInfo, areaTitle, itemId, 
             <div className="mt-3"><MapPreview mapVersionId={map.id} label={mapVersionLabel(map)} maxHeightClassName="max-h-[300px]" /></div>
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <MapPackageDownloadButton mapVersionId={map.id} fileName={map.packageFileName} label={mapText.downloadToEdit} className="inline-block" />
-              {isUncheckedValid && <Link to={robotMapLinkPath(assignLinkCode, map.id)} className={buttonClass('primary', 'sm')}>{mapText.assignToCheck}</Link>}
+              {isUncheckedValid && onAssignMap && (
+                <button type="button" className={buttonClass('primary', 'sm')} onClick={() => onAssignMap(map.id)}>
+                  {mapText.assignToCheck}
+                </button>
+              )}
+              {(runningRobot || assignedVersionRobot) && assignedPhysicalRobot && onUnassignRobot && (
+                <button type="button" className={buttonClass('danger', 'sm')} onClick={() => onUnassignRobot(assignedPhysicalRobot)}>
+                  Gỡ gán
+                </button>
+              )}
             </div>
             <dl className="mt-3 divide-y divide-[#f1f5f9]">
               <DetailFact label="Trạng thái"><ToneBadge tone={status.tone}>{status.label}</ToneBadge>{statusDetail && <span className="mt-1 block text-xs text-[#64748b]">{statusDetail}</span>}</DetailFact>
@@ -231,17 +261,10 @@ function MapVersionDetail({ mapVersionLabel, area, areaInfo, areaTitle, itemId, 
                       {runningRobot && <ReadinessBadge readiness={runningRobot.readiness} />}
                     </span>
                     {runningRobot && runningRobot.readiness.state !== 'READY' && runningRobot.readiness.reason && <span className="mt-1 block text-xs text-amber-800">{runningRobot.readiness.reason}</span>}
-                    <span className="mt-1 block text-xs text-[#64748b]">
-                      {mapText.unassignOnRobotPage}{' '}
-                      <RobotSetupLink robotCode={(runningRobot ?? assignedVersionRobot)?.robotCode} mapVersionId={map.id} />
-                    </span>
                   </>
                   : <>
                     {area.running && <span className="block text-xs text-[#475569]">{robotLabel(area.running.robot)} đang chạy phiên bản {area.running.versionNumber}.</span>}
-                    <span className="block text-xs text-[#64748b]">
-                      {mapText.noRobotUsingMap}{' '}
-                      <RobotSetupLink robotCode={area.running?.robot.robotCode} mapVersionId={map.id} />
-                    </span>
+                    <span className="block text-xs text-[#64748b]">{mapText.noRobotUsingMap}</span>
                   </>}
               </DetailFact>
               <DetailFact label="Đã từng kiểm tra đạt">{passedChecks.length
@@ -256,7 +279,7 @@ function MapVersionDetail({ mapVersionLabel, area, areaInfo, areaTitle, itemId, 
                 <DetailFact label="Checksum tệp"><span className="block text-xs"><CopyValue label="checksum" value={map.packageSha256} /></span><span className="mt-1 block text-xs text-[#64748b]">{mapText.checksumHint}</span></DetailFact>
               </dl>
             </details>
-            {area.versions.length > 1 && <section className="mt-4" aria-label="Lịch sử phiên bản">
+            <section className="mt-4" aria-label="Lịch sử phiên bản">
               <h3 className="text-[13px] font-semibold text-[#334155]">Lịch sử phiên bản</h3>
               <p className="text-xs text-[#64748b]">Phiên bản cũ được giữ lại vì POI và kết quả kiểm tra gắn với đúng tệp đã dùng.</p>
               <ul className="mt-2 divide-y divide-[#f1f5f9] rounded-xl border border-[#e2e8f0]">
@@ -270,19 +293,23 @@ function MapVersionDetail({ mapVersionLabel, area, areaInfo, areaTitle, itemId, 
                       <span className="text-xs text-[#475569]">{mapSourceLabel(version.map)}</span>
                       <ToneBadge tone={versionState.tone}>{versionState.label}</ToneBadge>
                       {version.runningRobot && <span className="text-xs text-[#334155]">{robotLabel(version.runningRobot)}</span>}
-                      <span className="ml-auto">{current
-                        ? <span className="text-xs font-semibold text-[#2d719e]">Đang xem</span>
-                        : <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => onSelect(version.map.id)}>Xem phiên bản {version.map.versionNumber}</button>}</span>
+                      <span className="ml-auto flex flex-wrap items-center gap-2">
+                        <button type="button" className={buttonClass('danger', 'sm')} onClick={() => { onClose(); onRetire(version) }}>
+                          Ngừng phiên bản v{version.map.versionNumber}
+                        </button>
+                        {current
+                          ? <span className="text-xs font-semibold text-[#2d719e]">Đang xem</span>
+                          : <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => onSelect(version.map.id)}>Xem phiên bản {version.map.versionNumber}</button>}
+                      </span>
                     </li>
                   )
                 })}
               </ul>
-            </section>}
+            </section>
             {(onRetireArea || onDeleteArea) && <AreaActions info={areaInfo} title={areaTitle} assignedRobotLabel={assignedRobotName(area.versions)} onClose={onClose} onRetireArea={onRetireArea} onDeleteArea={onDeleteArea} />}
           </div>
         </div>
         <div className="flex flex-wrap justify-end gap-2 border-t border-[#eef1f4] bg-[#fafbfc] px-5 py-3 sm:rounded-b-2xl">
-          <button type="button" className={`${buttonClass('danger')} sm:mr-auto`} onClick={() => { onClose(); onRetire(item) }}>Ngừng sử dụng phiên bản này</button>
           <button type="button" className={buttonClass('secondary')} onClick={() => { onClose(); onUpload({ areaKey: map.areaKey, displayName: map.areaName }) }}>{mapText.uploadEditedZip}</button>
           <button type="button" className={buttonClass('secondary')} onClick={onClose}>Đóng</button>
         </div>
@@ -363,7 +390,7 @@ function OlderVersions({ areaName, versions, label, onOpen }: { areaName: string
  * next step, and "..." for everything else (detail, download, rescan, upload, stop using). Older versions fold under
  * the name. With a filter on, the row shows the newest version the filter counts.
  */
-function MapAreaRow({ area, areaInfo, shown, title, label, filtered, active, robotsByCode, onOpen, onRescan, onUpload, onRetire, onRetireArea, onDeleteArea }: {
+function MapAreaRow({ area, areaInfo, shown, title, label, filtered, active, robotsByCode, onOpen, onRescan, onUpload, onAssignMap, onDeployCheck, onViewRobot, onRetireArea, onDeleteArea }: {
   area: AreaRow
   areaInfo: AreaInfo
   shown: MapVersionItem[]
@@ -375,16 +402,20 @@ function MapAreaRow({ area, areaInfo, shown, title, label, filtered, active, rob
   robotsByCode?: Map<string, PhysicalRobotOption>
   onOpen: (item: MapVersionItem) => void
 } & Actions) {
+  const navigate = useNavigate()
   const primary = shown[0]
   const { map } = primary
   const stage = areaStage(primary, area, robotsByCode)
   const download = useMapPackageDownload()
   const areaOption = { areaKey: map.areaKey, displayName: map.areaName }
   const assigned = areaAssignedRobot(area.versions)
-  const rescanBlocked = assigned ? mappingText.rescanBlockedByRobot(assigned.robot.robotCode) : null
+  // Rule A2 / B3: "Quét lại" is disabled ONLY when the area's assigned version is already CHECKED (PASS).
+  const assignedChecked = assigned ? mapCheckStatus(assigned.item).checked : false
+  const rescanBlocked = assigned && assignedChecked ? 'đang gán bản đã kiểm, gỡ gán trước' : null
   const retireAreaBlocked = assigned ? mapText.areaHeldByRobot(assigned.robot.robotCode) : null
   const isLatest = primary === area.latest
   const next = stage.next
+  const robotPageUrl = assigned ? `/technical/robots?robot=${encodeURIComponent(assigned.robot.robotCode)}` : '/technical/robots'
   return (
     <li aria-label={`${map.areaName} ${map.areaKey}`} aria-current={active ? 'true' : undefined}
       className={`grid grid-cols-[minmax(0,1fr)_32px] items-start gap-x-5 gap-y-2 px-[18px] py-3.5 transition-colors duration-150 hover:bg-[#fafcfe] motion-reduce:transition-none md:grid-cols-[minmax(0,1fr)_200px_32px] lg:grid-cols-[minmax(0,1fr)_230px_190px_32px] ${active ? 'bg-[#f5f9fc] shadow-[inset_3px_0_0_#2d719e]' : ''}`}>
@@ -403,32 +434,41 @@ function MapAreaRow({ area, areaInfo, shown, title, label, filtered, active, rob
         <ToneBadge tone={stage.tone}>{stage.label}</ToneBadge>
         {stage.hint && <span className="text-xs text-[#5b6b7f]">{stage.hint}</span>}
         {stage.offlineWarning && <span role="status" className="inline-flex items-center rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800">{stage.offlineWarning}</span>}
-        <span className="lg:hidden">{next && <NextAction next={next} onUpload={() => onUpload(areaOption)} />}</span>
+        <span className="lg:hidden">{next && <NextAction next={next} onUpload={() => onUpload(areaOption)} onAssignMap={onAssignMap} onDeployCheck={onDeployCheck} onViewRobot={onViewRobot} />}</span>
         {download.error && <span role="alert" className="text-xs text-[#b23e31]">{download.error}</span>}
       </div>
-      <div className="hidden lg:block">{next && <NextAction next={next} onUpload={() => onUpload(areaOption)} />}</div>
+      <div className="hidden lg:block">{next && <NextAction next={next} onUpload={() => onUpload(areaOption)} onAssignMap={onAssignMap} onDeployCheck={onDeployCheck} onViewRobot={onViewRobot} />}</div>
       <div className="col-start-2 row-start-1 md:col-start-3 lg:col-start-4">
         <MapAreaMenu label={`Thao tác khác cho ${label(map)}`} title={title}
           subtitle={`Phiên bản ${map.versionNumber}${isLatest ? ' · mới nhất' : ''}`}
           entries={[
             { label: 'Xem chi tiết', icon: Eye, onSelect: () => onOpen(primary) },
-            { label: download.busy ? mapText.downloading : mappingText.downloadZip, hint: `v${map.versionNumber}`, icon: Download, onSelect: () => void download.download(map.id, map.packageFileName) },
+            { label: download.busy ? mapText.downloading : mapText.downloadToEdit, hint: `v${map.versionNumber}`, icon: Download, onSelect: () => void download.download(map.id, map.packageFileName) },
             'separator',
             ...(onRescan ? [{ label: mappingText.rescanTitle, hint: rescanBlocked ?? 'robot', disabled: Boolean(rescanBlocked), title: rescanBlocked ?? undefined, icon: Radar, onSelect: () => onRescan(areaOption) }] : []),
-            { label: mappingText.uploadVersionTitle, hint: '.zip', icon: Upload, onSelect: () => onUpload(areaOption) },
+            { label: 'Tải lên phiên bản đã sửa', hint: '.zip', icon: Upload, onSelect: () => onUpload(areaOption) },
             'separator',
-            { label: 'Ngừng sử dụng', hint: `v${map.versionNumber}`, icon: Ban, onSelect: () => onRetire(primary) },
-            ...(onRetireArea ? [{ label: 'Ngừng sử dụng khu vực', hint: assigned ? assigned.robot.robotCode : 'mọi phiên bản', disabled: Boolean(retireAreaBlocked), title: retireAreaBlocked ?? undefined, icon: Ban, onSelect: () => onRetireArea(areaInfo.option, title) }] : []),
+            ...(onRetireArea ? [{ label: 'Ngừng cả khu vực', hint: assigned ? assigned.robot.robotCode : 'mọi phiên bản', disabled: Boolean(retireAreaBlocked), title: retireAreaBlocked ?? undefined, icon: Ban, onSelect: () => onRetireArea(areaInfo.option, title) }] : []),
             ...(onDeleteArea && areaInfo.option.canDelete ? [{ label: 'Xóa khu vực', icon: Trash2, onSelect: () => onDeleteArea(areaInfo.option, title) }] : []),
+            { label: mapText.openRobotsPage, icon: Bot, onSelect: () => navigate(robotPageUrl) },
           ]} />
       </div>
     </li>
   )
 }
 
-/** The row's one next step: a small secondary button or a real link straight to the Robot page with the map version. */
-function NextAction({ next, onUpload }: { next: Exclude<NextStep, null>; onUpload: () => void }) {
-  if (next.kind === 'robotPage') return <Link to={next.to} className={buttonClass('secondary', 'sm')}>{next.text}</Link>
+/** The row's one next step: opens an in-place popup reusing Robot page components, or navigates to POIs. */
+function NextAction({ next, onUpload, onAssignMap, onDeployCheck, onViewRobot }: {
+  next: Exclude<NextStep, null>
+  onUpload: () => void
+  onAssignMap?: (mapVersionId: string) => void
+  onDeployCheck?: (robotCode: string, mapVersionId: string) => void
+  onViewRobot?: (robotId: string, robotCode: string) => void
+}) {
+  if (next.kind === 'checkPoi') return <Link to={next.to} className={buttonClass('secondary', 'sm')}>{next.label}</Link>
+  if (next.kind === 'assign') return <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => onAssignMap?.(next.mapVersionId)}>{next.label}</button>
+  if (next.kind === 'deployCheck') return <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => onDeployCheck?.(next.robotCode, next.mapVersionId)}>{next.label}</button>
+  if (next.kind === 'viewRobot') return <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => onViewRobot?.(next.robotId, next.robotCode)}>{next.label}</button>
   return <button type="button" className={buttonClass('secondary', 'sm')} onClick={onUpload}>{mappingText.uploadVersionTitle}</button>
 }
 
@@ -436,7 +476,7 @@ function NextAction({ next, onUpload }: { next: Exclude<NextStep, null>; onUploa
  * The areas, one row each under a column header (Khu vực, Trạng thái, Việc tiếp theo). A filter keeps an area when any
  * of its versions passes and shows those versions.
  */
-export function MapVersionTable({ items, robots, initialMapVersionId, filter, onClearFilter, onRescan, onUpload, onRetire, onRetireArea, onDeleteArea }: {
+export function MapVersionTable({ items, robots, initialMapVersionId, filter, onClearFilter, onRescan, onUpload, onRetire, onAssignMap, onDeployCheck, onViewRobot, onUnassignRobot, onRetireArea, onDeleteArea }: {
   items: MapVersionItem[]
   robots?: PhysicalRobotOption[]
   /** `?map=<version>` (the dashboard's "bản đồ chưa có robot" link): that version's detail opens first. */
@@ -490,7 +530,7 @@ export function MapVersionTable({ items, robots, initialMapVersionId, filter, on
                 title={areaLabel(map.areaName, map.areaKey, duplicates)} label={mapVersionLabel} filtered={Boolean(filter)} active={viewing?.areaKey === map.areaKey}
                 robotsByCode={robotsByCode}
                 onOpen={item => setViewing({ areaKey: map.areaKey, itemId: item.map.id })}
-                onRescan={onRescan} onUpload={onUpload} onRetire={onRetire} onRetireArea={onRetireArea} onDeleteArea={onDeleteArea} />
+                onRescan={onRescan} onUpload={onUpload} onRetire={onRetire} onAssignMap={onAssignMap} onDeployCheck={onDeployCheck} onViewRobot={onViewRobot} onUnassignRobot={onUnassignRobot} onRetireArea={onRetireArea} onDeleteArea={onDeleteArea} />
             )
           })}
         </ul>
@@ -504,24 +544,18 @@ export function MapVersionTable({ items, robots, initialMapVersionId, filter, on
           areaTitle={areaLabel(viewedArea.latest.map.areaName, viewedArea.latest.map.areaKey, duplicates)}
           itemId={viewing.itemId}
           position={viewedIndex >= 0 ? { index: viewedIndex, count: rows.length } : null}
+          robotsByCode={robotsByCode}
           onSelect={itemId => setViewing({ ...viewing, itemId })}
           onStep={stepArea}
           onClose={() => setViewing(null)}
           onUpload={onUpload}
           onRetire={onRetire}
+          onAssignMap={onAssignMap}
+          onUnassignRobot={onUnassignRobot}
           onRetireArea={onRetireArea}
           onDeleteArea={onDeleteArea}
         />
       )}
     </section>
   )
-}
-
-/**
- * From a version's detail to the robot that holds its area: its "Bản đồ" dialog opens on the Robot page with this
- * version chosen. With no such robot, the Robot page itself.
- */
-function RobotSetupLink({ robotCode, mapVersionId }: { robotCode: string | undefined; mapVersionId: string }) {
-  const className = 'font-semibold text-[#285c7d] underline-offset-2 hover:underline'
-  return <Link to={robotMapLinkPath(robotCode, mapVersionId)} className={className}>{robotCode ? mapText.openRobotSetup : mapText.openRobotsPage}</Link>
 }

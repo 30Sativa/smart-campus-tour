@@ -110,5 +110,6 @@ public sealed class EfMappingSessionRepository(ApplicationDbContext db) : IMappi
     public void AddAuditLog(AuditLog auditLog) => db.AuditLogs.Add(auditLog);
 
     private static IQueryable<MappingSession> WithView(IQueryable<MappingSession> query) => query
-        .Include(m => m.Robot).Include(m => m.AreaKeyNavigation).Include(m => m.StartedByUser).Include(m => m.ResultMapVersion);
+        .Include(m => m.Robot).Include(m => m.AreaKeyNavigation).Include(m => m.StartedByUser)
+        .Include(m => m.ResultMapVersion).Include(m => m.ReplacedMapVersion);
 }

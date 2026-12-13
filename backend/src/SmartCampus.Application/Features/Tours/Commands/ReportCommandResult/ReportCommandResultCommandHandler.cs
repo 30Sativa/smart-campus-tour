@@ -35,6 +35,8 @@ public sealed class ReportCommandResultCommandHandler(ITourManagementRepository 
             return await HandleMappingAsync(known.RobotId, result, ct);
         if (RobotCommandKinds.IsNav(known.Kind))
             return await HandleNavAsync(known.RobotId, result, ct);
+        if (known.Kind == RobotCommandKinds.SetInitialPose)
+            return await HandleInitialPoseAsync(known.RobotId, result, ct);
         if (known.Purpose == RobotCommandPurposes.PoiCheck)
             return await HandlePoiCheckAsync(known.RobotId, result, ct);
         if (known.Purpose == RobotCommandPurposes.RouteTest)
@@ -157,6 +159,31 @@ public sealed class ReportCommandResultCommandHandler(ITourManagementRepository 
                     robot.LastNavErrorAt = now;
                 }
                 navNotifier?.RobotNavUpdated(robot.Id, robot.NavActive, null);
+                return new(true, false, command.State);
+            default:
+                throw NotAllowed();
+        }
+    }
+
+    private async Task<CommandResultAck> HandleInitialPoseAsync(Guid robotId, ReportCommandResultCommand result, CancellationToken ct)
+    {
+        if (poiCheckRuns is null) throw NotAllowed();
+        await poiCheckRuns.LockPhysicalRobotAsync(robotId, ct);
+        var command = await repository.LockCommandAsync(result.CommandId, ct)
+            ?? throw new NotFoundException("Không tìm thấy lệnh của robot này.", "COMMAND_NOT_FOUND");
+        if (CheckConfigurationResult(command, result) is { } repeat) return repeat;
+
+        var now = clock.GetUtcNow();
+        switch (result.Phase, command.State)
+        {
+            case (CommandResultPhases.Accepted, RobotCommandStates.Delivered):
+                command.Accept(now);
+                return new(true, false, command.State);
+            case (CommandResultPhases.Rejected, RobotCommandStates.Delivered):
+                command.Reject(now, result.Reason);
+                return new(true, false, command.State);
+            case (CommandResultPhases.Terminal, RobotCommandStates.Delivered or RobotCommandStates.Accepted):
+                command.Finish(result.Outcome!, now, result.Reason);
                 return new(true, false, command.State);
             default:
                 throw NotAllowed();
@@ -366,6 +393,11 @@ public sealed class ReportCommandResultCommandHandler(ITourManagementRepository 
             case (CommandResultPhases.Rejected, RobotCommandStates.Delivered):
                 command.Reject(now, result.Reason);
                 await repository.RecordMapLoadFailureAsync(command.RobotId, result.Reason ?? "REJECTED", now, ct);
+                if (command.MapVersionId is null && mapping is not null)
+                {
+                    await mapping.LockRobotAsync(command.RobotId, ct);
+                    await mapping.EnsureStartAfterUnloadAsync(command.RobotId, now, ct);
+                }
                 return new(true, false, command.State);
             case (CommandResultPhases.Terminal, RobotCommandStates.Delivered or RobotCommandStates.Accepted):
                 if (result.Outcome == RobotCommandStates.Arrived)
@@ -389,6 +421,11 @@ public sealed class ReportCommandResultCommandHandler(ITourManagementRepository 
                 else
                 {
                     command.Finish(result.Outcome!, now, result.Reason);
+                }
+                if (command.MapVersionId is null && mapping is not null)
+                {
+                    await mapping.LockRobotAsync(command.RobotId, ct);
+                    await mapping.EnsureStartAfterUnloadAsync(command.RobotId, now, ct);
                 }
                 return new(true, false, command.State);
             default:

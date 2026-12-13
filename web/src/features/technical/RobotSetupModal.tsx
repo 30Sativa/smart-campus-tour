@@ -14,6 +14,7 @@ import { CopyValue, KeyLeaveDialog, MiniPcSetupScript } from './MiniPcSetupScrip
 import { ReadinessBadge } from './ReadinessBadge'
 import { RobotCredentialPanel } from './RobotCredentialPanel'
 import { AffectedTours, RobotMapAssignmentModal } from './RobotMapAssignmentModal'
+import { RobotUnassignDialog } from './RobotUnassignDialog'
 import { mapBlockedLine } from './robot-readiness'
 import {
   connectionTone,
@@ -57,7 +58,6 @@ import {
   useActivateRobot,
   useAllMapVersions,
   useAllPhysicalRobots,
-  useClearRobotMap,
   useDeactivateRobot,
   useMapShortLabel,
   useReleaseRobotInspection,
@@ -359,14 +359,12 @@ function RobotSetupSteps({ robot, allRobots, keyStatus, credential, next, titled
   const maps = useAllMapVersions()
   const mapLabelOf = useMapShortLabel()
   const reloadMap = useReloadRobotMap()
-  const clearMap = useClearRobotMap()
   const [checking, setChecking] = useState(false)
   const [confirmRotate, setConfirmRotate] = useState(false)
   const [confirmUnassign, setConfirmUnassign] = useState(false)
   const secret = keyChange.secret
   const current = secret ? IDENTITY_STEP : next ? stepIndex[next] ?? null : null
   const assigned = Boolean(robot.assignedMapVersionId)
-  const unassignTours = useRobotAffectedTours(robot.id, undefined, confirmUnassign && assigned)
   const map = maps.data?.find(item => item.map.id === robot.assignedMapVersionId)?.map
   const noUsableMaps = maps.isSuccess && maps.data.every(item => item.map.status === 'RETIRED')
   const setup = miniPcSetupOf(robot, maps.data)
@@ -489,7 +487,7 @@ function RobotSetupSteps({ robot, allRobots, keyStatus, credential, next, titled
       ? (!noUsableMaps && <button type="button" className={stepKind(MAP_STEP)} disabled={Boolean(mapBlocked)} onClick={onAssignMap}><MapIcon size={13} aria-hidden="true" />Gán bản đồ</button>)
       : <>
         <button type="button" className={buttonClass('secondary', 'sm')} disabled={Boolean(mapBlocked)} onClick={onAssignMap}><MapIcon size={13} aria-hidden="true" />Đổi bản đồ</button>
-        <button type="button" className={buttonClass('danger', 'sm')} disabled={Boolean(mapBlocked) || clearMap.isPending} onClick={() => setConfirmUnassign(true)}>Gỡ gán</button>
+        <button type="button" className={buttonClass('danger', 'sm')} disabled={Boolean(mapBlocked)} onClick={() => setConfirmUnassign(true)}>Gỡ gán</button>
         <button type="button" className={buttonClass(loadState === 'FAILED' || loadTooSlow ? 'primary' : 'secondary', 'sm')} disabled={Boolean(runningLine) || reloadMap.isPending} onClick={() => reloadMap.mutate({ id: robot.id, robotCode: robot.robotCode })}>{reloadMap.isPending ? 'Đang gửi…' : 'Nạp lại'}</button>
         {keyStatus !== 'missing' && <RefreshButton refreshing={refreshing} onClick={onRefresh} label="Cập nhật trạng thái" busyLabel="Đang cập nhật…" />}
       </>,
@@ -514,13 +512,7 @@ function RobotSetupSteps({ robot, allRobots, keyStatus, credential, next, titled
       </Notice>} />
     {confirmRotate && <ConfirmationDialog open tone="warn" withReason={false} title={`Cấp lại khóa của ${robot.robotCode}?`} description={credentialText.rotateWarning}
       confirmLabel="Cấp lại khóa" onConfirm={() => { setConfirmRotate(false); keyChange.rotate() }} onCancel={() => setConfirmRotate(false)} />}
-    {confirmUnassign && <ConfirmationDialog open tone="danger" withReason={false} title={`Gỡ bản đồ khỏi ${robot.robotCode}?`}
-      description={`Robot sẽ dừng điều hướng bản đồ hiện tại và Fleet Sync sẽ từ chối báo cáo cho đến khi được gán lại bản đồ.${robot.isDispatchEnabled ? ' Điều phối Tour của robot sẽ tự tắt.' : ''}`}
-      confirmLabel="Gỡ gán" busy={clearMap.isPending} busyLabel="Đang gỡ…" error={clearMap.isError ? errorText(clearMap.error) : undefined}
-      onConfirm={() => clearMap.mutate({ id: robot.id, requestId: crypto.randomUUID(), expectedRowVersion: robot.rowVersion }, { onSuccess: () => setConfirmUnassign(false) })}
-      onCancel={() => { setConfirmUnassign(false); clearMap.reset() }}>
-      <AffectedTours title="Các Tour sau sẽ không chạy được khi robot không có bản đồ:" tours={unassignTours} />
-    </ConfirmationDialog>}
+    {confirmUnassign && <RobotUnassignDialog robot={robot} onDone={() => setConfirmUnassign(false)} onCancel={() => setConfirmUnassign(false)} />}
   </>
 }
 

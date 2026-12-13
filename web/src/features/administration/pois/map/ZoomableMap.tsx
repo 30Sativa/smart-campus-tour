@@ -22,7 +22,7 @@ const zoomButton = 'grid size-8.5 place-items-center rounded-lg text-[#475569] t
  * A map raster that can be zoomed and dragged, with whatever the page draws on top of it. It opens on `fitted`
  * and follows it until someone zooms or drags. Remount it with a `key` when the raster changes.
  */
-export function ZoomableMap({ map, fitted, className, role, label, reveal, children, overlay }: {
+export function ZoomableMap({ map, fitted, className, role, label, reveal, children, overlay, disablePan }: {
   map: { width: number; height: number; imageUrl: string }
   fitted: FittedView
   /** Sizes the map, e.g. its height. */
@@ -31,6 +31,8 @@ export function ZoomableMap({ map, fitted, className, role, label, reveal, child
   label: string
   /** A point chosen elsewhere on the page: the view moves to it if it is out of sight. */
   reveal?: ImagePoint
+  /** Disable left-click pan while a caller handles pointer gestures on top of the map (e.g. initial pose placement). */
+  disablePan?: boolean
   /** Draws the markers; sized with the view's `unit` so they stay the same size at every zoom. */
   children: (view: FittedView) => ReactNode
   /** HTML laid over the map, e.g. a card beside a marker; `place` follows the zoom and drag. */
@@ -96,7 +98,7 @@ export function ZoomableMap({ map, fitted, className, role, label, reveal, child
       return
     }
     // Capturing the pointer would send a marker's click to the map instead.
-    if (event.button !== 0 || drag.current || (event.target as Element).closest('[role="button"]')) return
+    if (disablePan || event.button !== 0 || drag.current || (event.target as Element).closest('[role="button"]')) return
     const matrix = event.currentTarget.getScreenCTM()
     const start = screenToImage(matrix, event.clientX, event.clientY)
     if (!matrix || !start) return
@@ -132,7 +134,7 @@ export function ZoomableMap({ map, fitted, className, role, label, reveal, child
       <svg
         ref={svgRef} role={role} aria-label={label}
         viewBox={`${view.x} ${view.y} ${view.width} ${view.height}`}
-        className={`block w-full cursor-grab rounded-xl bg-[#eef2f6] select-none active:cursor-grabbing ${className}`} style={{ touchAction: moved ? 'none' : 'pan-x pan-y' }}
+        className={`block w-full rounded-xl bg-[#eef2f6] select-none ${disablePan ? 'cursor-crosshair' : 'cursor-grab active:cursor-grabbing'} ${className}`} style={{ touchAction: moved || disablePan ? 'none' : 'pan-x pan-y' }}
         onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={finishPan} onPointerCancel={finishPan} onLostPointerCapture={finishPan}
       >
         <image href={map.imageUrl} x={0} y={0} width={map.width} height={map.height} style={{ imageRendering: 'pixelated' }} opacity={0.9} />

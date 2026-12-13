@@ -3417,3 +3417,11 @@ with `?mapVersionId=<id>` for the newest active version in the same area, only w
 eligibility and at least one usable POI with approved narration. The draft keeps the route name/description/voting flag,
 clears old-map stops and start/end coordinates, and requires Staff to review and explicitly save a new revision.
 A newer ineligible map is explained rather than replaced silently by an older one. Existing Tours keep their revision.
+
+---
+
+## Addendum (2026-12-13): Maps flow after scan & initial pose from web (schema v1.36, ADR-0099, ADR-0100)
+
+- **Replace vs Add rule (ADR-0099):** Creating a new `MapVersion` `vN` for area X (from `UploadScannedMapPackage`, `CreateMapVersion`, or `UploadEditedMapPackage`) replaces an active assigned version `vM` in the same transaction when `vM` has no `PASS` deployment check: robot switches to `vN`, `LoadMap(vN)` is queued, `vM` is retired with `RetirementReason = "replaced_by vN"`, and `AuditLogs` records `MAP_VERSION_REPLACED_UNCHECKED` (`"<robotCode> chuyển vM → vN (vM chưa kiểm)"`). Response DTOs return optional `ReplacedVersionNumber`, `ReassignedRobotId`, `ReassignedRobotCode`. Checked (`PASS`) versions are never replaced automatically.
+- **Rescan area holding unchecked version (ADR-0099):** `POST /api/technical/mapping-sessions` accepts the robot holding an unchecked version of the target area, auto-unassigns it, queues unload `LoadMap(null)`, stores `MappingSessions.ReassignRobotAfterSave = 1` and `ReplacedMapVersionId = vM.Id` with `StartCommandId = NULL`, and queues `StartMapping` once unload closes or after 60 s.
+- **SetInitialPose endpoint (ADR-0100):** `POST /api/technical/physical-robots/{id}/initial-pose` (`TechnicalStaff` role) accepts `{ x, y, yawDeg }`, requires `navActive == true`, assigned map, no open `PoiCheckRun`/`RouteTestRun`, validates `(x, y)` inside assigned map bounds, and enqueues `RobotCommand` (`Kind = "SetInitialPose"`, `Purpose = "NAV"`, `MapKey`, `FrameId`, `X`, `Y`, `Yaw`). Wire fixture: `docs/contracts/fleet-commands/v1/poll-response-setinitialpose.json`. Delivered before the telemetry stream check without mutating `Robots.NavActive`. Robot `fleet_bridge` publishes `geometry_msgs/PoseWithCovarianceStamped` on relative topic `initialpose` (`frame_id = "map"`, RViz covariance `x,y = 0.25`, `yaw = 0.068`).

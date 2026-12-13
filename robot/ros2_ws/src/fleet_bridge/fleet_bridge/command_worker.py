@@ -146,7 +146,8 @@ def create_command_path(enabled: bool, create_navigator, create_transport, confi
                         goto_guard=None, map_loader=None,
                         mapper_factory=None, nav_controller=None,
                         nav_transition_acquire=None, nav_transition_release=None,
-                        arrived_pose_provider=None, map_version_id=None) -> tuple[CommandExecutor, FleetCommandWorker] | None:
+                        arrived_pose_provider=None, map_version_id=None,
+                        initial_pose_publisher=None) -> tuple[CommandExecutor, FleetCommandWorker] | None:
     """Telemetry-only unless enabled: with False nothing here is built, so nothing polls or sends a goal."""
     if not enabled:
         return None
@@ -161,7 +162,8 @@ def create_command_path(enabled: bool, create_navigator, create_transport, confi
                                nav_transition_acquire=nav_transition_acquire,
                                nav_transition_release=nav_transition_release,
                                arrived_pose_provider=arrived_pose_provider,
-                               map_version_id=map_version_id)
+                               map_version_id=map_version_id,
+                               initial_pose_publisher=initial_pose_publisher)
     return executor, FleetCommandWorker(config, executor, transport, stream_provider, on_log)
 
 

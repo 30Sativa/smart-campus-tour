@@ -1,3 +1,4 @@
+<?xml version='1.0' encoding='utf-8'?>
 <mxfile host="app.diagrams.net" agent="Claude" pages="37">
   <diagram name="R3-Fig01-Context" id="r3fix00b">
     <mxGraphModel grid="1" page="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" pageScale="1" pageWidth="1650" pageHeight="1000" math="0" shadow="0">
@@ -93,7 +94,7 @@
         <mxCell id="media" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fontSize=12;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.5;fontColor=#000000;" value="Media storage service (Cloudinary)" vertex="1">
           <mxGeometry height="100" width="260" x="1800" y="760" as="geometry" />
         </mxCell>
-        <mxCell id="a19" edge="1" parent="1" source="plat" style="endArrow=block;endFill=1;html=1;strokeColor=#000000;strokeWidth=1.5;fontSize=12;fontColor=#000000;labelBackgroundColor=default;defaultLabelBackgroundColor=page;exitX=0.8399;exitY=0.8667;exitPerimeter=0;entryX=0;entryY=0.25;entryPerimeter=0;" target="media" value="Fallback video file (uploaded by Staff&#39;s browser)">
+        <mxCell id="a19" edge="1" parent="1" source="plat" style="endArrow=block;endFill=1;html=1;strokeColor=#000000;strokeWidth=1.5;fontSize=12;fontColor=#000000;labelBackgroundColor=default;defaultLabelBackgroundColor=page;exitX=0.8399;exitY=0.8667;exitPerimeter=0;entryX=0;entryY=0.25;entryPerimeter=0;" target="media" value="Fallback video file (uploaded by Staff's browser)">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
         <mxCell id="a20" edge="1" parent="1" source="media" style="endArrow=block;endFill=1;html=1;strokeColor=#000000;strokeWidth=1.5;fontSize=12;fontColor=#000000;labelBackgroundColor=default;defaultLabelBackgroundColor=page;exitX=0;exitY=0.75;exitPerimeter=0;entryX=0.7634;entryY=0.9250;entryPerimeter=0;" target="plat" value="Fallback video URL">
@@ -4862,7 +4863,7 @@
         <mxCell id="c193" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=13;spacing=0;" value="Weekly supervisor meeting" vertex="1">
           <mxGeometry height="20" width="300" x="1180" y="980" as="geometry" />
         </mxCell>
-        <mxCell id="c194" parent="1" style="text;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=13;fontStyle=2;spacing=0;" value="Figure 1 – Five iterations, each ending in a demo; report deadlines, Review 2, Committee 1.1/1.2 and the supervisor&#39;s weekly review are shown as milestones." vertex="1">
+        <mxCell id="c194" parent="1" style="text;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=13;fontStyle=2;spacing=0;" value="Figure 1 – Five iterations, each ending in a demo; report deadlines, Review 2, Committee 1.1/1.2 and the supervisor's weekly review are shown as milestones." vertex="1">
           <mxGeometry height="20" width="1460" x="20" y="1044" as="geometry" />
         </mxCell>
       </root>
@@ -5321,7 +5322,7 @@
         <mxCell id="e24" edge="1" parent="1" source="a8" style="edgeStyle=orthogonalEdgeStyle;html=1;rounded=0;fontSize=11;labelBackgroundColor=#FFFFFF;strokeColor=#000000;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;exitDx=0;exitDy=0;entryDx=0;entryDy=0;" target="f1" value="">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-      </root>
+      <mxCell id="map-prep-note-adr0099" value="Map prep (ADR-0099/0100): scan/upload (replace unchecked, add beside checked) -&gt; assign -&gt; StartNav &amp; initial pose on web -&gt; deploy check PASS" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f1f8fe;strokeColor=#2d719e;fontSize=11;align=left;spacingLeft=6;spacingRight=6;" vertex="1" parent="1"><mxGeometry x="410" y="86" width="360" height="48" as="geometry" /></mxCell></root>
     </mxGraphModel>
   </diagram>
   <diagram id="fVr4RllibwnJax-B0Xnq" name="R3-Fig04-Activity-WF-B">
@@ -6770,7 +6771,7 @@
         <mxCell id="n13" parent="1" style="html=1;whiteSpace=wrap;fontSize=12;fontFamily=Helvetica;ellipse;fillColor=#FFFFFF;strokeColor=#000000;verticalAlign=middle;align=center;" value="UC-CONT-01&lt;br&gt;Manage Narrations" vertex="1">
           <mxGeometry height="60" width="270" x="925" y="355" as="geometry" />
         </mxCell>
-        <mxCell id="n14" parent="1" style="html=1;whiteSpace=wrap;fontSize=12;fontFamily=Helvetica;ellipse;fillColor=#FFFFFF;strokeColor=#000000;verticalAlign=middle;align=center;" value="UC-CFG-04&lt;br&gt;Manage Question–Answer Bank&lt;br&gt;«Won&#39;t V1»" vertex="1">
+        <mxCell id="n14" parent="1" style="html=1;whiteSpace=wrap;fontSize=12;fontFamily=Helvetica;ellipse;fillColor=#FFFFFF;strokeColor=#000000;verticalAlign=middle;align=center;" value="UC-CFG-04&lt;br&gt;Manage Question–Answer Bank&lt;br&gt;«Won't V1»" vertex="1">
           <mxGeometry height="60" width="270" x="925" y="455" as="geometry" />
         </mxCell>
         <mxCell id="n16" parent="1" style="html=1;whiteSpace=wrap;fontSize=12;fontFamily=Helvetica;ellipse;fillColor=#FFFFFF;strokeColor=#000000;verticalAlign=middle;align=center;" value="UC-CONT-03&lt;br&gt;Upload fallback video" vertex="1">

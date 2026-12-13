@@ -63,9 +63,18 @@ public sealed class UploadEditedMapPackageCommandHandler(IMapVersionRepository r
         var area = await repository.LockAreaAsync(source.AreaKey, ct)
             ?? throw new NotFoundException("Không tìm thấy khu vực bản đồ.", "MAP_AREA_NOT_FOUND");
         await MapVersionCreator.EnsureNotDuplicateAsync(repository, area, package.Sha256, ct);
+        var now = clock.GetUtcNow();
         var version = await MapVersionCreator.CreateAsync(repository, area, package, extracted.CleanPackageBytes, requestHash,
-            command.ActorUserId, command.RequestId, clock.GetUtcNow(),
+            command.ActorUserId, command.RequestId, now,
             new MapVersionOrigin(MapVersionSources.Edited, SourceMapVersionId: source.Id), "MAP_VERSION_EDITED_UPLOADED", ct);
-        return MapPoiReadModelMapper.ToMapView(version, area.DisplayName) with { SourceVersionNumber = source.VersionNumber };
+        var replacement = await UncheckedMapVersionReplacer.ApplyAsync(
+            repository, area, version, command.ActorUserId, now, ct);
+        return MapPoiReadModelMapper.ToMapView(version, area.DisplayName) with
+        {
+            SourceVersionNumber = source.VersionNumber,
+            ReplacedVersionNumber = replacement?.ReplacedVersionNumber,
+            ReassignedRobotId = replacement?.RobotId,
+            ReassignedRobotCode = replacement?.RobotCode
+        };
     }
 }

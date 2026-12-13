@@ -1,0 +1,17 @@
+{
+  "success": true,
+  "message": "Current command.",
+  "data": {
+    "command": {
+      "commandId": "90000000-0000-4000-8000-000000000001",
+      "kind": "SetInitialPose",
+      "mapKey": "room-a-v1",
+      "frameId": "map",
+      "x": 1.25,
+      "y": -0.5,
+      "yaw": 1.570796,
+      "issuedAt": "2026-12-13T08:00:00Z"
+    }
+  },
+  "errors": null
+}

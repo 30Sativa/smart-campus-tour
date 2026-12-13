@@ -40,6 +40,18 @@ public sealed class PollRobotCommandCommandHandler(ITourManagementRepository rep
         // and do not require FleetCommands:Enabled (LoadMap is configuration, not tour movement).
         // ADR-0092: StartMapping/StopMapping are configuration like LoadMap: delivered before the stream check (a robot
         // without a map has no accepted telemetry) and without FleetCommands:Enabled. One open command per robot.
+        // Rule A2 (ADR-0099): a RUNNING scan waiting for auto-unload (StartCommandId == null) transitions to StartMapping
+        // once the unload closes or after 60 s.
+        if (robot is not null && mapping is not null)
+        {
+            var activeScan = await mapping.FindActiveForRobotAsync(robot.Id, ct);
+            if (activeScan is { State: MappingSessionStates.Running, StartCommandId: null })
+            {
+                await mapping.LockRobotAsync(robot.Id, ct);
+                await mapping.EnsureStartAfterUnloadAsync(robot.Id, now, ct);
+            }
+        }
+
         if (robot is not null && mapping is not null && await mapping.HasOpenCommandAsync(robot.Id, ct))
         {
             await mapping.LockRobotAsync(robot.Id, ct);
@@ -56,9 +68,11 @@ public sealed class PollRobotCommandCommandHandler(ITourManagementRepository rep
             }
         }
 
-        // ADR-0092 decision 2: no LoadMap reaches a robot that is scanning.
-        if (robot is not null && await repository.FindOpenLoadMapAsync(robot.Id, ct) is not null &&
-            (mapping is null || await mapping.FindActiveForRobotAsync(robot.Id, ct) is null))
+        // ADR-0092 decision 2: no LoadMap reaches a robot that is scanning, EXCEPT the auto-unload LoadMap(null)
+        // queued at the start of a rescan waiting for unload (StartCommandId == null, Rule A2).
+        if (robot is not null && await repository.FindOpenLoadMapAsync(robot.Id, ct) is { } openLoadProbe &&
+            (mapping is null || await mapping.FindActiveForRobotAsync(robot.Id, ct) is not { } activeForLoad ||
+             (openLoadProbe.MapVersionId is null && activeForLoad.StartCommandId is null)))
         {
             var loadMap = await repository.LockOpenLoadMapAsync(robot.Id, ct);
             if (loadMap is not null)
@@ -96,7 +110,7 @@ public sealed class PollRobotCommandCommandHandler(ITourManagementRepository rep
                         navCommand.Expire(now, navTimeout.Reason);
                     else
                         navCommand.Finish(RobotCommandStates.Failed, now, navTimeout.Reason);
-                    if (lockedRobot is not null)
+                    if (lockedRobot is not null && navCommand.Kind != RobotCommandKinds.SetInitialPose)
                     {
                         lockedRobot.LastNavErrorCode = navTimeout.Reason;
                         lockedRobot.LastNavErrorMessage = "Quá thời gian chờ phản hồi lệnh dẫn đường.";

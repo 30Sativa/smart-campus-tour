@@ -73,6 +73,20 @@ public partial class RobotCommand
     public static RobotCommand StopNav(Guid robotId, DateTimeOffset issuedAt, Guid? issuedByUserId) =>
         Nav(RobotCommandKinds.StopNav, robotId, issuedAt, issuedByUserId);
 
+    /// <summary>Publishes /initialpose (PoseWithCovarianceStamped) on the robot's assigned map while navigation is running.</summary>
+    public static RobotCommand SetInitialPose(Guid robotId, string mapKey, string frameId,
+        decimal x, decimal y, decimal yaw, DateTimeOffset issuedAt, Guid? issuedByUserId)
+    {
+        var command = new RobotCommand
+        {
+            Id = Guid.NewGuid(), RobotId = robotId, Purpose = RobotCommandPurposes.Nav, Kind = RobotCommandKinds.SetInitialPose,
+            MapKey = mapKey, FrameId = frameId, X = x, Y = y, Yaw = yaw,
+            IssuedAt = issuedAt, IssuedByUserId = issuedByUserId
+        };
+        command.MoveTo(RobotCommandStates.Pending);
+        return command;
+    }
+
     private static RobotCommand Nav(string kind, Guid robotId, DateTimeOffset issuedAt, Guid? issuedByUserId)
     {
         var command = new RobotCommand
