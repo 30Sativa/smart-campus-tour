@@ -14,3 +14,7 @@ export function poiCheckProgress(data: Pick<PoiRevisionCheckRunsView, 'canStart'
   if (latest.status === 'Queued' || latest.status === 'Running') return { current: 1, complete: false, bad: false }
   return { current: 1, complete: false, bad: true }
 }
+
+/** A run still in progress: queued, driving, or arrived and waiting for the on-site photo. */
+export const isRunActive = (run: PoiCheckRunView) =>
+  run.status === 'Queued' || run.status === 'Running' || (run.status === 'Arrived' && run.result === null)

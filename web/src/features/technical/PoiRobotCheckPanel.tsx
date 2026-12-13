@@ -8,6 +8,7 @@ import { useAuthStore } from '../../stores/auth-store'
 import { evidenceFullSrc, evidenceThumbSrc } from './api/evidence-photos'
 import type { PoiCheckRunView, PoiRevisionCheckRunsView, PoiVerificationQueueItem } from './api/technical'
 import { poiReturnPath, robotSetupPath, robotsReturnPath } from './robot-readiness'
+import { isRunActive } from './poi-check-progress'
 import { ToneBadge } from './TechnicalUi'
 import { apiErrorCode, cancelRunText, errorText } from './technical-format'
 import { useCancelPoiCheckRun, useConfirmPoiCheckRunCamera, usePoiCheckRuns, useStartPoiCheckRun } from './technical-hooks'
@@ -22,8 +23,6 @@ const sameId = (a: string | null | undefined, b: string | null | undefined) => !
 /** Who confirms the run on site: the one who pressed "Chạy tới điểm". */
 const starterName = (run: PoiCheckRunView) => run.startedByName?.trim() || 'người bấm chạy'
 
-const isRunActive = (run: PoiCheckRunView) =>
-  run.status === 'Queued' || run.status === 'Running' || (run.status === 'Arrived' && run.result === null)
 
 const isRunRetryable = (run: PoiCheckRunView) =>
   run.status === 'Deviated' || run.status === 'Failed' || run.status === 'TimedOut' || run.status === 'Cancelled' || run.result === 'FAIL'
