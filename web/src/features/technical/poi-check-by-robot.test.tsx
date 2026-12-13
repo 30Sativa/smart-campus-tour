@@ -541,7 +541,7 @@ describe('POI check by real robot UI', () => {
     renderApp('/technical/pois')
     const region = await screen.findByRole('region', { name: 'Lịch sử các lần chạy' })
     const history = within(region)
-    expect(history.getByRole('heading', { name: 'Lịch sử các lần chạy (2)' })).toBeInTheDocument()
+    expect(await history.findByRole('heading', { name: 'Lịch sử các lần chạy (2)' })).toBeInTheDocument()
     // It sits in the column beside the map, not inside the run box under it.
     expect(screen.getByRole('region', { name: 'Chi tiết POI' })).not.toContainElement(region)
     const [passItem, failItem] = history.getAllByRole('listitem')
@@ -567,7 +567,7 @@ describe('POI check by real robot UI', () => {
     })) })
     renderApp('/technical/pois')
     const history = within(await screen.findByRole('region', { name: 'Lịch sử các lần chạy' }))
-    expect(history.getByRole('heading', { name: 'Lịch sử các lần chạy (8)' })).toBeInTheDocument()
+    expect(await history.findByRole('heading', { name: 'Lịch sử các lần chạy (8)' })).toBeInTheDocument()
     expect(history.getAllByRole('listitem')).toHaveLength(5) // the 5 newest
     expect(history.getByText('0,10')).toBeInTheDocument()
     expect(history.queryByText('0,17')).not.toBeInTheDocument()
