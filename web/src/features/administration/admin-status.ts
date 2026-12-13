@@ -4,7 +4,7 @@
  * Admin that is what it is: the Tour is being prepared (registrations,
  * checklist) and is not yet locked.
  */
-import { ApiError } from '../../api/client'
+import { ApiError, apiServerErrorText } from '../../api/client'
 import type { AdminErrorBody, RegistrationState, TourState } from '../../api/contracts/admin'
 import type { StatusTone } from '../../components/ui/status-tone'
 
@@ -61,6 +61,8 @@ export type AdminError = { status?: number; code?: AdminErrorBody['code']; messa
  */
 export function readAdminError(error: unknown, fallback = 'Không thực hiện được. Kiểm tra kết nối rồi thử lại.'): AdminError {
   if (!(error instanceof ApiError)) return { message: fallback, fieldErrors: {} }
+  const server = apiServerErrorText(error)
+  if (server) return { status: error.status, message: server, fieldErrors: {} }
   if (error.status === 403) return { status: 403, code: 'NotAllowed', message: 'Tài khoản hiện tại không có quyền thực hiện thao tác này.', fieldErrors: {} }
   try {
     const body = JSON.parse(error.body) as AdminErrorBody

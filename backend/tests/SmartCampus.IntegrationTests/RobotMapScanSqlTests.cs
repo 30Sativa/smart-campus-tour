@@ -130,6 +130,92 @@ public sealed partial class RobotIntegritySqlTests
     }
 
     [SchemaV11Fact]
+    public async Task RescanAreaHoldingUncheckedVersion_AutoUnassignsRobot_Unloads_Scans_AndReassignsNewVersion()
+    {
+        await using var h = await Harness.Create();
+        const string areaKey = "phong-co-huong-1";
+        const string areaName = "Phòng Cô Hương 1";
+        var v1 = await h.Send(new CreateMapVersionCommand(h.TechnicalId,
+            new(areaKey, areaName, Guid.NewGuid(), MapPackageStamp.Stamp(MapPackage("phong-co-huong-1-v1"), areaKey, 1))));
+        var v2 = await h.Send(new CreateMapVersionCommand(h.TechnicalId,
+            new(areaKey, areaName, Guid.NewGuid(), MapPackageStamp.Stamp(MapPackage("phong-co-huong-1-v2"), areaKey, 1))));
+        Assert.Equal((1, 2), (v1.VersionNumber, v2.VersionNumber));
+
+        // Assign Second to unchecked v2 and settle its initial LoadMap command so it cleanly holds v2.
+        await h.Assign(Second, v2.Id);
+        await h.Polled(Second);
+        var stream = Guid.NewGuid();
+        var initialLoad = await h.Send(new PollRobotCommandCommand(Second, stream));
+        Assert.Equal(RobotCommandKinds.LoadMap, initialLoad.Command!.Kind);
+        await h.Send(new ReportCommandResultCommand(Second, initialLoad.Command.Id, null, stream,
+            CommandResultPhases.Terminal, RobotCommandStates.Arrived, null, DateTimeOffset.UtcNow));
+
+        var second = await h.Robot(Second);
+        Assert.Equal((v2.Id, areaKey), (second.AssignedMapVersionId, second.AssignedAreaKey));
+
+        // A2: rescanning the same area holding unchecked v2 auto-unassigns both columns (CK_Robots_AssignedArea_Complete).
+        var session = await h.Send(new StartMappingSessionCommand(h.TechnicalId, Guid.NewGuid(), second.Id, areaKey, null));
+        Assert.Equal(MappingSessionStates.Running, session.State);
+        Assert.True(session.ReassignRobotAfterSave);
+        Assert.Equal(2, session.ReplacedVersionNumber);
+        Assert.Null(session.StartCommand);
+
+        await using (var db = h.Context())
+        {
+            var unassigned = await db.Robots.AsNoTracking().SingleAsync(r => r.Id == second.Id);
+            Assert.Null(unassigned.AssignedMapVersionId);
+            Assert.Null(unassigned.AssignedAreaKey);
+            Assert.Null(unassigned.MapAssignedAt);
+            Assert.Null(unassigned.MapAssignedByUserId);
+        }
+
+        // First poll receives unload LoadMap(null).
+        var unload = await h.Send(new PollRobotCommandCommand(Second, stream));
+        Assert.Equal(RobotCommandKinds.LoadMap, unload.Command!.Kind);
+        Assert.Null(unload.Command.MapVersionId);
+        await h.Send(new ReportCommandResultCommand(Second, unload.Command.Id, null, stream,
+            CommandResultPhases.Terminal, RobotCommandStates.Arrived, null, DateTimeOffset.UtcNow));
+
+        // Next poll queues and delivers StartMapping.
+        var start = await h.Send(new PollRobotCommandCommand(Second, stream));
+        Assert.Equal(RobotCommandKinds.StartMapping, start.Command!.Kind);
+        Assert.Equal(areaKey, start.Mapping!.AreaKey);
+        await h.Send(new ReportCommandResultCommand(Second, start.Command.Id, null, stream,
+            CommandResultPhases.Terminal, RobotCommandStates.Arrived, null, DateTimeOffset.UtcNow));
+
+        // Stop, upload v3, report ARRIVED -> A1/A2 reassigns Second to v3 (both AssignedMapVersionId and AssignedAreaKey) and retires v2.
+        await h.Send(new StopMappingSessionCommand(h.TechnicalId, session.Id));
+        var stop = await h.Send(new PollRobotCommandCommand(Second, stream));
+        Assert.Equal(RobotCommandKinds.StopMapping, stop.Command!.Kind);
+        var uploaded = await h.Send(new UploadScannedMapPackageCommand(Second, session.Id, MapPackage("phong-co-huong-1-v3")));
+        Assert.NotNull(uploaded.Version);
+        Assert.Equal(3, uploaded.Version!.VersionNumber);
+        await h.Send(new ReportCommandResultCommand(Second, stop.Command.Id, null, stream,
+            CommandResultPhases.Terminal, RobotCommandStates.Arrived, null, DateTimeOffset.UtcNow,
+            new MapLoadResultPayload(uploaded.Version.MapVersionId, uploaded.Version.Sha256, null, null, null)));
+
+        await using (var db = h.Context())
+        {
+            var storedSession = await db.MappingSessions.AsNoTracking().SingleAsync(m => m.Id == session.Id);
+            Assert.Equal(MappingSessionStates.Completed, storedSession.State);
+            Assert.Equal(uploaded.Version.MapVersionId, storedSession.ResultMapVersionId);
+
+            var reassigned = await db.Robots.AsNoTracking().SingleAsync(r => r.Id == second.Id);
+            Assert.Equal(uploaded.Version.MapVersionId, reassigned.AssignedMapVersionId);
+            Assert.Equal(areaKey, reassigned.AssignedAreaKey);
+
+            var retiredV2 = await db.MapVersions.AsNoTracking().SingleAsync(m => m.Id == v2.Id);
+            Assert.NotNull(retiredV2.RetiredAt);
+            Assert.Equal("replaced_by v3", retiredV2.RetirementReason);
+
+            Assert.True(await db.RobotCommands.AsNoTracking().AnyAsync(c =>
+                c.RobotId == second.Id && c.Kind == RobotCommandKinds.LoadMap && c.MapVersionId == uploaded.Version.MapVersionId && c.IsOpen));
+            Assert.True(await db.AuditLogs.AsNoTracking().AnyAsync(a =>
+                a.Action == "MAP_VERSION_REPLACED_UNCHECKED" && a.EntityId == uploaded.Version.MapVersionId.ToString("D")));
+        }
+    }
+
+    [SchemaV11Fact]
     public async Task UploadToAnExistingArea_IsAnEditOfItsNewestVersion_AndANewAreaHasNoSource()
     {
         await using var h = await Harness.Create();

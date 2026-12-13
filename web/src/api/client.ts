@@ -11,13 +11,43 @@ export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? ''
 export class ApiError extends Error {
   readonly status: number
   readonly body: string
+  readonly traceId: string | null
 
-  constructor(status: number, body: string) {
+  constructor(status: number, body: string, traceId?: string | null) {
     super(`API request failed: ${status}`)
     this.name = 'ApiError'
     this.status = status
     this.body = body
+    this.traceId = traceId?.trim() || null
   }
+}
+
+/** Extract the server correlation id from the response header or JSON error body. */
+export function apiErrorTraceId(error: unknown): string | null {
+  if (!(error instanceof ApiError)) return null
+  if (error.traceId) return error.traceId
+  if (!error.body) return null
+  try {
+    const parsed = JSON.parse(error.body) as { traceId?: unknown; errors?: { traceId?: unknown } }
+    if (typeof parsed.traceId === 'string' && parsed.traceId.trim()) return parsed.traceId.trim()
+    if (typeof parsed.errors?.traceId === 'string' && parsed.errors.traceId.trim()) return parsed.errors.traceId.trim()
+  } catch { /* Ignore non-JSON bodies. */ }
+  return null
+}
+
+/** Never show raw "An unexpected error occurred" to users; format 500s with traceId for log lookup. */
+export function apiServerErrorText(error: unknown): string | null {
+  if (!(error instanceof ApiError)) return null
+  let isRawUnexpected = false
+  if (error.body) {
+    try {
+      const msg = (JSON.parse(error.body) as { message?: unknown }).message
+      if (typeof msg === 'string' && /^an unexpected error occurred\.?$/i.test(msg.trim())) isRawUnexpected = true
+    } catch { /* Ignore non-JSON bodies. */ }
+  }
+  if (error.status !== 500 && !isRawUnexpected) return null
+  const traceId = apiErrorTraceId(error)
+  return traceId ? `Lỗi hệ thống, mã ${traceId}, thử lại hoặc báo kỹ thuật` : 'Lỗi hệ thống, thử lại hoặc báo kỹ thuật'
 }
 
 /**
@@ -67,7 +97,7 @@ async function requestRefresh(revision: number): Promise<AuthResponse> {
     // failures and an old session's rejection must not clear a newer login.
     if ([401, 403].includes(response.status) && useAuthStore.getState().sessionRevision === revision)
       useAuthStore.getState().logout()
-    throw new ApiError(response.status, await response.text().catch(() => ''))
+    throw new ApiError(response.status, await response.text().catch(() => ''), response.headers.get('X-Trace-Id'))
   }
 
   const data = (await response.json()) as AuthResponse
@@ -149,7 +179,7 @@ export async function apiClient<T>(
   }
 
   if (!response.ok) {
-    throw new ApiError(response.status, await response.text().catch(() => ''))
+    throw new ApiError(response.status, await response.text().catch(() => ''), response.headers.get('X-Trace-Id'))
   }
 
   if (response.status === 204) {
