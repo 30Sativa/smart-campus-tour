@@ -117,14 +117,15 @@ export const deploymentStepText = {
 
 /** Step 4 in the words of the 08/12 brief: one on-site tick, PASS as the main button, FAIL as the secondary one. */
 export const deploymentFormText = {
+  subtitle: 'Ghi PASS ở đây là duyệt bản đồ: phiên bản này thành Đã kiểm và dùng được cho POI, Tour.',
   guide: 'Đứng cạnh robot, so vị trí thật với chấm robot trên bản đồ. Khớp thì tick và ghi PASS; lệch thì ghi FAIL kèm mô tả.',
-  tick: 'Robot đứng đúng vị trí trên bản đồ (đã đối chiếu tại chỗ)',
+  tick: 'Bản đồ sạch, đúng khu vực, và robot đứng đúng vị trí trên bản đồ (đã đối chiếu tại chỗ)',
   note: 'Ghi chú',
   failReason: 'Lý do FAIL',
   pass: 'Ghi PASS',
   fail: 'Ghi FAIL',
   /** The server needs a note; a PASS without one records what the tick confirmed. */
-  passNote: 'Đã đối chiếu tại chỗ: robot đứng đúng vị trí trên bản đồ.',
+  passNote: 'Đã đối chiếu tại chỗ: bản đồ sạch, đúng khu vực, và robot đứng đúng vị trí trên bản đồ.',
 }
 
 /** A robot running a Tour keeps its map, its activation and its key until the Tour ends (round 5, W2). */
@@ -309,8 +310,13 @@ export const mapText = {
   /** An area's header once a robot holds one of its versions. */
   areaAssigned: (robotCode: string, checked: boolean) => `Đã gán · ${robotCode} · ${checked ? 'đã kiểm' : 'chưa kiểm'}`,
   noRobotUsingMap: 'Chưa robot nào dùng phiên bản này. Gán bản đồ ở bước thiết lập của robot trong trang Robot.',
-  /** The map page never assigns: a never-checked version's next step is plain text pointing at the Robot page. */
+  /** The map page links straight to the Robot page with this map version pre-selected. */
   assignOnRobotPage: 'Gán trong trang Robot',
+  uncheckedDetail: 'Chưa qua kiểm tra triển khai nên chưa dùng được cho POI và Tour. Hình bản đồ sạch → Gán robot để kiểm. Bẩn → Tải .zip về sửa rồi Tải lên phiên bản đã sửa.',
+  downloadToEdit: 'Tải .zip về sửa',
+  assignToCheck: 'Gán robot để kiểm',
+  uploadEditedZip: 'Tải lên phiên bản đã sửa (.zip)',
+  downloadedToast: (fileName: string) => `Đã tải ${fileName}. Sửa xong, nén lại và bấm Tải lên phiên bản đã sửa.`,
   unassignOnRobotPage: 'Gỡ gán làm trong trang Robot.',
   areaHeldByRobot: (robot: string) => `${robot} đang giữ bản đồ của khu vực này. Gỡ gán trong trang Robot trước khi ngừng sử dụng hoặc xóa khu vực.`,
   openRobotsPage: 'Mở trang Robot',
@@ -356,9 +362,9 @@ export type MapCheckStatus = {
   checked: boolean
   /** Robot code of the latest PASS check, when known. */
   robotCode: string | null
-  /** Table and detail badge: "Đã kiểm · <robot>" or "Chưa kiểm" (or "Tệp không hợp lệ" when invalid). */
+  /** Table and detail badge: "Đã kiểm · <robot>" or "Chưa kiểm triển khai" (or "Tệp không hợp lệ" when invalid). */
   label: string
-  /** Version picker suffix: "(đã kiểm · <robot>)" or "(chưa kiểm)". */
+  /** Version picker suffix: "(đã kiểm · <robot>)" or "(chưa kiểm triển khai)". */
   suffix: string
   tone: StatusTone
 }
@@ -386,7 +392,7 @@ export function mapCheckStatus(
   }
   if (item.latestPassedDeployment !== undefined) {
     if (!item.latestPassedDeployment) {
-      return { checked: false, robotCode: null, label: 'Chưa kiểm', suffix: '(chưa kiểm)', tone: 'muted' }
+      return { checked: false, robotCode: null, label: 'Chưa kiểm triển khai', suffix: '(chưa kiểm triển khai)', tone: 'muted' }
     }
     const robotCode = item.latestPassedDeployment.robotCode || null
     return {
@@ -420,7 +426,7 @@ export function mapCheckStatus(
       tone: 'ok',
     }
   }
-  return { checked: false, robotCode: null, label: 'Chưa kiểm', suffix: '(chưa kiểm)', tone: 'muted' }
+  return { checked: false, robotCode: null, label: 'Chưa kiểm triển khai', suffix: '(chưa kiểm triển khai)', tone: 'muted' }
 }
 
 /**

@@ -11,7 +11,7 @@ import type { PhysicalRobotOption, RobotCredentialView } from './api/technical'
 import type { RobotDiagnosticsDetail, TechnicalActionItem, TechnicalDashboard, TechnicalRobotSummary } from './api/diagnostics-api'
 import { TechnicalBell } from './TechnicalBell'
 import { technicalApi } from './api/technical'
-import { connectionStatusLabel, credentialText, dispatchText, mapText, mappingText, robotNameHint, scriptText, setupText } from './technical-format'
+import { connectionStatusLabel, credentialText, dispatchText, mapText, robotNameHint, scriptText, setupText } from './technical-format'
 import { RobotCredentialPanel } from '../../routes/technical/RobotCredentialPanel'
 import { buttonClass } from '../../components/ui/ui-classes'
 
@@ -138,7 +138,7 @@ describe('round 7: the Technical area for someone new', () => {
       // The list keeps one chip and the step to do; the server's reason is the cell's tooltip.
       expect(within(row).getByTestId('readiness-cell')).toHaveAttribute('title', 'Robot amr_09 chưa được gán bản đồ.')
 
-      fireEvent.click(screen.getByRole('button', { name: 'Thiết lập amr_09' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Thiết lập · Bản đồ amr_09' }))
       const block = await readinessBlock()
       expect(await block.findByText(setupText.mainLine.key)).toBeInTheDocument()
       expect(block.getByText('Robot amr_09 chưa được gán bản đồ.')).toHaveClass('text-xs')
@@ -560,18 +560,18 @@ describe('round 7: the Technical area for someone new', () => {
       URL.revokeObjectURL = vi.fn()
       const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { created.push(this.download) })
       renderAt('/technical/maps')
-      expect(await screen.findByText('Quét bản đồ bằng robot và quản lý các phiên bản. Gán bản đồ và kiểm tra triển khai làm trong trang Robot.')).toBeInTheDocument()
+      expect(await screen.findByText('Xem lại bản đồ sau khi quét. Bản đồ sạch: gán robot rồi kiểm tra triển khai. Bản đồ bẩn: tải .zip về sửa, tải lên phiên bản mới. Chỉ phiên bản đã kiểm mới dùng cho POI và Tour.')).toBeInTheDocument()
       fireEvent.click(await screen.findByRole('button', { name: 'Xem chi tiết Betea · v1' }))
       const detailDialog = within(await screen.findByRole('dialog', { name: 'Betea · v1' }))
       expect(detailDialog.getByText(mapText.checksumHint)).toBeInTheDocument()
-      fireEvent.click(detailDialog.getByRole('button', { name: mappingText.downloadZip }))
+      fireEvent.click(detailDialog.getByRole('button', { name: mapText.downloadToEdit }))
       await waitFor(() => expect(created).toEqual(['betea-v1.zip']))
       expect(requested).toContain('GET /api/maps/versions/map-betea/package')
       click.mockRestore()
 
       expect(detailDialog.queryByRole('button', { name: 'Gán cho robot…' })).not.toBeInTheDocument()
       expect(detailDialog.getByText(mapText.noRobotUsingMap)).toBeInTheDocument()
-      expect(detailDialog.getByRole('link', { name: mapText.openRobotsPage })).toHaveAttribute('href', '/technical/robots')
+      expect(detailDialog.getByRole('link', { name: mapText.openRobotsPage })).toHaveAttribute('href', '/technical/robots?mapVersion=map-betea')
     })
 
     it('1.9 opens the version a "bản đồ chưa có robot" item links to', async () => {
@@ -582,7 +582,7 @@ describe('round 7: the Technical area for someone new', () => {
     it('2.8 counts versions never checked, and the usable ones no robot holds', async () => {
       maps = [mapItem(), mapItem({ map: { ...betea, id: 'map-betea-2', versionNumber: 2 }, technicalCheckStatus: 'PENDING', canUseForPoiPreparation: false })]
       renderAt('/technical/maps')
-      expect(await screen.findByRole('button', { name: 'Chưa kiểm: 1' })).toBeInTheDocument()
+      expect(await screen.findByRole('button', { name: 'Chưa kiểm triển khai: 1' })).toBeInTheDocument()
       expect(screen.getByText('1 bản đồ dùng được nhưng chưa có robot')).toBeInTheDocument()
     })
   })

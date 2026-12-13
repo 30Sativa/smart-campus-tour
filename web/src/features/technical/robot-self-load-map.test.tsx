@@ -134,7 +134,7 @@ describe('Robot self-load map UI (ADR-0090)', () => {
     expect(screen.getAllByRole('checkbox')).toHaveLength(1)
     expect(screen.queryByRole('group', { name: 'Kết quả' })).not.toBeInTheDocument()
     expect(screen.getByText(deploymentFormText.guide)).toBeInTheDocument()
-    fireEvent.click(screen.getByLabelText('Robot đứng đúng vị trí trên bản đồ (đã đối chiếu tại chỗ)'))
+    fireEvent.click(screen.getByLabelText(deploymentFormText.tick))
     expect(screen.getByRole('button', { name: 'Ghi PASS' })).toBeDisabled()          // the map is still loading
     expect(screen.getByRole('button', { name: 'Ghi FAIL' })).toBeEnabled()
 
@@ -162,12 +162,12 @@ describe('Robot self-load map UI (ADR-0090)', () => {
     )
 
     expect(screen.getByRole('button', { name: 'Ghi PASS' })).toBeEnabled()          // ticked, every machine check passed
-    fireEvent.click(screen.getByLabelText('Robot đứng đúng vị trí trên bản đồ (đã đối chiếu tại chỗ)'))
+    fireEvent.click(screen.getByLabelText(deploymentFormText.tick))
     expect(screen.getByRole('button', { name: 'Ghi PASS' })).toBeDisabled()
     expect(screen.getByText('Chưa lưu được: tick ô đối chiếu vị trí tại chỗ.')).toBeInTheDocument()
   })
 
-  it('requires Dẫn đường đang chạy and shows Bật dẫn đường ở mục trên when navActive is false', () => {
+  it('requires Dẫn đường đang chạy and shows an inline Bật dẫn đường button when navActive is false', () => {
     const loaded: RobotMapLoadStatus = {
       state: 'LOADED',
       loadedMapVersionId: 'map-v2',
@@ -183,8 +183,9 @@ describe('Robot self-load map UI (ADR-0090)', () => {
     const { rerender } = renderForm(makeRobot(loaded, { navActive: false }))
 
     expect(screen.getByText('Dẫn đường đang chạy')).toBeInTheDocument()
-    expect(screen.getByText('Bật dẫn đường ở mục trên')).toBeInTheDocument()
-    fireEvent.click(screen.getByLabelText('Robot đứng đúng vị trí trên bản đồ (đã đối chiếu tại chỗ)'))
+    expect(screen.getByRole('button', { name: 'Bật dẫn đường' })).toBeEnabled()
+    expect(screen.getByText(/robot viewer/)).toBeInTheDocument()
+    fireEvent.click(screen.getByLabelText(deploymentFormText.tick))
     expect(screen.getByRole('button', { name: 'Ghi PASS' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Ghi FAIL' })).toBeEnabled()
 
@@ -194,7 +195,7 @@ describe('Robot self-load map UI (ADR-0090)', () => {
         <DeploymentCheckForm robot={makeRobot(loaded, { navActive: true })} map={map} onDone={vi.fn()} onCancel={vi.fn()} />
       </QueryClientProvider>,
     )
-    expect(screen.queryByText('Bật dẫn đường ở mục trên')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Bật dẫn đường' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Ghi PASS' })).toBeEnabled()
   })
 

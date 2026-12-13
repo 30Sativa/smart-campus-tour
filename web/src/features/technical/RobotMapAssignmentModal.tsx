@@ -7,7 +7,8 @@ import type { PhysicalRobotOption, RobotAffectedTour } from './api/technical'
 import { CopyValue } from './MiniPcSetupScript'
 import { areaLabel, duplicateAreaNames, mapShortLabel } from './poi-labels'
 import { CardTag, RadioCards, WizardPane, type RadioCard } from './TechnicalDialogParts'
-import { errorText, isStaleRobotMapAssignment, mapCheckStatus, robotMapReloadedText, robotMapReviewText, versionOrigin } from './technical-format'
+import { connectionStatusLabel, errorText, isStaleRobotMapAssignment, mapCheckStatus, robotMapReloadedText, robotMapReviewText, versionOrigin } from './technical-format'
+import { onlineRobotsFirst } from './robot-order'
 import { mapBlockedLine } from './robot-readiness'
 import { useAssignRobotMap, useClearRobotMap, useMapAreas, useMapVersions, usePhysicalRobots, useRefetchRobotMapData, useRobotAffectedTours } from './technical-hooks'
 
@@ -38,13 +39,16 @@ export type RobotMapAssignmentModalProps = {
   initialMapVersionId?: string
   /** Optional prefix in description (e.g. setup step context on the Robot page). */
   stepNote?: string
+  /** Optional callback after assigning a map (used when the modal picks a robot for a map version). */
+  onAssigned?: (robotId: string) => void
   onClose: () => void
 }
 
 /**
- * Assign or clear one robot's map version; the robot is always fixed by the caller (the Robot page owns robot setup).
- * Areas and versions are radio cards (#015) so an area another robot holds stays visible with its holder; "Lưu bản đồ"
- * and "Gỡ gán bản đồ" slide to a confirmation step inside the same dialog (#042) instead of stacking a second one.
+ * Assign or clear one robot's map version. When the caller fixes neither `robot` nor `robotId`, the modal shows a
+ * robot picker first (keeping `initialMapVersionId` pre-selected). Areas and versions are radio cards (#015) so an area
+ * another robot holds stays visible with its holder; "Lưu bản đồ" and "Gỡ gán bản đồ" slide to a confirmation step
+ * inside the same dialog (#042) instead of stacking a second one.
  */
 export function RobotMapAssignmentModal({
   robot: fixedRobot,
@@ -54,11 +58,14 @@ export function RobotMapAssignmentModal({
   otherRobots,
   initialMapVersionId,
   stepNote,
+  onAssigned,
   onClose,
 }: RobotMapAssignmentModalProps) {
+  const needsRobotPicker = !fixedRobot && !fixedRobotId
   const robotsQuery = usePhysicalRobots(!fixedRobot || !otherRobots)
   const allRobots = useMemo(() => otherRobots ?? robotsQuery.data ?? [], [otherRobots, robotsQuery.data])
-  const activeRobot = fixedRobot ?? allRobots.find(item => item.id === fixedRobotId)
+  const [pickedRobotId, setPickedRobotId] = useState('')
+  const activeRobot = fixedRobot ?? allRobots.find(item => item.id === (fixedRobotId ?? pickedRobotId))
 
   const areas = useMapAreas()
   const maps = useMapVersions()
@@ -132,17 +139,35 @@ export function RobotMapAssignmentModal({
     if (!activeRobot || busy) return
     const input = { id: activeRobot.id, requestId: crypto.randomUUID(), expectedRowVersion: activeRobot.rowVersion }
     setReloaded(false)
-    if (confirming === 'assign') assign.mutate({ ...input, mapVersionId }, { onSuccess: onClose, onError: error => onSaveError(error, assign.reset) })
+    if (confirming === 'assign') assign.mutate({ ...input, mapVersionId }, { onSuccess: () => (onAssigned ? onAssigned(activeRobot.id) : onClose()), onError: error => onSaveError(error, assign.reset) })
     else clear.mutate(input, { onSuccess: onClose, onError: error => onSaveError(error, clear.reset) })
   }
   const titleRobotCode = activeRobot?.robotCode ?? fallbackRobotCode
-  const pickTitle = titleRobotCode ? `Bản đồ của ${titleRobotCode}` : 'Gán bản đồ cho robot'
+  const pickTitle = needsRobotPicker ? 'Gán bản đồ cho robot' : titleRobotCode ? `Bản đồ của ${titleRobotCode}` : 'Gán bản đồ cho robot'
   const confirmTitle = !activeRobot ? pickTitle : confirming === 'clear' ? `Gỡ bản đồ khỏi ${activeRobot.robotCode}?` : `Gán bản đồ cho ${activeRobot.robotCode}?`
   const description = confirming
     ? (confirming === 'clear'
       ? `Robot sẽ dừng điều hướng bản đồ hiện tại và Fleet Sync sẽ từ chối báo cáo cho đến khi được gán lại bản đồ.${dispatchLine}`
       : `Gán ${selected ? mapShortLabel(selected.map, duplicateAreas) : ''}. Robot sẽ tự tải gói và nạp bản đồ mới. Sau khi nạp xong cần kiểm tra triển khai lại trên bản đồ này.${dispatchLine}`)
-    : `${stepNote ? `${stepNote} ` : ''}Chọn khu vực và phiên bản bản đồ robot sẽ dùng.`
+    : needsRobotPicker
+      ? 'Chọn robot để gán phiên bản bản đồ đã chọn.'
+      : `${stepNote ? `${stepNote} ` : ''}Chọn khu vực và phiên bản bản đồ robot sẽ dùng.`
+
+  const robotCards: RadioCard<string>[] = onlineRobotsFirst(allRobots.filter(item => !item.deactivatedAt)).map(item => {
+    const blocked = mapBlockedLine(item)
+    const assignedText = item.assignedAreaName && item.assignedVersionNumber != null
+      ? `Đang gán: ${item.assignedAreaName} · v${item.assignedVersionNumber}`
+      : item.assignedMapKey
+        ? `Đang gán: ${item.assignedMapKey}`
+        : 'Chưa gán bản đồ'
+    return {
+      value: item.id,
+      title: item.displayName ? `${item.displayName} (${item.robotCode})` : item.robotCode,
+      tag: <CardTag muted={item.connectionStatus !== 'CONNECTED'}>{connectionStatusLabel(item.connectionStatus)}</CardTag>,
+      detail: blocked ?? assignedText,
+      disabled: Boolean(blocked),
+    }
+  })
 
   const areaCards: RadioCard<string>[] = selectableAreas.map(area => {
     const holder = holderOf(area.areaKey)
@@ -197,6 +222,14 @@ export function RobotMapAssignmentModal({
           {fixedRobotId && !activeRobot && robotsQuery.isPending && <p role="status" className="text-[13px] text-[#64748b]">Đang tải thông tin robot…</p>}
           {fixedRobotId && !activeRobot && !robotsQuery.isPending && !robotsQuery.isError && <p role="alert" className="text-sm text-[#b23e31]">Không tìm thấy robot trong danh sách đang sử dụng.</p>}
           {runningLine && <p role="status" className="rounded-xl bg-amber-50 px-3 py-2 text-[13px] font-medium text-amber-900 shadow-[inset_0_0_0_1px_#fcd34d]">{runningLine}</p>}
+          {needsRobotPicker && (
+            <div>
+              <p id="robot-map-robot" className="mb-1.5 text-xs font-bold text-[#475569]">Chọn robot</p>
+              {robotsQuery.isPending && !allRobots.length ? <p role="status" className="text-[13px] text-[#64748b]">Đang tải danh sách robot…</p>
+                : !robotCards.length ? <p role="status" className="text-[13px] text-[#64748b]">Chưa có robot đang sử dụng để gán bản đồ.</p>
+                : <RadioCards labelledBy="robot-map-robot" options={robotCards} value={pickedRobotId || null} onChange={value => { setReloaded(false); setPickedRobotId(value) }} />}
+            </div>
+          )}
           <div>
             <p id="robot-map-area" className="mb-1.5 text-xs font-bold text-[#475569]">Khu vực</p>
             {maps.isPending || areas.isPending ? <p role="status" className="text-[13px] text-[#64748b]">Đang tải khu vực…</p>
