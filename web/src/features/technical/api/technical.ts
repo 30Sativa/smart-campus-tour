@@ -40,6 +40,10 @@ export type MapVersion = {
   scannedByRobotCode?: string | null
   scanStartedAt?: string | null
   scanEndedAt?: string | null
+  /** Rule A1 (ADR-0099): populated when this new version replaced an unchecked version and auto-reassigned its robot. */
+  replacedVersionNumber?: number | null
+  reassignedRobotId?: string | null
+  reassignedRobotCode?: string | null
 }
 
 export type MapVersionSource = 'UPLOAD' | 'ROBOT_SCAN' | 'EDITED'
@@ -188,6 +192,9 @@ export type PhysicalRobotOption = PhysicalRobotRegistration & {
   navStartGate?: { allowed: boolean; reasonCode: string | null } | null
   /** ADR-0096: the fleet_bridge runtime the robot last reported, compared with FleetCommands:MinBridgeBuild. */
   bridge?: BridgeVersionView | null
+  /** Rule A2 (ADR-0099): lets the scan picker allow a robot holding an unchecked version of the chosen area. */
+  assignedAreaKey?: string | null
+  assignedMapVersionChecked?: boolean | null
 }
 export type BridgeVersionView = {
   commit: string | null
@@ -466,6 +473,10 @@ export const technicalApi = {
     apiClient<Envelope<{ commandId: string }>>(`/api/technical/physical-robots/${id}/reload-map`, { method: 'POST' }).then(response => response.data!),
   setRobotNav: (id: string, active: boolean) =>
     apiClient<Envelope<RobotNavCommandResult>>(`/api/technical/physical-robots/${id}/nav`, { method: 'PUT', json: { active } }).then(response => response.data!),
+  setRobotInitialPose: (id: string, input: { x: number; y: number; yawDeg: number }) =>
+    apiClient<Envelope<{ commandId: string; robotId: string; mapKey: string; frameId: string; x: number; y: number; yaw: number; yawDeg: number; state: string }>>(
+      `/api/technical/physical-robots/${id}/initial-pose`, { method: 'POST', json: input },
+    ).then(response => response.data!),
   /** ADR-0085: the server allocates the robot code (`amr_NN`) and returns it. */
   registerPhysicalRobot: (input: { displayName: string }) =>
     apiClient<Envelope<PhysicalRobotRegistration>>('/api/technical/physical-robots', { method: 'POST', json: input }).then(response => response.data!),

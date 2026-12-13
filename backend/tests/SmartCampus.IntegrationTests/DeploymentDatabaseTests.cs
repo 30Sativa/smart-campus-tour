@@ -329,7 +329,7 @@ public sealed class DeploymentDatabaseTests
         Assert.Equal("UPGRADE_REQUIRED", await RunCurrentGuardAsync("snapshot-v1.32.sql", "1.32"));
         Assert.Equal("UPGRADE_REQUIRED", await RunCurrentGuardAsync("snapshot-v1.33.sql", "1.33"));
         Assert.Equal("UPGRADE_REQUIRED", await RunCurrentGuardAsync("snapshot-v1.34.sql", "1.34"));
-        Assert.Equal("READY", await RunCurrentGuardAsync("snapshot-v1.35.sql", "1.35"));
+        Assert.Equal("READY", await RunCurrentGuardAsync("snapshot-v1.36.sql", "1.36"));
     }
 
     [SchemaV11Fact]
@@ -595,7 +595,7 @@ public sealed class DeploymentDatabaseTests
             .Replace("$(SchemaHashV132)", await SnapshotHashAsync("snapshot-v1.32.sql"))
             .Replace("$(SchemaHashV133)", await SnapshotHashAsync("snapshot-v1.33.sql"))
             .Replace("$(SchemaHashV134)", await SnapshotHashAsync("snapshot-v1.34.sql"))
-            .Replace("$(SchemaHash)", await SnapshotHashAsync("snapshot-v1.35.sql"));
+            .Replace("$(SchemaHash)", await SnapshotHashAsync("snapshot-v1.36.sql"));
         await using var command = new SqlCommand(guard, connection);
         return await command.ExecuteScalarAsync();
     }

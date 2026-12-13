@@ -14,7 +14,8 @@ public sealed class ListPhysicalRobotsQueryHandler(
     IRobotCommandPollTracker? polls = null,
     Mapping.MappingSettings? mappingSettings = null,
     IPoiCheckRunRepository? poiCheckRuns = null,
-    BridgeVersionSettings? bridgeSettings = null)
+    BridgeVersionSettings? bridgeSettings = null,
+    IMapVersionRepository? mapVersions = null)
     : IRequestHandler<ListPhysicalRobotsQuery, IReadOnlyList<PhysicalRobotStatus>>
 {
     public async Task<IReadOnlyList<PhysicalRobotStatus>> Handle(ListPhysicalRobotsQuery query, CancellationToken ct)
@@ -42,6 +43,20 @@ public sealed class ListPhysicalRobotsQueryHandler(
             : await mappingSessions.ListEffectiveReservationTourNamesAsync(now, ct);
         var startSettings = mappingSettings ?? new Mapping.MappingSettings();
         var robotById = robots.ToDictionary(robot => robot.Id);
+        var assignedVersionIds = robots.Where(r => r.AssignedMapVersionId is not null).Select(r => r.AssignedMapVersionId!.Value).Distinct().ToArray();
+        var checkedVersionIds = new HashSet<Guid>();
+        if (mapVersions is not null)
+        {
+            foreach (var versionId in assignedVersionIds)
+                if (await mapVersions.HasPassedDeploymentCheckAsync(versionId, ct))
+                    checkedVersionIds.Add(versionId);
+        }
+        else
+        {
+            foreach (var check in latestDeploymentByRobot.Values)
+                if (check.LocalizationPassed && check.DisplayPassed)
+                    checkedVersionIds.Add(check.MapVersionId);
+        }
         return robots.Where(robot => query.IncludeDeactivated || !robot.IsDeactivated).Select(robot =>
         {
             latestByRobot.TryGetValue(robot.RobotCode, out var latest);
@@ -103,7 +118,9 @@ public sealed class ListPhysicalRobotsQueryHandler(
                 robot.LastNavErrorMessage,
                 robot.LastNavErrorAt,
                 navStartGate,
-                BridgeVersion.View(robot, bridgeSettings ?? new BridgeVersionSettings()));
+                BridgeVersion.View(robot, bridgeSettings ?? new BridgeVersionSettings()),
+                robot.AssignedMapVersion?.AreaKey,
+                robot.AssignedMapVersionId is { } assignedId ? checkedVersionIds.Contains(assignedId) : null);
         }).ToArray();
     }
 

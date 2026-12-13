@@ -126,7 +126,12 @@ export const scanReasonText = (reasons: ScanReason[]) => reasons.map(item => ite
  * `mappingStart` is shown only when none of those explains it. A deactivated robot is not listed. Without
  * `lastPollAt`/`mappingStart` (older server) a robot is greyed for its connection only when it never confirmed its key.
  */
-export function scanRobotRow(robot: PhysicalRobotOption, now: number, assignedMapLabel: () => string): ScanRobotRow | null {
+export function scanRobotRow(
+  robot: PhysicalRobotOption,
+  now: number,
+  assignedMapLabel: () => string,
+  targetAreaKey?: string,
+): ScanRobotRow | null {
   if (robot.deactivatedAt) return null
   const reasons: ScanReason[] = []
   if (robot.credentialStatus !== undefined && robot.credentialStatus !== 'ACTIVE') reasons.push({ kind: 'no_key', text: mappingText.scanReason.no_key })
@@ -134,12 +139,24 @@ export function scanRobotRow(robot: PhysicalRobotOption, now: number, assignedMa
   else if (robot.lastPollAt && now - Date.parse(robot.lastPollAt) > ROBOT_OFFLINE_AFTER_MS) reasons.push({ kind: 'offline', text: mappingText.scanReason.offline(formatTime(robot.lastPollAt)) })
   else if (robot.credentialStatus !== undefined && robot.credentialStatus === 'ACTIVE' && !robot.firstAcceptedSyncAt) reasons.push({ kind: 'offline', text: mappingStartBlockText('ROBOT_CREDENTIAL_NOT_CONFIRMED', null) })
   else if (robot.credentialStatus === undefined && !robot.firstAcceptedSyncAt) reasons.push({ kind: 'offline', text: mappingStartBlockText('ROBOT_CREDENTIAL_NOT_CONFIRMED', null) })
-  if (robot.assignedMapVersionId) reasons.push({ kind: 'assigned', text: mappingText.scanReason.assigned(assignedMapLabel()) })
+  if (robot.assignedMapVersionId) {
+    const sameArea = Boolean(targetAreaKey && robot.assignedAreaKey && robot.assignedAreaKey.toLowerCase() === targetAreaKey.toLowerCase())
+    if (sameArea && robot.assignedMapVersionChecked === true) {
+      reasons.push({ kind: 'assigned', text: 'đang gán bản đã kiểm, gỡ gán trước' })
+    } else if (!sameArea) {
+      reasons.push({ kind: 'assigned', text: mappingText.scanReason.assigned(assignedMapLabel()) })
+    }
+  }
   if (robot.activeMappingSession) reasons.push({ kind: 'scanning', text: mappingText.scanReason.scanning })
   if (robot.currentTourId) reasons.push({ kind: 'in_tour', text: mappingText.scanReason.in_tour })
   if (!reasons.length && robot.mappingStart && !robot.mappingStart.allowed) {
     const code = robot.mappingStart.reasonCode ?? 'UNKNOWN'
-    reasons.push({ kind: code === 'ROBOT_MAP_ASSIGNED' ? 'assigned' : 'other', text: mappingStartBlockText(code, robot.lastPollAt ? pollAgo(robot.lastPollAt, now) : null) })
+    const sameUnchecked = code === 'ROBOT_MAP_ASSIGNED'
+      && Boolean(targetAreaKey && robot.assignedAreaKey && robot.assignedAreaKey.toLowerCase() === targetAreaKey.toLowerCase())
+      && robot.assignedMapVersionChecked === false
+    if (!sameUnchecked) {
+      reasons.push({ kind: code === 'ROBOT_MAP_ASSIGNED' ? 'assigned' : 'other', text: mappingStartBlockText(code, robot.lastPollAt ? pollAgo(robot.lastPollAt, now) : null) })
+    }
   }
   if (reasons.length) return { selectable: false, reasons, reason: scanReasonText(reasons), assigned: reasons.some(item => item.kind === 'assigned') }
   return { selectable: true, online: robot.lastPollAt ? pollAgo(robot.lastPollAt, now) : null }

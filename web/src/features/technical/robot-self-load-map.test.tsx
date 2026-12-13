@@ -184,7 +184,7 @@ describe('Robot self-load map UI (ADR-0090)', () => {
 
     expect(screen.getByText('Dẫn đường đang chạy')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Bật dẫn đường' })).toBeEnabled()
-    expect(screen.getByText(/robot viewer/)).toBeInTheDocument()
+    expect(screen.queryByText(/robot viewer/i)).not.toBeInTheDocument()
     fireEvent.click(screen.getByLabelText(deploymentFormText.tick))
     expect(screen.getByRole('button', { name: 'Ghi PASS' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Ghi FAIL' })).toBeEnabled()

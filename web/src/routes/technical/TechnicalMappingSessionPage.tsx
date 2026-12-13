@@ -9,8 +9,9 @@ import { formatDateTime, formatMinutesSeconds, formatTime } from '../../componen
 import type { StatusTone } from '../../components/ui/status-tone'
 import { buttonClass } from '../../components/ui/ui-classes'
 import { useNow } from '../../features/staff/use-now'
+import { DeploymentCheckModal } from '../../features/technical/DeploymentCheckForm'
 import { MapPreview } from '../../features/technical/MapVersionTable'
-import { robotMapLinkPath } from '../../features/technical/robot-readiness'
+import { RobotMapAssignmentModal } from '../../features/technical/RobotMapAssignmentModal'
 import { TechnicalPage, ToneBadge, TechPanelHead, techPanelClass } from '../../features/technical/TechnicalUi'
 import type { MappingSessionView } from '../../features/technical/api/mapping-sessions'
 import { apiErrorCode, errorText, mappingEndReasonText, mappingText } from '../../features/technical/technical-format'
@@ -75,6 +76,7 @@ function SessionBody({ session }: { session: MappingSessionView }) {
   const stop = useStopMappingSession()
   const cancel = useCancelMappingSession()
   const [confirmCancel, setConfirmCancel] = useState(false)
+  const [modal, setModal] = useState<'assign' | 'deploy' | null>(null)
   const invalidatedCompleted = useRef<string | null>(null)
   useEffect(() => {
     if (session.state !== 'COMPLETED' || invalidatedCompleted.current === session.id) return
@@ -99,7 +101,26 @@ function SessionBody({ session }: { session: MappingSessionView }) {
       {open
         ? <LiveScan session={session} stop={stop} cancelBusy={cancel.isPending} onCancel={() => setConfirmCancel(true)}
           statusLine={scanStatusLine(session, now)} waitingForRobot={waitingForRobot} waitedMs={waitedMs} scanned={scanned} />
-        : <ScanResult session={session} scanned={scanned} onAssign={() => { if (session.resultMapVersionId) navigate(robotMapLinkPath(session.robotCode, session.resultMapVersionId)) }} onRescan={rescan} />}
+        : <ScanResult
+            session={session}
+            scanned={scanned}
+            onAssign={() => setModal('assign')}
+            onDeployCheck={() => setModal('deploy')}
+            onRescan={rescan}
+          />}
+      {modal === 'assign' && session.resultMapVersionId && (
+        <RobotMapAssignmentModal
+          initialMapVersionId={session.resultMapVersionId}
+          onClose={() => setModal(null)}
+        />
+      )}
+      {modal === 'deploy' && session.resultMapVersionId && (
+        <DeploymentCheckModal
+          robotCode={session.reassignedRobotCode || session.robotCode}
+          mapVersionId={session.resultMapVersionId}
+          onClose={() => setModal(null)}
+        />
+      )}
       {confirmCancel && <ConfirmationDialog open tone="danger" requireReason reasonLabel={mappingText.cancelReasonLabel} reasonPlaceholder="Ví dụ: lái sai đường, quét lại từ đầu."
         title={mappingText.cancelTitle(session.areaName)} description={mappingText.cancelDescription} confirmLabel={mappingText.cancel}
         busy={cancel.isPending} busyLabel="Đang hủy…" error={cancel.isError ? errorText(cancel.error) : undefined}
@@ -263,9 +284,10 @@ function StatusLine({ line }: { line: ScanStatusLine }) {
 }
 
 /** A finished session: one card that says how it ended and what to do next, then the facts. */
-function ScanResult({ session, scanned, onAssign, onRescan }: { session: MappingSessionView; scanned: number | null; onAssign: () => void; onRescan: () => void }) {
+function ScanResult({ session, scanned, onAssign, onDeployCheck, onRescan }: { session: MappingSessionView; scanned: number | null; onAssign: () => void; onDeployCheck: () => void; onRescan: () => void }) {
   const completed = session.state === 'COMPLETED'
   const failed = session.state === 'FAILED'
+  const autoReassigned = Boolean(session.reassignedRobotCode || session.reassignRobotAfterSave)
   const icon = completed ? <CircleCheck size={24} /> : failed ? <TriangleAlert size={24} /> : <CircleX size={24} />
   const iconTone = completed ? 'bg-emerald-50 text-emerald-700' : failed ? 'bg-[#fff4f2] text-[#b23e31]' : 'bg-[#eef2f6] text-[#5d7085]'
   return (
@@ -276,7 +298,11 @@ function ScanResult({ session, scanned, onAssign, onRescan }: { session: Mapping
           <div role={failed ? 'alert' : 'status'} className="flex flex-col items-center gap-1.5">
             {completed && <>
               <h2 className="text-xl font-bold text-[#0f172a]">{mappingText.done(session.areaName, session.resultVersionNumber)}</h2>
-              <p className="max-w-[520px] text-sm leading-relaxed text-[#475569]">{mappingText.doneNext}</p>
+              <p className="max-w-[520px] text-sm leading-relaxed text-[#475569]">
+                {autoReassigned && session.replacedVersionNumber != null
+                  ? `v${session.resultVersionNumber} đã thay v${session.replacedVersionNumber} (chưa kiểm). ${session.reassignedRobotCode || session.robotCode} đang nạp v${session.resultVersionNumber}.`
+                  : mappingText.doneNext}
+              </p>
             </>}
             {session.state === 'CANCELLED' && <>
               <h2 className="text-xl font-bold text-[#0f172a]">{mappingText.cancelled}</h2>
@@ -292,8 +318,10 @@ function ScanResult({ session, scanned, onAssign, onRescan }: { session: Mapping
           <div className="mt-1.5 flex flex-wrap justify-center gap-2">
             {completed
               ? session.resultMapVersionId && <>
-                <button type="button" className={buttonClass('primary')} onClick={onAssign}>{mappingText.assignToCheck}</button>
-                <Link to={`/technical/maps?map=${encodeURIComponent(session.resultMapVersionId)}`} className={buttonClass('secondary')}>{mappingText.openVersion(session.resultVersionNumber)}</Link>
+                {autoReassigned
+                  ? <button type="button" className={buttonClass('primary')} onClick={onDeployCheck}>Kiểm tra triển khai</button>
+                  : <button type="button" className={buttonClass('primary')} onClick={onAssign}>Gán robot</button>}
+                <Link to="/technical/maps" className={buttonClass('secondary')}>{mappingText.backToMaps}</Link>
               </>
               : <>
                 <button type="button" className={buttonClass('primary')} onClick={onRescan}>{mappingText.rescanArea(session.areaName)}</button>
