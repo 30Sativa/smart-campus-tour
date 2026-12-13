@@ -595,6 +595,7 @@ public sealed class DeploymentDatabaseTests
             .Replace("$(SchemaHashV132)", await SnapshotHashAsync("snapshot-v1.32.sql"))
             .Replace("$(SchemaHashV133)", await SnapshotHashAsync("snapshot-v1.33.sql"))
             .Replace("$(SchemaHashV134)", await SnapshotHashAsync("snapshot-v1.34.sql"))
+            .Replace("$(SchemaHashV135)", await SnapshotHashAsync("snapshot-v1.35.sql"))
             .Replace("$(SchemaHash)", await SnapshotHashAsync("snapshot-v1.36.sql"));
         await using var command = new SqlCommand(guard, connection);
         return await command.ExecuteScalarAsync();
