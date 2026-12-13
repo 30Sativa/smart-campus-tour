@@ -1,7 +1,7 @@
 /**
  * Presentation transforms for a robot pose in the ROS `map` frame (metres,
  * radians, the frame of Pois.X/Y/Yaw) into something a screen draws:
- * the Staff 3D twin and the Student 2D map. Components never write their own
+ * the Staff and Viewer 3D twin. Components never write their own
  * `x, -z, yaw` formula (docs/architecture.md §4).
  *
  * Occupancy raster geometry lives separately in the Admin POI map package,
@@ -12,9 +12,10 @@
  * a robot parked at a wrong spot is worse than no robot.
  *
  * Calibrating: pick three landmarks visible on both the robot map and the
- * drawing (building corners, the gate), read their map coordinates in RViz
- * ("Publish Point") and their coordinates on the drawing, then
- * `fitAffine([...])` and paste the result below.
+ * 3D model (building corners, the gate), read their map coordinates in RViz
+ * ("Publish Point") and their coordinates in the model, then
+ * `fitAffine([...])` and paste the result below. The Viewer 2D map needs no
+ * entry: it is the robot's own scanned map, in the map frame (ADR-0099).
  */
 
 import { occupancyMapFor } from '../administration/pois/map/catalog'
@@ -38,8 +39,6 @@ export type MapConfig = {
     robotScale?: number
     groundY?: number
   }
-  /** map metres -> Student 2D map in percent of its drawing (0-100 across, 0-100 down). */
-  student2d: { transform: Affine2D; calibrated: boolean }
 }
 
 export const IDENTITY: Affine2D = { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 }
@@ -140,21 +139,18 @@ function betaScene(fit: typeof BETA_ON_MODEL = BETA_ON_MODEL): MapConfig['scene'
  * The scene transform is the
  * identity the twin already uses for Gazebo and the mocks (map metres drawn
  * 1:1); it is marked uncalibrated for the real campus until measured against
- * the `map.obj` model. The Student drawing is a hand-made illustration, so
- * it needs its own three-point fit before real poses appear on it.
+ * the `map.obj` model.
  */
 export const MAP_CONFIGS: Record<string, MapConfig> = {
   'map2-v1': {
     mapKey: 'map2-v1',
     grid: snapshotGrid('map2-v1'),
     scene: nvhV3Scene(MAP2_ON_NVH_V3),
-    student2d: { transform: IDENTITY, calibrated: false },
   },
   'map2-v2': {
     mapKey: 'map2-v2',
     grid: snapshotGrid('map2-v2'),
     scene: nvhV3Scene(MAP2_ON_NVH_V3),
-    student2d: { transform: IDENTITY, calibrated: false },
   },
   // Production upload of the same map2 the robot runs (Tầng 6 · test123, 1419×1949 at 0.05 m,
   // package SHA-256 aca93eb8…c0c2d61); amr_01 is assigned to it. A re-upload under another
@@ -162,51 +158,42 @@ export const MAP_CONFIGS: Record<string, MapConfig> = {
   'test123-v1': {
     mapKey: 'test123-v1',
     scene: nvhV3Scene(MAP2_ON_NVH_V3),
-    student2d: { transform: IDENTITY, calibrated: false },
   },
   // amr_05 ("Robot tham quan tầng 1") is assigned to this map.
   'tang-1-khu-1-v1': {
     mapKey: 'tang-1-khu-1-v1',
     scene: fptF1Scene(KHU1_ON_FPT_F1),
-    student2d: { transform: IDENTITY, calibrated: false },
   },
   // Tòa Beta live testing map (`betea-v2.zip`: `map_test_edit.yaml` + `map_test_edit.pgm`) and sibling area keys.
   'betea-v2': {
     mapKey: 'betea-v2',
     grid: { resolution: 0.05, originX: -6.43, originY: -15, widthPx: 408, heightPx: 592 },
     scene: betaScene(),
-    student2d: { transform: IDENTITY, calibrated: false },
   },
   'betea-v1': {
     mapKey: 'betea-v1',
     scene: betaScene(),
-    student2d: { transform: IDENTITY, calibrated: false },
   },
   'betea-v3': {
     mapKey: 'betea-v3',
     scene: betaScene(),
-    student2d: { transform: IDENTITY, calibrated: false },
   },
   'beta-v1': {
     mapKey: 'beta-v1',
     scene: betaScene(),
-    student2d: { transform: IDENTITY, calibrated: false },
   },
   'beta-v2': {
     mapKey: 'beta-v2',
     scene: betaScene(),
-    student2d: { transform: IDENTITY, calibrated: false },
   },
   campus_v1: {
     mapKey: 'campus_v1',
     scene: { transform: IDENTITY, calibrated: false },
-    student2d: { transform: IDENTITY, calibrated: false },
   },
   // Gazebo preview world and the fleet emulator: map metres == scene metres by construction.
   'map3d-preview-v1': {
     mapKey: 'map3d-preview-v1',
     scene: { transform: IDENTITY, calibrated: true },
-    student2d: { transform: IDENTITY, calibrated: false },
   },
 }
 
@@ -229,23 +216,6 @@ function transformedYaw(t: Affine2D, yaw: number) {
 export function mapToScenePose(pose: MapPose, transform: Affine2D = IDENTITY) {
   const p = applyAffine(transform, pose.x, pose.y)
   return { position: [p.x, 0, -p.y] as [number, number, number], rotation: transformedYaw(transform, pose.yaw) }
-}
-
-/**
- * Student 2D map: percent position and a heading in degrees, 0 = up,
- * clockwise (SVG `rotate`). `aspect` = drawing width / height, because a
- * percent step across is longer than a percent step down on a 1000x700 drawing.
- * Null when this map has no measured transform for the drawing.
- */
-export function mapToStudentPose(config: MapConfig | null, pose: MapPose, aspect = 1000 / 700) {
-  if (!config?.student2d.calibrated) return null
-  const t = config.student2d.transform
-  const p = applyAffine(t, pose.x, pose.y)
-  const nose = applyAffine(t, pose.x + Math.cos(pose.yaw), pose.y + Math.sin(pose.yaw))
-  const dx = (nose.x - p.x) * aspect
-  const dy = nose.y - p.y
-  const heading = ((Math.atan2(dx, -dy) * 180) / Math.PI + 360) % 360
-  return { x: p.x, y: p.y, heading }
 }
 
 /**
@@ -272,17 +242,6 @@ export function fitAffine(pairs: LandmarkPair[]): Affine2D {
 }
 
 export type LandmarkPair = { from: { x: number; y: number }; to: { x: number; y: number } }
-
-/**
- * ADR-0091: the Student 2D entry of a map from measured landmark pairs. `from` is a landmark in the robot `map`
- * frame (metres, read in RViz with "Publish Point"), `to` is the same landmark on the Student drawing in percent
- * (0-100 across, 0-100 down of its 1000x700 viewBox). Use at least three landmarks that form a triangle, spread over
- * the area the robot drives. Run it once, then paste the printed `{ transform, calibrated: true }` into the map's
- * `student2d` above; never type a transform that was not measured.
- */
-export function calibrateStudent2d(pairs: LandmarkPair[]): MapConfig['student2d'] {
-  return { transform: fitAffine(pairs), calibrated: true }
-}
 
 function solve3(m: number[][], r: number[]): [number, number, number] {
   const det = (k: number[][]) =>

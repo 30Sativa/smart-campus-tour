@@ -262,8 +262,9 @@ Accepted 08/12/2026 by the repository owner. Implemented 08/12/2026:
 
 Not covered yet:
 
-- No map has a calibrated 2D drawing (`student2d.calibrated` in `map-config.ts`), so the 2D map draws no stop or robot
-  and says so.
+- ~~No map has a calibrated 2D drawing (`student2d.calibrated` in `map-config.ts`), so the 2D map draws no stop or robot
+  and says so.~~ Superseded by [ADR-0099](0099-viewer-2d-map-from-robot-scan.md): the 2D map is the robot's scanned
+  map, which needs no calibration.
 - The journey replay flies the camera along the visited stops. Nothing records the robot's real path.
 - The view cone is drawn on the light robot marker only; the CAD head model does not turn.
 - Draw calls and FPS on Viewer devices have not been measured on real hardware.

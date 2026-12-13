@@ -50,6 +50,16 @@ public sealed class StudentTourViewTests
     }
 
     [Fact]
+    public async Task ScannedMapMetadata_IsPassedOn_InAnyTourState()
+    {
+        var map = new StudentTourMap(384, 256, 0.05m, -9.6m, -6.4m, 0m, false, 0.65m, 0.196m, "ab12");
+        var view = await Handler(new FakeAccess(), new FakeReader { Data = Data("READY") with { MapKey = "campus-f1", Map = map } })
+            .Handle(new GetStudentTourViewQuery(TourId, "token"), CancellationToken.None);
+
+        Assert.Equal(map, view.Map); // ADR-0099: the waiting room draws the route on it before the Tour runs
+    }
+
+    [Fact]
     public async Task MapKey_IsNull_WhenTheReaderDoesNotKnowIt_EvenBeforeTheTourRuns()
     {
         var view = await Handler(new FakeAccess(), new FakeReader { Data = Data("READY") })

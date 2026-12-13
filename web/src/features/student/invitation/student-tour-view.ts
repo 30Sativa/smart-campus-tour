@@ -4,9 +4,10 @@
  */
 import { apiClient, apiUrl } from '../../../api/client'
 import type { ApiResponse } from '../../../api/contracts/shared'
-import type { PoiDetail, StudentOperationalStep, StudentRobotPose, StudentTourSnapshot, TourState } from '../student-types'
+import type { PoiDetail, StudentOperationalStep, StudentTourSnapshot, TourState } from '../student-types'
 import { readBallot, readProgress, type StopProgress, type TourBallot } from '../../tour-vote/vote'
-import { mapConfigFor, mapToStudentPose, type MapConfig, type MapPose } from '../../digital-twin/map-config'
+import type { MapPose } from '../../digital-twin/map-config'
+import { readScanMap } from '../viewer-twin/scan-map'
 
 /** Returned by POST join/session for the per-Tour Student cookie. */
 export type StudentTourInfo = {
@@ -67,6 +68,8 @@ export type StudentTourView = {
   clockOffsetMs?: number
   /** ADR-0091: the map of the route revision the Tour runs; null or absent when unknown. */
   mapKey?: string | null
+  /** ADR-0099: how to read the route's scanned map (`GET map`); null for a Tour without a route revision. Read with `readScanMap`. */
+  map?: unknown
 }
 
 /**
@@ -176,15 +179,13 @@ export function playableAudioUrl(url: string | null | undefined): string | undef
   return url.startsWith('/api/') ? apiUrl(url) : url
 }
 
-/** ADR-0091: the stop on the 2D drawing only through a measured transform (`map-config.ts`); otherwise it has no spot. */
-function toPoi(stop: StudentTourStop, config: MapConfig | null): PoiDetail {
+/** ADR-0091/0099: the stop keeps its pose in the route's map frame, where the 2D scanned map and the 3D Twin place it. */
+function toPoi(stop: StudentTourStop): PoiDetail {
   const mapPose = readMapPose(stop.position)
-  const onDrawing = mapPose ? mapToStudentPose(config, mapPose) : null
   return {
     id: stop.poiId,
     title: stop.name,
     order: stop.order,
-    ...(onDrawing ? { x: onDrawing.x, y: onDrawing.y } : {}),
     ...(mapPose ? { mapPose } : {}),
     description: stop.description ?? stop.narrationText ?? '',
     audioUrl: playableAudioUrl(stop.audioUrl),
@@ -196,26 +197,14 @@ function toPoi(stop: StudentTourStop, config: MapConfig | null): PoiDetail {
 }
 
 /**
- * ADR-0091: the robot on the 2D drawing, or null when there is none to show or its map has no measured transform for
- * the drawing (a robot drawn at a wrong spot is worse than none). A robot on another map than the route is not drawn.
- */
-function studentRobotPose(robot: ViewerRobotPosition | null | undefined, routeMapKey: string | null): StudentRobotPose | null {
-  if (!robot || (routeMapKey && robot.mapKey !== routeMapKey)) return null
-  const pose = mapToStudentPose(mapConfigFor(robot.mapKey), robot.pose)
-  return pose && { ...pose, isStale: robot.stale, lastUpdatedAt: robot.at }
-}
-
-/**
  * Builds the screens' snapshot from real data only. Roster fields stay empty: the invited page never shows student
- * identity. Unknown or missing progress shows the stops without a position. `robot` is the robot-position answer
- * (ADR-0091), used only while the Tour runs.
+ * identity. Unknown or missing progress shows the stops without a position. The robot is not part of it: the maps
+ * read it from `useViewerRobotPosition` (ADR-0091).
  */
-export function buildLiveSnapshot(info: StudentTourInfo, view: StudentTourView | null | undefined,
-  robot?: ViewerRobotPosition | null): StudentTourSnapshot {
+export function buildLiveSnapshot(info: StudentTourInfo, view: StudentTourView | null | undefined): StudentTourSnapshot {
   const stops = (Array.isArray(view?.stops) ? view.stops : []).slice().sort((a, b) => a.order - b.order)
   const mapKey = readMapKey(view?.mapKey)
-  const config = mapConfigFor(mapKey)
-  const pois = stops.map(stop => toPoi(stop, config))
+  const pois = stops.map(toPoi)
   const tourState = TOUR_STATES[info.tourState] ?? 'Scheduled'
   const progress = tourState === 'Running' ? view?.progress ?? null : null
   const byId = (id: string | null | undefined) => (id ? pois.find((p) => p.id === id) : undefined)
@@ -263,8 +252,8 @@ export function buildLiveSnapshot(info: StudentTourInfo, view: StudentTourView |
     currentPoi,
     nextPoi,
     pois,
-    robotPose: tourState === 'Running' ? studentRobotPose(robot, mapKey) : null,
     mapKey,
+    scanMap: readScanMap(view?.map),
     step,
     // ADR-0063: the fallback video plays through the relay (useStudentFallbackAccess), never from a stored URL.
     videoStreamUrl: '',
