@@ -127,7 +127,14 @@ test('technical: opens a route, starts a robot run and shows the measured result
   await expect(list.getByText('Đã đi 5/7 chặng')).toBeVisible()
   await expect(list.getByText('Lê Hoàng Kỹ')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Không đạt: 1' })).toContainText('Gần nhất: Khu thể thao')
-  await capturePage(page, 'technical', 'route-list', { title: 'Chạy thử tuyến', technical: true })
+  await capturePage(page, 'technical', 'route-list', {
+    title: 'Chạy thử tuyến', technical: true,
+    ready: async page => {
+      const filters = page.getByRole('region', { name: 'Lọc tuyến theo kết quả chạy thử' })
+      await expect(filters.getByRole('button')).toHaveCount(3)
+      expect((await filters.boundingBox())?.height).toBeLessThan(84)
+    },
+  })
 
   await list.getByRole('button', { name: 'Chạy thử Khuôn viên phía Đông' }).click()
   const robot = page.getByRole('region', { name: 'Chạy thử bằng robot' })
