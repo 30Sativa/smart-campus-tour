@@ -1,8 +1,7 @@
 import { useId } from 'react'
-import { Bot } from 'lucide-react'
 import { fitView, type FittedView } from '../../../administration/pois/map/fit-view'
 import { rosToImage, type RosPoint } from '../../../administration/pois/map/occupancy-grid'
-import { RobotMark } from '../../../administration/pois/map/RobotMark'
+import { RobotMapIcon, RobotMark } from '../../../administration/pois/map/RobotMark'
 import { robotMarkLength } from '../../../administration/pois/map/robot-footprint'
 import { useMapRaster } from '../../../administration/pois/map/use-map-raster'
 import { ZoomableMap } from '../../../administration/pois/map/ZoomableMap'
@@ -122,7 +121,7 @@ export function LiveMiniMap({ detail }: { detail: TourDetails }) {
       {body}
       {revision && caption}
       <span className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted" aria-hidden="true">
-        <span className="inline-flex items-center gap-1.5"><Bot className="size-3.5 text-[#dc2626]" strokeWidth={2.5} />Robot</span>
+        <span className="inline-flex items-center gap-1.5"><RobotMapIcon className="size-5 shrink-0" />Robot</span>
         <span className="inline-flex items-center gap-1.5"><i className="size-2.5 rounded-full bg-[#2563eb]" />Điểm dừng hiện tại</span>
         <span className="inline-flex items-center gap-1.5"><i className="h-1 w-4 rounded-full bg-[#2563eb]" />Đang tới</span>
         {endAlone && <span className="inline-flex items-center gap-1.5"><i className="size-2.5 bg-[#173b5f]" />Điểm kết thúc</span>}

@@ -1,10 +1,10 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronDown, ChevronUp, Crosshair, Footprints, LoaderCircle, Map as MapIcon, Minimize2, Play, Scan, Square, Video, type LucideIcon } from 'lucide-react'
+import { ChevronDown, ChevronUp, Crosshair, LoaderCircle, Map as MapIcon, Minimize2, Play, Scan, Square, Video, type LucideIcon } from 'lucide-react'
 import type { Object3D } from 'three'
 import { mapConfigFor, mapToScenePose, type MapPose } from '../../digital-twin/map-config'
 import { useTwinMap, type UploadedModelRef } from '../../digital-twin/use-uploaded-model'
 import { twinFrameloop, useTwinVisibility } from '../../digital-twin/frameloop'
-import { useRobotTrails, type ScenePoint } from '../../digital-twin/trail'
+import type { ScenePoint } from '../../digital-twin/trail'
 import { visibleAspect, type TwinViewInset } from '../../digital-twin/view-inset'
 import type { TwinFocus, TwinScreenPoint, TwinStopVote } from '../../digital-twin/TwinScene'
 import type { TwinLead } from '../../digital-twin/LeadPath'
@@ -134,7 +134,6 @@ function ViewerTwinStage({ tourId, pois, mapKey, scene, modelKey, uploadedModel,
   const [view, setView] = useState<TwinView>(preview ? 'wide' : 'follow')
   const following = view !== 'wide'
   const overhead = view === 'top'
-  const [showTrail, setShowTrail] = useState(true)
   const [selectedId, setSelectedId] = useState<string | null>(null)
 
   const views = viewerStopViews(pois, preview ? null : ballot, preview ? [] : locked, preview ? null : currentPoiId, preview ? null : nextPoiId)
@@ -145,7 +144,7 @@ function ViewerTwinStage({ tourId, pois, mapKey, scene, modelKey, uploadedModel,
   // The leg the robot drives now: from the robot to the stop it will stop at. It goes once the robot is at the stop.
   const leadPoi = leadPoiId ? placed.find(poi => poi.id === leadPoiId) ?? null : null
   const leadPoints = viewerLeadPoints(leadPoi, position, mapKey)
-  const route = useStable(viewerTwinRoute(placed, views, scene, leadPoints !== null), `${JSON.stringify(placed.map(poi => [poi.id, poi.title, poi.mapPose]))}|${viewsKey}|${leadPoints !== null}`)
+  const route = useStable(viewerTwinRoute(placed, views, scene), `${JSON.stringify(placed.map(poi => [poi.id, poi.title, poi.mapPose]))}|${viewsKey}`)
   const stopStates = useStable(stopStatesOf(views), viewsKey)
   const inset = useStable(viewInset ?? null, viewInset ? `${viewInset.top},${viewInset.right},${viewInset.bottom},${viewInset.left}` : '')
   // A shot of several points fits the part of the screen the page's panels leave uncovered: its shape, and its height
@@ -165,8 +164,6 @@ function ViewerTwinStage({ tourId, pois, mapKey, scene, modelKey, uploadedModel,
     const placedPose = mapToScenePose(position.pose, scene.transform)
     return [placedPose.position[0], scene.groundY ?? 0, placedPose.position[2]]
   })() : null
-  // Trail samples are stamped by the server's sample time: the trail only needs their order and age.
-  const trails = useRobotTrails(point ? [{ id: VIEWER_ROBOT_ID, color: twinRobot?.color ?? '#2f62b8', point }] : [], position ? Date.parse(position.at) || 0 : 0)
   // The camera flies to the robot once, when it first appears; after that it follows (or stays where the viewer put it).
   const [focus, setFocus] = useState<TwinFocus | null>(null)
   const [flown, setFlown] = useState(false)
@@ -246,9 +243,11 @@ function ViewerTwinStage({ tourId, pois, mapKey, scene, modelKey, uploadedModel,
   }, [replayAt, dragging, replayLength])
   const replayStop = replayAt !== null ? journey?.[replayAt] ?? null : null
 
-  // Following would pull the camera off the decided stop while it is shown.
-  const followed = following && point && decisionShot === null && !ballotShot ? point : null
-  const follow = useStable(followed ? { id: VIEWER_ROBOT_ID, point: followed } : null, followed ? followed.join(',') : '')
+  // Keep the shot on the ballot, decided stop or replay stop while it is shown.
+  const followed = following && point && decisionShot === null && !ballotShot && replayAt === null ? point : null
+  const rear = view === 'follow' ? { paused: dragging } : undefined
+  const follow = useStable(followed ? { id: VIEWER_ROBOT_ID, point: followed, rear } : null,
+    followed ? `${followed.join(',')}|${rear?.paused}` : '')
   // The line from the camera view ends on the robot's body, a little above its footprint.
   const projected = point && onRobotScreen ? { point: [point[0], point[1] + 0.25, point[2]] as ScenePoint, onScreen: onRobotScreen } : null
   const projectPoint = useStable(projected, projected ? projected.point.join(',') : '')
@@ -300,9 +299,7 @@ function ViewerTwinStage({ tourId, pois, mapKey, scene, modelKey, uploadedModel,
           <Icon size={16} aria-hidden="true" /><span>{label}</span>
         </button>)}
     </div>
-    {(!preview || (journey && journey.length > 0) || onClose) && <div className="st-vt__tools" role="toolbar" aria-label="Công cụ bản đồ 3D">
-      {!preview && <button type="button" className="st-icon-btn st-vt__tool" aria-pressed={showTrail} aria-label="Hiện vệt đường đi" title="Hiện vệt đường đi"
-        onClick={() => setShowTrail(value => !value)}><Footprints size={18} aria-hidden="true" /></button>}
+    {((journey && journey.length > 0) || onClose) && <div className="st-vt__tools" role="toolbar" aria-label="Công cụ bản đồ 3D">
       {journey && journey.length > 0 && <button type="button" className="st-vt__replay" aria-pressed={replayAt !== null}
         onClick={() => setReplayAt(value => value === null ? 0 : null)}>
         {replayAt === null ? <Play size={16} aria-hidden="true" /> : <Square size={14} aria-hidden="true" />}
@@ -317,7 +314,7 @@ function ViewerTwinStage({ tourId, pois, mapKey, scene, modelKey, uploadedModel,
       <div className="st-vt__canvas" role="img" aria-label={`Bản đồ 3D với ${placed.length} điểm dừng${robotLabel}`}>
         <Suspense fallback={<p className="st-vt__loading"><LoaderCircle size={16} className="st-vt__spin" aria-hidden="true" />Đang tải bản đồ 3D…</p>}>
           <TwinScene modelKey={modelKey} uploadedModel={uploadedModel} robots={robots} route={route} showRoute selectedStopId={selectedId} overhead={overhead} showLabels
-            focus={focus} frameloop={frameloop} follow={follow} trails={showTrail ? trails : undefined}
+            focus={focus} frameloop={frameloop} follow={follow}
             onSelectStop={setSelectedId} stopStates={stopStates} voteColumns={voteColumns} stopVotes={stopVotes} onVoteStop={voteStop} countdown={countdown} onFrameDelta={onFrameDelta} onCameraInteraction={setDragging} projectPoint={projectPoint} viewInset={inset} lead={lead} />
         </Suspense>
       </div>

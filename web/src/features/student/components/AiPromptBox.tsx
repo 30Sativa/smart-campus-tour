@@ -23,11 +23,12 @@ type Props = {
   voice?: { listening: boolean; onToggle: () => void }
   /** Each new value moves focus into the box, caret at the end (a question filled in for the viewer). */
   focusKey?: number
+  compact?: boolean
 }
 
 const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
 
-export function AiPromptBox({ value, onChange, onSubmit, label, placeholder, disabled, answering = false, maxLength, voice, focusKey }: Props) {
+export function AiPromptBox({ value, onChange, onSubmit, label, placeholder, disabled, answering = false, maxLength, voice, focusKey, compact = false }: Props) {
   const root = useRef<HTMLDivElement>(null)
   const box = useRef<HTMLDivElement>(null)
   const area = useRef<HTMLTextAreaElement>(null)
@@ -98,6 +99,7 @@ export function AiPromptBox({ value, onChange, onSubmit, label, placeholder, dis
     fly(value)
     bump(.82)
     onSubmit(value)
+    if (compact) area.current?.focus({ preventScroll: true })
   }
 
   const keyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -114,7 +116,7 @@ export function AiPromptBox({ value, onChange, onSubmit, label, placeholder, dis
     area.current?.focus({ preventScroll: true })
   }
 
-  return <div ref={root} className={answering ? 'ux u452 is-gen' : 'ux u452'}>
+  return <div ref={root} className={`ux u452${compact ? ' u452--compact' : ''}${answering ? ' is-gen' : ''}`}>
     <div ref={box} className="u452-box" onMouseDown={focusField}>
       <i className="u452-glow" aria-hidden="true" />
       <textarea ref={area} className="u452-ta" rows={1} value={value} maxLength={maxLength} disabled={disabled}
@@ -126,7 +128,7 @@ export function AiPromptBox({ value, onChange, onSubmit, label, placeholder, dis
         </button>}
         <button ref={send} type="button" className="u452-send" onClick={submit} disabled={!canSend}
           title="Gửi câu hỏi" aria-label="Gửi câu hỏi">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5.5M6 11l6-6 6 6" /></svg>
+          {compact ? 'Gửi' : <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5.5M6 11l6-6 6 6" /></svg>}
         </button>
       </div>
     </div>

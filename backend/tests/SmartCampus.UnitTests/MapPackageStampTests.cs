@@ -61,6 +61,46 @@ public sealed class MapPackageStampTests
     }
 
     [Fact]
+    public async Task CreateFirstVersion_accepts_external_package_for_new_or_persisted_empty_area_and_replays_once()
+    {
+        var h = new Harness();
+        var requestId = Guid.NewGuid();
+        var external = CreateMapPackage(4, 4, 1m, "external-v1");
+
+        var created = await h.UploadAsync("phong-moi", "Phòng mới", external, createFirstVersion: true, requestId: requestId);
+        var replay = await h.UploadAsync("phong-moi", "Phòng mới", external, createFirstVersion: true, requestId: requestId);
+
+        Assert.Equal((1, MapVersionSources.Upload, null, null), (created.VersionNumber, created.Source, created.SourceMapVersionId, created.SourceVersionNumber));
+        Assert.Equal(created.Id, replay.Id);
+        Assert.Single(h.Repository.Areas, area => area.AreaKey == "phong-moi");
+        Assert.Single(h.Repository.Versions, version => version.AreaKey == "phong-moi");
+        Assert.Null(MapPackageStamp.ExtractAndStrip(h.Repository.Versions.Single(version => version.Id == created.Id).PackageBytes).AreaKey);
+
+        h.Repository.Areas.Add(new MapArea { AreaKey = "empty", DisplayName = "Khu trống", CreatedByUserId = ActorId });
+        var emptyAreaV1 = await h.UploadAsync("empty", "Khu trống", CreateMapPackage(4, 4, 1m, "empty-v1"), createFirstVersion: true);
+        Assert.Equal((1, "empty", MapVersionSources.Upload), (emptyAreaV1.VersionNumber, emptyAreaV1.AreaKey, emptyAreaV1.Source));
+        Assert.Single(h.Repository.Versions, version => version.AreaKey == "empty");
+    }
+
+    [Fact]
+    public async Task CreateFirstVersion_refuses_existing_history_and_invalid_package_without_orphan_area()
+    {
+        var h = new Harness();
+        var v1 = await h.UploadAsync("has-map", "Đã có map", MapPackageStamp.Stamp(CreateMapPackage(4, 4, 1m, "v1"), "has-map", 1));
+        h.Repository.Versions.Single(version => version.Id == v1.Id).RetiredAt = DateTimeOffset.UtcNow;
+        var external = CreateMapPackage(4, 4, 1m, "external-v1");
+
+        var history = await Assert.ThrowsAsync<ConflictException>(() => h.UploadAsync("has-map", "Đã có map", external, createFirstVersion: true));
+        Assert.Equal(CreateMapVersionCommandHandler.AreaAlreadyHasVersionsCode, history.Code);
+        Assert.Single(h.Repository.Versions, version => version.AreaKey == "has-map");
+
+        var invalid = await Assert.ThrowsAsync<ValidationException>(() => h.UploadAsync("bad-package", "Gói lỗi", [1, 2, 3], createFirstVersion: true));
+        Assert.NotNull(invalid);
+        Assert.DoesNotContain(h.Repository.Areas, area => area.AreaKey == "bad-package");
+        Assert.DoesNotContain(h.Repository.Versions, version => version.AreaKey == "bad-package");
+    }
+
+    [Fact]
     public async Task Upload_checks_dimension_resolution_and_origin_mismatch_unless_confirmed()
     {
         var h = new Harness();
@@ -213,11 +253,12 @@ public sealed class MapPackageStampTests
             _editedHandler = new UploadEditedMapPackageCommandHandler(Repository, requestLock, _clock);
         }
 
-        public Task<MapVersionView> UploadAsync(string areaKey, string areaName, byte[] packageBytes, bool confirmDimensionMismatch = false)
+        public Task<MapVersionView> UploadAsync(string areaKey, string areaName, byte[] packageBytes, bool confirmDimensionMismatch = false,
+            bool createFirstVersion = false, Guid? requestId = null)
         {
             _clock.AdvanceSeconds(1);
             return _createHandler.Handle(
-                new CreateMapVersionCommand(ActorId, new(areaKey, areaName, Guid.NewGuid(), packageBytes, confirmDimensionMismatch)),
+                new CreateMapVersionCommand(ActorId, new(areaKey, areaName, requestId ?? Guid.NewGuid(), packageBytes, confirmDimensionMismatch, createFirstVersion)),
                 CancellationToken.None);
         }
 

@@ -560,7 +560,7 @@ describe('round 7: the Technical area for someone new', () => {
       URL.revokeObjectURL = vi.fn()
       const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { created.push(this.download) })
       renderAt('/technical/maps')
-      expect(await screen.findByText('Quản lý bản đồ và chuẩn bị robot cho từng khu vực. Mỗi khu vực hiển thị phiên bản mới nhất.')).toBeInTheDocument()
+      expect(await screen.findByText('Tạo khu vực rồi nhập gói ROS có sẵn hoặc quét bằng robot. Bản đồ mới cần gán robot và kiểm tra triển khai đạt trước khi dùng cho POI và Tour.')).toBeInTheDocument()
       fireEvent.click(await screen.findByRole('button', { name: 'Xem chi tiết Betea · v1' }))
       const detailDialog = within(await screen.findByRole('dialog', { name: 'Betea · v1' }))
       expect(detailDialog.getByText(mapText.checksumHint)).toBeInTheDocument()
@@ -579,13 +579,11 @@ describe('round 7: the Technical area for someone new', () => {
       expect(await screen.findByRole('dialog', { name: 'Betea · v1' })).toBeInTheDocument()
     })
 
-    it('2.8 counts the latest version of each area, keeping older passed versions in history', async () => {
+    it('2.8 counts versions never checked, and the usable ones no robot holds', async () => {
       maps = [mapItem(), mapItem({ map: { ...betea, id: 'map-betea-2', versionNumber: 2 }, technicalCheckStatus: 'PENDING', canUseForPoiPreparation: false })]
       renderAt('/technical/maps')
       expect(await screen.findByRole('button', { name: 'Chưa kiểm triển khai: 1' })).toBeInTheDocument()
-      expect(screen.getByRole('button', { name: 'Dùng được để soạn POI: 0' })).toBeInTheDocument()
       expect(screen.getByRole('button', { name: 'Cần gán robot: 0' })).toBeInTheDocument()
-      expect(screen.getByRole('button', { name: 'Có bản đồ: 1' })).toBeInTheDocument()
     })
   })
 

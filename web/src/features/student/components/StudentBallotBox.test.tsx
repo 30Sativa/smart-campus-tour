@@ -117,11 +117,12 @@ describe('ScanMap2D on a voting Tour (ADR-0065, ADR-0099)', () => {
   const draw = (pois: PoiDetail[], currentPoi?: PoiDetail, nextPoi?: PoiDetail) =>
     render(<ScanMap2D raster={raster} pois={pois} currentPoi={currentPoi} nextPoi={nextPoi} title="Bản đồ" live />)
 
-  it('draws only the next leg from the current POI, not the StopOrder line', () => {
+  it('keeps the stop markers without drawing a leg while Nav2 has no plan', () => {
     const pois = [poi('A', 1, 1, 'VISITED'), poi('B', 2, 5, 'CURRENT'), poi('C', 3, 9, 'NEXT')]
     const { container } = draw(pois, pois[1], pois[2])
     expect(screen.queryByTestId('route-line')).not.toBeInTheDocument()
-    expect(screen.getByTestId('next-leg')).toHaveAttribute('points', '50,50 90,50')
+    expect(screen.queryByTestId('next-leg')).not.toBeInTheDocument()
+    expect(screen.queryByText('Đường Nav2')).not.toBeInTheDocument()
     expect(container.querySelector('[data-progress="VISITED"]')).toHaveAttribute('opacity', '0.5')
   })
 
@@ -137,16 +138,28 @@ describe('ScanMap2D on a voting Tour (ADR-0065, ADR-0099)', () => {
     const robot = { pose: { x: 3, y: 5, yaw: 0 }, headYaw: null, stale: false, at: '', mapKey: 'm' }
     const { container } = render(<ScanMap2D raster={raster} pois={snapshot.pois} currentPoi={snapshot.currentPoi}
       nextPoi={snapshot.nextPoi} robot={robot} title="Bản đồ" live />)
-    expect(screen.getByTestId('next-leg')).toHaveAttribute('points', '30,50 50,50')
+    expect(screen.queryByTestId('next-leg')).not.toBeInTheDocument()
     const marker = (progress: string) => container.querySelector(`[data-progress="${progress}"] circle`)
     expect(marker('NEXT')).toHaveAttribute('fill', '#d97706')
     expect(marker('REMAINING')).toHaveAttribute('fill', '#173b5f')
   })
 
-  it('keeps the StopOrder line for a fixed-order Tour', () => {
+  it('draws and animates only the reported Nav2 geometry on a fixed-order Tour', () => {
     const pois = [poi('A', 1, 1), poi('B', 2, 5)]
-    draw(pois, pois[0], pois[1])
-    expect(screen.getByTestId('route-line')).toHaveAttribute('points', '10,50 50,50')
+    const robot = {
+      pose: { x: 1, y: 5, yaw: 0 }, headYaw: null, stale: false, at: '', mapKey: 'm',
+      plannedPath: [{ x: 1, y: 5 }, { x: 1, y: 8 }, { x: 5, y: 8 }, { x: 5, y: 5 }],
+    }
+    const map = (position: typeof robot) => <ScanMap2D raster={raster} pois={pois} currentPoi={pois[0]} nextPoi={pois[1]}
+      robot={position} title="Bản đồ" live />
+    const { container, rerender } = render(map(robot))
+    expect(screen.getByTestId('planned-path')).toHaveAttribute('points', '10,50 10,20 50,20 50,50')
+    expect(screen.getByText('Đường Nav2')).toBeInTheDocument()
+    expect(container.querySelector('.st-scan__flow')).toHaveAttribute('points', '10,50 10,20 50,20 50,50')
+    expect(screen.queryByTestId('route-line')).not.toBeInTheDocument()
     expect(screen.queryByTestId('next-leg')).not.toBeInTheDocument()
+    rerender(map({ ...robot, plannedPath: [] }))
+    expect(screen.queryByTestId('planned-path')).not.toBeInTheDocument()
+    expect(screen.queryByText('Đường Nav2')).not.toBeInTheDocument()
   })
 })

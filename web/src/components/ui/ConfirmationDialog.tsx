@@ -1,4 +1,5 @@
 import { useId, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { TriangleAlert, X } from 'lucide-react'
 import { buttonClass } from './ui-classes'
 import { SubmitButton } from './SubmitButton'
@@ -68,8 +69,9 @@ export function ConfirmationDialog({
   const danger = tone === 'danger'
   const marked = danger || tone === 'warn'
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto overscroll-contain p-4">
+  // Keep confirmations outside the scroll container of any dialog that opened them.
+  return createPortal(
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className={scrim} onClick={close} aria-hidden="true" />
       <div
         ref={panelRef}
@@ -77,7 +79,7 @@ export function ConfirmationDialog({
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className="relative z-10 w-full max-w-lg rounded-2xl border border-[#e2e8f0] bg-white p-6 shadow-[0_20px_48px_rgba(31,49,77,0.18)] transition-[opacity,transform] duration-300 ease-out starting:translate-y-2 starting:scale-[0.98] starting:opacity-0 motion-reduce:transition-none focus-visible:outline-none"
+        className="relative z-10 max-h-[calc(100dvh-2rem)] w-full max-w-lg overflow-y-auto overscroll-contain rounded-2xl border border-[#e2e8f0] bg-white p-6 shadow-[0_20px_48px_rgba(31,49,77,0.18)] transition-[opacity,transform] duration-300 ease-out starting:translate-y-2 starting:scale-[0.98] starting:opacity-0 motion-reduce:transition-none focus-visible:outline-none"
       >
         <div className="flex items-start gap-3">
           {marked && (
@@ -132,6 +134,7 @@ export function ConfirmationDialog({
           </SubmitButton>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

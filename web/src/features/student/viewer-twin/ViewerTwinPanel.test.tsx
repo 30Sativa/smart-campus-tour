@@ -56,8 +56,9 @@ describe('ViewerTwinPanel (ADR-0091)', () => {
     expect(twinMode.setOpen).toHaveBeenCalledWith(false)
   })
 
-  it('draws the robot way only while it drives to the next stop, not while it stands at one', async () => {
-    const position: ViewerRobotPosition = { pose: { x: 0.5, y: 0, yaw: 0 }, headYaw: null, stale: false, at: '2026-12-11T03:00:00Z', mapKey: 'map2-v1' }
+  it('draws the reported Nav2 plan only while it drives to the next stop', async () => {
+    const position: ViewerRobotPosition = { pose: { x: 0.5, y: 0, yaw: 0 }, headYaw: null, stale: false, at: '2026-12-11T03:00:00Z',
+      mapKey: 'map2-v1', plannedPath: [{ x: 0.5, y: 0 }, { x: 2, y: 1 }] }
     const driving = { ...snapshot, step: 'navigating', currentPoi: undefined, nextPoi: pois[1] } as unknown as StudentTourSnapshot
     const live = { position, samplePose: () => position.pose }
     const view = show('stage', mode({}), undefined, { snapshot: driving, robot: live })
@@ -123,7 +124,9 @@ describe('ViewerTwinPanel (ADR-0091)', () => {
     const onMap = { pose: { x: 1, y: 0.5, yaw: 0 }, headYaw: null, stale: false, at: 'T', mapKey: 'map2-v1' }
     const { unmount } = show('map', mode({ capability: 'none', placement: 'none', open: false }), undefined,
       { snapshot, robot: { ...robot, position: onMap } })
-    expect(await screen.findByTestId('robot-mark')).toHaveAttribute('transform', 'translate(10 5) rotate(0)')
+    const marker = await screen.findByTestId('robot-mark')
+    expect(marker).toHaveAttribute('transform', 'translate(10 5)')
+    expect(marker.querySelector('g')).toHaveAttribute('transform', 'rotate(0)')
     const [url, init] = vi.mocked(globalThis.fetch).mock.calls[0] as unknown as [string, RequestInit]
     expect(new URL(url, 'http://test.invalid').pathname).toBe('/api/student/tours/t1/map')
     expect(init.credentials).toBe('include')

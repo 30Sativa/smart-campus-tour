@@ -173,7 +173,7 @@ describe('Technical POI page, map first', () => {
       diagnostics = report({})
       renderPage()
       const robot = await screen.findByRole('img', { name: 'Robot amr-01, vị trí hiện tại' })
-      expect(robot).toHaveAttribute('opacity', '1')
+      expect(within(robot).getByTestId('robot-mark')).toHaveAttribute('opacity', '1')
       // Facing +y on a map whose image y grows downwards points up on screen.
       const turn = robot.querySelector('g[transform^="rotate"]')?.getAttribute('transform')
       expect(Number(turn?.match(/rotate\((.+)\)/)?.[1])).toBeCloseTo(-90)
@@ -185,7 +185,7 @@ describe('Technical POI page, map first', () => {
       diagnostics = report({ telemetryFresh: false })
       renderPage()
       const robot = await screen.findByRole('img', { name: /^Robot amr-01, vị trí cuối lúc / })
-      expect(robot).toHaveAttribute('opacity', '0.5')
+      expect(within(robot).getByTestId('robot-mark')).toHaveAttribute('opacity', '0.45')
     })
 
     it('draws nothing for a pose taken on another map', async () => {

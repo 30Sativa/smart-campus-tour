@@ -1,0 +1,712 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gán bản đồ cho robot - 3 phương án xem trước</title>
+<!--
+  Bản xem trước TĨNH cho việc thiết kế lại hộp thoại "Gán bản đồ cho robot"
+  (web/src/features/technical/RobotMapAssignmentModal.tsx).
+
+  Không phải code sẽ ship: bản ship là Tailwind utilities trong web/src
+  (web/AGENTS.md: console Technical không được mọc file CSS riêng cho component).
+  File này chỉ để chốt hình dáng và chuyển động trước khi sửa component thật.
+
+  Vấn đề đang chữa: popup hiện tại liệt kê toàn bộ robot thành thẻ radio, rồi
+  liệt kê tiếp toàn bộ khu vực và phiên bản, nên chiều cao tăng theo số robot và
+  số bản đồ. Cả 3 phương án dưới đây đều giữ chiều cao gần như cố định.
+
+  Element Lucian được port hình dáng/chuyển động trong trang này:
+  Lucian UX/UI Prompt #430 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#430
+  Lucian UX/UI Prompt #015 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#015
+-->
+<style>
+/* ── Token console Technical, lấy từ web/AGENTS.md + ui-classes.ts ─────────── */
+:root{
+  --ground:#f8fafc; --panel:#fff;
+  --line:#e2e8f0; --line-soft:#eef1f4; --divider:#f1f5f9;
+  --ink:#0f172a; --ink-2:#1e293b; --ink-3:#334155; --ink-4:#475569; --ink-5:#64748b; --ink-6:#94a3b8;
+  --pri:#2d719e; --pri-hover:#245e84; --pri-soft:#f1f8fe; --pri-soft-2:#e9f5ff; --pri-line:#a8cde6; --pri-text:#285c7d;
+  --ok:#1f7a55; --ok-soft:#ecfdf5; --ok-line:#a7f3d0;
+  --danger:#b23e31; --danger-soft:#fff1ef; --danger-line:#f5c8c2;
+  --warn-ink:#92400e; --warn-soft:#fffbeb; --warn-line:#fcd34d;
+  --ease:cubic-bezier(.2,.8,.2,1);
+  --spring:cubic-bezier(.3,1.5,.5,1);
+}
+*{box-sizing:border-box}
+body{
+  margin:0; padding:36px 24px 110px; background:#eef2f7; color:var(--ink-3);
+  font-family:ui-sans-serif,system-ui,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  font-size:14px; line-height:1.5; -webkit-font-smoothing:antialiased;
+}
+.wrap{max-width:1500px;margin:0 auto}
+h1{margin:0 0 6px;font-size:26px;font-weight:700;color:var(--ink);letter-spacing:-.02em}
+.lede{margin:0 0 30px;max-width:900px;font-size:14px;color:var(--ink-5)}
+.lede b{color:var(--ink-3)}
+h2{display:flex;align-items:center;gap:10px;margin:0 0 4px;font-size:16px;font-weight:700;color:var(--ink)}
+h2 .tag{flex:none;padding:2px 9px;border-radius:999px;background:var(--pri-soft);border:1px solid var(--pri-line);color:var(--pri-text);font-size:11px;font-weight:700}
+.sect{margin-bottom:52px}
+.note{margin:0 0 18px;max-width:900px;font-size:13px;color:var(--ink-5)}
+.note code{padding:1px 5px;border-radius:5px;background:#e3e9f1;font-family:ui-monospace,Menlo,monospace;font-size:12px;color:var(--ink-3)}
+.stage{display:flex;gap:26px;align-items:flex-start;flex-wrap:wrap}
+.stage-cap{margin:0 0 8px;font-size:12px;font-weight:700;color:var(--ink-4)}
+
+/* ── Khung dialog: đúng Modal (max-w-lg = 512px), góc 16px ────────────────── */
+.dlg{width:512px;max-width:100%;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:16px;background:var(--panel);box-shadow:0 24px 64px rgba(31,49,77,.22);overflow:hidden}
+.dlg.mob{width:343px}
+.dlg-h{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:16px 20px 12px}
+.dlg-h h3{margin:0;font-size:17px;font-weight:600;letter-spacing:-.015em;color:var(--ink)}
+.dlg-h p{margin:2px 0 0;font-size:13px;line-height:1.38;color:var(--ink-5)}
+.x{flex:none;display:grid;place-items:center;width:32px;height:32px;margin:-2px -4px 0 0;border:0;border-radius:8px;background:none;color:var(--ink-6);cursor:pointer}
+.x:hover{background:var(--divider)}
+.dlg-b{padding:0 20px 16px;display:flex;flex-direction:column;gap:14px}
+.dlg-f{display:flex;align-items:center;gap:8px;padding:12px 20px;border-top:1px solid var(--line-soft);background:#fafbfc}
+.dlg-f .right{margin-left:auto;display:flex;gap:8px}
+
+/* ── Nguyên thủy ───────────────────────────────────────────────────────────── */
+.lbl{display:block;margin:0 0 6px;font-size:12px;font-weight:700;color:var(--ink-4)}
+.sel,.inp{width:100%;min-height:40px;padding:8px 12px;border:1px solid #cbd5e1;border-radius:12px;background:#fff;font:inherit;font-size:13.5px;color:var(--ink);appearance:none}
+.sel{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='m7 10 5 5 5-5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 10px center;background-size:16px;padding-right:34px}
+.sel:focus-visible,.inp:focus-visible{outline:none;border-color:var(--pri);box-shadow:0 0 0 3px #d9e9f5}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.dlg.mob .two{grid-template-columns:1fr}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:38px;padding:0 14px;border:1px solid #cbd5e1;border-radius:12px;background:#fff;font:inherit;font-size:13.5px;font-weight:600;color:var(--ink-3);cursor:pointer}
+.btn:hover{background:var(--ground)}
+.btn-pri{background:var(--pri);border-color:var(--pri);color:#fff}
+.btn-pri:hover{background:var(--pri-hover)}
+.btn-danger{color:var(--danger);border-color:var(--danger-line);background:var(--danger-soft)}
+.btn:disabled{background:#e2e8f0;border-color:#e2e8f0;color:#94a3b8;cursor:not-allowed}
+.chip{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:700;white-space:nowrap}
+.c-ok{background:var(--ok-soft);color:var(--ok)}
+.c-info{background:#eaf3fa;color:var(--pri-text)}
+.c-mute{background:var(--divider);color:var(--ink-5)}
+.c-warn{background:#fef3c7;color:var(--warn-ink)}
+.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px}
+.hint{margin:0;font-size:12px;color:var(--ink-5)}
+.notice{display:flex;gap:8px;padding:9px 11px;border-radius:12px;font-size:12.5px;line-height:1.4}
+.n-warn{background:var(--warn-soft);color:var(--warn-ink);box-shadow:inset 0 0 0 1px var(--warn-line)}
+.n-info{background:var(--pri-soft);color:var(--pri-text);box-shadow:inset 0 0 0 1px #d9e9f5}
+
+/* ── Khối tóm tắt hệ quả (dùng chung cho cả 3 phương án) ───────────────────── */
+.sum{border-radius:14px;background:var(--pri-soft);box-shadow:inset 0 0 0 1px #d9e9f5;padding:11px 13px}
+.sum-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.sum-top b{font-size:13.5px;font-weight:700;color:var(--ink)}
+.sum-row{display:grid;grid-template-columns:64px 1fr;gap:8px;align-items:baseline;font-size:13px}
+.sum-row + .sum-row{margin-top:3px}
+.sum-row span.k{font-size:11.5px;font-weight:700;color:var(--ink-5);text-transform:none}
+.sum-row .v{color:var(--ink-3)}
+.sum-row.now .v{color:var(--ink-5)}
+.sum-row.next .v{color:var(--ink);font-weight:650}
+.sum-row .v .tags{display:inline-flex;gap:5px;margin-left:6px;vertical-align:1px}
+.sum-keys{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:9px;padding-top:9px;border-top:1px dashed #cfe0ee;font-size:11.5px;color:var(--ink-5)}
+.sum-keys b{color:var(--ink-3);font-weight:600}
+.copy{display:inline-grid;place-items:center;width:20px;height:20px;margin-left:3px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--ink-5);cursor:pointer;vertical-align:-4px}
+.copy:hover{color:var(--pri);border-color:var(--pri-line)}
+.sum-empty{display:flex;align-items:center;gap:9px;border-radius:14px;background:var(--ground);box-shadow:inset 0 0 0 1px var(--line);padding:11px 13px;font-size:13px;color:var(--ink-5)}
+
+/* ── Dòng trạng thái robot dưới ô chọn (phương án A) ───────────────────────── */
+.robot-line{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:7px;font-size:12.5px;color:var(--ink-5)}
+.robot-line .nm{color:var(--ink-3);font-weight:600}
+
+/* ── Phương án B: khung cuộn chứa thẻ radio #015 ───────────────────────────── */
+.search{position:relative}
+.search svg{position:absolute;left:11px;top:50%;transform:translateY(-50%);width:15px;height:15px;fill:none;stroke:var(--ink-6);stroke-width:2;stroke-linecap:round;pointer-events:none}
+.search .inp{padding-left:32px;min-height:36px;font-size:13px}
+.scroll{position:relative;max-height:184px;overflow-y:auto;overscroll-behavior:contain;margin-top:8px;padding:4px;border-radius:14px;background:var(--ground);box-shadow:inset 0 0 0 1px var(--line);scrollbar-width:thin}
+.scroll::-webkit-scrollbar{width:8px}
+.scroll::-webkit-scrollbar-thumb{background:#cbd5e1;border:2px solid var(--ground);border-radius:999px}
+.card{position:relative;display:flex;align-items:center;gap:11px;width:100%;padding:9px 12px;border:0;border-radius:12px;background:#fff;box-shadow:0 0 0 1px var(--line);text-align:left;cursor:pointer;font:inherit;transition:box-shadow .2s var(--ease),background-color .2s}
+.card + .card{margin-top:6px}
+.card:hover:not(:disabled){box-shadow:0 0 0 1px #cbd5e1}
+.card[aria-checked="true"]{background:var(--pri-soft);box-shadow:0 0 0 1.5px var(--pri)}
+.card:disabled{background:var(--ground);cursor:not-allowed}
+.dot{flex:none;width:19px;height:19px;border-radius:50%;box-shadow:inset 0 0 0 2px #cbd5e1;display:grid;place-items:center}
+.card[aria-checked="true"] .dot{box-shadow:inset 0 0 0 2px var(--pri)}
+.dot i{width:9px;height:9px;border-radius:50%;background:var(--pri);transform:scale(0);transition:transform .35s var(--spring)}
+.card[aria-checked="true"] .dot i{transform:scale(1)}
+.card .tx{flex:1;min-width:0}
+.card .tx b{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13.5px;font-weight:650;color:var(--ink)}
+.card:disabled .tx b{color:var(--ink-5)}
+.card .tx small{display:block;margin-top:1px;font-size:12px;color:var(--ink-5)}
+.count{font-size:11.5px;font-weight:600;color:var(--ink-5)}
+
+/* ── Phương án C: nút chọn mở bảng tìm kiếm, port #430 ─────────────────────── */
+.pick{position:relative}
+.pick-tr{display:flex;align-items:center;gap:11px;width:100%;min-height:52px;padding:7px 12px 7px 11px;border:1px solid #cbd5e1;border-radius:14px;background:#fff;text-align:left;cursor:pointer;font:inherit;transform:scale(var(--k,1));transition:box-shadow .2s var(--ease),border-color .2s,transform .45s var(--spring)}
+.pick-tr:active{--k:.985;transition:transform .1s var(--ease)}
+.pick.is-open .pick-tr,.pick-tr:focus-visible{outline:none;border-color:var(--pri);box-shadow:0 0 0 3px #d9e9f5}
+.pick-tr .av{flex:none;display:grid;place-items:center;width:32px;height:32px;border-radius:10px;background:var(--pri-soft-2);color:var(--pri-text);font-size:11px;font-weight:800;box-shadow:inset 0 0 0 1px var(--pri-line)}
+.pick-tr .tx{flex:1;min-width:0}
+.pick-tr .tx b{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13.5px;font-weight:650;color:var(--ink)}
+.pick-tr .tx small{display:block;font-size:12px;color:var(--ink-5);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pick-tr .car{flex:none;width:16px;height:16px;fill:none;stroke:var(--ink-5);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform .45s var(--spring)}
+.pick.is-open .pick-tr .car{transform:rotate(180deg)}
+.pick-pop{position:absolute;z-index:6;left:0;right:0;top:calc(100% + 7px);padding:6px;border-radius:14px;background:#fff;box-shadow:0 0 0 1px var(--line),0 22px 44px -18px rgba(15,23,42,.35);transform-origin:50% 0;opacity:0;transform:translateY(-10px) scale(.95);visibility:hidden;transition:opacity .15s var(--ease),transform .2s var(--ease),visibility 0s linear .2s}
+.pick.is-open .pick-pop{opacity:1;transform:none;visibility:visible;transition:opacity .18s var(--ease),transform .5s var(--spring),visibility 0s}
+.pick-list{max-height:208px;overflow-y:auto;overscroll-behavior:contain;margin-top:4px;scrollbar-width:thin}
+.pick-list::-webkit-scrollbar{width:8px}
+.pick-list::-webkit-scrollbar-thumb{background:#cbd5e1;border:2px solid #fff;border-radius:999px}
+.opt{display:flex;align-items:center;gap:10px;padding:7px 9px;border-radius:10px;cursor:pointer;transition:background-color .12s}
+.opt.is-act{background:var(--divider)}
+.opt[aria-disabled="true"]{cursor:not-allowed;opacity:.72}
+.opt .av{flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:9px;background:var(--divider);color:var(--ink-4);font-size:10.5px;font-weight:800}
+.opt .tx{flex:1;min-width:0}
+.opt .tx b{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px;font-weight:620;color:var(--ink)}
+.opt .tx small{display:block;font-size:11.5px;color:var(--ink-5)}
+.opt mark{background:none;color:inherit;font-weight:800}
+.ck{flex:none;width:17px;height:17px;fill:none;stroke:var(--pri);stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;opacity:0;transform:scale(.2) rotate(-30deg);transition:opacity .15s,transform .2s var(--ease)}
+.opt[aria-selected="true"] .ck{opacity:1;transform:none;transition:opacity .15s,transform .5s var(--spring)}
+.pick-none{padding:12px 10px;font-size:12.5px;color:var(--ink-5)}
+
+@media (prefers-reduced-motion:reduce){*{transition-duration:.01ms !important;animation-duration:.01ms !important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>Gán bản đồ cho robot - 3 phương án</h1>
+<p class="lede">
+  Popup hiện tại xếp <b>toàn bộ robot</b> thành thẻ radio, rồi <b>toàn bộ khu vực</b> và
+  <b>toàn bộ phiên bản</b> cũng thành thẻ, nên càng nhiều robot và bản đồ thì popup càng dài.
+  Cả 3 phương án dưới đây đều <b>giữ chiều cao cố định</b> (dữ liệu demo: 8 robot, 6 khu vực, 3 phiên bản)
+  và thêm <b>khối tóm tắt hệ quả</b> nói rõ "robot này đang gán A, sẽ đổi thành B" trước khi bấm Lưu.
+  Thông tin cũ không bị bỏ: trạng thái kết nối, bản đồ đang gán, robot đang giữ khu vực, trạng thái kiểm
+  triển khai, cảnh báo robot đang chạy Tour, MapKey/FrameId đều còn.
+</p>
+
+<!-- ═══ Phương án A ═══════════════════════════════════════════════════════ -->
+<section class="sect">
+  <h2>Phương án A <span class="tag">Ba ô chọn + tóm tắt</span></h2>
+  <p class="note">
+    Robot, khu vực và phiên bản đều là <code>&lt;select&gt;</code> thường (đúng quy ước "One select" của
+    <code>web/AGENTS.md</code>). Dưới ô robot là một dòng trạng thái; dưới cùng là khối tóm tắt thay đổi.
+    Gọn nhất, ít code mới nhất, chiều cao không đổi dù có 8 hay 80 robot. Đánh đổi: muốn so sánh nhiều robot
+    cùng lúc thì phải mở ô chọn ra xem.
+  </p>
+  <div class="stage">
+    <div>
+      <p class="stage-cap">1366px (rộng)</p>
+      <div class="dlg" id="dlgA">
+        <div class="dlg-h">
+          <div>
+            <h3>Gán bản đồ cho robot</h3>
+            <p>Chọn robot và phiên bản bản đồ robot sẽ dùng.</p>
+          </div>
+          <button class="x" type="button" aria-label="Đóng"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+        </div>
+        <div class="dlg-b">
+          <div>
+            <label class="lbl" for="aRobot">Robot</label>
+            <select class="sel" id="aRobot" data-role="robot"></select>
+            <p class="robot-line" data-role="robotline"></p>
+          </div>
+          <div class="two">
+            <div>
+              <label class="lbl" for="aArea">Khu vực</label>
+              <select class="sel" id="aArea" data-role="area"></select>
+            </div>
+            <div>
+              <label class="lbl" for="aVersion">Phiên bản bản đồ</label>
+              <select class="sel" id="aVersion" data-role="version"></select>
+            </div>
+          </div>
+          <div data-role="summary"></div>
+          <div data-role="warn"></div>
+          <p class="hint">Có thể gán trước khi bản đồ có kiểm tra triển khai đạt, nhưng robot chỉ sẵn sàng nhận Tour khi đã kiểm tra triển khai đạt trên đúng phiên bản này.</p>
+        </div>
+        <div class="dlg-f">
+          <button class="btn btn-danger" type="button">Gỡ gán bản đồ</button>
+          <div class="right">
+            <button class="btn" type="button">Đóng</button>
+            <button class="btn btn-pri" type="button">Lưu bản đồ</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div>
+      <p class="stage-cap">375px (điện thoại)</p>
+      <div class="dlg mob" id="dlgAm">
+        <div class="dlg-h">
+          <div>
+            <h3>Gán bản đồ cho robot</h3>
+            <p>Chọn robot và phiên bản bản đồ robot sẽ dùng.</p>
+          </div>
+          <button class="x" type="button" aria-label="Đóng"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+        </div>
+        <div class="dlg-b">
+          <div>
+            <label class="lbl" for="amRobot">Robot</label>
+            <select class="sel" id="amRobot" data-role="robot"></select>
+            <p class="robot-line" data-role="robotline"></p>
+          </div>
+          <div class="two">
+            <div>
+              <label class="lbl" for="amArea">Khu vực</label>
+              <select class="sel" id="amArea" data-role="area"></select>
+            </div>
+            <div>
+              <label class="lbl" for="amVersion">Phiên bản bản đồ</label>
+              <select class="sel" id="amVersion" data-role="version"></select>
+            </div>
+          </div>
+          <div data-role="summary"></div>
+          <div data-role="warn"></div>
+          <p class="hint">Có thể gán trước khi bản đồ có kiểm tra triển khai đạt, nhưng robot chỉ sẵn sàng nhận Tour khi đã kiểm tra triển khai đạt trên đúng phiên bản này.</p>
+        </div>
+        <div class="dlg-f">
+          <button class="btn btn-danger" type="button">Gỡ gán</button>
+          <div class="right">
+            <button class="btn" type="button">Đóng</button>
+            <button class="btn btn-pri" type="button">Lưu bản đồ</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══ Phương án B ═══════════════════════════════════════════════════════ -->
+<section class="sect">
+  <h2>Phương án B <span class="tag">Danh sách cuộn có tìm kiếm</span></h2>
+  <p class="note">
+    Giữ nguyên thẻ radio #015 đang dùng cho robot, nhưng nhốt vào khung cuộn cao cố định (~3 thẻ)
+    kèm ô tìm kiếm; khu vực và phiên bản chuyển thành <code>&lt;select&gt;</code>. So sánh nhiều robot
+    một lúc vẫn dễ. Đánh đổi: popup cao hơn phương án A khoảng 120px và có hai vùng cuộn lồng nhau.
+  </p>
+  <div class="stage">
+    <div>
+      <p class="stage-cap">1366px (rộng)</p>
+      <div class="dlg" id="dlgB">
+        <div class="dlg-h">
+          <div>
+            <h3>Gán bản đồ cho robot</h3>
+            <p>Chọn robot và phiên bản bản đồ robot sẽ dùng.</p>
+          </div>
+          <button class="x" type="button" aria-label="Đóng"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+        </div>
+        <div class="dlg-b">
+          <div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:6px">
+              <span class="lbl" style="margin:0">Robot</span>
+              <span class="count" data-role="robotcount"></span>
+            </div>
+            <label class="search">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>
+              <input class="inp" type="search" placeholder="Tìm theo tên hoặc mã robot" data-role="robotsearch" aria-label="Tìm robot">
+            </label>
+            <div class="scroll" role="radiogroup" aria-label="Robot" data-role="robotcards"></div>
+          </div>
+          <div class="two">
+            <div>
+              <label class="lbl" for="bArea">Khu vực</label>
+              <select class="sel" id="bArea" data-role="area"></select>
+            </div>
+            <div>
+              <label class="lbl" for="bVersion">Phiên bản bản đồ</label>
+              <select class="sel" id="bVersion" data-role="version"></select>
+            </div>
+          </div>
+          <div data-role="summary"></div>
+          <div data-role="warn"></div>
+          <p class="hint">Có thể gán trước khi bản đồ có kiểm tra triển khai đạt, nhưng robot chỉ sẵn sàng nhận Tour khi đã kiểm tra triển khai đạt trên đúng phiên bản này.</p>
+        </div>
+        <div class="dlg-f">
+          <button class="btn btn-danger" type="button">Gỡ gán bản đồ</button>
+          <div class="right">
+            <button class="btn" type="button">Đóng</button>
+            <button class="btn btn-pri" type="button">Lưu bản đồ</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div>
+      <p class="stage-cap">375px (điện thoại)</p>
+      <div class="dlg mob" id="dlgBm">
+        <div class="dlg-h">
+          <div>
+            <h3>Gán bản đồ cho robot</h3>
+            <p>Chọn robot và phiên bản bản đồ robot sẽ dùng.</p>
+          </div>
+          <button class="x" type="button" aria-label="Đóng"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+        </div>
+        <div class="dlg-b">
+          <div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:6px">
+              <span class="lbl" style="margin:0">Robot</span>
+              <span class="count" data-role="robotcount"></span>
+            </div>
+            <label class="search">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>
+              <input class="inp" type="search" placeholder="Tìm robot" data-role="robotsearch" aria-label="Tìm robot">
+            </label>
+            <div class="scroll" role="radiogroup" aria-label="Robot" data-role="robotcards"></div>
+          </div>
+          <div class="two">
+            <div>
+              <label class="lbl" for="bmArea">Khu vực</label>
+              <select class="sel" id="bmArea" data-role="area"></select>
+            </div>
+            <div>
+              <label class="lbl" for="bmVersion">Phiên bản bản đồ</label>
+              <select class="sel" id="bmVersion" data-role="version"></select>
+            </div>
+          </div>
+          <div data-role="summary"></div>
+          <div data-role="warn"></div>
+          <p class="hint">Có thể gán trước khi bản đồ có kiểm tra triển khai đạt, nhưng robot chỉ sẵn sàng nhận Tour khi đã kiểm tra triển khai đạt trên đúng phiên bản này.</p>
+        </div>
+        <div class="dlg-f">
+          <button class="btn btn-danger" type="button">Gỡ gán</button>
+          <div class="right">
+            <button class="btn" type="button">Đóng</button>
+            <button class="btn btn-pri" type="button">Lưu bản đồ</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══ Phương án C ═══════════════════════════════════════════════════════ -->
+<section class="sect">
+  <h2>Phương án C <span class="tag">Nút chọn mở bảng tìm kiếm (#430)</span></h2>
+  <p class="note">
+    Robot là một nút gọn in sẵn robot đang chọn kèm trạng thái; bấm vào thì bung bảng có ô tìm kiếm và
+    danh sách cuộn (port Lucian #430). Khu vực và phiên bản là <code>&lt;select&gt;</code>.
+    Gọn như phương án A nhưng mỗi robot trong bảng vẫn hiện đủ mã, tên, trạng thái kết nối và bản đồ đang gán.
+    Đánh đổi: phải tự viết combobox (nhiều code và nhiều việc về bàn phím/ARIA hơn hai phương án kia).
+  </p>
+  <div class="stage">
+    <div>
+      <p class="stage-cap">1366px (rộng)</p>
+      <div class="dlg" id="dlgC">
+        <div class="dlg-h">
+          <div>
+            <h3>Gán bản đồ cho robot</h3>
+            <p>Chọn robot và phiên bản bản đồ robot sẽ dùng.</p>
+          </div>
+          <button class="x" type="button" aria-label="Đóng"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+        </div>
+        <div class="dlg-b">
+          <div>
+            <span class="lbl">Robot</span>
+            <div class="pick" data-role="pick">
+              <button class="pick-tr" type="button" aria-haspopup="listbox" aria-expanded="false" data-role="picktrigger"></button>
+              <div class="pick-pop">
+                <label class="search">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>
+                  <input class="inp" type="text" role="combobox" aria-expanded="false" aria-autocomplete="list" placeholder="Tìm theo tên hoặc mã robot" aria-label="Tìm robot" autocomplete="off" data-role="pickquery">
+                </label>
+                <div class="pick-list" role="listbox" aria-label="Robot" data-role="picklist"></div>
+              </div>
+            </div>
+          </div>
+          <div class="two">
+            <div>
+              <label class="lbl" for="cArea">Khu vực</label>
+              <select class="sel" id="cArea" data-role="area"></select>
+            </div>
+            <div>
+              <label class="lbl" for="cVersion">Phiên bản bản đồ</label>
+              <select class="sel" id="cVersion" data-role="version"></select>
+            </div>
+          </div>
+          <div data-role="summary"></div>
+          <div data-role="warn"></div>
+          <p class="hint">Có thể gán trước khi bản đồ có kiểm tra triển khai đạt, nhưng robot chỉ sẵn sàng nhận Tour khi đã kiểm tra triển khai đạt trên đúng phiên bản này.</p>
+        </div>
+        <div class="dlg-f">
+          <button class="btn btn-danger" type="button">Gỡ gán bản đồ</button>
+          <div class="right">
+            <button class="btn" type="button">Đóng</button>
+            <button class="btn btn-pri" type="button">Lưu bản đồ</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div>
+      <p class="stage-cap">375px (điện thoại)</p>
+      <div class="dlg mob" id="dlgCm">
+        <div class="dlg-h">
+          <div>
+            <h3>Gán bản đồ cho robot</h3>
+            <p>Chọn robot và phiên bản bản đồ robot sẽ dùng.</p>
+          </div>
+          <button class="x" type="button" aria-label="Đóng"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+        </div>
+        <div class="dlg-b">
+          <div>
+            <span class="lbl">Robot</span>
+            <div class="pick" data-role="pick">
+              <button class="pick-tr" type="button" aria-haspopup="listbox" aria-expanded="false" data-role="picktrigger"></button>
+              <div class="pick-pop">
+                <label class="search">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>
+                  <input class="inp" type="text" role="combobox" aria-expanded="false" aria-autocomplete="list" placeholder="Tìm robot" aria-label="Tìm robot" autocomplete="off" data-role="pickquery">
+                </label>
+                <div class="pick-list" role="listbox" aria-label="Robot" data-role="picklist"></div>
+              </div>
+            </div>
+          </div>
+          <div class="two">
+            <div>
+              <label class="lbl" for="cmArea">Khu vực</label>
+              <select class="sel" id="cmArea" data-role="area"></select>
+            </div>
+            <div>
+              <label class="lbl" for="cmVersion">Phiên bản bản đồ</label>
+              <select class="sel" id="cmVersion" data-role="version"></select>
+            </div>
+          </div>
+          <div data-role="summary"></div>
+          <div data-role="warn"></div>
+          <p class="hint">Có thể gán trước khi bản đồ có kiểm tra triển khai đạt, nhưng robot chỉ sẵn sàng nhận Tour khi đã kiểm tra triển khai đạt trên đúng phiên bản này.</p>
+        </div>
+        <div class="dlg-f">
+          <button class="btn btn-danger" type="button">Gỡ gán</button>
+          <div class="right">
+            <button class="btn" type="button">Đóng</button>
+            <button class="btn btn-pri" type="button">Lưu bản đồ</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══ Bước xác nhận (dùng chung) ════════════════════════════════════════ -->
+<section class="sect">
+  <h2>Bước xác nhận <span class="tag">giữ nguyên, dùng cho cả 3</span></h2>
+  <p class="note">
+    Bấm "Lưu bản đồ" vẫn trượt sang bước xác nhận trong cùng hộp thoại (#042), không chồng hộp thoại thứ hai.
+    Bước này giữ nguyên nội dung đang có: bản đồ sẽ gán, cảnh báo POI/tuyến phải xem lại, các Tour bị ảnh hưởng.
+  </p>
+  <div class="stage">
+    <div class="dlg">
+      <div class="dlg-h">
+        <div>
+          <h3>Gán bản đồ cho amr_06?</h3>
+          <p>Gán Library · v3. Robot sẽ tự tải gói và nạp bản đồ mới. Sau khi nạp xong cần kiểm tra triển khai lại trên bản đồ này. Điều phối Tour của robot sẽ tự tắt.</p>
+        </div>
+        <button class="x" type="button" aria-label="Đóng"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      </div>
+      <div class="dlg-b">
+        <div class="sum" style="background:var(--ground);box-shadow:inset 0 0 0 1px var(--line)">
+          <div class="sum-top"><b>Library · v3</b><span class="chip c-info">mới nhất</span></div>
+          <p class="hint">Quét bởi amr_01 · Đã kiểm · amr_01</p>
+        </div>
+        <div class="notice n-warn">POI và tuyến trên v1 sẽ cần xem lại.</div>
+        <div class="notice" style="background:var(--warn-soft);color:var(--warn-ink);box-shadow:inset 0 0 0 1px var(--warn-line);flex-direction:column;gap:4px">
+          <b style="font-weight:650">Các Tour sau sẽ không chạy được với bản đồ mới:</b>
+          <ul style="margin:0;padding-left:18px"><li>Tour sáng · 20/11/2026 09:00</li></ul>
+          <span style="font-size:12px">Các Tour này không bị tự hủy.</span>
+        </div>
+      </div>
+      <div class="dlg-f">
+        <div class="right">
+          <button class="btn" type="button">Quay lại</button>
+          <button class="btn btn-pri" type="button">Gán bản đồ</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+</div>
+
+<script>
+/* ── Dữ liệu demo: cố tình nhiều để thấy chiều cao không đổi ────────────────── */
+var ROBOTS = [
+  { id:'r1', code:'amr_01', name:'AMR 01',                     conn:'Trực tuyến',            tone:'c-ok',   area:'Sảnh A',   ver:1 },
+  { id:'r8', code:'amr_08', name:'Robot sảnh B',               conn:'Trực tuyến',            tone:'c-ok',   area:'Kho C',    ver:2, blocked:'Robot đang chạy Tour Tour sáng, không đổi bản đồ lúc này.' },
+  { id:'r2', code:'amr_02', name:'Robot tham quan tầng 5',     conn:'Chưa nhận dữ liệu',     tone:'c-mute', area:'phòng Cô Hương1', ver:1 },
+  { id:'r6', code:'amr_06', name:'Robot tham quan tầng 2',     conn:'Chưa nhận dữ liệu',     tone:'c-mute', area:null,       ver:null },
+  { id:'r7', code:'amr_07', name:'Robot tham quan tầng 3',     conn:'Chưa nhận dữ liệu',     tone:'c-mute', area:null,       ver:null },
+  { id:'r5', code:'amr_05', name:'Robot tham quan tầng 1',     conn:'Chưa xác nhận kết nối', tone:'c-mute', area:'Tầng 1',   ver:1 },
+  { id:'r3', code:'amr_03', name:'Robot tham quan tầng 4',     conn:'Chưa xác nhận kết nối', tone:'c-mute', area:null,       ver:null },
+  { id:'r4', code:'amr_04', name:'Robot kho',                  conn:'Mất kết nối',           tone:'c-mute', area:'Tầng 6',   ver:2 }
+];
+var AREAS = [
+  { key:'library',  name:'Library',         holder:null,      versions:[
+      { id:'m3', n:3, origin:'Quét bởi amr_01 · 09/12/2026 14:20', check:'Đã kiểm · amr_01', newest:true,  mapKey:'library-v3', frame:'map' },
+      { id:'m2', n:2, origin:'Tải lên 02/11/2026 08:10',           check:'Chưa kiểm triển khai', mapKey:'library-v2', frame:'map' },
+      { id:'m1', n:1, origin:'Tải lên 29/10/2026 10:00',           check:'Chưa kiểm triển khai', mapKey:'library-v1', frame:'map' }
+  ]},
+  { key:'betea',    name:'Betea',           holder:null,      versions:[
+      { id:'b2', n:2, origin:'Quét bởi amr_02 · 01/12/2026 09:40', check:'Đã kiểm · amr_02', newest:true, mapKey:'betea-v2', frame:'map' },
+      { id:'b1', n:1, origin:'Tải lên 20/10/2026 15:05',           check:'Chưa kiểm triển khai', mapKey:'betea-v1', frame:'map' }
+  ]},
+  { key:'tang-1',   name:'Tầng 1',          holder:'amr_05',  versions:[ { id:'t1', n:1, origin:'Tải lên 10/10/2026 09:00', check:'Đã kiểm · amr_05', newest:true, mapKey:'tang-1-v1', frame:'map' } ]},
+  { key:'tang-6',   name:'Tầng 6',          holder:'amr_04',  versions:[ { id:'s2', n:2, origin:'Tải lên 11/11/2026 11:30', check:'Chưa kiểm triển khai', newest:true, mapKey:'tang-6-v2', frame:'map' } ]},
+  { key:'sanh-a',   name:'Sảnh A',          holder:'amr_01',  versions:[ { id:'a1', n:1, origin:'Tải lên 05/09/2026 08:00', check:'Đã kiểm · amr_01', newest:true, mapKey:'sanh-a-v1', frame:'map' } ]},
+  { key:'kho-c',    name:'Kho C',           holder:'amr_08',  versions:[ { id:'k2', n:2, origin:'Tải lên 18/11/2026 16:45', check:'Chưa kiểm triển khai', newest:true, mapKey:'kho-c-v2', frame:'map' } ]}
+];
+
+function esc(s){ return String(s == null ? '' : s).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+function robotById(id){ for (var i=0;i<ROBOTS.length;i++) if (ROBOTS[i].id===id) return ROBOTS[i]; return null; }
+function areaByKey(k){ for (var i=0;i<AREAS.length;i++) if (AREAS[i].key===k) return AREAS[i]; return null; }
+function assignedText(r){ return r && r.area ? 'Đang gán: ' + r.area + ' · v' + r.ver : 'Chưa gán bản đồ'; }
+
+/* ── Một "màn hình" = một hộp thoại demo. Mọi phương án dùng chung state này ── */
+function wire(root, kind){
+  var state = { robot: 'r6', area: 'library', version: 'm3' };
+  var el = function(role){ return root.querySelector('[data-role="' + role + '"]'); };
+
+  function selectableAreas(){
+    return AREAS.filter(function(a){ var r = robotById(state.robot); return !a.holder || (r && a.holder === r.code); });
+  }
+
+  function paintAreaAndVersion(){
+    var areaSel = el('area'), verSel = el('version');
+    var r = robotById(state.robot);
+    areaSel.innerHTML = AREAS.map(function(a){
+      var mine = r && a.holder === r.code;
+      var held = a.holder && !mine;
+      var label = a.name + ' · ' + a.versions.length + ' phiên bản'
+        + (held ? ' (robot ' + a.holder + ' đang dùng)' : mine ? ' (robot này đang gán)' : '');
+      return '<option value="' + a.key + '"' + (held ? ' disabled' : '') + (a.key === state.area ? ' selected' : '') + '>' + esc(label) + '</option>';
+    }).join('');
+    var area = areaByKey(state.area);
+    verSel.innerHTML = area.versions.map(function(v){
+      var mine = r && r.area === area.name && r.ver === v.n;
+      var label = 'Phiên bản ' + v.n + (v.newest ? ' · mới nhất' : '') + ' · ' + v.check + (mine ? ' · đang gán' : '');
+      return '<option value="' + v.id + '"' + (v.id === state.version ? ' selected' : '') + '>' + esc(label) + '</option>';
+    }).join('');
+  }
+
+  function currentVersion(){
+    var area = areaByKey(state.area);
+    for (var i=0;i<area.versions.length;i++) if (area.versions[i].id === state.version) return area.versions[i];
+    return area.versions[0];
+  }
+
+  function paintSummary(){
+    var r = robotById(state.robot), area = areaByKey(state.area), v = currentVersion();
+    var box = el('summary'), warn = el('warn');
+    if (!r || !v) { box.innerHTML = '<div class="sum-empty">Chọn robot, khu vực và phiên bản bản đồ để xem thay đổi.</div>'; warn.innerHTML=''; return; }
+    var same = r.area === area.name && r.ver === v.n;
+    box.innerHTML =
+      '<div class="sum">' +
+        '<div class="sum-top"><b>' + esc(r.code) + '</b><span class="chip ' + r.tone + '">' + esc(r.conn) + '</span>' +
+          '<span style="margin-left:auto;font-size:12px;color:var(--ink-5)">' + esc(r.name) + '</span></div>' +
+        '<div class="sum-row now"><span class="k">Đang gán</span><span class="v">' + (r.area ? esc(r.area + ' · v' + r.ver) : 'Chưa có bản đồ') + '</span></div>' +
+        '<div class="sum-row next"><span class="k">Sẽ gán</span><span class="v">' + esc(area.name + ' · v' + v.n) +
+          '<span class="tags">' + (v.newest ? '<span class="chip c-info">mới nhất</span>' : '') +
+          '<span class="chip ' + (v.check.indexOf('Đã kiểm') === 0 ? 'c-ok' : 'c-mute') + '">' + esc(v.check) + '</span>' +
+          (same ? '<span class="chip c-mute">không đổi</span>' : '') + '</span></span></div>' +
+        '<div class="sum-keys"><span>MapKey <b class="mono">' + esc(v.mapKey) + '</b>' + copyBtn() + '</span>' +
+          '<span>FrameId <b class="mono">' + esc(v.frame) + '</b>' + copyBtn() + '</span>' +
+          '<span>' + esc(v.origin) + '</span></div>' +
+      '</div>';
+    var lines = [];
+    if (r.blocked) lines.push('<div class="notice n-warn">' + esc(r.blocked) + '</div>');
+    if (!same && r.area === area.name) lines.push('<div class="notice n-warn">POI và tuyến trên v' + r.ver + ' sẽ cần xem lại.</div>');
+    warn.innerHTML = lines.join('');
+    var save = root.querySelectorAll('.dlg-f .btn-pri')[0];
+    if (save) save.disabled = Boolean(r.blocked);
+    var drop = root.querySelector('.dlg-f .btn-danger');
+    if (drop) { drop.disabled = Boolean(r.blocked) || !r.area; }
+  }
+  function copyBtn(){ return '<button class="copy" type="button" aria-label="Sao chép"><svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></svg></button>'; }
+
+  function onRobotChanged(){
+    var r = robotById(state.robot);
+    // Khu vực robot khác đang giữ thì không chọn được: nhảy về khu vực chọn được đầu tiên.
+    var area = areaByKey(state.area);
+    if (area.holder && (!r || area.holder !== r.code)) {
+      var ok = selectableAreas()[0];
+      state.area = ok.key; state.version = ok.versions[0].id;
+    }
+    repaint();
+  }
+
+  function repaint(){
+    if (kind === 'A') {
+      var sel = el('robot');
+      sel.innerHTML = ROBOTS.map(function(r){
+        var label = r.code + ' · ' + r.name + ' - ' + (r.area ? r.area + ' · v' + r.ver : 'chưa gán bản đồ');
+        return '<option value="' + r.id + '"' + (r.id === state.robot ? ' selected' : '') + (r.blocked ? ' disabled' : '') + '>' + esc(label + (r.blocked ? ' (đang chạy Tour)' : '')) + '</option>';
+      }).join('');
+      var r = robotById(state.robot);
+      el('robotline').innerHTML = r ? '<span class="chip ' + r.tone + '">' + esc(r.conn) + '</span><span class="nm">' + esc(r.name) + '</span><span>' + esc(assignedText(r)) + '</span>' : '';
+    }
+    if (kind === 'B') paintCards();
+    if (kind === 'C') paintPick();
+    paintAreaAndVersion();
+    paintSummary();
+  }
+
+  /* ── B: thẻ radio trong khung cuộn + tìm kiếm ──────────────────────────── */
+  function paintCards(){
+    var q = (el('robotsearch').value || '').trim().toLowerCase();
+    var shown = ROBOTS.filter(function(r){ return !q || (r.code + ' ' + r.name).toLowerCase().indexOf(q) >= 0; });
+    el('robotcount').textContent = shown.length + '/' + ROBOTS.length + ' robot';
+    el('robotcards').innerHTML = shown.length ? shown.map(function(r){
+      return '<button class="card" type="button" role="radio" aria-checked="' + (r.id === state.robot) + '" data-id="' + r.id + '"' + (r.blocked ? ' disabled' : '') + '>' +
+        '<span class="dot" aria-hidden="true"><i></i></span>' +
+        '<span class="tx"><b>' + esc(r.code) + ' <span style="font-weight:500;color:var(--ink-5)">' + esc(r.name) + '</span>' +
+          '<span class="chip ' + r.tone + '">' + esc(r.conn) + '</span></b>' +
+          '<small>' + esc(r.blocked || assignedText(r)) + '</small></span></button>';
+    }).join('') : '<p class="pick-none">Không có robot nào khớp.</p>';
+  }
+
+  /* ── C: nút chọn mở bảng tìm kiếm, port #430 ──────────────────────────── */
+  function paintPick(){
+    var r = robotById(state.robot);
+    el('picktrigger').innerHTML = '<span class="av" aria-hidden="true">' + esc(r.code.replace(/[^0-9]/g, '') || 'R') + '</span>' +
+      '<span class="tx"><b>' + esc(r.code) + '<span class="chip ' + r.tone + '">' + esc(r.conn) + '</span></b>' +
+      '<small>' + esc(r.name + ' · ' + assignedText(r)) + '</small></span>' +
+      '<svg class="car" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>';
+    var q = (el('pickquery').value || '').trim().toLowerCase();
+    var shown = ROBOTS.filter(function(x){ return !q || (x.code + ' ' + x.name).toLowerCase().indexOf(q) >= 0; });
+    el('picklist').innerHTML = shown.length ? shown.map(function(x){
+      var hit = q ? esc(x.code).replace(new RegExp('(' + q.replace(/[.*+?^${}()|[\]\\]/g,'\\$&') + ')','i'), '<mark>$1</mark>') : esc(x.code);
+      return '<div class="opt" role="option" data-id="' + x.id + '" aria-selected="' + (x.id === state.robot) + '"' + (x.blocked ? ' aria-disabled="true"' : '') + '>' +
+        '<span class="av" aria-hidden="true">' + esc(x.code.replace(/[^0-9]/g,'') || 'R') + '</span>' +
+        '<span class="tx"><b>' + hit + '<span class="chip ' + x.tone + '">' + esc(x.conn) + '</span></b>' +
+        '<small>' + esc(x.name + ' · ' + (x.blocked || assignedText(x))) + '</small></span>' +
+        '<svg class="ck" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></div>';
+    }).join('') : '<p class="pick-none">Không có robot nào khớp.</p>';
+  }
+
+  /* ── Sự kiện ───────────────────────────────────────────────────────────── */
+  if (kind === 'A') el('robot').addEventListener('change', function(e){ state.robot = e.target.value; onRobotChanged(); });
+  if (kind === 'B') {
+    el('robotsearch').addEventListener('input', paintCards);
+    el('robotcards').addEventListener('click', function(e){
+      var card = e.target.closest('.card'); if (!card || card.disabled) return;
+      state.robot = card.dataset.id; onRobotChanged();
+    });
+  }
+  if (kind === 'C') {
+    var pick = el('pick'), trigger = el('picktrigger'), query = el('pickquery');
+    var setOpen = function(open){
+      pick.classList.toggle('is-open', open);
+      trigger.setAttribute('aria-expanded', open ? 'true' : 'false');
+      query.setAttribute('aria-expanded', open ? 'true' : 'false');
+      if (open) { query.value = ''; paintPick(); query.focus({ preventScroll: true }); }
+    };
+    trigger.addEventListener('click', function(){ setOpen(!pick.classList.contains('is-open')); });
+    query.addEventListener('input', paintPick);
+    query.addEventListener('keydown', function(e){ if (e.key === 'Escape') { e.preventDefault(); setOpen(false); trigger.focus(); } });
+    el('picklist').addEventListener('click', function(e){
+      var opt = e.target.closest('.opt'); if (!opt || opt.getAttribute('aria-disabled') === 'true') return;
+      state.robot = opt.dataset.id; setOpen(false); onRobotChanged();
+    });
+    document.addEventListener('pointerdown', function(e){ if (!pick.contains(e.target)) setOpen(false); });
+  }
+  el('area').addEventListener('change', function(e){ state.area = e.target.value; state.version = areaByKey(state.area).versions[0].id; repaint(); });
+  el('version').addEventListener('change', function(e){ state.version = e.target.value; repaint(); });
+
+  repaint();
+}
+
+wire(document.getElementById('dlgA'), 'A');
+wire(document.getElementById('dlgAm'), 'A');
+wire(document.getElementById('dlgB'), 'B');
+wire(document.getElementById('dlgBm'), 'B');
+wire(document.getElementById('dlgC'), 'C');
+wire(document.getElementById('dlgCm'), 'C');
+</script>
+</body>
+</html>

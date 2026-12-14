@@ -25,7 +25,7 @@ import type { StatusTone } from '../../components/ui/status-tone'
 import { EmptyState } from '../../components/ui/EmptyState'
 
 type Actions = {
-  onRescan?: (area: MapAreaOption) => void
+  onRescan?: (area: MapAreaOption, versionNumber: number) => void
   onUpload: (area: MapAreaOption) => void
   onRetire: (item: MapVersionItem) => void
   /** In-place popups reusing Robot page components (no navigation). */
@@ -464,7 +464,7 @@ function MapAreaRow({ area, areaInfo, shown, title, label, filtered, active, rob
             { label: 'Xem chi tiết', icon: Eye, onSelect: () => onOpen(primary) },
             { label: download.busy ? mapText.downloading : mapText.downloadToEdit, hint: `v${map.versionNumber}`, icon: Download, onSelect: () => void download.download(map.id, map.packageFileName) },
             'separator',
-            ...(onRescan ? [{ label: mappingText.rescanTitle, hint: rescanBlocked ?? 'robot', disabled: Boolean(rescanBlocked), title: rescanBlocked ?? undefined, icon: Radar, onSelect: () => onRescan(areaOption) }] : []),
+            ...(onRescan ? [{ label: mappingText.rescanTitle, hint: rescanBlocked ?? 'robot', disabled: Boolean(rescanBlocked), title: rescanBlocked ?? undefined, icon: Radar, onSelect: () => onRescan(areaOption, map.versionNumber) }] : []),
             { label: 'Tải lên phiên bản đã sửa', hint: '.zip', icon: Upload, onSelect: () => onUpload(areaOption) },
             'separator',
             ...(onRetireArea ? [{ label: 'Ngừng cả khu vực', hint: assigned ? assigned.robot.robotCode : 'mọi phiên bản', disabled: Boolean(retireAreaBlocked), title: retireAreaBlocked ?? undefined, icon: Ban, onSelect: () => onRetireArea(areaInfo.option, title) }] : []),

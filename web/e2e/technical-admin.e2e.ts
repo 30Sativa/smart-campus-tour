@@ -150,8 +150,9 @@ test('technical: assigning a robot from the POI check opens the robot setup with
   await expect(page).toHaveURL(new RegExp(`/technical/robots\\?robot=robot-1&map=${MAP_ID}&returnTo=%2Ftechnical%2Fpois%3Fpoi%3D[^&]+$`))
   await expect(page.getByRole('note', { name: 'Quay lại' })).toContainText('Quay lại POI')
   const assignment = page.getByRole('dialog', { name: 'Bản đồ của AMR-01' })
-  // The version list is radio cards now; the POI's map version is the chosen one.
-  await expect(assignment.getByRole('radio', { name: /^Phiên bản 2/ })).toHaveAttribute('aria-checked', 'true')
+  // The version list is a select now; the POI's map version is the chosen one, and it reads as its version number.
+  await expect(assignment.getByRole('combobox', { name: 'Phiên bản bản đồ' })).toHaveValue(MAP_ID)
+  await expect(assignment.getByRole('option', { name: /^Phiên bản 2/ })).toHaveAttribute('value', MAP_ID)
   await capturePage(page, 'technical', 'assign-from-poi-check', { title: 'Robot', technical: true })
 
   // W4: once the linked dialogs close, a reload must not reopen the map step.
@@ -159,6 +160,32 @@ test('technical: assigning a robot from the POI check opens the robot setup with
   await expect(page).toHaveURL(/\/technical\/robots$/)
   await page.reload()
   await expect(page.getByRole('dialog', { name: 'Bản đồ của AMR-01' })).toHaveCount(0)
+})
+
+test('technical: the robot deactivation confirmation stays above the scrollable robot dialog', async ({ page }) => {
+  const api = await mockApi(page, 'TechnicalStaff', [
+    { path: '/api/technical/physical-robots/robot-1/affected-tours', reply: { json: ok([]) } },
+    ...technicalHandlers(),
+  ])
+  await page.goto('/technical/robots?robot=robot-1')
+  const robot = page.getByRole('dialog', { name: 'Robot số 1' })
+  await robot.getByRole('tab', { name: /Vận hành/ }).click()
+  const deactivate = robot.getByRole('button', { name: 'Ngừng sử dụng', exact: true })
+  const confirmation = page.getByRole('dialog', { name: 'Ngừng sử dụng AMR-01?' })
+
+  for (const viewport of [{ width: 1088, height: 760 }, { width: 375, height: 640 }]) {
+    await page.setViewportSize(viewport)
+    await deactivate.click()
+    await expect(confirmation.getByRole('heading')).toBeInViewport({ ratio: 1 })
+    await expect(confirmation.getByRole('textbox', { name: /Lý do ngừng sử dụng/ })).toBeInViewport({ ratio: 1 })
+    await expect(confirmation.getByRole('button', { name: 'Ngừng sử dụng' })).toBeDisabled()
+    await expect(robot.getByRole('dialog')).toHaveCount(0)
+    await page.screenshot({ path: `e2e-results/screenshots/technical-robot-deactivate-${viewport.width}.png`, animations: 'disabled' })
+    await confirmation.getByRole('button', { name: 'Quay lại' }).click()
+    await expect(confirmation).toHaveCount(0)
+    await expect(deactivate).toBeFocused()
+  }
+  expect(api.requests).not.toContain('POST /api/technical/physical-robots/robot-1/deactivate')
 })
 
 test('admin: audit log has no "Thao tác khác"', async ({ page }) => {

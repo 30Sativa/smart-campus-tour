@@ -323,8 +323,7 @@ describe('Maps & Robots UX improvements (13/12)', () => {
 
     renderRoutes('/technical/robots?mapVersion=map-tb')
     const dialog = within(await screen.findByRole('dialog', { name: 'Gán bản đồ cho robot' }))
-    const versionGroup = await dialog.findByRole('radiogroup', { name: 'Phiên bản bản đồ' })
-    expect(within(versionGroup).getByRole('radio', { name: /^Phiên bản 2/ })).toBeChecked()
+    expect(await dialog.findByRole('combobox', { name: 'Phiên bản bản đồ' })).toHaveDisplayValue(/^Phiên bản 2/)
 
     fireEvent.click(within(dialog.getByRole('radiogroup', { name: 'Chọn robot' })).getByRole('radio', { name: /amr_06/ }))
     fireEvent.click(dialog.getByRole('button', { name: 'Lưu bản đồ' }))
