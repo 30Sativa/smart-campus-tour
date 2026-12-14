@@ -10,12 +10,14 @@ import { RobotSetupModal } from '../../features/technical/RobotSetupModal'
 import { RobotUnassignDialog } from '../../features/technical/RobotUnassignDialog'
 import { ScanMapDialog } from '../../features/technical/ScanMapDialog'
 import { UploadVersionDialog } from '../../features/technical/UploadVersionDialog'
+import { ImportNewMapDialog } from '../../features/technical/ImportNewMapDialog'
+import { CreateMapAreaDialog } from '../../features/technical/CreateMapAreaDialog'
 import { MapVersionTable } from '../../features/technical/MapVersionTable'
 import { SlidingSwitch, TechPanelHead, TechnicalPage, techPanelClass } from '../../features/technical/TechnicalUi'
 import { RetireMapDialog } from '../../features/technical/RetireMapDialog'
 import { MapModelDialog } from '../../features/technical/map-model/MapModelDialog'
 import { formatDateTime, formatTime } from '../../components/ui/date-time'
-import { formatMapAreaRestoreSummary, useAllMapVersions, useDuplicateAreaNames, useMapLabel, useMappingSessions, usePhysicalRobots, useReopenMap, useRestoreMapArea } from '../../features/technical/technical-hooks'
+import { formatMapAreaRestoreSummary, useAllMapVersions, useDuplicateAreaNames, useMapAreas, useMapLabel, useMappingSessions, usePhysicalRobots, useReopenMap, useRestoreMapArea } from '../../features/technical/technical-hooks'
 import { DeleteMapAreaDialog, RetireMapAreaDialog, type AreaAssignedRobot } from '../../features/technical/MapAreaDialogs'
 import { areaLabel } from '../../features/technical/poi-labels'
 import { isRobotOnline } from '../../features/technical/robot-readiness'
@@ -28,9 +30,11 @@ type MapFilter = 'all' | 'usable' | 'ready' | 'unchecked'
 
 /** What the page has open: new-area scan, area rescan (from a row or a failed scan's "Thử lại"), or area upload. */
 type OpenDialog =
-  | { kind: 'scan'; robotId?: string }
-  | { kind: 'rescan'; area: MapAreaOption; robotId?: string }
+  | { kind: 'createArea' }
+  | { kind: 'scan'; robotId?: string; newAreaName?: string }
+  | { kind: 'rescan'; area: MapAreaOption; sourceVersionNumber?: number; fixedArea?: boolean; robotId?: string }
   | { kind: 'upload'; area: MapAreaOption }
+  | { kind: 'importNew'; area?: MapAreaOption; initialAreaName?: string }
   | { kind: 'assign'; mapVersionId: string }
   | { kind: 'deployCheck'; robotCode: string; mapVersionId: string }
   | { kind: 'viewRobot'; robotId: string; robotCode: string }
@@ -46,12 +50,13 @@ const isReadyAndOnline = (item: MapVersionItem, robotsByCode: Map<string, Physic
 }
 
 /**
- * Map versions: the scans still running, figure chips that filter the list, and one row per area. "Quét bằng robot" at
- * the top creates a new area by scanning; each area row shows its one next step and keeps "Quét lại" (robot only) and
- * "Tải phiên bản mới" (.zip only), both creating the next version of that area, in its "..." menu.
+ * Map versions: the scans still running, figure chips that filter the list, and one row per area. The top action asks
+ * for a new area name before offering import or scan; persisted empty areas can create their first version in place.
+ * Existing version rows keep their area and version context when the user rescans or assigns a robot.
  */
 export default function TechnicalMapsPage() {
   const maps = useAllMapVersions()
+  const areas = useMapAreas()
   const robots = usePhysicalRobots()
   const robotsByCode = new Map((robots.data ?? []).map(robot => [robot.robotCode, robot]))
   const mapFilter: Record<MapFilter, (item: MapVersionItem) => boolean> = {
@@ -76,6 +81,7 @@ export default function TechnicalMapsPage() {
   const [filter, setFilter] = useState<MapFilter>('all')
   // An area's row shows its newest version still in use, so retiring the newest one falls back to the one before (ADR-0041).
   const items = (maps.data ?? []).filter(item => !isRetired(item))
+  const emptyAreas = areas.data?.filter(area => !(maps.data ?? []).some(item => item.map.areaKey === area.areaKey)) ?? []
   const retired = (maps.data ?? []).filter(isRetired)
   // ADR-0097: the "Ngừng sử dụng" tab lists areas, so its figure counts areas with a retired version.
   const retiredAreaCount = new Set(retired.map(item => item.map.areaKey)).size
@@ -92,11 +98,11 @@ export default function TechnicalMapsPage() {
       <PageHeader
         eyebrow="Chuẩn bị"
         title="Bản đồ"
-        description="Xem lại bản đồ sau khi quét. Bản đồ sạch: gán robot rồi kiểm tra triển khai. Bản đồ bẩn: tải .zip về sửa, tải lên phiên bản mới. Chỉ phiên bản đã kiểm mới dùng cho POI và Tour."
+        description="Tạo khu vực rồi nhập gói ROS có sẵn hoặc quét bằng robot. Bản đồ mới cần gán robot và kiểm tra triển khai đạt trước khi dùng cho POI và Tour."
         action={
-          <button type="button" className={buttonClass('primary')} onClick={() => setDialog({ kind: 'scan' })}>
-            <Radar size={15} aria-hidden="true" />
-            {mappingText.scanWithRobot}
+          <button type="button" className={buttonClass('primary')} onClick={() => setDialog({ kind: 'createArea' })}>
+              <Radar size={15} aria-hidden="true" />
+              Tạo khu vực mới
           </button>
         }
       />
@@ -122,38 +128,60 @@ export default function TechnicalMapsPage() {
       : maps.error ? <section className={techPanelClass}><div role="alert" className="space-y-2 p-4 text-[13px] text-[#b23e31]"><p>{errorText(maps.error)}</p><button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void maps.refetch()}>Tải lại danh sách bản đồ</button></div></section>
       : tab === 'retired' ? <RetiredAreaList items={retired} activeAreaKeys={new Set(items.map(item => item.map.areaKey))} />
       : items.length ? <MapVersionTable items={items} robots={robots.data} initialMapVersionId={searchParams.get('map')} filter={filter === 'all' ? undefined : mapFilter[filter]} onClearFilter={() => setFilter('all')}
-        onRescan={area => setDialog({ kind: 'rescan', area })} onUpload={area => setDialog({ kind: 'upload', area })} onRetire={setRetiring}
+        onRescan={(area, sourceVersionNumber) => setDialog({ kind: 'rescan', area, sourceVersionNumber })} onUpload={area => setDialog({ kind: 'upload', area })} onRetire={setRetiring}
         onAssignMap={mapVersionId => setDialog({ kind: 'assign', mapVersionId })}
         onDeployCheck={(robotCode, mapVersionId) => setDialog({ kind: 'deployCheck', robotCode, mapVersionId })}
         onViewRobot={(robotId, robotCode) => setDialog({ kind: 'viewRobot', robotId, robotCode })}
         onUnassignRobot={robot => setDialog({ kind: 'unassign', robot })}
         onRetireArea={(area, title) => setDialog({ kind: 'retireArea', area, title })} onDeleteArea={(area, title) => setDialog({ kind: 'deleteArea', area, title })}
         onModel={item => setDialog({ kind: 'model', mapVersionId: item.map.id })} />
-      : <section className={techPanelClass}><EmptyState variant="empty" title={retired.length ? 'Không có bản đồ đang dùng' : 'Chưa có bản đồ'} description={retired.length ? 'Mọi phiên bản đã ngừng sử dụng. Mở lại ở tab Ngừng sử dụng hoặc thêm bản đồ mới.' : 'Bấm Quét bằng robot để dựng bản đồ cho một khu vực.'} /></section>}
+      : <section className={techPanelClass}><EmptyState variant="empty" title={retired.length ? 'Không có bản đồ đang dùng' : 'Chưa có bản đồ'} description={retired.length ? 'Mọi phiên bản đã ngừng sử dụng. Mở lại ở tab Ngừng sử dụng hoặc tạo khu vực mới.' : 'Tạo khu vực mới rồi nhập bản đồ có sẵn hoặc quét bằng robot.'} /></section>}
+
+      {tab === 'active' && emptyAreas.length > 0 && <section className={`${techPanelClass} mt-3`} aria-label="Khu vực chưa có bản đồ">
+        <TechPanelHead title="Khu vực chưa có bản đồ" description="Tạo phiên bản 1 bằng cách nhập gói ROS hoặc quét bằng robot." />
+        <ul className="divide-y divide-[#f1f5f9]" aria-label="Các khu vực chưa có bản đồ">
+          {emptyAreas.map(area => <li key={area.areaKey} aria-label={areaLabel(area.displayName, area.areaKey, new Set())} className="flex flex-wrap items-center gap-2 px-4 py-3">
+            <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold text-[#0f172a]">{areaLabel(area.displayName, area.areaKey, new Set())}</p><p className="text-xs text-[#64748b]">Chưa có bản đồ</p></div>
+            <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => setDialog({ kind: 'rescan', area, fixedArea: true })}>Quét lại</button>
+            <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => setDialog({ kind: 'importNew', area })}>Nhập bản đồ</button>
+          </li>)}
+        </ul>
+      </section>}
+
+      {dialog?.kind === 'createArea' && <CreateMapAreaDialog
+        onImport={initialAreaName => setDialog({ kind: 'importNew', initialAreaName })}
+        onScan={newAreaName => setDialog({ kind: 'scan', newAreaName })}
+        onClose={() => setDialog(null)} />}
 
       {dialog?.kind === 'scan' && (
         <ScanMapDialog
-          key={`new-${dialog.robotId ?? ''}`}
+          key={`new-${dialog.newAreaName ?? ''}-${dialog.robotId ?? ''}`}
+          forceNewArea={dialog.newAreaName !== undefined}
+          initialNewAreaName={dialog.newAreaName}
           initialRobotId={dialog.robotId}
           onClose={() => setDialog(null)}
         />
       )}
       {dialog?.kind === 'rescan' && (
         <ScanMapDialog
-          key={`rescan-${dialog.area.areaKey}-${dialog.robotId ?? ''}`}
+          key={`rescan-${dialog.area.areaKey}-${dialog.sourceVersionNumber ?? ''}-${dialog.robotId ?? ''}`}
           area={{
             areaKey: dialog.area.areaKey,
             displayName: items.find(item => item.map.areaKey === dialog.area.areaKey)?.map.areaName ?? dialog.area.displayName,
           }}
+          fixedAreaVersionNumber={dialog.sourceVersionNumber}
+          fixedArea={dialog.fixedArea}
           initialRobotId={dialog.robotId}
           onClose={() => setDialog(null)}
         />
       )}
       {dialog?.kind === 'upload' && <UploadVersionDialog key={dialog.area.areaKey} area={dialog.area} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'importNew' && <ImportNewMapDialog key={`${dialog.area?.areaKey ?? dialog.initialAreaName ?? 'new'}`} area={dialog.area} initialAreaName={dialog.initialAreaName} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'assign' && (
         <RobotMapAssignmentModal
           key={`assign-${dialog.mapVersionId}`}
           initialMapVersionId={dialog.mapVersionId}
+          fixedMapVersionId={dialog.mapVersionId}
           otherRobots={robots.data}
           onClose={() => setDialog(null)}
         />

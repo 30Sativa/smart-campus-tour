@@ -437,6 +437,8 @@ export const cancelRunText = {
 } as const
 
 export const mappingText = {
+  importExistingMap: 'Nhập bản đồ có sẵn',
+  importNewMapTitle: 'Nhập bản đồ có sẵn',
   /** "Quét bằng robot" at the top of Bản đồ: creates a new area by scanning with a robot. */
   scanWithRobot: 'Quét bằng robot',
   scanTitle: 'Quét bằng robot',
@@ -795,6 +797,8 @@ export function mapUploadFieldErrors(error: unknown): { areaKey?: string; areaNa
       return { areaKey: 'Mã khu vực này đã tồn tại. Hãy chuyển sang “Khu vực đã có” để giữ nguyên tên đã lưu.' }
     if (typeof errors === 'object' && errors !== null && 'code' in errors && errors.code === 'MAP_AREA_NAME_TAKEN')
       return { areaName: serverMsg || 'Đã có khu vực trùng tên. Chọn Khu vực đã có hoặc đặt tên khác.' }
+    if (typeof errors === 'object' && errors !== null && 'code' in errors && errors.code === 'MAP_AREA_ALREADY_HAS_VERSIONS')
+      return { form: serverMsg || 'Khu vực đã có phiên bản bản đồ. Dùng Quét lại hoặc Tải phiên bản mới.' }
     if (typeof errors === 'object' && errors !== null && 'code' in errors && errors.code === 'MAP_PACKAGE_DUPLICATE')
       return { package: typeof payload.message === 'string' ? payload.message : 'Gói này đã được tải lên ở khu vực này.' }
     if (typeof errors === 'object' && errors !== null && 'code' in errors && errors.code === 'PACKAGE_FROM_OTHER_AREA')

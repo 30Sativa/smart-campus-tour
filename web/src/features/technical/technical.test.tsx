@@ -423,16 +423,16 @@ describe('Technical Staff API integration', () => {
     renderPage(<TechnicalMapsPage />)
     // The version list asks for the areas too; wait for it so its lookup does not restart the one the form shows.
     await screen.findByText('Library')
-    fireEvent.click(screen.getByRole('button', { name: 'Quét bằng robot' }))
-    const panel = within(screen.getByRole('dialog', { name: 'Quét bằng robot' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Tạo khu vực mới' }))
+    const panel = within(screen.getByRole('dialog', { name: 'Tạo khu vực mới' }))
     expect(await panel.findByText('Area lookup unavailable.')).toBeInTheDocument()
     failMapAreaLookup = false
     fireEvent.click(panel.getByRole('button', { name: 'Tải lại danh sách khu vực' }))
     await waitFor(() => expect(panel.queryByText('Area lookup unavailable.')).not.toBeInTheDocument())
-    // Rule C1: typing the exact existing area name selects it for rescan; colliding slug raises an alert.
-    fireEvent.change(panel.getByLabelText('Khu vực'), { target: { value: 'Library' } })
-    expect(panel.getByText('Khu vực có sẵn (quét lại).')).toBeInTheDocument()
-    fireEvent.change(panel.getByLabelText('Khu vực'), { target: { value: 'Library!' } })
+    // Existing area selection is kept on its row instead of being folded into new-area creation.
+    fireEvent.change(panel.getByLabelText('Tên khu vực'), { target: { value: 'Library' } })
+    expect(panel.getByRole('alert')).toHaveTextContent('Đã có khu vực tên Library')
+    fireEvent.change(panel.getByLabelText('Tên khu vực'), { target: { value: 'Library!' } })
     expect(await panel.findByRole('alert')).toHaveTextContent('Mã library đã thuộc khu vực Library.')
   })
 

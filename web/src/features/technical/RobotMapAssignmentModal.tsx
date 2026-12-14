@@ -44,6 +44,8 @@ export type RobotMapAssignmentModalProps = {
   otherRobots?: PhysicalRobotOption[]
   /** Version to preselect (and its area along with it). */
   initialMapVersionId?: string
+  /** Locks the version when the assignment was opened from a specific map row. */
+  fixedMapVersionId?: string
   /** Optional prefix in description (e.g. setup step context on the Robot page). */
   stepNote?: string
   /** Optional callback after assigning a map (used when the modal picks a robot for a map version). */
@@ -68,6 +70,7 @@ export function RobotMapAssignmentModal({
   strip,
   otherRobots,
   initialMapVersionId,
+  fixedMapVersionId,
   stepNote,
   onAssigned,
   onClose,
@@ -84,8 +87,11 @@ export function RobotMapAssignmentModal({
   const clear = useClearRobotMap()
   const [chosenArea, setAreaKey] = useState('')
   const [mapVersionId, setMapVersionId] = useState(initialMapVersionId ?? '')
+  const selectedMapVersionId = fixedMapVersionId ?? mapVersionId
   // Derived, not copied: the preselected version's area is known only once the map list has loaded.
-  const areaKey = chosenArea || maps.data?.find(item => item.map.id === mapVersionId)?.map.areaKey || ''
+  const areaKey = fixedMapVersionId
+    ? maps.data?.find(item => item.map.id === fixedMapVersionId)?.map.areaKey ?? ''
+    : chosenArea || maps.data?.find(item => item.map.id === selectedMapVersionId)?.map.areaKey || ''
   const [confirming, setConfirming] = useState<'assign' | 'clear' | null>(null)
   // The pane slides in from the side the reader moved towards; nothing has moved before the first change.
   const [movedBack, setMovedBack] = useState(false)
@@ -98,7 +104,7 @@ export function RobotMapAssignmentModal({
   const noActiveAreas = Boolean(maps.data && areas.data && selectableAreas.length === 0)
   const versionsOf = (key: string) => (maps.data ?? []).filter(item => item.map.areaKey === key).sort((a, b) => b.map.versionNumber - a.map.versionNumber)
   const areaMaps = versionsOf(areaKey)
-  const selected = areaMaps.find(item => item.map.id === mapVersionId)
+  const selected = areaMaps.find(item => item.map.id === selectedMapVersionId)
   // Moving to another version of the same area (v1 -> v3) is allowed; what was prepared on the old version is not moved.
   const assignedItem = maps.data?.find(item => item.map.id === activeRobot?.assignedMapVersionId)
   const reviewLine = selected && assignedItem && selected.map.id !== assignedItem.map.id && selected.map.areaKey === assignedItem.map.areaKey
@@ -113,9 +119,9 @@ export function RobotMapAssignmentModal({
     // The newest version is almost always the one wanted, so it starts selected.
     setMapVersionId(versionsOf(key)[0]?.map.id ?? '')
   }
-  const tours = useRobotAffectedTours(activeRobot?.id ?? '', confirming === 'assign' ? mapVersionId : undefined, Boolean(confirming && activeRobot))
+  const tours = useRobotAffectedTours(activeRobot?.id ?? '', confirming === 'assign' ? selectedMapVersionId : undefined, Boolean(confirming && activeRobot))
   // Changing or clearing the assignment turns dispatch off on the server; re-saving the same version changes nothing.
-  const dispatchTurnsOff = Boolean(activeRobot?.isDispatchEnabled) && (confirming === 'clear' || mapVersionId !== activeRobot?.assignedMapVersionId)
+  const dispatchTurnsOff = Boolean(activeRobot?.isDispatchEnabled) && (confirming === 'clear' || selectedMapVersionId !== activeRobot?.assignedMapVersionId)
   const dispatchLine = dispatchTurnsOff ? ' Điều phối Tour của robot sẽ tự tắt.' : ''
   // Reached from a link or the checklist too, so the refused changes are locked here as well as on the setup dialog.
   const runningLine = activeRobot ? mapBlockedLine(activeRobot) : null
@@ -142,7 +148,7 @@ export function RobotMapAssignmentModal({
   }
   const reloadedLine = !reloaded ? null
     : activeRobot?.deactivatedAt ? robotMapReloadedText.deactivated
-    : mapVersionId && maps.data && !selected ? robotMapReloadedText.versionGone
+    : selectedMapVersionId && maps.data && !selected ? robotMapReloadedText.versionGone
     : robotMapReloadedText.reloaded
   // After a reload that invalidated the choice, Lưu stays off until the user picks again.
   const reloadBlocks = Boolean(reloadedLine) && reloadedLine !== robotMapReloadedText.reloaded
@@ -150,7 +156,7 @@ export function RobotMapAssignmentModal({
     if (!activeRobot || busy) return
     const input = { id: activeRobot.id, requestId: crypto.randomUUID(), expectedRowVersion: activeRobot.rowVersion }
     setReloaded(false)
-    if (confirming === 'assign') assign.mutate({ ...input, mapVersionId }, { onSuccess: () => (onAssigned ? onAssigned(activeRobot.id) : onClose()), onError: error => onSaveError(error, assign.reset) })
+    if (confirming === 'assign') assign.mutate({ ...input, mapVersionId: selectedMapVersionId }, { onSuccess: () => (onAssigned ? onAssigned(activeRobot.id) : onClose()), onError: error => onSaveError(error, assign.reset) })
     else clear.mutate(input, { onSuccess: onClose, onError: error => onSaveError(error, clear.reset) })
   }
   const titleRobotCode = activeRobot?.robotCode ?? fallbackRobotCode
@@ -216,7 +222,7 @@ export function RobotMapAssignmentModal({
         </button>
       </div>
       : <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>{activeRobot?.assignedMapVersionId && <button type="button" className={buttonClass('danger')} onClick={() => ask('clear')} disabled={Boolean(runningLine) || busy}>Gỡ gán bản đồ</button>}</div>
+        <div>{!fixedMapVersionId && activeRobot?.assignedMapVersionId && <button type="button" className={buttonClass('danger')} onClick={() => ask('clear')} disabled={Boolean(runningLine) || busy}>Gỡ gán bản đồ</button>}</div>
         <div className="ml-auto flex flex-wrap gap-2">
           <button type="button" className={buttonClass('secondary')} onClick={close}>Đóng</button>
           <button type="submit" form="robot-map-assignment-form" className={buttonClass('primary')} disabled={!activeRobot || !selected || Boolean(runningLine) || busy || reloading || reloadBlocks}>
@@ -255,7 +261,18 @@ export function RobotMapAssignmentModal({
                 </div>}
             </div>
           )}
-          <div className="grid gap-3 sm:grid-cols-2">
+          {fixedMapVersionId ? <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className={labelClass} htmlFor="robot-map-fixed-area">Khu vực</label>
+              <input id="robot-map-fixed-area" readOnly value={selected?.map.areaName ?? (maps.isPending ? 'Đang tải…' : '')}
+                className={`${inputClass} mt-1 cursor-default bg-[#f1f5f9] text-[#64748b]`} />
+            </div>
+            <div>
+              <label className={labelClass} htmlFor="robot-map-fixed-version">Phiên bản bản đồ</label>
+              <input id="robot-map-fixed-version" readOnly value={selected ? `v${selected.map.versionNumber}` : (maps.isPending ? 'Đang tải…' : '')}
+                className={`${inputClass} mt-1 cursor-default bg-[#f1f5f9] text-[#64748b]`} />
+            </div>
+          </div> : <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <label className={labelClass} htmlFor="robot-map-area">Khu vực</label>
               <select title="" id="robot-map-area" className={`${inputClass} mt-1`} value={areaKey} disabled={!selectableAreas.length} onChange={event => chooseArea(event.target.value)}>
@@ -267,12 +284,12 @@ export function RobotMapAssignmentModal({
             </div>
             <div>
               <label className={labelClass} htmlFor="robot-map-version">Phiên bản bản đồ</label>
-              <select title="" id="robot-map-version" className={`${inputClass} mt-1`} value={selected ? mapVersionId : ''} disabled={!areaKey} onChange={event => { setReloaded(false); setMapVersionId(event.target.value) }}>
+              <select title="" id="robot-map-version" className={`${inputClass} mt-1`} value={selected ? selectedMapVersionId : ''} disabled={!areaKey} onChange={event => { setReloaded(false); setMapVersionId(event.target.value) }}>
                 {!selected && <option value="">{areaKey ? 'Chọn phiên bản' : 'Chọn khu vực trước'}</option>}
                 {versionOptions}
               </select>
             </div>
-          </div>
+          </div>}
           {reviewLine && <Notice tone="warn">{reviewLine}</Notice>}
           <p className="text-xs text-[#64748b]">{ASSIGNMENT_POLICY_NOTE}</p>
           {activeRobot && selected

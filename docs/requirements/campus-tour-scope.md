@@ -69,8 +69,27 @@ the Technical Staff web console under [ADR-0030](../decisions/0030-robot-credent
 while the map context is assigned to a valid uploaded map version in the Technical Staff web console under [ADR-0032](../decisions/0032-robot-map-context-assignment.md). Registration
 is not connection, readiness, or check-pass evidence. The bridge and database
 must use the same `RobotCode`.
-The upload form chooses either a new area (key and name) or an existing area
-from the full persisted catalog; the server allocates the next version. The
+From Technical → Maps, a new area starts with a name and an automatically
+derived area key; Technical Staff then either imports a valid external ROS
+`.zip` as v1 or starts a robot scan. An existing area with no map version yet
+(including one left empty by a cancelled or failed first scan) also accepts a
+valid external ROS `.zip` as v1. That first-version import is limited to areas
+with no map-version history, including retired versions, and is serialized
+under the area lock so concurrent requests cannot create two v1s. It validates
+and saves the package, area and v1 in one transaction; invalid packages, a
+duplicate name/key, or a save conflict leave no empty area behind. Request
+retries return the same v1. This import accepts packages built outside
+CampusTour without its download stamp. Import success means only that the
+package was saved: v1 remains unchecked and must be assigned to a robot and
+pass the existing exact-version deployment check before it can be used for
+POIs, routes or Tours. Once an area has any version history, uploads remain
+versioned edits with the existing source/area checks; a duplicate name is
+reported and never silently becomes another version. If no ROS package exists,
+the operator can create v1 by scanning with a robot; a version is created only
+after the scan saves successfully.
+
+For an area that already has map versions, the server allocates the next
+version. The
 deployment-check form chooses a database robot whose persisted source type is
 PHYSICAL; online telemetry is not the robot catalog.
 Before a new deployment-check PASS, the current credential must have produced

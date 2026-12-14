@@ -455,12 +455,12 @@ describe('MapVersionTable', () => {
       const rescanB = within(openMenu(areaB)).getByRole('menuitem', { name: 'Quét lại' })
       expect(rescanB).toBeEnabled()
       fireEvent.click(rescanB)
-      expect(onRescan).toHaveBeenCalledWith({ areaKey: 'b', displayName: 'B' })
+      expect(onRescan).toHaveBeenCalledWith({ areaKey: 'b', displayName: 'B' }, 1)
 
       const rescanC = within(openMenu(areaC)).getByRole('menuitem', { name: 'Quét lại' })
       expect(rescanC).toBeEnabled()
       fireEvent.click(rescanC)
-      expect(onRescan).toHaveBeenCalledWith({ areaKey: 'c', displayName: 'C' })
+      expect(onRescan).toHaveBeenCalledWith({ areaKey: 'c', displayName: 'C' }, 1)
     })
   })
 
