@@ -279,7 +279,7 @@ export default function TechnicalPoisPage() {
         <Notice role="status" tone="info" className="mb-3">Khu vực đã ngừng sử dụng — chỉ đọc, không kiểm chứng POI.</Notice>
       )}
 
-      <div id={TAB_PANEL_ID} role={mapId ? 'tabpanel' : undefined} aria-labelledby={mapId ? `poi-map-tab-${mapId}` : undefined}
+      <div id={TAB_PANEL_ID} role={mapId ? 'region' : undefined} aria-labelledby={mapId ? 'poi-map-select' : undefined}
         className="grid gap-4 xl:grid-cols-[320px_minmax(0,1fr)]">
         {/* Wide: the list and the run history stay in view beside the map and the detail under it, each scrolling
             inside when the column runs short. Stacked: they are grid items, the history last, after the detail. */}

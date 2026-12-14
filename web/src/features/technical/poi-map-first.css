@@ -5,13 +5,6 @@
  * stops under prefers-reduced-motion.
  */
 
-/* #416 Tabs: the thumb's leading edge moves first, the trailing edge catches up. */
-.poi-tabs-thumb {
-  left: var(--l, 4px);
-  right: var(--r, 4px);
-  transition: left var(--tl, .24s) cubic-bezier(.3, 1.25, .45, 1), right var(--tr, .24s) cubic-bezier(.3, 1.25, .45, 1);
-}
-
 /* #444 Checkout steps: the line fills, a check pops onto a finished step, the current one breathes. */
 .poi-steps-line > i {
   display: block;
@@ -74,6 +67,6 @@
 @keyframes poi-row-flash { 40% { background-color: color-mix(in srgb, #2d719e 16%, transparent); } }
 
 @media (prefers-reduced-motion: reduce) {
-  .poi-tabs-thumb, .poi-steps-line > i, .poi-steps-dot, .poi-steps-dot > b, .poi-steps-dot > svg, .poi-pin-body { transition: none !important; }
+  .poi-steps-line > i, .poi-steps-dot, .poi-steps-dot > b, .poi-steps-dot > svg, .poi-pin-body { transition: none !important; }
   .is-cur > .poi-steps-dot::after, .poi-pin-bop, .poi-bubble, .poi-row-flash { animation: none !important; }
 }

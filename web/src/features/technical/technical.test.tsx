@@ -345,8 +345,8 @@ describe('Technical Staff API integration', () => {
   it('counts only ready robots in Có robot sẵn sàng, and reads a passed check as history', async () => {
     runningRobot = { ...mapItem.runningRobot, readiness: notReady('Robot amr-01 chưa kiểm tra triển khai trên bản đồ này.') }
     renderPage(<TechnicalMapsPage />)
-    const figures = within(await screen.findByRole('group', { name: 'Tình trạng bản đồ' }))
-    expect(figures.getByRole('button', { name: 'Có robot sẵn sàng: 0' })).toBeInTheDocument()
+    const figures = within(await screen.findByRole('combobox', { name: 'Tình trạng bản đồ' }))
+    expect(figures.getByRole('option', { name: 'Có robot sẵn sàng: 0' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết Library · v1' }))
     const detail = within(await screen.findByRole('dialog', { name: 'Library · v1' }))
     expect(within(detail.getByText('Trạng thái').closest('div')!).getByText('Đã kiểm · amr-01')).toBeInTheDocument()
@@ -355,8 +355,8 @@ describe('Technical Staff API integration', () => {
 
   it('counts a ready robot in Có robot sẵn sàng', async () => {
     renderPage(<TechnicalMapsPage />)
-    const figures = within(await screen.findByRole('group', { name: 'Tình trạng bản đồ' }))
-    expect(figures.getByRole('button', { name: 'Có robot sẵn sàng: 1' })).toBeInTheDocument()
+    const figures = within(await screen.findByRole('combobox', { name: 'Tình trạng bản đồ' }))
+    expect(figures.getByRole('option', { name: 'Có robot sẵn sàng: 1' })).toBeInTheDocument()
   })
 
   // The figures filter the list: an area stays while any of its versions is counted, and the filter clears from the empty list.
