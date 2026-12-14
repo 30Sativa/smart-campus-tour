@@ -331,16 +331,18 @@ test('technical: the robot list keeps each name on one line and the readiness ch
 })
 
 
-test('technical: map filters and POI map versions use compact dropdowns', async ({ page }) => {
+test('technical: map status tiles filter areas and POI map versions use a compact dropdown', async ({ page }) => {
   await mockApi(page, 'TechnicalStaff', technicalHandlers())
   await page.setViewportSize({ width: 1366, height: 850 })
   await page.goto('/technical/maps')
-  const status = page.getByRole('combobox', { name: 'Tình trạng bản đồ' })
+  const status = page.getByRole('group', { name: 'Tình trạng bản đồ' })
   await expect(status).toBeVisible()
-  await expect(status.getByRole('option')).toHaveCount(4)
-  await status.selectOption('ready')
-  await expect(status).toHaveValue('ready')
-  await page.screenshot({ path: 'e2e-results/technical-map-filter-dropdown.png' })
+  await expect(status.getByRole('button')).toHaveCount(4)
+  const ready = status.getByRole('button', { name: /^Có robot sẵn sàng:/ })
+  await ready.click()
+  await expect(ready).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('list', { name: 'Các khu vực', exact: true })).toContainText('Campus Hồ Chí Minh')
+  await page.screenshot({ path: 'e2e-results/technical-map-status-tiles.png' })
   await page.goto('/technical/pois')
   const maps = page.getByRole('combobox', { name: 'Bản đồ có POI' })
   await expect(maps).toBeVisible()
