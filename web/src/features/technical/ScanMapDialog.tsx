@@ -154,9 +154,10 @@ export function ScanMapDialog({ area, fixedArea, fixedAreaVersionNumber, initial
                 role={lockArea ? undefined : 'combobox'}
                 aria-expanded={lockArea ? undefined : comboOpen}
                 aria-autocomplete={lockArea ? undefined : 'list'}
-                className={`${inputClass} mt-1`}
+                className={`${inputClass} mt-1 ${lockArea ? 'cursor-default bg-[#f1f5f9] text-[#64748b]' : ''}`}
                 required
                 readOnly={lockArea}
+                tabIndex={lockArea ? -1 : undefined}
                 maxLength={150}
                 value={lockArea && !forceNewArea ? resolvedAreaName : newName}
                 placeholder={lockArea ? undefined : 'Gõ tên mới hoặc chọn khu vực có sẵn'}
