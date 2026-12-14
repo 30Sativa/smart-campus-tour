@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router'
 import { LoaderCircle, Radar } from 'lucide-react'
 import { PageHeader } from '../../components/ui/ConsolePrimitives'
 import { EmptyState } from '../../components/ui/EmptyState'
-import { buttonClass } from '../../components/ui/ui-classes'
+import { buttonClass, inputClass } from '../../components/ui/ui-classes'
 import { DeploymentCheckModal } from '../../features/technical/DeploymentCheckForm'
 import { RobotMapAssignmentModal } from '../../features/technical/RobotMapAssignmentModal'
 import { RobotSetupModal } from '../../features/technical/RobotSetupModal'
@@ -85,7 +85,6 @@ export default function TechnicalMapsPage() {
   const ready = items.filter(mapFilter.ready).length
   const unchecked = items.filter(mapFilter.unchecked).length
   const pick = (next: MapFilter) => { setFilter(next); setTab('active') }
-  const pressed = (value: MapFilter) => tab === 'active' && filter === value
 
   return (
     <TechnicalPage>
@@ -105,12 +104,13 @@ export default function TechnicalMapsPage() {
       <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         {!maps.isPending && !maps.error ? (
           <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
-            <div role="group" aria-label="Tình trạng bản đồ" className="flex flex-wrap gap-1.5">
-              <FilterChip label="Tất cả phiên bản" value={items.length} pressed={pressed('all')} onClick={() => pick('all')} />
-              <FilterChip label="Dùng được để soạn POI" value={usable.length} pressed={pressed('usable')} onClick={() => pick('usable')} />
-              <FilterChip label="Có robot sẵn sàng" value={ready} pressed={pressed('ready')} onClick={() => pick('ready')} />
-              <FilterChip label="Chưa kiểm triển khai" value={unchecked} pressed={pressed('unchecked')} onClick={() => pick('unchecked')} />
-            </div>
+            <select aria-label="Tình trạng bản đồ" className={`${inputClass} sm:w-auto sm:min-w-64`} value={filter}
+              onChange={event => pick(event.target.value as MapFilter)}>
+              <option value="all">Tất cả phiên bản: {items.length}</option>
+              <option value="usable">Dùng được để soạn POI: {usable.length}</option>
+              <option value="ready">Có robot sẵn sàng: {ready}</option>
+              <option value="unchecked">Chưa kiểm triển khai: {unchecked}</option>
+            </select>
             {usableWithoutRobot > 0 && <span className="text-xs text-[#5b6b7f]">{usableWithoutRobot} bản đồ dùng được nhưng chưa có robot</span>}
           </div>
         ) : <span />}
@@ -225,17 +225,6 @@ function assignedRobotsForArea(items: MapVersionItem[], areaKey: string): AreaAs
     }
   }
   return [...byId.values()]
-}
-
-/** One figure that filters the list: "Dùng được để soạn POI 3", pressed while it is the filter in force. */
-function FilterChip({ label, value, pressed, onClick }: { label: string; value: number; pressed: boolean; onClick: () => void }) {
-  return (
-    <button type="button" aria-pressed={pressed} aria-label={`${label}: ${value}`} onClick={onClick}
-      className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[13px] font-semibold transition-[color,background-color,border-color] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9] active:scale-[0.97] motion-reduce:transition-none ${pressed ? 'border-[#2d719e] bg-[#e6f1f9] text-[#173b59]' : 'border-[#e2e8f0] bg-white text-[#334155] hover:border-[#cbd5e1] hover:bg-[#f8fafc]'}`}>
-      {label}
-      <b className={`tabular-nums ${pressed ? 'text-[#2d719e]' : value === 0 ? 'text-[#8392a5]' : 'text-[#0f172a]'}`}>{value}</b>
-    </button>
-  )
 }
 
 /** The scans still running, each one a link back to its screen; nothing when there are none. */

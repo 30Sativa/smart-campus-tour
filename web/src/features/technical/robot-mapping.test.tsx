@@ -239,9 +239,9 @@ describe('ADR-0092 robot mapping on the web', () => {
     it('shows the filter chips "Tất cả phiên bản" (counting scans too) and "Chưa kiểm"', async () => {
       mapVersions = [mapA, mapScanUnchecked]
       renderAt('/technical/maps')
-      const figures = within(await screen.findByRole('group', { name: 'Tình trạng bản đồ' }))
-      expect(figures.getByRole('button', { name: 'Tất cả phiên bản: 2' })).toBeInTheDocument()
-      expect(figures.getByRole('button', { name: 'Chưa kiểm triển khai: 1' })).toBeInTheDocument()
+      const figures = within(await screen.findByRole('combobox', { name: 'Tình trạng bản đồ' }))
+      expect(figures.getByRole('option', { name: 'Tất cả phiên bản: 2' })).toBeInTheDocument()
+      expect(figures.getByRole('option', { name: 'Chưa kiểm triển khai: 1' })).toBeInTheDocument()
     })
 
     it('header "Quét bằng robot" only creates a new area with auto-generated locked key and duplicate checks', async () => {

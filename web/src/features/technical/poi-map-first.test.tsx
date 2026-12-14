@@ -59,17 +59,17 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllGlobals(); useAuthStore.getState().logout() })
 
 describe('Technical POI page, map first', () => {
-  it('gives each map version a tab with its waiting count and shows only that map’s POIs', async () => {
+  it('lists each map version in the dropdown with its waiting count and shows only that map’s POIs', async () => {
     renderPage()
-    const tabs = within(await screen.findByRole('tablist', { name: 'Bản đồ có POI' }))
-    await waitFor(() => expect(tabs.getAllByRole('tab')).toHaveLength(2))
-    expect(tabs.getByRole('tab', { name: 'Hall · v1, 1 chờ kiểm chứng' })).toHaveAttribute('aria-selected', 'true')
+    const tabs = within(await screen.findByRole('combobox', { name: 'Bản đồ có POI' }))
+    await waitFor(() => expect(tabs.getAllByRole('option')).toHaveLength(2))
+    expect(tabs.getByRole('option', { name: 'Hall · v1, 1 chờ kiểm chứng' })).toHaveProperty('selected', true)
     expect(await list().findByText('Cửa hội trường')).toBeInTheDocument()
     expect(list().queryByText('Cổng thư viện')).not.toBeInTheDocument()
-    expect(screen.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', 'poi-map-tab-map-v2')
+    expect(screen.getByRole('region', { name: 'Bản đồ có POI' })).toHaveAttribute('aria-labelledby', 'poi-map-select')
 
-    fireEvent.click(tabs.getByRole('tab', { name: 'Library · v1, 3 chờ kiểm chứng' }))
-    expect(tabs.getByRole('tab', { name: /^Library · v1/ })).toHaveAttribute('aria-selected', 'true')
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Bản đồ có POI' }), { target: { value: (tabs.getByRole('option', { name: 'Library · v1, 3 chờ kiểm chứng' }) as HTMLOptionElement).value } })
+    expect(tabs.getByRole('option', { name: /^Library · v1/ })).toHaveProperty('selected', true)
     expect(await list().findByText('Kho sách')).toBeInTheDocument()
     expect(list().queryByText('Cửa hội trường')).not.toBeInTheDocument()
     // The figures count this map only: 3 waiting, 1 passed.
@@ -81,18 +81,20 @@ describe('Technical POI page, map first', () => {
     ])
   })
 
-  it('moves between maps with the arrow keys', async () => {
+  it('selects maps through the dropdown and returns to the previous map', async () => {
     renderPage()
-    const tab = await screen.findByRole('tab', { name: /^Hall · v1/ })
-    fireEvent.keyDown(tab, { key: 'ArrowRight' })
-    expect(screen.getByRole('tab', { name: /^Library · v1/ })).toHaveAttribute('aria-selected', 'true')
-    fireEvent.keyDown(tab, { key: 'Home' })
-    expect(screen.getByRole('tab', { name: /^Hall · v1/ })).toHaveAttribute('aria-selected', 'true')
+    const select = await screen.findByRole('combobox', { name: 'Bản đồ có POI' })
+    const hall = await screen.findByRole('option', { name: /^Hall · v1/ }) as HTMLOptionElement
+    const library = screen.getByRole('option', { name: /^Library · v1/ }) as HTMLOptionElement
+    fireEvent.change(select, { target: { value: library.value } })
+    expect(await list().findByText('Kho sách')).toBeInTheDocument()
+    fireEvent.change(select, { target: { value: hall.value } })
+    expect(await list().findByText('Cửa hội trường')).toBeInTheDocument()
   })
 
   it('picks a POI from its pin, switching the filter to its status, and grows the pin of a hovered row', async () => {
     renderPage()
-    fireEvent.click(await screen.findByRole('tab', { name: /^Library · v1/ }))
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Bản đồ có POI' }), { target: { value: (await screen.findByRole('option', { name: /^Library · v1/ }) as HTMLOptionElement).value } })
     const passedPin = await stage().findByRole('button', { name: '4. Sảnh đã đạt, Đã đạt' })
     fireEvent.click(passedPin)
     expect(screen.getByRole('button', { name: 'Đã đạt: 1' })).toHaveAttribute('aria-pressed', 'true')
@@ -113,7 +115,7 @@ describe('Technical POI page, map first', () => {
 
   it('suggests the nearest waiting POI on the same map, and the way back from a recorded result', async () => {
     renderPage()
-    fireEvent.click(await screen.findByRole('tab', { name: /^Library · v1/ }))
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Bản đồ có POI' }), { target: { value: (await screen.findByRole('option', { name: /^Library · v1/ }) as HTMLOptionElement).value } })
     fireEvent.click(await list().findByRole('button', { name: /^Cổng thư viện/ }))
     const detail = within(screen.getByRole('region', { name: 'Chi tiết POI' }))
     // Quầy mượn is 3 m away, Kho sách much further.
@@ -146,7 +148,7 @@ describe('Technical POI page, map first', () => {
     checkRuns = { canStart: true, blockerCode: null, blockerMessage: null, readyRobotId: 'robot-1', readyRobotCode: 'amr-01', readyRobotDisplayName: null,
       runs: Array.from({ length: 12 }, (_, index) => run({ id: `run-${index}`, status: 'Arrived', arrivedX: 2, arrivedY: 2 })) }
     renderPage()
-    fireEvent.click(await screen.findByRole('tab', { name: /^Library · v1/ }))
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Bản đồ có POI' }), { target: { value: (await screen.findByRole('option', { name: /^Library · v1/ }) as HTMLOptionElement).value } })
     fireEvent.click(await list().findByRole('button', { name: /^Cổng thư viện/ }))
     const history = await screen.findByRole('region', { name: 'Lịch sử các lần chạy' })
 
