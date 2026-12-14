@@ -222,13 +222,13 @@ describe('Maps & Robots UX improvements (13/12)', () => {
     renderRoutes('/technical/maps')
 
     const pchRow = await screen.findByRole('listitem', { name: 'phòng Cô Hương phong-co-huong' })
-    expect(pchRow).toHaveTextContent('Đã kiểm · dùng được cho POI và Tour')
+    expect(pchRow).toHaveTextContent('Đã kiểm tra')
     expect(pchRow).toHaveTextContent('Đang gán: amr_02')
     expect(await within(pchRow).findByText('Robot mất kết nối từ 19:28')).toBeInTheDocument()
 
     // Ready filter excludes offline robots.
-    expect(screen.getByRole('option', { name: 'Có robot sẵn sàng: 0' })).toBeInTheDocument()
-    expect(screen.getByRole('option', { name: 'Chưa kiểm triển khai: 1' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Có robot sẵn sàng: 0' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Chưa kiểm triển khai: 1' })).toBeInTheDocument()
 
     const tbRow = screen.getByRole('listitem', { name: 'testbeata testbeata' })
     expect(tbRow).toHaveTextContent('Chưa kiểm triển khai')

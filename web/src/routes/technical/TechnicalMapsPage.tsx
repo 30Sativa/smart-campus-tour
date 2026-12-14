@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { LoaderCircle, Radar } from 'lucide-react'
+import { Bot, CircleCheck, Clock, LoaderCircle, Map as MapIcon, Radar } from 'lucide-react'
 import { PageHeader } from '../../components/ui/ConsolePrimitives'
 import { EmptyState } from '../../components/ui/EmptyState'
-import { buttonClass, inputClass } from '../../components/ui/ui-classes'
+import { buttonClass } from '../../components/ui/ui-classes'
 import { DeploymentCheckModal } from '../../features/technical/DeploymentCheckForm'
 import { RobotMapAssignmentModal } from '../../features/technical/RobotMapAssignmentModal'
 import { RobotSetupModal } from '../../features/technical/RobotSetupModal'
@@ -13,7 +13,9 @@ import { UploadVersionDialog } from '../../features/technical/UploadVersionDialo
 import { ImportNewMapDialog } from '../../features/technical/ImportNewMapDialog'
 import { CreateMapAreaDialog } from '../../features/technical/CreateMapAreaDialog'
 import { MapVersionTable } from '../../features/technical/MapVersionTable'
-import { SlidingSwitch, TechPanelHead, TechnicalPage, techPanelClass } from '../../features/technical/TechnicalUi'
+import { SlidingSwitch, TechPanelHead, TechTile, TechnicalPage, techPanelClass } from '../../features/technical/TechnicalUi'
+import { hasAssignedMapRobot, latestAreaVersions } from '../../features/technical/map-area-summary'
+import { isMapVersionRetired } from '../../features/technical/map-area-visibility'
 import { RetireMapDialog } from '../../features/technical/RetireMapDialog'
 import { MapModelDialog } from '../../features/technical/map-model/MapModelDialog'
 import { formatDateTime, formatTime } from '../../components/ui/date-time'
@@ -26,7 +28,7 @@ import { mappingSessionPath } from '../../features/technical/technical-nav'
 import { Notice } from '../../components/ui/Notice'
 import type { MapAreaOption, MapVersionItem, PhysicalRobotOption } from '../../features/technical/api/technical'
 
-type MapFilter = 'all' | 'usable' | 'ready' | 'unchecked'
+type MapFilter = 'all' | 'usable' | 'assign' | 'ready' | 'unchecked' | 'empty'
 
 /** What the page has open: new-area scan, area rescan (from a row or a failed scan's "Thử lại"), or area upload. */
 type OpenDialog =
@@ -42,7 +44,7 @@ type OpenDialog =
   | { kind: 'retireArea' | 'deleteArea'; area: MapAreaOption; title: string }
   | { kind: 'model'; mapVersionId: string }
 
-/** What each figure counts, per version; the table keeps an area when any of its versions is counted. */
+/** Robot readiness stays separate from a map's historical deployment checks. */
 const isReadyAndOnline = (item: MapVersionItem, robotsByCode: Map<string, PhysicalRobotOption>) => {
   if (item.runningRobot?.readiness.state !== 'READY') return false
   const physical = robotsByCode.get(item.runningRobot.robotCode)
@@ -62,9 +64,11 @@ export default function TechnicalMapsPage() {
   const mapFilter: Record<MapFilter, (item: MapVersionItem) => boolean> = {
     all: () => true,
     usable: item => item.canUseForPoiPreparation,
+    assign: item => item.canUseForPoiPreparation && !hasAssignedMapRobot(item),
     // A robot assigned but not ready or offline cannot run anything on the map, so the figure counts only ready + online ones.
     ready: item => isReadyAndOnline(item, robotsByCode),
     unchecked: item => item.technicalCheckStatus === 'PENDING',
+    empty: () => false,
   }
   const [searchParams] = useSearchParams()
   // `?scan=1` (with `scanRobot`/`scanArea` from a failed scan's "Thử lại") opens the rescan dialog for that area.
@@ -81,16 +85,19 @@ export default function TechnicalMapsPage() {
   const [filter, setFilter] = useState<MapFilter>('all')
   // An area's row shows its newest version still in use, so retiring the newest one falls back to the one before (ADR-0041).
   const items = (maps.data ?? []).filter(item => !isRetired(item))
-  const emptyAreas = areas.data?.filter(area => !(maps.data ?? []).some(item => item.map.areaKey === area.areaKey)) ?? []
+  const knownAreaKeys = new Set((maps.data ?? []).map(item => item.map.areaKey))
+  const emptyAreas = (areas.data ?? []).filter(area => !knownAreaKeys.has(area.areaKey) && !area.activeVersionCount)
   const retired = (maps.data ?? []).filter(isRetired)
   // ADR-0097: the "Ngừng sử dụng" tab lists areas, so its figure counts areas with a retired version.
   const retiredAreaCount = new Set(retired.map(item => item.map.areaKey)).size
-  const usable = items.filter(mapFilter.usable)
+  const latest = latestAreaVersions(items)
+  const usable = latest.filter(mapFilter.usable)
   // A version POIs can be written on but no robot holds yet: nothing on it can be checked on site (2.8).
-  const usableWithoutRobot = usable.filter(item => !item.runningRobot).length
-  const ready = items.filter(mapFilter.ready).length
-  const unchecked = items.filter(mapFilter.unchecked).length
+  const usableWithoutRobot = latest.filter(mapFilter.assign).length
+  const ready = latest.filter(mapFilter.ready).length
+  const unchecked = latest.filter(mapFilter.unchecked).length
   const pick = (next: MapFilter) => { setFilter(next); setTab('active') }
+  const pressed = (value: MapFilter) => tab === 'active' && filter === value
 
   return (
     <TechnicalPage>
@@ -107,17 +114,22 @@ export default function TechnicalMapsPage() {
       />
       <ActiveScans />
 
+      <p className="mb-4 text-[13px] text-[#5b6b7f]"><strong className="font-semibold text-[#334155]">Bản đồ đã kiểm tra</strong> dùng để soạn POI. <strong className="font-semibold text-[#334155]">Robot sẵn sàng</strong> mới có thể kiểm POI và chạy tại khu vực.</p>
+      {!maps.isPending && !maps.error && <div role="group" aria-label="Tình trạng bản đồ" className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className={techPanelClass}><TechTile icon={Bot} label="Có robot sẵn sàng" value={ready} hint="Khu vực có thể kiểm POI" pressed={pressed('ready')} onClick={() => pick('ready')} /></div>
+        <div className={techPanelClass}><TechTile icon={CircleCheck} label="Cần gán robot" value={usableWithoutRobot} hint="Bản đồ đã kiểm tra" pressed={pressed('assign')} onClick={() => pick('assign')} /></div>
+        <div className={techPanelClass}><TechTile icon={Clock} label="Chưa kiểm triển khai" value={unchecked} hint="Khu vực cần kiểm tra" pressed={pressed('unchecked')} onClick={() => pick('unchecked')} /></div>
+        <div className={techPanelClass}><TechTile icon={MapIcon} label="Chưa có bản đồ" value={areas.isPending ? '…' : areas.error ? '-' : emptyAreas.length} hint="Nhập gói ROS hoặc quét mới" pressed={pressed('empty')} onClick={() => pick('empty')} /></div>
+      </div>}
+
       <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         {!maps.isPending && !maps.error ? (
           <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
-            <select aria-label="Tình trạng bản đồ" className={`${inputClass} sm:w-auto sm:min-w-64`} value={filter}
-              onChange={event => pick(event.target.value as MapFilter)}>
-              <option value="all">Tất cả phiên bản: {items.length}</option>
-              <option value="usable">Dùng được để soạn POI: {usable.length}</option>
-              <option value="ready">Có robot sẵn sàng: {ready}</option>
-              <option value="unchecked">Chưa kiểm triển khai: {unchecked}</option>
-            </select>
-            {usableWithoutRobot > 0 && <span className="text-xs text-[#5b6b7f]">{usableWithoutRobot} bản đồ dùng được nhưng chưa có robot</span>}
+            <div role="group" aria-label="Lọc khu vực" className="flex flex-wrap gap-1.5">
+              <FilterChip label="Có bản đồ" value={latest.length} pressed={pressed('all')} onClick={() => pick('all')} />
+              <FilterChip label="Dùng được để soạn POI" value={usable.length} pressed={pressed('usable')} onClick={() => pick('usable')} />
+            </div>
+            {filter !== 'all' && filter !== 'empty' && <button type="button" className={buttonClass('ghost', 'sm')} onClick={() => pick('all')}>Xóa bộ lọc</button>}
           </div>
         ) : <span />}
         <SlidingSwitch label="Lọc theo tình trạng sử dụng" value={tab} onChange={setTab}
@@ -127,6 +139,24 @@ export default function TechnicalMapsPage() {
       {maps.isPending ? <section className={techPanelClass}><p className="flex items-center justify-center gap-2 px-4 py-10 text-[13px] font-semibold text-[#5b6b7f]" aria-busy="true"><LoaderCircle size={16} className="animate-spin text-[#2d719e] motion-reduce:animate-none" aria-hidden="true" />Đang tải…</p></section>
       : maps.error ? <section className={techPanelClass}><div role="alert" className="space-y-2 p-4 text-[13px] text-[#b23e31]"><p>{errorText(maps.error)}</p><button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void maps.refetch()}>Tải lại danh sách bản đồ</button></div></section>
       : tab === 'retired' ? <RetiredAreaList items={retired} activeAreaKeys={new Set(items.map(item => item.map.areaKey))} />
+      : filter === 'empty' ? <section className={techPanelClass} aria-label="Khu vực chưa có bản đồ">
+        <TechPanelHead title="Khu vực chưa có bản đồ" description="Nhập gói ROS hoặc quét bằng robot để tạo phiên bản đầu tiên." />
+        {areas.isPending ? <p role="status" className="p-4 text-[13px] text-[#5b6b7f]">Đang tải khu vực…</p>
+          : areas.error ? <div role="alert" className="space-y-2 p-4 text-[13px] text-[#b23e31]"><p>{errorText(areas.error)}</p><button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void areas.refetch()}>Tải lại khu vực</button></div>
+          : emptyAreas.length ? <ul className="divide-y divide-[#f1f5f9]">
+            {emptyAreas.map(area => <li key={area.areaKey} className="flex flex-wrap items-center justify-between gap-3 px-[18px] py-3.5">
+              <div>
+                <p className="text-sm font-semibold text-[#0f172a]">{area.displayName}</p>
+                <p className="text-xs text-[#5b6b7f]">Chưa có bản đồ</p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => setDialog({ kind: 'rescan', area, fixedArea: true })}>{mappingText.scanWithRobot}</button>
+                <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => setDialog({ kind: 'importNew', area })}>Nhập bản đồ</button>
+              </div>
+            </li>)}
+          </ul>
+          : <EmptyState variant="empty" title="Không có khu vực nào chưa có bản đồ" />}
+      </section>
       : items.length ? <MapVersionTable items={items} robots={robots.data} initialMapVersionId={searchParams.get('map')} filter={filter === 'all' ? undefined : mapFilter[filter]} onClearFilter={() => setFilter('all')}
         onRescan={(area, sourceVersionNumber) => setDialog({ kind: 'rescan', area, sourceVersionNumber })} onUpload={area => setDialog({ kind: 'upload', area })} onRetire={setRetiring}
         onAssignMap={mapVersionId => setDialog({ kind: 'assign', mapVersionId })}
@@ -137,7 +167,7 @@ export default function TechnicalMapsPage() {
         onModel={item => setDialog({ kind: 'model', mapVersionId: item.map.id })} />
       : <section className={techPanelClass}><EmptyState variant="empty" title={retired.length ? 'Không có bản đồ đang dùng' : 'Chưa có bản đồ'} description={retired.length ? 'Mọi phiên bản đã ngừng sử dụng. Mở lại ở tab Ngừng sử dụng hoặc tạo khu vực mới.' : 'Tạo khu vực mới rồi nhập bản đồ có sẵn hoặc quét bằng robot.'} /></section>}
 
-      {tab === 'active' && emptyAreas.length > 0 && <section className={`${techPanelClass} mt-3`} aria-label="Khu vực chưa có bản đồ">
+      {tab === 'active' && filter === 'all' && emptyAreas.length > 0 && <section className={`${techPanelClass} mt-3`} aria-label="Khu vực chưa có bản đồ">
         <TechPanelHead title="Khu vực chưa có bản đồ" description="Tạo phiên bản 1 bằng cách nhập gói ROS hoặc quét bằng robot." />
         <ul className="divide-y divide-[#f1f5f9]" aria-label="Các khu vực chưa có bản đồ">
           {emptyAreas.map(area => <li key={area.areaKey} aria-label={areaLabel(area.displayName, area.areaKey, new Set())} className="flex flex-wrap items-center gap-2 px-4 py-3">
@@ -228,7 +258,7 @@ export default function TechnicalMapsPage() {
   )
 }
 
-const isRetired = (item: MapVersionItem) => item.map.status === 'RETIRED'
+const isRetired = isMapVersionRetired
 
 function assignedRobotsForArea(items: MapVersionItem[], areaKey: string): AreaAssignedRobot[] {
   const byId = new Map<string, AreaAssignedRobot>()
@@ -253,6 +283,17 @@ function assignedRobotsForArea(items: MapVersionItem[], areaKey: string): AreaAs
     }
   }
   return [...byId.values()]
+}
+
+/** One figure that filters the list: "Dùng được để soạn POI 3", pressed while it is the filter in force. */
+function FilterChip({ label, value, pressed, onClick }: { label: string; value: number; pressed: boolean; onClick: () => void }) {
+  return (
+    <button type="button" aria-pressed={pressed} aria-label={`${label}: ${value}`} onClick={onClick}
+      className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[13px] font-semibold transition-[color,background-color,border-color] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9] active:scale-[0.97] motion-reduce:transition-none ${pressed ? 'border-[#2d719e] bg-[#e6f1f9] text-[#173b59]' : 'border-[#e2e8f0] bg-white text-[#334155] hover:border-[#cbd5e1] hover:bg-[#f8fafc]'}`}>
+      {label}
+      <b className={`tabular-nums ${pressed ? 'text-[#2d719e]' : value === 0 ? 'text-[#8392a5]' : 'text-[#0f172a]'}`}>{value}</b>
+    </button>
+  )
 }
 
 /** The scans still running, each one a link back to its screen; nothing when there are none. */

@@ -287,7 +287,7 @@ describe('ADR-0092 robot mapping on the web', () => {
       const row = await screen.findByRole('listitem', { name: /Phòng mới/ })
       expect(row).toHaveTextContent('Phiên bản 1')
       expect(row).toHaveTextContent('Chưa kiểm triển khai')
-      expect(within(row).getAllByRole('button', { name: 'Gán robot' })).toHaveLength(2)
+      expect(within(row).getAllByRole('button', { name: 'Gán robot' })).toHaveLength(1)
     })
 
     it('keeps an empty persisted area visible and lets its first scan lock the existing key', async () => {
@@ -337,9 +337,9 @@ describe('ADR-0092 robot mapping on the web', () => {
     it('shows the filter chips "Tất cả phiên bản" (counting scans too) and "Chưa kiểm"', async () => {
       mapVersions = [mapA, mapScanUnchecked]
       renderAt('/technical/maps')
-      const figures = within(await screen.findByRole('combobox', { name: 'Tình trạng bản đồ' }))
-      expect(figures.getByRole('option', { name: 'Tất cả phiên bản: 2' })).toBeInTheDocument()
-      expect(figures.getByRole('option', { name: 'Chưa kiểm triển khai: 1' })).toBeInTheDocument()
+      const figures = within(await screen.findByRole('group', { name: 'Tình trạng bản đồ' }))
+      expect(screen.getByRole('button', { name: 'Có bản đồ: 2' })).toBeInTheDocument()
+      expect(figures.getByRole('button', { name: 'Chưa kiểm triển khai: 1' })).toBeInTheDocument()
     })
 
     it('checks duplicate area name/key before letting a new area branch into scanning', async () => {
