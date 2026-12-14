@@ -90,7 +90,6 @@ it('retries an earlier failed question in place with only its earlier context', 
   expect(sent[2].body.questionId).toBe(sent[0].body.questionId)
   expect(sent[2].body.recentTurns).toEqual([])
   expect(Array.from(view.container.querySelectorAll('.st-msg')).map(node => node.textContent)).toEqual([
-    expect.stringContaining('Chào bạn!'),
     'Câu một?',
     expect.stringContaining('Câu một đã trả lời.'),
     'Câu hai?',
@@ -168,8 +167,8 @@ it('maps backend errors to student-facing messages', () => {
   expect(describeAskError(new TypeError('Failed to fetch')).text).toMatch(/Kiểm tra mạng/)
 })
 
-it('opens with topic cards, then shows the greeting and suggestions not yet asked', async () => {
-  const sent = stubFetch(answer('Học phí tùy ngành.'))
+it('opens with topic cards, then lets the viewer reveal suggestions not yet asked', async () => {
+  const sent = stubFetch(answer('Học phí tùy ngành.'), answer('Robot dùng LiDAR.', 'q-2'))
   render(<LiveStudentAiAssistant tourId={tourId} poiName="AI Lab" />)
 
   const topics = screen.getByRole('group', { name: 'Chủ đề gợi ý' })
@@ -183,12 +182,20 @@ it('opens with topic cards, then shows the greeting and suggestions not yet aske
   expect(await screen.findByText('Học phí tùy ngành.')).toBeVisible()
   expect(sent[0].body.text).toBe('Học phí năm 2026 bao nhiêu?')
   expect(screen.queryByRole('group', { name: 'Chủ đề gợi ý' })).not.toBeInTheDocument()
-  expect(screen.getByText(/Chào bạn!/)).toBeVisible()
+  expect(screen.queryByText(/Chào bạn!/)).not.toBeInTheDocument()
+  const toggle = screen.getByRole('button', { name: 'Câu hỏi gợi ý' })
+  expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  fireEvent.click(toggle)
+  expect(toggle).toHaveAttribute('aria-expanded', 'true')
   const suggestions = within(screen.getByRole('group', { name: 'Câu hỏi gợi ý' })).getAllByRole('button')
   expect(suggestions.map(b => b.textContent)).toEqual([
     'AI Lab có gì đặc biệt?', 'Robot dùng cảm biến gì?', 'Chuyến tham quan kéo dài bao lâu?',
     'Điểm chuẩn năm 2026 là bao nhiêu?',
   ])
+  fireEvent.click(suggestions[1])
+  expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  expect(toggle).toHaveFocus()
+  expect(await screen.findByText('Robot dùng LiDAR.')).toBeVisible()
 })
 
 it('suggests 2026 admission questions in the waiting room', () => {

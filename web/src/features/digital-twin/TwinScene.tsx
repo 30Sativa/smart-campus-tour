@@ -19,7 +19,7 @@ import { CampusLighting } from './CampusLighting'
 import { FptLighting } from './FptLighting'
 import { FptDecor } from './FptDecor'
 import { BetaDecor } from './BetaDecor'
-import { MOUSE, PCFShadowMap, PerspectiveCamera, TOUCH, Vector3 } from 'three'
+import { MOUSE, PCFShadowMap, PerspectiveCamera, Spherical, TOUCH, Vector3 } from 'three'
 import { viewInsetShift, type TwinViewInset } from './view-inset'
 import type { TwinTool } from './TwinTools'
 import { SceneRuler } from './SceneRuler'
@@ -29,7 +29,7 @@ import type { ScenePoint, TwinTrail } from './trail'
 import type { StopTwinState } from '../tour-vote/vote'
 import { COUNTDOWN_MATERIAL, STOP_STATE_LOOK, VOTE_COLUMN_GEOMETRY, VOTE_COLUMN_MATERIAL, countdownArc, voteColumnHeight } from './stop-markers'
 import { StopButton } from './StopButton'
-import { focusDistance } from './focus-distance'
+import { FOCUS_DISTANCE, focusDistance } from './focus-distance'
 import { LeadPath, type TwinLead } from './LeadPath'
 
 export type TwinRobot = {
@@ -89,7 +89,7 @@ export type TwinRoute = {
    */
   legs?: TwinLeg[]
 }
-export type TwinFollow = { id: string; point: ScenePoint }
+export type TwinFollow = { id: string; point: ScenePoint; rear?: { paused: boolean } }
 export type TwinLeg = { from: MapPose; to: MapPose; kind: 'visited' | 'next' }
 
 export type TwinSceneProps = {
@@ -124,7 +124,7 @@ export type TwinSceneProps = {
   onPerf?: (sample: TwinPerfSample) => void
   /**
    * The robot the camera keeps in view: each move of its point pans the camera by the same amount, keeping the user's
-   * angle and zoom. Another `id` starts over from the new robot (the caller flies there with `focus`).
+   * angle and zoom. The Viewer can also follow from behind the robot's heading. Another `id` starts over.
    */
   follow?: TwinFollow | null
   /** Each robot's reported recent path. */
@@ -252,6 +252,46 @@ function FollowCamera({ follow }: { follow?: TwinFollow | null }) {
     controls.target.add(step)
     controls.update()
     pending.current.sub(step)
+    invalidate()
+  })
+  return null
+}
+
+/** Follows the same calibrated, interpolated body pose as the robot model. */
+function RearFollowCamera({ robot, focusId, paused }: { robot: TwinRobot; focusId?: number; paused: boolean }) {
+  const camera = useThree(state => state.camera)
+  const controls = useThree(state => state.controls) as unknown as { target: Vector3; update: () => void } | null
+  const invalidate = useThree(state => state.invalidate)
+  const offset = useRef(new Vector3())
+  const target = useRef(new Vector3())
+  const orbit = useRef(new Spherical())
+  const resetZoom = useRef(true)
+  useEffect(() => { resetZoom.current = true; invalidate() }, [focusId, invalidate])
+  useEffect(() => { if (!paused) invalidate() }, [paused, invalidate])
+
+  useFrame((_, delta) => {
+    if (!controls) return
+    if (paused) { resetZoom.current = false; return }
+
+    const { x, y, yaw = 0 } = robot.livePose?.() ?? robot.pose
+    const { position, rotation } = mapToScenePose({ x, y, yaw }, robot.transform)
+    target.current.set(position[0], (robot.groundY ?? 0) + 0.25 * (robot.scale ?? 1), position[2])
+    const angle = orbit.current.setFromVector3(offset.current.copy(camera.position).sub(controls.target))
+    // The model's nose is on local +X. Orbit azimuth is measured from +Z.
+    const difference = rotation - Math.PI / 2 - angle.theta
+    const turn = Math.atan2(Math.sin(difference), Math.cos(difference))
+    const tilt = Math.PI * 0.29 - angle.phi
+    const zoom = resetZoom.current ? FOCUS_DISTANCE - angle.radius : 0
+    if (Math.abs(zoom) < 0.01) resetZoom.current = false
+    if (target.current.distanceToSquared(controls.target) < 1e-6 && Math.abs(turn) < 0.001 && Math.abs(tilt) < 0.001 && Math.abs(zoom) < 0.01) return
+
+    const blend = 1 - Math.exp(-5 * delta)
+    controls.target.lerp(target.current, blend)
+    angle.theta += turn * blend
+    angle.phi += tilt * blend
+    angle.radius += zoom * blend
+    camera.position.copy(controls.target).add(offset.current.setFromSpherical(angle))
+    controls.update()
     invalidate()
   })
   return null
@@ -465,6 +505,7 @@ export function TwinScene({ robots, route, selectedStopId, overhead, showLabels,
   const lookY = fpt || beta ? 0.1 : 0.6
   const viewX = (overhead ? -0.01 : -14) * Math.cos(viewYaw)
   const viewZ = (overhead ? 0.01 : 14) * Math.sin(viewYaw)
+  const rearRobot = follow?.rear && robots.find(robot => robot.id === follow.id)
   return (
     <Canvas
       key={String(overhead)}
@@ -550,8 +591,9 @@ export function TwinScene({ robots, route, selectedStopId, overhead, showLabels,
       ) })}
       <OrbitControls makeDefault regress enabled={tool !== 'measure'} mouseButtons={{ LEFT: tool === 'pan' ? MOUSE.PAN : MOUSE.ROTATE, MIDDLE: MOUSE.DOLLY, RIGHT: MOUSE.PAN }} touches={{ ONE: tool === 'pan' ? TOUCH.PAN : TOUCH.ROTATE, TWO: TOUCH.DOLLY_PAN }} target={campusView ? [0, lookY, 0] : [0, 0, 0]} minDistance={(fpt || beta) ? 0.22 : campusView ? 1.5 : 6} maxDistance={campusView ? 80 : 32} maxPolarAngle={(fpt || beta) ? Math.PI / 2.04 : Math.PI / 2.1}
         onStart={onCameraInteraction ? () => onCameraInteraction(true) : undefined} onEnd={onCameraInteraction ? () => onCameraInteraction(false) : undefined} />
-      <FocusCamera focus={focus} overhead={overhead} />
-      <FollowCamera follow={follow} />
+      {rearRobot && follow?.rear
+        ? <RearFollowCamera robot={rearRobot} focusId={focus?.id} paused={follow.rear.paused} />
+        : <><FocusCamera focus={focus} overhead={overhead} /><FollowCamera follow={follow} /></>}
       {viewInset !== undefined && <ViewInset inset={viewInset} />}
       {projectPoint && <PointProjector project={projectPoint} />}
     </Canvas>

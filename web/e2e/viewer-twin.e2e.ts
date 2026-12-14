@@ -486,6 +486,40 @@ test('end screen on a phone: the journey above a half sheet with the result, lig
   expectOnlyOwnTour(api.requests)
 })
 
+test('desktop: AI chat keeps the composer visible and wraps suggested questions', async ({ page }) => {
+  await page.setViewportSize({ width: 1536, height: 800 })
+  await mockApi(page, null, viewerTwinHandlers)
+  await keepTwinOnSoftwareGl(page)
+  await page.goto(`/tour/${STUDENT_TOUR_ID}`)
+  await waitForScene(page)
+
+  await page.getByRole('tab', { name: 'Hỏi AI' }).click()
+  const thread = page.getByRole('log', { name: 'Cuộc trò chuyện với Trợ lý AI' })
+  const input = page.getByRole('textbox', { name: 'Câu hỏi cho Trợ lý AI' })
+  const send = page.getByRole('button', { name: 'Gửi câu hỏi' })
+  await input.fill('Robot dùng cảm biến gì?')
+  await send.click()
+  await expect(thread.getByText('Robot dùng cảm biến LiDAR')).toBeVisible()
+  await expect(input).toBeFocused()
+  await expect(send).toBeInViewport()
+  expect((await thread.boundingBox())?.height ?? 0).toBeGreaterThan(160)
+
+  await page.getByRole('button', { name: 'Câu hỏi gợi ý' }).click()
+  const suggestions = page.getByRole('group', { name: 'Câu hỏi gợi ý' })
+  expect(await suggestions.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
+  await expect(send).toBeInViewport()
+  await page.screenshot({ path: 'e2e-results/viewer-twin-ai-chat.png' })
+
+  await page.getByRole('button', { name: 'Câu hỏi gợi ý' }).click()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByRole('button', { name: 'Xem 3D', exact: true }).click()
+  await page.getByRole('tab', { name: 'Hỏi AI' }).click()
+  await expect(input).toBeInViewport()
+  await expect(send).toBeInViewport()
+  expect(await thread.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
+  await page.screenshot({ path: 'e2e-results/viewer-twin-ai-chat-phone.png' })
+})
+
 test('keyboard: the view controls and every stop are reachable without a mouse', async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 768 })
   await mockApi(page, null, viewerTwinHandlers)
@@ -503,8 +537,9 @@ test('keyboard: the view controls and every stop are reachable without a mouse',
   await expect(wide).toHaveAttribute('aria-pressed', 'true')
   await expect(follow).toHaveAttribute('aria-pressed', 'false')
   await page.keyboard.press('Tab')
+  await expect(twin.getByRole('button', { name: 'Từ trên cao' })).toBeFocused()
   await page.keyboard.press('Tab')
-  await expect(twin.getByRole('button', { name: 'Hiện vệt đường đi' })).toBeFocused()
+  await expect(twin.getByRole('button', { name: 'Tắt bản đồ 3D' })).toBeFocused()
 
   // The 3D stops are pointer targets; the list under the scene opens the same card.
   const stops = twin.getByRole('list', { name: 'Các điểm dừng trên bản đồ 3D' })

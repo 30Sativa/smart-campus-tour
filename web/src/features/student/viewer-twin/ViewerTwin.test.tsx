@@ -96,13 +96,20 @@ describe('ViewerTwin (ADR-0091)', () => {
     expect(scene?.countdown?.fraction).toBeGreaterThan(0.4)
   })
 
-  it('follows the robot while no ballot is open', async () => {
+  it('follows behind the robot and pauses the camera while the viewer drags', async () => {
     show({ ballot: null })
     await screen.findByTestId('scene')
     expect(scene?.follow?.id).toBe('tour-robot')
+    expect(scene?.follow?.rear).toEqual({ paused: false })
     expect(scene?.stopVotes).toBeNull()
+    expect(scene?.trails).toBeUndefined()
+    expect(screen.queryByRole('button', { name: 'Hiện vệt đường đi' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Theo robot' })).toHaveAttribute('aria-pressed', 'true')
     expect(scene?.overhead).toBe(false)
+    act(() => scene?.onCameraInteraction?.(true))
+    expect(scene?.follow?.rear).toEqual({ paused: true })
+    act(() => scene?.onCameraInteraction?.(false))
+    expect(scene?.follow?.rear).toEqual({ paused: false })
   })
 
   it('draws the robot way to the stop it drives to, brighter while it is followed (ADR-0091 update)', async () => {
@@ -150,6 +157,7 @@ describe('ViewerTwin (ADR-0091)', () => {
     // From above it still follows the robot.
     expect(scene?.overhead).toBe(true)
     expect(scene?.follow?.id).toBe('tour-robot')
+    expect(scene?.follow?.rear).toBeUndefined()
     expect(scene?.focus?.position).toEqual(scene?.follow?.point)
     fireEvent.click(within(views).getByRole('button', { name: 'Theo robot' }))
     expect(scene?.overhead).toBe(false)

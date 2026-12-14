@@ -3,6 +3,7 @@ import {
   AlertCircle,
   Bot,
   Check,
+  ChevronDown,
   Copy,
   Info,
   Lock,
@@ -43,6 +44,8 @@ export interface AiChatPanelProps {
   maxLength?: number
   /** Shown instead of the greeting message until the first question: topic cards that ask a question. */
   welcome?: AiWelcome
+  /** Uses a short composer and collapsible suggestions in the live Viewer. */
+  compact?: boolean
   /** A question written into the box for the viewer, not sent; a new `id` writes it again. */
   prefill?: AiPrefill | null
 }
@@ -61,6 +64,7 @@ export function AiChatPanel({
   shared = false,
   maxLength = 500,
   welcome,
+  compact = false,
   prefill,
 }: AiChatPanelProps) {
   const [inputText, setInputText] = useState('')
@@ -72,7 +76,9 @@ export function AiChatPanel({
   const [copiedId, setCopiedId] = useState<string | null>(null)
   const [isListening, setIsListening] = useState(false)
   const [speechError, setSpeechError] = useState<string | null>(null)
+  const [suggestionsOpen, setSuggestionsOpen] = useState(false)
   const messagesEndRef = useRef<HTMLDivElement>(null)
+  const suggestionsToggleRef = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
     const viewport = messagesEndRef.current?.parentElement
@@ -99,17 +105,19 @@ export function AiChatPanel({
 
   const started = messages.some(m => m.id !== 'welcome')
   const showWelcome = !started && !isTyping && welcome !== undefined
-  const shown = showWelcome ? messages.filter(m => m.id !== 'welcome') : messages
+  const shown = showWelcome || (compact && started) ? messages.filter(m => m.id !== 'welcome') : messages
   const asked = new Set(messages.filter(m => m.sender === 'student').map(m => m.text))
   const openSuggestions = suggestions.filter(s => !asked.has(s))
   const last = messages[messages.length - 1]
   // After an out-of-scope answer the suggestions sit under it, so they are not repeated below.
   const suggestUnderLast = !isTyping && last?.sender === 'ai' && last.outOfScope === true && openSuggestions.length > 0
+  const hasSuggestions = !showWelcome && !suggestUnderLast && openSuggestions.length > 0
 
   const handleSend = () => {
     if (!inputText.trim() || isTyping) return
     const text = inputText
     setInputText('')
+    setSuggestionsOpen(false)
     void askAi(text)
   }
 
@@ -147,7 +155,7 @@ export function AiChatPanel({
   }
 
   return (
-    <div className="st-ai">
+    <div className={compact ? 'st-ai st-ai--compact' : 'st-ai'}>
       <div className="st-ai__head">
         <span className="st-ai__logo" aria-hidden="true"><Bot size={18} /></span>
         <div className="st-ai__head-copy">
@@ -166,7 +174,7 @@ export function AiChatPanel({
         </div>
       </div>
 
-      <div className="st-ai__msgs" aria-live="polite">
+      <div className="st-ai__msgs" role="log" aria-label="Cuộc trò chuyện với Trợ lý AI" tabIndex={compact ? 0 : undefined}>
         {showWelcome && (
           <div className="st-ai__welcome">
             <span className="st-ai__welcome-icon" aria-hidden="true"><Bot size={22} /></span>
@@ -281,14 +289,24 @@ export function AiChatPanel({
         </div>
       )}
 
-      {!showWelcome && !suggestUnderLast && openSuggestions.length > 0 && (
-        <div className="st-ai__sugg" role="group" aria-label="Câu hỏi gợi ý">
-          <span aria-hidden="true">Gợi ý:</span>
-          {openSuggestions.map((s) => (
-            <button key={s} type="button" onClick={() => void askAi(s)} disabled={isTyping}>
-              {s}
-            </button>
-          ))}
+      {hasSuggestions && (
+        <div className="st-ai__suggestions">
+          {compact && <button ref={suggestionsToggleRef} type="button" className="st-ai__suggestions-toggle" aria-expanded={suggestionsOpen}
+            onClick={() => setSuggestionsOpen(value => !value)}>
+            Câu hỏi gợi ý <ChevronDown size={15} aria-hidden="true" />
+          </button>}
+          {(!compact || suggestionsOpen) && <div className="st-ai__sugg" role="group" aria-label="Câu hỏi gợi ý">
+            {!compact && <span aria-hidden="true">Gợi ý</span>}
+            {openSuggestions.map((s) => (
+              <button key={s} type="button" onClick={() => {
+                suggestionsToggleRef.current?.focus({ preventScroll: true })
+                setSuggestionsOpen(false)
+                void askAi(s)
+              }} disabled={isTyping}>
+                {s}
+              </button>
+            ))}
+          </div>}
         </div>
       )}
 
@@ -298,12 +316,13 @@ export function AiChatPanel({
         onSubmit={handleSend}
         answering={isTyping}
         maxLength={maxLength}
-        placeholder={isListening ? 'Đang lắng nghe giọng nói...' : 'Đặt câu hỏi cho Trợ lý AI...'}
+        placeholder={isListening ? 'Đang lắng nghe giọng nói...' : compact ? 'Nhập câu hỏi…' : 'Đặt câu hỏi cho Trợ lý AI...'}
         // Typing stays open while the assistant answers; AiPromptBox holds only the send arrow until it is done.
         disabled={isListening}
         label="Câu hỏi cho Trợ lý AI"
         voice={allowVoice ? { listening: isListening, onToggle: toggleSpeechRecognition } : undefined}
         focusKey={prefilled}
+        compact={compact}
       />
     </div>
   )
