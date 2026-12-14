@@ -245,6 +245,7 @@
 .st .st-tw__panel .st-e-tabs button { flex: 1; font-size: var(--st-font-xs); }
 .st .st-tw__panel .st-e-tabs button:not([aria-selected='true']):hover { background: var(--st-sunk); }
 .st .st-tw__panel .st-e-body { flex: 1; min-height: 0; }
+.st .st-tw__panel[data-tab='ai'] .st-e-body--ai:not([hidden]) { padding: 12px; overflow: hidden; }
 .st .st-tw__vote-jump { display: none; }
 @media (min-width: 600px) {
   .st .st-tw__panel[data-tab='stream'] { overflow-y: auto; scrollbar-width: thin; }
@@ -377,7 +378,7 @@
   .st .st-tw[data-cam='mini'] .st-tw__lens { grid-area: bar; z-index: 1; align-self: center; justify-self: start; width: 88px; margin-left: 12px; border: 0; border-radius: 6px; box-shadow: none; }
   .st .st-tw[data-cam='mini'] .st-tw__lens :is(.st-video__top, .st-video__bottom, .st-video__overlay, .st-video__notice) { display: none; }
   /* The open tab scrolls in one place only: the messages. The field stays at the foot of the column. */
-  .st .st-tw[data-layout='console'] .st-tw__panel:is([data-tab='ai'], [data-tab='talk']) .st-e-body { display: flex; flex-direction: column; overflow: hidden; }
+  .st .st-tw[data-layout='console'] .st-tw__panel[data-tab='talk'] .st-e-body--talk:not([hidden]) { overflow: hidden; }
   .st .st-tw[data-layout='console'] .st-tw__panel:is([data-tab='ai'], [data-tab='talk']) .st-ai__msgs { min-height: 0; }
   /* The greeting is short in the column: no badge, the topics as one row of chips (the question stays the chip's name). */
   .st .st-tw[data-layout='console'] .st-ai__welcome { gap: 4px; padding: 4px 0; }
@@ -389,8 +390,6 @@
      messages keep the height. */
   .st .st-tw[data-layout='console'] .st-tw__panel .st-e-tabs { --tab-h: 40px; }
   .st .st-tw[data-layout='console'] .st-tw__panel .st-e-tabs button { flex-direction: row; gap: 6px; padding: 0 4px; text-align: left; }
-  .st .st-tw[data-layout='console'] .st-tw__panel .st-ai__head { gap: 10px; padding-bottom: 10px; }
-  .st .st-tw[data-layout='console'] .st-tw__panel .st-ai__logo { width: 32px; height: 32px; }
 }
 @keyframes st-tw-toast {
   0% { opacity: 0; transform: translateY(8px); }

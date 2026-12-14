@@ -75,6 +75,7 @@ function ChatView({ shared = false, poiName, chat, waiting = false, prefill }: P
       shared={shared}
       maxLength={MAX_QUESTION_LENGTH}
       prefill={prefill}
+      compact={!waiting}
     />
   )
 }
