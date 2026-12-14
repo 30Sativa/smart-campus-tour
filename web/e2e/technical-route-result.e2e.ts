@@ -3,6 +3,7 @@ import { capturePage } from './support/capture'
 import { at, mockApi, ok, paged, type Handler } from './support/mock-api'
 import { technicalHandlers } from './fixtures/technical'
 import { route as baseRoute } from './fixtures/staff'
+import type { RouteRobotTestLegView, RouteRobotTestRunView } from '../src/features/technical/api/technical'
 
 /** The robot route test of a revision (schema v1.34): nothing to start on a PASS revision, nothing driven yet. */
 const robotRuns = (revisionId: string, extra: Record<string, unknown> = {}) => ({
@@ -59,7 +60,7 @@ test('technical: a route result fits one screen and picks a run from its history
 })
 
 // The list says what each route needs and who ran it last; a waiting route opens in the page, where the robot run shows each leg.
-test('technical: the route list reads at a glance and a robot run shows each leg', async ({ page }) => {
+test('technical: opens a route, starts a robot run and shows the measured result', async ({ page }) => {
   const waiting = { ...route, routeId: 'route-w', revisionId: 'rev-w', name: 'Khuôn viên phía Đông', verificationStatus: 'LEGS_INCOMPLETE', effectiveTestRunId: null,
     testRuns: [{ ...runs[0], id: 'run-w', routeRevisionId: 'rev-w', checkedAt: at(-90), checkedByName: 'Lê Hoàng Kỹ' }],
     legCoverage: { requiredCount: 7, coveredCount: 5, missingLegs: [
@@ -70,9 +71,9 @@ test('technical: the route list reads at a glance and a robot run shows each leg
   const failed = { ...baseRoute, routeId: 'route-f', revisionId: 'rev-f', name: 'Khu thể thao', verificationStatus: 'FAIL', effectiveTestRunId: 'run-f',
     testRuns: [{ ...runs[1], id: 'run-f', routeRevisionId: 'rev-f', checkedByName: 'Trần Minh' }] }
   // The robot left from where it stood, reached S, Sảnh chính and Thư viện, and is driving to Khu thực hành.
-  const leg = (legIndex: number, fromNode: string, toNode: string, fromName: string, toName: string, status: string, distanceErrorM: number | null, isApproach = false) =>
+  const leg = (legIndex: number, fromNode: string, toNode: string, fromName: string, toName: string, status: RouteRobotTestLegView['status'], distanceErrorM: number | null, isApproach = false): RouteRobotTestLegView =>
     ({ legIndex, fromNode, toNode, fromName, toName, isApproach, status, distanceErrorM, startedAt: at(-10 + legIndex), finishedAt: status === 'Arrived' ? at(-9 + legIndex) : null })
-  const running = {
+  const running: RouteRobotTestRunView = {
     id: 'run-e2e', routeRevisionId: 'rev-w', mapVersionId: route.mapVersionId, robotId: 'robot-1', robotCode: 'AMR-01', robotDisplayName: 'Robot số 1',
     startedByUserId: 'e2e-technical', startedByName: 'Đỗ Kỹ Thuật', startedAt: at(-10), status: 'Running', currentLegIndex: 3, legCount: 5,
     failureCode: null, failureMessage: null, finishedAt: null, passedRouteTestRunId: null,
@@ -84,12 +85,24 @@ test('technical: the route list reads at a glance and a robot run shows each leg
       leg(4, 'poi-r3', 'S', 'Khu thực hành', 'Điểm xuất phát', 'Pending', null),
     ],
   }
+  const finished: RouteRobotTestRunView = {
+    ...running, status: 'Passed', currentLegIndex: 4, finishedAt: at(0), passedRouteTestRunId: 'run-w-result',
+    legs: running.legs.map(leg => ({ ...leg, status: 'Arrived', distanceErrorM: leg.distanceErrorM ?? 0.24, finishedAt: leg.finishedAt ?? at(0) })),
+  }
+  let activeRun: RouteRobotTestRunView | null = null
   await mockApi(page, 'TechnicalStaff', [
     { path: '/api/technical/route-verifications/queue', reply: { json: ok([waiting, fresh]) } },
     { path: /^\/api\/technical\/route-verifications\/participants/, reply: { json: ok([{ userId: baseRoute.testRuns[0].participatingStaffUserId, fullName: 'Lan Staff', username: 'lan' }]) } },
     { path: /^\/api\/routes\?/, reply: { json: paged([route, failed]) } },
-    { path: '/api/routes/route-w/revisions', reply: { json: ok(waiting) } },
-    { path: '/api/technical/route-test-runs/run-e2e', reply: { json: ok(running) } },
+    { path: '/api/routes/route-w/revisions', reply: () => ({ json: ok(activeRun?.status === 'Passed' ? {
+      ...waiting, verificationStatus: 'PASS', effectiveTestRunId: 'run-w-result',
+      testRuns: [{ ...runs[0], id: 'run-w-result', routeRevisionId: 'rev-w', checkedAt: finished.finishedAt, verificationMethod: 'ROBOT_RUN' }, ...waiting.testRuns],
+    } : waiting) }) },
+    { method: 'POST', path: '/api/technical/route-revisions/rev-w/test-runs', reply: () => {
+      activeRun = running
+      return { json: ok(activeRun) }
+    } },
+    { path: '/api/technical/route-test-runs/run-e2e', reply: () => ({ json: ok(activeRun) }) },
     // Where the robot says it is: between Thư viện and Khu thực hành, the stop it is driving to.
     { path: /^\/api\/technical\/robots\/[^/]+\/diagnostics$/, reply: { json: ok({
       robotCode: 'AMR-01', displayName: 'Robot số 1', connectionStatus: 'CONNECTED', assignedMapKey: 'campus-hcm', assignedFrameId: 'map',
@@ -102,8 +115,8 @@ test('technical: the route list reads at a glance and a robot run shows each leg
       plannedPath: { capturedAt: at(0), points: [{ x: 10.5, y: 3.2 }, { x: 12.2, y: 3.4 }, { x: 13.4, y: 2.6 }, { x: 14, y: 2 }] },
       plannedPathAgeSeconds: 0.6, plannedPathFresh: true,
     }) } },
-    ...robotTestHandlers(revisionId => revisionId === 'rev-w'
-      ? robotRuns(revisionId, { canStart: false, blockerCode: 'ROBOT_BUSY', blockerMessage: null, runs: [running] })
+    ...robotTestHandlers(revisionId => revisionId === 'rev-w' && activeRun
+      ? robotRuns(revisionId, { canStart: false, blockerCode: activeRun.status === 'Passed' ? 'ROUTE_ALREADY_PASSED' : 'ROBOT_BUSY', runs: [activeRun] })
       : robotRuns(revisionId, { canStart: true, blockerCode: null })),
     ...technicalHandlers(),
   ])
@@ -118,7 +131,15 @@ test('technical: the route list reads at a glance and a robot run shows each leg
 
   await list.getByRole('button', { name: 'Chạy thử Khuôn viên phía Đông' }).click()
   const robot = page.getByRole('region', { name: 'Chạy thử bằng robot' })
+  const preparation = robot.getByRole('region', { name: 'Chuẩn bị chạy thử' })
+  await expect(preparation.getByText('Robot số 1 (AMR-01)')).toBeVisible()
+  await expect(preparation.getByRole('button', { name: 'Chạy thử tuyến' })).toBeEnabled()
+  await capturePage(page, 'technical', 'route-test-ready', { title: 'Chạy thử tuyến', technical: true })
+  await preparation.getByRole('button', { name: 'Chạy thử tuyến' }).click()
+
   await expect(robot.getByText('Chặng 3/4 · đang đi Thư viện → Khu thực hành')).toBeVisible()
+  await page.getByRole('button', { name: 'Đóng thông báo' }).click()
+  await expect(robot.getByRole('progressbar', { name: 'Số chặng đạt' })).toHaveAttribute('aria-valuenow', '2')
   const points = robot.getByRole('list', { name: 'Các điểm của lần chạy' }).getByRole('listitem')
   await expect(points).toHaveText([
     'SVị trí hiện tại về điểm xuất phátĐã tới · lệch 0,41 m',
@@ -139,4 +160,13 @@ test('technical: the route list reads at a glance and a robot run shows each leg
   await expect(mapView.getByText(/vẽ thẳng/)).toHaveCount(0)
   await robot.scrollIntoViewIfNeeded()
   await capturePage(page, 'technical', 'route-test-running', { title: 'Chạy thử tuyến', technical: true })
+
+  activeRun = finished
+  await expect(robot.getByRole('heading', { name: 'Kết quả lần chạy' })).toBeVisible()
+  await expect(robot.getByRole('button', { name: 'Hủy' })).toHaveCount(0)
+  const result = robot.getByRole('region', { name: 'Lần chạy', exact: true })
+  await expect(result.getByText('4/4', { exact: true })).toBeVisible()
+  await expect(result.getByText('0,28 m', { exact: true })).toBeVisible()
+  await expect(page.getByText('Tuyến đã chạy thử đạt')).toBeVisible()
+  await capturePage(page, 'technical', 'route-test-finished', { title: 'Chạy thử tuyến', technical: true })
 })
