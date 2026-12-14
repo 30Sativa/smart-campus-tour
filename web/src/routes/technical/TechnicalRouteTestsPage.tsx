@@ -58,14 +58,14 @@ function RouteFilterTile({ label, value, hint, icon: Icon, tint, pressed, dot, o
 }) {
   return (
     <button type="button" aria-label={`${label}: ${value}`} aria-pressed={pressed} onClick={onClick}
-      className={`min-w-0 rounded-2xl border p-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700 sm:p-4 ${pressed ? 'border-[#518aab] bg-[#f2f9fd] ring-1 ring-inset ring-[#518aab]' : 'border-[#dbe5ee] bg-white hover:border-[#83b0cb] hover:bg-[#f8fbfd]'}`}>
-      <span className="flex items-center justify-between gap-1.5">
-        <span className={`grid size-7 shrink-0 place-items-center rounded-lg sm:size-9 ${tint}`}><Icon size={17} aria-hidden="true" /></span>
-        {dot && <span data-testid="stat-dot" aria-hidden="true" className="size-2 shrink-0 rounded-full bg-[#d14343]" />}
+      className={`relative grid min-w-0 grid-cols-[auto_minmax(0,1fr)] content-center items-center gap-x-2 gap-y-1 rounded-xl border px-2.5 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700 sm:gap-x-3 sm:gap-y-0.5 sm:px-3.5 sm:py-2.5 ${pressed ? 'border-[#518aab] bg-[#f2f9fd] ring-1 ring-inset ring-[#518aab]' : 'border-[#dbe5ee] bg-white hover:border-[#83b0cb] hover:bg-[#f8fbfd]'}`}>
+      <span className={`grid size-6 place-items-center rounded-md sm:row-span-2 sm:size-8 sm:rounded-lg ${tint}`}><Icon size={15} aria-hidden="true" /></span>
+      <span className={`contents sm:flex sm:min-w-0 sm:flex-wrap sm:items-baseline sm:gap-x-2 ${dot ? 'sm:pr-4' : ''}`}>
+        <span className={`text-lg leading-none font-bold tabular-nums text-[#122a40] sm:text-[22px] ${dot ? 'max-sm:pr-2' : ''}`}>{value}</span>
+        <span className="col-span-2 text-xs leading-tight font-semibold text-[#233c54] sm:text-sm">{label}</span>
       </span>
-      <span className="mt-2 block text-xl leading-none font-bold tabular-nums text-[#122a40] sm:text-[28px]">{value}</span>
-      <span className="mt-1 block text-xs font-semibold text-[#233c54] sm:text-sm">{label}</span>
-      {hint && <span className="mt-1 hidden truncate text-xs text-[#516477] sm:block" title={hint}>{hint}</span>}
+      {dot && <span data-testid="stat-dot" aria-hidden="true" className="absolute top-2 right-2 size-1.5 rounded-full bg-[#d14343] sm:top-3 sm:right-3 sm:size-2" />}
+      {hint && <span className="hidden truncate text-xs text-[#516477] sm:col-start-2 sm:block" title={hint}>{hint}</span>}
     </button>
   )
 }
