@@ -13,9 +13,9 @@ function ModalWithConfirm() {
     <>
       <button type="button" onClick={() => setOpen(true)}>Mở</button>
       <Modal open={open} title="Hộp thoại" onClose={() => setOpen(false)} footer={<button type="button" onClick={() => setAsking(true)}>Hỏi lại</button>}>
-        <button type="button">Giữa</button>
+        <button type="button" onClick={() => setAsking(true)}>Hỏi trong nội dung</button>
+        {asking && <ConfirmationDialog open title="Chắc chưa?" description="Mô tả" confirmLabel="Đồng ý" withReason={false} onConfirm={() => setAsking(false)} onCancel={() => setAsking(false)} />}
       </Modal>
-      {asking && <ConfirmationDialog open title="Chắc chưa?" description="Mô tả" confirmLabel="Đồng ý" withReason={false} onConfirm={() => setAsking(false)} onCancel={() => setAsking(false)} />}
     </>
   )
 }
@@ -43,15 +43,21 @@ describe('useOverlay', () => {
     expect(document.activeElement).toBe(opener)
   })
 
-  it('lets only the top overlay answer Escape, and keeps the scroll locked until the last one closes', () => {
+  it('places a nested confirmation outside the modal and restores focus without closing the modal', () => {
     render(<ModalWithConfirm />)
     fireEvent.click(screen.getByRole('button', { name: 'Mở' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Hỏi lại' }))
-    expect(screen.getByRole('dialog', { name: 'Chắc chưa?' })).toBeInTheDocument()
+    const modal = screen.getByRole('dialog', { name: 'Hộp thoại' })
+    const opener = screen.getByRole('button', { name: 'Hỏi trong nội dung' })
+    opener.focus()
+    fireEvent.click(opener)
+    const confirmation = screen.getByRole('dialog', { name: 'Chắc chưa?' })
+    expect(modal).not.toContainElement(confirmation)
+    expect(confirmation).toHaveFocus()
 
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(screen.queryByRole('dialog', { name: 'Chắc chưa?' })).not.toBeInTheDocument()
-    expect(screen.getByRole('dialog', { name: 'Hộp thoại' })).toBeInTheDocument()
+    expect(modal).toBeInTheDocument()
+    expect(opener).toHaveFocus()
     expect(document.body.style.overflow).toBe('hidden')
 
     fireEvent.keyDown(window, { key: 'Escape' })
