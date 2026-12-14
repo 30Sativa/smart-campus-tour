@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { ArrowUpRight, Map as MapIcon } from 'lucide-react'
 import type { TwinRoomStage } from '../components/TwinRoomLayout'
 import type { PoiDetail } from '../student-types'
 import { useFpsGuard, useTwinCapability } from './device-capability'
@@ -46,14 +47,24 @@ export function useTourRouteTwin({ tourId, pois, mapKey, scanMap = null, model =
   const stops = kind === 'journey' ? journeyStops(pois) : placedPois(pois)
   const title = kind === 'journey' ? 'Hành trình của bạn' : 'Xem trước tuyến'
   if (stops.length === 0) return { card: null }
-  const flat = scanMap ? <RouteScanMap tourId={tourId} scanMap={scanMap} stops={stops} title={title} /> : null
+  const flat = scanMap ? <RouteScanMap tourId={tourId} scanMap={scanMap} stops={stops} title={title} showTitle={kind === 'journey'} /> : null
   if (capability === 'none' || !twinAvailable(mapKey, model)) return { card: flat }
   if (tooSlow) return { card: <><p className="st-vt__notice st-vt-slow" role="status">{ROUTE_TWIN_TOO_SLOW_TEXT}</p>{flat}</> }
   const twin = {
     tourId, pois, mapKey, model, ballot: null, locked: [], shared: false, preview: true,
     journey: kind === 'journey' ? stops : undefined, title,
   }
-  if (openKind !== kind) return { card: <ViewerTwin {...twin} collapsed onToggle={() => setOpenKind(kind)} /> }
+  if (openKind !== kind) {
+    const open = () => setOpenKind(kind)
+    return { card: kind === 'journey'
+      ? <section className="st-end__journey-card" aria-label={title}>
+        <span className="st-end__journey-icon" aria-hidden="true"><MapIcon size={25} /></span>
+        <h3>{title}</h3>
+        <p>Xem lại các điểm đã ghé trên bản đồ 3D.</p>
+        <button type="button" className="st-btn" aria-expanded={false} onClick={open}>Mở bản đồ 3D<ArrowUpRight size={17} aria-hidden="true" /></button>
+      </section>
+      : <ViewerTwin {...twin} collapsed onToggle={open} /> }
+  }
   return {
     card: null,
     stage: inset => <ViewerTwin {...twin} variant="stage" collapsed={false} onToggle={() => setOpenKind(null)}

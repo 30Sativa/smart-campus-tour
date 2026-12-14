@@ -415,6 +415,22 @@ test('waiting room on a phone: the opened preview fills the screen above a sheet
   expectOnlyOwnTour(api.requests)
 })
 
+test('end screen: recap and journey action fit on desktop and mobile', async ({ page }) => {
+  await mockApi(page, null, viewerTwinEndedHandlers)
+  await keepTwinOnSoftwareGl(page)
+  for (const width of [1366, 390]) {
+    await page.setViewportSize({ width, height: 844 })
+    await page.goto(`/tour/${STUDENT_TOUR_ID}`)
+    await expect(page.getByRole('heading', { name: 'Hoàn thành chuyến tham quan!' })).toBeVisible()
+    await expect(page.getByRole('region', { name: 'Điểm dừng trong tour' }).getByRole('listitem')).toHaveCount(3)
+    await expect(page.getByRole('button', { name: 'Mở bản đồ 3D' })).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+    await page.screenshot({ path: `e2e-results/student-tour-end-${width}.png`, fullPage: true, animations: 'disabled' })
+  }
+  await toDark(page)
+  await page.screenshot({ path: 'e2e-results/student-tour-end-390-dark.png', fullPage: true, animations: 'disabled' })
+})
+
 test('end screen: "Hành trình của bạn" fills the window and replays the stops the Tour went through', async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 768 })
   const api = await mockApi(page, null, viewerTwinEndedHandlers)

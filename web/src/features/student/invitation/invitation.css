@@ -126,7 +126,6 @@
 .st .st-vm__open:focus-visible { outline: 2px solid var(--st-focus); outline-offset: 2px; }
 /* ADR-0091 around the Tour: the route preview in the waiting room and the journey on the end screen span their column. */
 .st .st-e-main > .st-vt { margin-top: 16px; }
-.st .st-x-end > .st-vt { align-self: stretch; }
 .st .st-vm__open, .st .st-vt__replay { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; border: 1px solid var(--st-primary); border-radius: var(--st-radius); background: var(--st-paper); color: var(--st-primary); font-size: var(--st-font-sm); font-weight: 600; cursor: pointer; }
 .st .st-vt__replay:hover { background: var(--st-selected); }
 .st .st-vt__replay:focus-visible { outline: 2px solid var(--st-focus); outline-offset: 2px; }
@@ -403,17 +402,11 @@
    welcome heads the "Chuẩn bị" tab; the end screen's card floats on the left, where its text starts. */
 .st .st-tw--room { --over-feed: var(--gap); }
 .st .st-vt-slow { margin-top: 16px; border-radius: var(--st-radius); }
-.st .st-x-end > .st-vt-slow { align-self: stretch; }
 .st .st-tw__lens .st-x-poster { height: 100%; aspect-ratio: auto; }
 .st .st-tw__lens .st-x-poster__in { gap: 4px; padding: 8px 12px; }
 .st .st-tw__lens .st-x-ring__c b { font-size: clamp(28px, 3vw, 40px); }
 .st .st-tw__lens .st-x-poster__in > p { font-size: var(--st-font-xs); }
 .st .st-tw__body { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; gap: 16px; padding: 24px; }
-.st .st-tw__body .st-x-display { font-size: var(--st-font-xl); }
-.st .st-tw__body .st-x-lead { font-size: var(--st-font-sm); line-height: 1.7; }
-.st .st-tw__body .st-x-stats { padding-block: 12px; }
-.st .st-tw__body .st-x-recap { padding: 4px 16px; box-shadow: none; }
-.st .st-tw__body .st-x-recap li { min-height: 52px; padding-block: 8px; }
 .st .st-tw__body .st-btn { align-self: stretch; justify-content: center; }
 @media (min-width: 600px) {
   /* "Chuẩn bị" scrolls as one with the welcome above it, as "Thuyết minh" does on the live page. */
