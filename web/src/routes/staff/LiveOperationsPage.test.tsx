@@ -313,12 +313,13 @@ describe('live console layout', () => {
     expect(screen.getByRole('tab', { name: 'Bản đồ (cảnh báo: robot chưa định vị)' })).toBeInTheDocument()
   })
 
-  it('shows no head control or camera on a Tour that has ended', async () => {
+  it('shows no head control, camera or emergency-stop reminder on a completed Tour', async () => {
     tour = { ...running(), tour: summary('tour-1', 'COMPLETED'), endedAt: '2026-11-04T02:50:00Z' }
     renderAt('/staff/live/tour-1')
     expect(await screen.findByRole('region', { name: 'Tuyến của Tour' })).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Đầu camera' })).not.toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Camera' })).not.toBeInTheDocument()
+    expect(screen.queryByText(/Trang web không phải nút dừng khẩn cấp/)).not.toBeInTheDocument()
     expect(sent.filter(item => item.path.endsWith('/camera-lease'))).toHaveLength(0)
   })
 
