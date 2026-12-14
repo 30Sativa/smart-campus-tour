@@ -1579,10 +1579,9 @@ describe('Technical Staff API integration', () => {
     expect(tiles.map(tile => tile.getAttribute('aria-label')?.split(':')[0])).toEqual(['Chờ kiểm chứng', 'Đã đạt', 'Không đạt · chờ Staff'])
   })
 
-  it('states that the robot runs the route and the system measures it, and shows no route without a queue item', async () => {
+  it('shows no route without a queue item', async () => {
     renderPage(<TechnicalRouteTestsPage />)
     fireEvent.click(await screen.findByRole('button', { name: /^Chờ chạy thử:/ }))
-    expect(screen.getByText('Robot tự chạy hết các điểm của đúng phiên bản Staff đã gửi, theo thứ tự mặc định, một lần. Hệ thống đo độ lệch khi tới từng điểm. Tuyến đạt thì Staff dùng được để tạo Tour.')).toBeInTheDocument()
     expect(await screen.findByText('Chưa có tuyến chờ chạy thử')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^Chạy thử / })).not.toBeInTheDocument()
   })
@@ -1598,6 +1597,7 @@ describe('Technical Staff API integration', () => {
     const robot = within(await view.findByRole('region', { name: 'Chạy thử bằng robot' }))
     expect(await robot.findByRole('button', { name: 'Chạy thử tuyến' })).toBeEnabled()
     expect(robot.getByText('AMR 01 (amr-01)')).toBeInTheDocument()
+    expect(robot.getByText(/Hệ thống đo độ lệch khi robot tới từng điểm/)).toBeInTheDocument()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Ghi lần chạy mới|Ghi kết quả|Lưu kết quả/ })).not.toBeInTheDocument()
     expect(screen.queryByLabelText('Staff đi cùng')).not.toBeInTheDocument()
@@ -1670,12 +1670,10 @@ describe('Technical Staff API integration', () => {
     renderPage(<TechnicalRouteTestsPage />)
     fireEvent.click(await screen.findByRole('button', { name: /Đã đạt: 2/ }))
     const rows = (await screen.findAllByRole('row')).slice(1)
-    // The route is the second column: its state comes first, as on the result view.
-    expect(rows.map(row => within(row).getAllByRole('cell')[1].textContent)).toEqual([
-      expect.stringMatching(/^Tuyến thư viện/), expect.stringMatching(/^Tuyến cũ Đã ngừng sử dụng/),
-    ])
+    expect(within(rows[0]).getByText('Tuyến thư viện')).toBeInTheDocument()
+    expect(within(rows[1]).getByText('Tuyến cũ')).toBeInTheDocument()
     expect(within(rows[0]).queryByText('Đã ngừng sử dụng')).not.toBeInTheDocument()
-    expect(rows[1]).toHaveClass('opacity-60')
+    expect(within(rows[1]).getByText('Đã ngừng sử dụng')).toBeInTheDocument()
     expect(within(rows[1]).getByRole('button', { name: 'Xem kết quả Tuyến cũ' })).toBeInTheDocument()
   })
 

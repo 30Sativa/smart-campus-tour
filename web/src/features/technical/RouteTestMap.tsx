@@ -17,7 +17,8 @@ const MISSED = '#b23e31'
 
 export type MapRoute = Pick<VersionedRoute, 'mapVersionId' | 'mapKey' | 'startX' | 'startY' | 'stops'>
 
-const frame = 'grid h-64 place-items-center rounded-xl bg-[#f8fafc] p-4 text-center text-[13px] text-muted'
+const mapHeight = 'h-64 sm:h-[340px] xl:h-[400px]'
+const frame = `${mapHeight} grid place-items-center rounded-xl bg-[#f2f7fa] p-4 text-center text-[13px] text-muted`
 
 /** The point a leg node stands at: `S` is the revision's start pose, anything else a stop's POI revision. */
 function nodePoint(route: MapRoute, node: string): RosPoint | null {
@@ -128,7 +129,7 @@ export function RouteTestMap({ route, run, robotCode, running }: {
     }
 
     body = <div className="relative">
-      <ZoomableMap key={map.imageUrl} map={map} fitted={fitted} reveal={robotAt ?? undefined} className="h-64 sm:h-72" role="img"
+      <ZoomableMap key={map.imageUrl} map={map} fitted={fitted} reveal={robotAt ?? undefined} className={mapHeight} role="img"
         label="Bản đồ tuyến: điểm dừng, vị trí robot và chặng robot đang đi. Cuộn chuột để phóng to, kéo để di chuyển.">{draw}</ZoomableMap>
       {/* Which robot the drawing is of. The leg it is on is the run block's line beside the map, so it is not repeated here. */}
       {robotCode && <span className="pointer-events-none absolute top-2 left-2 inline-flex items-center gap-1.5 rounded-full border border-[#e2e8f0] bg-white/95 px-2.5 py-1 text-xs font-medium text-[#334155] shadow-xs">
