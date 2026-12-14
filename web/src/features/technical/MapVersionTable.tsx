@@ -399,7 +399,7 @@ function OlderVersions({ areaName, versions, label, onOpen }: { areaName: string
 /**
  * One area on one row: who it is and which version (left), where that version stands (`areaStage`, said once), the one
  * next step, and "..." for everything else (detail, download, rescan, upload, stop using). Older versions fold under
- * the name. With a filter on, the row shows the newest version the filter counts.
+ * the name. Filters describe the latest version, while older versions stay available as history.
  */
 function MapAreaRow({ area, areaInfo, shown, title, label, filtered, active, robotsByCode, onOpen, onRescan, onUpload, onAssignMap, onDeployCheck, onViewRobot, onRetireArea, onDeleteArea }: {
   area: AreaRow
@@ -417,6 +417,8 @@ function MapAreaRow({ area, areaInfo, shown, title, label, filtered, active, rob
   const primary = shown[0]
   const { map } = primary
   const stage = areaStage(primary, area, robotsByCode)
+  const check = mapCheckStatus(primary)
+  const assignedToShown = assignedRobotOf(primary)
   const download = useMapPackageDownload()
   const areaOption = { areaKey: map.areaKey, displayName: map.areaName }
   const assigned = areaAssignedRobot(area.versions)
@@ -429,7 +431,7 @@ function MapAreaRow({ area, areaInfo, shown, title, label, filtered, active, rob
   const robotPageUrl = assigned ? `/technical/robots?robot=${encodeURIComponent(assigned.robot.robotCode)}` : '/technical/robots'
   return (
     <li aria-label={`${map.areaName} ${map.areaKey}`} aria-current={active ? 'true' : undefined}
-      className={`grid grid-cols-[minmax(0,1fr)_32px] items-start gap-x-5 gap-y-2 px-[18px] py-3.5 transition-colors duration-150 hover:bg-[#fafcfe] motion-reduce:transition-none md:grid-cols-[minmax(0,1fr)_200px_32px] lg:grid-cols-[minmax(0,1fr)_230px_190px_32px] ${active ? 'bg-[#f5f9fc] shadow-[inset_3px_0_0_#2d719e]' : ''}`}>
+      className={`grid grid-cols-[minmax(0,1fr)_32px] items-start gap-x-4 gap-y-3 px-[18px] py-3.5 transition-colors duration-150 hover:bg-[#fafcfe] motion-reduce:transition-none xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_170px_32px] ${active ? 'bg-[#f5f9fc] shadow-[inset_3px_0_0_#2d719e]' : ''}`}>
       <div className="min-w-0">
         <button type="button" aria-label={`Xem chi tiết ${label(map)}`} onClick={() => onOpen(primary)}
           className="-ml-1 max-w-full truncate rounded-md px-1 text-left text-sm font-bold text-[#0f172a] underline-offset-2 transition-colors duration-150 hover:text-[#285c7d] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9] motion-reduce:transition-none">
@@ -441,15 +443,21 @@ function MapAreaRow({ area, areaInfo, shown, title, label, filtered, active, rob
         </p>
         {shown.length > 1 && <OlderVersions areaName={map.areaName} versions={shown.slice(1)} label={label} onOpen={onOpen} />}
       </div>
-      <div className="col-start-1 row-start-2 flex min-w-0 flex-col items-start gap-1 md:col-start-2 md:row-start-1">
-        <ToneBadge tone={stage.tone}>{stage.label}</ToneBadge>
-        {stage.hint && <span className="text-xs text-[#5b6b7f]">{stage.hint}</span>}
+      <div className="col-start-1 row-start-2 flex min-w-0 flex-col items-start gap-1 xl:col-start-2 xl:row-start-1">
+        <span className="text-xs text-[#5b6b7f] xl:hidden">Bản đồ</span>
+        <ToneBadge tone={check.tone}>{check.checked ? 'Đã kiểm tra' : check.label}</ToneBadge>
+        <span className="text-xs text-[#5b6b7f]">{primary.canUseForPoiPreparation ? 'Dùng được để soạn POI' : primary.preparationBlockReason ?? 'Chưa dùng cho POI'}</span>
+      </div>
+      <div className="col-start-1 row-start-3 flex min-w-0 flex-col items-start gap-1 xl:col-start-3 xl:row-start-1">
+        <span className="text-xs text-[#5b6b7f] xl:hidden">Robot</span>
+        <span className="text-[13px] font-semibold text-[#334155]">{assignedToShown ? `Đang gán: ${assignedToShown.robotCode}` : 'Chưa gán robot'}</span>
+        {assignedToShown && <span className="text-xs text-[#5b6b7f]">{primary.runningRobot ? primary.runningRobot.readiness.state === 'READY' && !stage.offlineWarning ? 'Sẵn sàng tại khu vực' : primary.runningRobot.readiness.reason ?? 'Chưa sẵn sàng' : stage.label}</span>}
+        {stage.hint && stage.hint !== `Đang gán: ${assignedToShown?.robotCode}` && <span className="text-xs text-[#5b6b7f]">{stage.hint}</span>}
         {stage.offlineWarning && <span role="status" className="inline-flex items-center rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800">{stage.offlineWarning}</span>}
-        <span className="lg:hidden">{next && <NextAction next={next} onUpload={() => onUpload(areaOption)} onAssignMap={onAssignMap} onDeployCheck={onDeployCheck} onViewRobot={onViewRobot} />}</span>
         {download.error && <span role="alert" className="text-xs text-[#b23e31]">{download.error}</span>}
       </div>
-      <div className="hidden lg:block">{next && <NextAction next={next} onUpload={() => onUpload(areaOption)} onAssignMap={onAssignMap} onDeployCheck={onDeployCheck} onViewRobot={onViewRobot} />}</div>
-      <div className="col-start-2 row-start-1 md:col-start-3 lg:col-start-4">
+      <div className="col-start-1 row-start-4 xl:col-start-4 xl:row-start-1">{next && <NextAction next={next} onUpload={() => onUpload(areaOption)} onAssignMap={onAssignMap} onDeployCheck={onDeployCheck} onViewRobot={onViewRobot} />}</div>
+      <div className="col-start-2 row-start-1 xl:col-start-5">
         <MapAreaMenu label={`Thao tác khác cho ${label(map)}`} title={title}
           subtitle={`Phiên bản ${map.versionNumber}${isLatest ? ' · mới nhất' : ''}`}
           entries={[
@@ -484,15 +492,14 @@ function NextAction({ next, onUpload, onAssignMap, onDeployCheck, onViewRobot }:
 }
 
 /**
- * The areas, one row each under a column header (Khu vực, Trạng thái, Việc tiếp theo). A filter keeps an area when any
- * of its versions passes and shows those versions.
+ * The areas, one row each. Filters and figures refer to the latest version; history remains accessible.
  */
 export function MapVersionTable({ items, robots, initialMapVersionId, filter, onClearFilter, onRescan, onUpload, onRetire, onAssignMap, onDeployCheck, onViewRobot, onUnassignRobot, onRetireArea, onDeleteArea, onModel }: {
   items: MapVersionItem[]
   robots?: PhysicalRobotOption[]
   /** `?map=<version>` (the dashboard's "bản đồ chưa có robot" link): that version's detail opens first. */
   initialMapVersionId?: string | null
-  /** The figure in force on the page: an area stays when any of its versions passes, showing those versions. */
+  /** Filters the newest active version of each area. */
   filter?: (item: MapVersionItem) => boolean
   onClearFilter?: () => void
 } & Actions) {
@@ -506,7 +513,7 @@ export function MapVersionTable({ items, robots, initialMapVersionId, filter, on
   })
   const term = search.trim().toLowerCase()
   const areas = groupByArea(items)
-  const rows = areas.filter(({ latest: { map }, versions }) => (map.areaName.toLowerCase().includes(term) || map.areaKey.toLowerCase().includes(term)) && (!filter || versions.some(filter)))
+  const rows = areas.filter(({ latest }) => (latest.map.areaName.toLowerCase().includes(term) || latest.map.areaKey.toLowerCase().includes(term)) && (!filter || filter(latest)))
   const paged = usePagination(rows, PAGE_SIZE, `${term}|${filter ? rows.length : 'all'}`)
   const viewedArea = viewing && areas.find(area => area.latest.map.areaKey === viewing.areaKey)
   const areaOptions = useMapAreas()
@@ -520,24 +527,23 @@ export function MapVersionTable({ items, robots, initialMapVersionId, filter, on
   const stepArea = (direction: 1 | -1) => {
     const target = rows[viewedIndex + direction]
     if (viewedIndex < 0 || !target) return
-    const shown = filter ? target.versions.filter(filter) : target.versions
-    setViewing({ areaKey: target.latest.map.areaKey, itemId: (shown[0] ?? target.latest).map.id })
+    setViewing({ areaKey: target.latest.map.areaKey, itemId: target.latest.map.id })
     paged.setPage(Math.floor((viewedIndex + direction) / PAGE_SIZE) + 1)
   }
 
   return (
     <section className={techPanelClass} aria-label="Danh sách bản đồ theo khu vực">
-      <TechPanelHead title="Khu vực và phiên bản" description={`${rows.length} khu vực · ${filter ? 'mỗi dòng là phiên bản mới nhất khớp bộ lọc' : 'mỗi dòng là phiên bản mới nhất'}`}
+      <TechPanelHead title="Danh sách khu vực" description={`${rows.length} khu vực · mỗi dòng là phiên bản mới nhất`}
         action={<SearchField value={search} onChange={setSearch} label="Tìm khu vực" placeholder="Tìm theo khu vực" className="w-full sm:w-56" />} />
       {rows.length === 0 ? <EmptyState variant="noMatch" title="Không có khu vực nào phù hợp" onClear={() => { setSearch(''); onClearFilter?.() }} /> : <>
-        <div aria-hidden="true" className="hidden grid-cols-[minmax(0,1fr)_230px_190px_32px] gap-x-5 border-b border-[#f1f5f9] bg-[#fafcfe] px-[18px] py-2 text-[11.5px] font-semibold tracking-wide text-[#5b6b7f] uppercase lg:grid">
-          <span>Khu vực</span><span>Trạng thái</span><span>Việc tiếp theo</span><span />
+        <div aria-hidden="true" className="hidden grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_170px_32px] gap-x-4 border-b border-[#f1f5f9] bg-[#fafcfe] px-[18px] py-2 text-[11.5px] font-semibold tracking-wide text-[#5b6b7f] uppercase xl:grid">
+          <span>Khu vực / phiên bản</span><span>Bản đồ</span><span>Robot</span><span>Việc tiếp theo</span><span />
         </div>
         <ul className="divide-y divide-[#f1f5f9]" aria-label="Các khu vực">
           {paged.rows.map(area => {
             const { map } = area.latest
             return (
-              <MapAreaRow key={map.areaKey} area={area} areaInfo={areaInfo(area.latest)} shown={filter ? area.versions.filter(filter) : area.versions}
+              <MapAreaRow key={map.areaKey} area={area} areaInfo={areaInfo(area.latest)} shown={area.versions}
                 title={areaLabel(map.areaName, map.areaKey, duplicates)} label={mapVersionLabel} filtered={Boolean(filter)} active={viewing?.areaKey === map.areaKey}
                 robotsByCode={robotsByCode}
                 onOpen={item => setViewing({ areaKey: map.areaKey, itemId: item.map.id })}

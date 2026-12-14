@@ -222,7 +222,7 @@ describe('Maps & Robots UX improvements (13/12)', () => {
     renderRoutes('/technical/maps')
 
     const pchRow = await screen.findByRole('listitem', { name: 'phòng Cô Hương phong-co-huong' })
-    expect(pchRow).toHaveTextContent('Đã kiểm · dùng được cho POI và Tour')
+    expect(pchRow).toHaveTextContent('Đã kiểm tra')
     expect(pchRow).toHaveTextContent('Đang gán: amr_02')
     expect(await within(pchRow).findByText('Robot mất kết nối từ 19:28')).toBeInTheDocument()
 

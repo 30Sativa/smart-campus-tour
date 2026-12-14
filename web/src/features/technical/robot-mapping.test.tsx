@@ -227,11 +227,11 @@ describe('ADR-0092 robot mapping on the web', () => {
       expect(screen.queryByRole('dialog', { name: 'Thêm bản đồ' })).not.toBeInTheDocument()
     })
 
-    it('shows the filter chips "Tất cả phiên bản" (counting scans too) and "Chưa kiểm"', async () => {
+    it('counts areas with scanned maps and areas awaiting deployment checks', async () => {
       mapVersions = [mapA, mapScanUnchecked]
       renderAt('/technical/maps')
       const figures = within(await screen.findByRole('group', { name: 'Tình trạng bản đồ' }))
-      expect(figures.getByRole('button', { name: 'Tất cả phiên bản: 2' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Có bản đồ: 2' })).toBeInTheDocument()
       expect(figures.getByRole('button', { name: 'Chưa kiểm triển khai: 1' })).toBeInTheDocument()
     })
 
