@@ -162,6 +162,32 @@ test('technical: assigning a robot from the POI check opens the robot setup with
   await expect(page.getByRole('dialog', { name: 'Bản đồ của AMR-01' })).toHaveCount(0)
 })
 
+test('technical: the robot deactivation confirmation stays above the scrollable robot dialog', async ({ page }) => {
+  const api = await mockApi(page, 'TechnicalStaff', [
+    { path: '/api/technical/physical-robots/robot-1/affected-tours', reply: { json: ok([]) } },
+    ...technicalHandlers(),
+  ])
+  await page.goto('/technical/robots?robot=robot-1')
+  const robot = page.getByRole('dialog', { name: 'Robot số 1' })
+  await robot.getByRole('tab', { name: /Vận hành/ }).click()
+  const deactivate = robot.getByRole('button', { name: 'Ngừng sử dụng', exact: true })
+  const confirmation = page.getByRole('dialog', { name: 'Ngừng sử dụng AMR-01?' })
+
+  for (const viewport of [{ width: 1088, height: 760 }, { width: 375, height: 640 }]) {
+    await page.setViewportSize(viewport)
+    await deactivate.click()
+    await expect(confirmation.getByRole('heading')).toBeInViewport({ ratio: 1 })
+    await expect(confirmation.getByRole('textbox', { name: /Lý do ngừng sử dụng/ })).toBeInViewport({ ratio: 1 })
+    await expect(confirmation.getByRole('button', { name: 'Ngừng sử dụng' })).toBeDisabled()
+    await expect(robot.getByRole('dialog')).toHaveCount(0)
+    await page.screenshot({ path: `e2e-results/screenshots/technical-robot-deactivate-${viewport.width}.png`, animations: 'disabled' })
+    await confirmation.getByRole('button', { name: 'Quay lại' }).click()
+    await expect(confirmation).toHaveCount(0)
+    await expect(deactivate).toBeFocused()
+  }
+  expect(api.requests).not.toContain('POST /api/technical/physical-robots/robot-1/deactivate')
+})
+
 test('admin: audit log has no "Thao tác khác"', async ({ page }) => {
   await mockApi(page, 'Admin', adminHandlers())
   await page.goto('/admin/audit-logs')
