@@ -1,9 +1,8 @@
 import { useId } from 'react'
-import { Bot } from 'lucide-react'
 import { fitView, type FittedView } from '../administration/pois/map/fit-view'
 import { rosToImage, type RosPoint } from '../administration/pois/map/occupancy-grid'
 import { endsAt, pathAhead, trimEnd } from '../administration/pois/map/planned-path'
-import { RobotMark } from '../administration/pois/map/RobotMark'
+import { RobotMapIcon, RobotMark } from '../administration/pois/map/RobotMark'
 import { robotMarkLength } from '../administration/pois/map/robot-footprint'
 import { useMapRaster } from '../administration/pois/map/use-map-raster'
 import { ZoomableMap } from '../administration/pois/map/ZoomableMap'
@@ -144,15 +143,13 @@ export function RouteTestMap({ route, run, robotCode, running }: {
   return (
     <div>
       {body}
-      {map && <ul aria-label="Chú giải bản đồ" className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-[#516477]">
-        <li className="inline-flex items-center gap-1.5"><i aria-hidden="true" className="size-2.5 rounded-full border-2 border-[#173b5f] bg-white" />Xuất phát</li>
-        {robotCode && <li className="inline-flex items-center gap-1.5"><Bot aria-hidden="true" className="size-3.5 shrink-0 text-[#dc2626]" strokeWidth={2.5} />Vị trí robot hiện tại</li>}
-        {current && <li className="inline-flex items-center gap-1.5"><i aria-hidden="true" className="h-1 w-4 rounded-full bg-[#2563eb]" />Chặng đang đi</li>}
-        {legs.some(leg => leg.status === 'Arrived') && <li className="inline-flex items-center gap-1.5"><i aria-hidden="true" className="size-2.5 rounded-full bg-[#15803d]" />Đã tới</li>}
-        {legs.some(leg => leg.status === 'Deviated' || leg.status === 'Failed') && <li className="inline-flex items-center gap-1.5"><i aria-hidden="true" className="size-2.5 rounded-full bg-[#b23e31]" />Không đạt</li>}
-        {(!run || legs.some(leg => leg.status === 'Pending')) && <li className="inline-flex items-center gap-1.5"><i aria-hidden="true" className="size-2.5 rounded-full bg-[#173b5f]" />{run ? 'Chưa đi' : 'Điểm dừng'}</li>}
-      </ul>}
-      {(poseNote || legNote) && <p className="mt-2 text-xs text-muted">{[poseNote, legNote].filter(Boolean).join(' ')}</p>}
+      <p className="mt-2 text-xs text-muted">{[poseNote, legNote].filter(Boolean).join(' ') || 'Bản đồ chỉ để theo dõi, không điều khiển robot từ đây.'}</p>
+      <span className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted" aria-hidden="true">
+        <span className="inline-flex items-center gap-1.5"><RobotMapIcon className="size-5 shrink-0" />Robot</span>
+        <span className="inline-flex items-center gap-1.5"><i className="h-1 w-4 rounded-full bg-[#2563eb]" />Chặng đang đi</span>
+        <span className="inline-flex items-center gap-1.5"><i className="size-2.5 rounded-full bg-[#15803d]" />Đã tới</span>
+        <span className="inline-flex items-center gap-1.5"><i className="size-2.5 rounded-full bg-[#173b5f]" />Chưa đi</span>
+      </span>
     </div>
   )
 }

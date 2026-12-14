@@ -46,7 +46,7 @@ export function useTourRouteTwin({ tourId, pois, mapKey, scanMap = null, model =
   const stops = kind === 'journey' ? journeyStops(pois) : placedPois(pois)
   const title = kind === 'journey' ? 'Hành trình của bạn' : 'Xem trước tuyến'
   if (stops.length === 0) return { card: null }
-  const flat = scanMap ? <RouteScanMap tourId={tourId} scanMap={scanMap} stops={stops} title={title} journey={kind === 'journey'} /> : null
+  const flat = scanMap ? <RouteScanMap tourId={tourId} scanMap={scanMap} stops={stops} title={title} /> : null
   if (capability === 'none' || !twinAvailable(mapKey, model)) return { card: flat }
   if (tooSlow) return { card: <><p className="st-vt__notice st-vt-slow" role="status">{ROUTE_TWIN_TOO_SLOW_TEXT}</p>{flat}</> }
   const twin = {

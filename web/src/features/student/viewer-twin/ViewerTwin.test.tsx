@@ -106,7 +106,8 @@ describe('ViewerTwin (ADR-0091)', () => {
   })
 
   it('draws the robot way to the stop it drives to, brighter while it is followed (ADR-0091 update)', async () => {
-    show({ ballot: null, leadPoiId: 'c', currentPoiId: null })
+    const plan = { ...position, plannedPath: [{ x: 0.5, y: 0 }, { x: 4, y: 1 }] }
+    show({ ballot: null, leadPoiId: 'c', currentPoiId: null, robot: { position: plan, samplePose: () => plan.pose } })
     await screen.findByTestId('scene')
     expect(scene?.lead).toMatchObject({ points: [{ x: 0.5, y: 0 }, { x: 4, y: 1 }], emphasis: true, faded: false,
       transform: sceneConfig.transform, groundY: sceneConfig.groundY })
@@ -237,7 +238,7 @@ describe('ViewerTwin (ADR-0091)', () => {
     expect(screen.getByText('Hướng camera đang quay')).toBeInTheDocument()
   })
 
-  it('flies to the decided stop, draws the next leg, then goes back to the robot after 3 s (ADR-0065)', async () => {
+  it('flies to the decided stop and goes back to the robot after 3 s as it waits for a Nav2 plan', async () => {
     const view = show()
     await screen.findByTestId('scene')
     expect(screen.queryByText('Hướng camera đang quay')).not.toBeInTheDocument()
@@ -246,7 +247,8 @@ describe('ViewerTwin (ADR-0091)', () => {
       view.update({ ballot: decided })
       expect(scene?.focus?.position).toEqual([workshop[0], sceneConfig.groundY ?? 0, workshop[2]])
       expect(scene?.follow).toBeNull()
-      expect(scene?.route?.legs).toEqual([{ from: pois[0].mapPose, to: pois[2].mapPose, kind: 'next' }])
+      expect(scene?.route?.legs).toBeUndefined()
+      expect(scene?.lead).toBeNull()
       const shot = scene?.focus?.id
       act(() => vi.advanceTimersByTime(DECISION_SHOT_MS - 1))
       expect(scene?.focus?.id).toBe(shot)

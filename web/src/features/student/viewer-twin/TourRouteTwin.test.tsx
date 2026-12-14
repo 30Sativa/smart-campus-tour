@@ -132,14 +132,13 @@ describe('TourRouteTwin on the scanned map where 3D is left out (ADR-0099)', () 
   afterEach(() => { device.capability = 'full'; vi.unstubAllGlobals() })
   const serveMap = () => vi.stubGlobal('fetch', vi.fn(async () => mapResponse()))
 
-  it('draws the journey on the scanned map as one line through the stops gone through, on a device without 3D', async () => {
+  it('marks the visited stops on the scanned map on a device without 3D', async () => {
     serveMap()
     device.capability = 'none'
     wrap(<TourRouteTwin kind="journey" scanMap={SCAN_MAP} />)
     const card = await screen.findByRole('region', { name: 'Hành trình của bạn' })
-    // Sảnh (0, 0) and Xưởng (4, 1), the skipped Thư viện left out: 10 px per metre on a map 10 px high.
-    expect(card).toContainElement(screen.getByTestId('route-line'))
-    expect(screen.getByTestId('route-line')).toHaveAttribute('points', '0,10 40,0')
+    expect(card.querySelectorAll('[data-stop]')).toHaveLength(2)
+    expect(card.querySelector('polyline')).toBeNull()
     expect(screen.queryByTestId('robot-mark')).not.toBeInTheDocument()
     expect(screen.queryByTestId('scene')).not.toBeInTheDocument()
   })
@@ -162,7 +161,8 @@ describe('TourRouteTwin on the scanned map where 3D is left out (ADR-0099)', () 
     await screen.findByTestId('scene')
     act(() => { for (let frame = 0; frame < 80; frame++) scene?.onFrameDelta?.(0.1) })
     expect(screen.getByRole('status')).toHaveTextContent(ROUTE_TWIN_TOO_SLOW_TEXT)
-    expect(await screen.findByRole('region', { name: 'Hành trình của bạn' })).toContainElement(screen.getByTestId('route-line'))
+    const card = await screen.findByRole('region', { name: 'Hành trình của bạn' })
+    expect(card.querySelectorAll('[data-stop]')).toHaveLength(2)
   })
 
   it('shows nothing when the scanned map does not load', async () => {

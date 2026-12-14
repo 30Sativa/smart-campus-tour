@@ -145,7 +145,7 @@ function ViewerTwinStage({ tourId, pois, mapKey, scene, modelKey, uploadedModel,
   // The leg the robot drives now: from the robot to the stop it will stop at. It goes once the robot is at the stop.
   const leadPoi = leadPoiId ? placed.find(poi => poi.id === leadPoiId) ?? null : null
   const leadPoints = viewerLeadPoints(leadPoi, position, mapKey)
-  const route = useStable(viewerTwinRoute(placed, views, scene, leadPoints !== null), `${JSON.stringify(placed.map(poi => [poi.id, poi.title, poi.mapPose]))}|${viewsKey}|${leadPoints !== null}`)
+  const route = useStable(viewerTwinRoute(placed, views, scene), `${JSON.stringify(placed.map(poi => [poi.id, poi.title, poi.mapPose]))}|${viewsKey}`)
   const stopStates = useStable(stopStatesOf(views), viewsKey)
   const inset = useStable(viewInset ?? null, viewInset ? `${viewInset.top},${viewInset.right},${viewInset.bottom},${viewInset.left}` : '')
   // A shot of several points fits the part of the screen the page's panels leave uncovered: its shape, and its height

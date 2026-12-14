@@ -22,7 +22,7 @@ import { mappingStartPath } from '../../features/technical/technical-nav'
 import { poseOnPreview, scanStatusLine, type ScanStatusLine } from '../../features/technical/scan-status'
 import { ScanSteps } from '../../features/technical/ScanSteps'
 import { scanSteps } from '../../features/technical/scan-steps'
-import { RobotGlyph } from '../../features/technical/RobotGlyph'
+import { RobotMapIcon } from '../../features/administration/pois/map/RobotMark'
 
 /** How long a running scan may wait for its first picture before the page points at the robot side. */
 const NO_PREVIEW_WARN_MS = 60_000
@@ -285,11 +285,9 @@ function ScanPalette() {
 /** The robot on the picture, placed by percent over the preview image. */
 function RobotMarker({ left, top, rotate }: { left: number; top: number; rotate: number }) {
   return (
-    <svg data-testid="robot-pose" role="img" aria-label="Vị trí robot" viewBox="-18 -18 36 36" width="44" height="44"
+    <RobotMapIcon rotate={rotate} data-testid="robot-pose" role="img" aria-label="Vị trí robot" width="44" height="44"
       className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 overflow-visible drop-shadow-[0_2px_4px_rgba(15,23,42,0.25)]"
-      style={{ left: `${left}%`, top: `${top}%` }}>
-      <RobotGlyph rotate={rotate} />
-    </svg>
+      style={{ left: `${left}%`, top: `${top}%` }} />
   )
 }
 
