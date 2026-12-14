@@ -66,6 +66,11 @@ const refused = (status: number, code: string, message: string) => json({ succes
 
 let robots: PhysicalRobotOption[] = []
 let mapVersions: unknown[] = [mapA]
+let mapAreas = [
+  { areaKey: 'sanh-a', displayName: 'Sảnh A', activeVersionCount: 1 },
+  { areaKey: 'tang-6-thu', displayName: 'Tầng 6 thử', activeVersionCount: 2 },
+  { areaKey: 'kho-c', displayName: 'Kho C', activeVersionCount: 4 },
+]
 let current: MappingSessionView = session()
 let sessions: MappingSessionView[] = []
 let posted: Array<{ method: string; path: string; body: unknown }> = []
@@ -96,6 +101,12 @@ function api(url: URL, init?: RequestInit): Response {
       : item)
     return ok(robots.find(item => item.id === id) ?? target)
   }
+  if (method === 'PUT' && url.pathname.endsWith('/map-assignment')) {
+    const id = url.pathname.split('/')[4]
+    const body = typeof init?.body === 'string' ? JSON.parse(init.body) as { mapVersionId: string } : { mapVersionId: '' }
+    robots = robots.map(item => item.id === id ? { ...item, assignedMapVersionId: body.mapVersionId, rowVersion: 'BBBBBBBBBBB=' } : item)
+    return ok(robots.find(item => item.id === id))
+  }
   if (method === 'POST' && url.pathname === '/api/technical/map-versions') return uploadReply()
   if (url.pathname === `/api/technical/mapping-sessions/${current.id}/preview`) {
     previewCalls += 1
@@ -106,11 +117,7 @@ function api(url: URL, init?: RequestInit): Response {
     case `/api/technical/mapping-sessions/${current.id}`: return ok(current)
     case '/api/technical/mapping-sessions': return ok(url.searchParams.get('active') ? sessions.filter(item => item.state === 'RUNNING' || item.state === 'SAVING') : sessions)
     case '/api/technical/physical-robots': return ok(robots)
-    case '/api/technical/map-areas': return ok([
-      { areaKey: 'sanh-a', displayName: 'Sảnh A', activeVersionCount: 1 },
-      { areaKey: 'tang-6-thu', displayName: 'Tầng 6 thử', activeVersionCount: 2 },
-      { areaKey: 'kho-c', displayName: 'Kho C', activeVersionCount: 4 },
-    ])
+    case '/api/technical/map-areas': return ok(mapAreas)
     case '/api/maps/versions': return ok(mapVersions)
     case '/api/robots/amr_05/credential': return ok(activeKey)
     case '/api/technical/dashboard': return ok(dashboard)
@@ -136,6 +143,11 @@ describe('ADR-0092 robot mapping on the web', () => {
   beforeEach(() => {
     robots = [connected]
     mapVersions = [mapA]
+    mapAreas = [
+      { areaKey: 'sanh-a', displayName: 'Sảnh A', activeVersionCount: 1 },
+      { areaKey: 'tang-6-thu', displayName: 'Tầng 6 thử', activeVersionCount: 2 },
+      { areaKey: 'kho-c', displayName: 'Kho C', activeVersionCount: 4 },
+    ]
     current = session()
     sessions = []
     posted = []
@@ -198,9 +210,11 @@ describe('ADR-0092 robot mapping on the web', () => {
   describe('Bản đồ page: "Quét bằng robot", "Quét lại", "Tải phiên bản mới" và thẻ số', () => {
     const scanDialog = () => screen.queryByRole('dialog', { name: mappingText.scanTitle })
     const rescanDialog = () => screen.queryByRole('dialog', { name: mappingText.rescanTitle })
-    const openScan = async (path = '/technical/maps') => {
+    const openScan = async (path = '/technical/maps', areaName = 'Khu Mới 1') => {
       renderAt(path)
-      fireEvent.click(await screen.findByRole('button', { name: mappingText.scanWithRobot }))
+      fireEvent.click(await screen.findByRole('button', { name: 'Tạo khu vực mới' }))
+      fireEvent.change(await screen.findByLabelText('Tên khu vực'), { target: { value: areaName } })
+      fireEvent.click(screen.getByRole('button', { name: 'Quét bằng robot' }))
       return within(screen.getByRole('dialog', { name: mappingText.scanTitle }))
     }
     /** Opens an area row's "..." menu and presses one of its entries. */
@@ -219,21 +233,105 @@ describe('ADR-0092 robot mapping on the web', () => {
     const robotRow = (panel: ReturnType<typeof within>, code: RegExp) => panel.getByRole('radio', { name: code }).closest('div') as HTMLElement
     const robotReads = () => vi.mocked(fetch).mock.calls.filter(([input, init]) => String(input).endsWith('/api/technical/physical-robots') && !init?.method).length
 
-    it('has only "Quét bằng robot" at the top: no "Thêm bản đồ" popup, no Nguồn tab, no area selectbox, and Đóng closes it', async () => {
+    it('starts with new area name and offers import or scan; the scan branch has no existing-area picker', async () => {
       renderAt('/technical/maps')
       await screen.findByRole('region', { name: 'Danh sách bản đồ theo khu vực' })
       expect(screen.queryByRole('button', { name: 'Thêm bản đồ' })).not.toBeInTheDocument()
       expect(scanDialog()).not.toBeInTheDocument()
-      fireEvent.click(screen.getByRole('button', { name: mappingText.scanWithRobot }))
+      fireEvent.click(screen.getByRole('button', { name: 'Tạo khu vực mới' }))
+      const create = within(screen.getByRole('dialog', { name: 'Tạo khu vực mới' }))
+      expect(create.getByLabelText('Tên khu vực')).toBeInTheDocument()
+      expect(create.getByRole('button', { name: 'Nhập bản đồ có sẵn (.zip)' })).toBeDisabled()
+      expect(create.getByRole('button', { name: 'Quét bằng robot' })).toBeDisabled()
+      fireEvent.change(create.getByLabelText('Tên khu vực'), { target: { value: 'Khu Mới' } })
+      fireEvent.click(create.getByRole('button', { name: 'Quét bằng robot' }))
       const panel = within(scanDialog()!)
-      expect(panel.queryByText('Nguồn')).not.toBeInTheDocument()
-      expect(panel.getByRole('combobox', { name: 'Khu vực' })).toBeInTheDocument()
-      expect(panel.queryByRole('radio', { name: 'Tải tệp .zip' })).not.toBeInTheDocument()
-      expect(panel.queryByLabelText('Tệp bản đồ (.zip)')).not.toBeInTheDocument()
+      expect(panel.queryByRole('combobox', { name: 'Khu vực' })).not.toBeInTheDocument()
+      expect(panel.getByLabelText('Khu vực')).toHaveValue('Khu Mới')
+      expect(panel.getByLabelText('Mã khu vực')).toHaveValue('khu-moi')
       expect(panel.getByText(mappingText.scanGuide)).toBeInTheDocument()
-      fireEvent.click(panel.getByRole('button', { name: 'Đóng' }))
+      fireEvent.click(panel.getByRole('button', { name: 'Quay lại' }))
       expect(scanDialog()).not.toBeInTheDocument()
       expect(screen.queryByRole('dialog', { name: 'Thêm bản đồ' })).not.toBeInTheDocument()
+    })
+
+    it('imports an external ROS package through the new-area path and shows the saved unchecked v1', async () => {
+      const imported = {
+        ...mapScanUnchecked,
+        map: { ...mapScanUnchecked.map, id: 'map-imported', areaKey: 'phong-moi', areaName: 'Phòng mới', versionNumber: 1, source: 'UPLOAD' },
+      }
+      uploadReply = () => { mapVersions = [mapA, imported]; return ok(imported.map) }
+      renderAt('/technical/maps')
+      fireEvent.click(await screen.findByRole('button', { name: 'Tạo khu vực mới' }))
+      const create = within(await screen.findByRole('dialog', { name: 'Tạo khu vực mới' }))
+      fireEvent.change(create.getByLabelText('Tên khu vực'), { target: { value: 'Phòng mới' } })
+      fireEvent.click(create.getByRole('button', { name: 'Nhập bản đồ có sẵn (.zip)' }))
+
+      const dialog = within(await screen.findByRole('dialog', { name: mappingText.importNewMapTitle }))
+      expect(dialog.getByLabelText('Tên khu vực')).toHaveValue('Phòng mới')
+      expect(dialog.getByLabelText('Tên khu vực')).toHaveAttribute('readonly')
+      expect(dialog.getByLabelText('Mã khu vực')).toHaveValue('phong-moi')
+      fireEvent.change(dialog.getByLabelText('Gói bản đồ ROS (.zip)'), { target: { files: [new File(['ros map'], 'map.zip', { type: 'application/zip' })] } })
+      const importButton = dialog.getByRole('button', { name: mappingText.importExistingMap })
+      await waitFor(() => expect(importButton).toBeEnabled())
+      fireEvent.click(importButton)
+
+      await waitFor(() => expect(posted.some(item => item.path === '/api/technical/map-versions')).toBe(true))
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: mappingText.importNewMapTitle })).not.toBeInTheDocument())
+      const call = posted.find(item => item.path === '/api/technical/map-versions')!
+      const body = call.body as FormData
+      expect(body.get('areaKey')).toBe('phong-moi')
+      expect(body.get('areaName')).toBe('Phòng mới')
+      expect(body.get('createFirstVersion')).toBe('true')
+      expect(body.get('package')).toBeInstanceOf(File)
+      const row = await screen.findByRole('listitem', { name: /Phòng mới/ })
+      expect(row).toHaveTextContent('Phiên bản 1')
+      expect(row).toHaveTextContent('Chưa kiểm triển khai')
+      expect(within(row).getAllByRole('button', { name: 'Gán robot' })).toHaveLength(2)
+    })
+
+    it('keeps an empty persisted area visible and lets its first scan lock the existing key', async () => {
+      mapAreas = [...mapAreas, { areaKey: 'empty-area', displayName: 'Khu trống', activeVersionCount: 0 }]
+      robots = [live(connected)]
+      renderAt('/technical/maps')
+      const row = await screen.findByRole('listitem', { name: /Khu trống/ })
+      expect(row).toHaveTextContent('Chưa có bản đồ')
+      fireEvent.click(within(row).getByRole('button', { name: 'Quét lại' }))
+      const dialog = within(await screen.findByRole('dialog', { name: mappingText.rescanTitle }))
+      expect(dialog.getByLabelText('Khu vực')).toHaveValue('Khu trống')
+      expect(dialog.getByLabelText('Khu vực')).toHaveAttribute('readonly')
+      expect(dialog.getByLabelText('Phiên bản hiện tại của dòng')).toHaveValue('Chưa có bản đồ')
+      expect(dialog.queryByRole('combobox', { name: 'Khu vực' })).not.toBeInTheDocument()
+      fireEvent.click(await dialog.findByRole('radio', { name: /amr_05/ }))
+      fireEvent.click(dialog.getByRole('button', { name: mappingText.start }))
+      await waitFor(() => expect(posted.find(item => item.path === '/api/technical/mapping-sessions')?.body).toEqual({ requestId: expect.any(String), robotId: 'robot-5', areaKey: 'empty-area' }))
+    })
+
+    it('imports v1 into an existing empty area using its stored key and name', async () => {
+      const emptyArea = { areaKey: 'stored-area-key', displayName: 'Tên đã lưu', activeVersionCount: 0 }
+      mapAreas = [...mapAreas, emptyArea]
+      const imported = {
+        ...mapScanUnchecked,
+        map: { ...mapScanUnchecked.map, id: 'stored-area-v1', areaKey: emptyArea.areaKey, areaName: emptyArea.displayName, versionNumber: 1, source: 'UPLOAD' },
+      }
+      uploadReply = () => { mapVersions = [mapA, imported]; return ok(imported.map) }
+      renderAt('/technical/maps')
+      const row = await screen.findByRole('listitem', { name: /Tên đã lưu/ })
+      fireEvent.click(within(row).getByRole('button', { name: 'Nhập bản đồ' }))
+      const dialog = within(await screen.findByRole('dialog', { name: mappingText.importNewMapTitle }))
+      expect(dialog.getByLabelText('Tên khu vực')).toHaveValue(emptyArea.displayName)
+      expect(dialog.getByLabelText('Tên khu vực')).toHaveAttribute('readonly')
+      expect(dialog.getByLabelText('Mã khu vực')).toHaveValue(emptyArea.areaKey)
+      fireEvent.change(dialog.getByLabelText('Gói bản đồ ROS (.zip)'), { target: { files: [new File(['ros'], 'known.zip', { type: 'application/zip' })] } })
+      const importButton = dialog.getByRole('button', { name: mappingText.importExistingMap })
+      await waitFor(() => expect(importButton).toBeEnabled())
+      fireEvent.click(importButton)
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: mappingText.importNewMapTitle })).not.toBeInTheDocument())
+      const body = posted.find(item => item.path === '/api/technical/map-versions')!.body as FormData
+      expect(body.get('areaKey')).toBe(emptyArea.areaKey)
+      expect(body.get('areaName')).toBe(emptyArea.displayName)
+      expect(body.get('createFirstVersion')).toBe('true')
+      expect(await screen.findByRole('listitem', { name: /Tên đã lưu/ })).toHaveTextContent('Phiên bản 1')
     })
 
     it('shows the filter chips "Tất cả phiên bản" (counting scans too) and "Chưa kiểm"', async () => {
@@ -244,26 +342,27 @@ describe('ADR-0092 robot mapping on the web', () => {
       expect(figures.getByRole('button', { name: 'Chưa kiểm triển khai: 1' })).toBeInTheDocument()
     })
 
-    it('header "Quét bằng robot" only creates a new area with auto-generated locked key and duplicate checks', async () => {
+    it('checks duplicate area name/key before letting a new area branch into scanning', async () => {
       mapVersions = [mapA, mapScanUnchecked, mapScanOldChecked]
       robots = [live(connected)]
-      const panel = await openScan()
-      expect(panel.getByRole('combobox', { name: 'Khu vực' })).toBeInTheDocument()
-      const key = panel.getByLabelText('Mã khu vực')
-      expect(key).toHaveAttribute('readonly')
-      fireEvent.change(panel.getByLabelText('Khu vực'), { target: { value: 'Khu Mới 1' } })
+      renderAt('/technical/maps')
+      fireEvent.click(await screen.findByRole('button', { name: 'Tạo khu vực mới' }))
+      const dialog = within(await screen.findByRole('dialog', { name: 'Tạo khu vực mới' }))
+      const key = dialog.getByLabelText('Mã khu vực')
+      fireEvent.change(dialog.getByLabelText('Tên khu vực'), { target: { value: 'Khu Mới 1' } })
       expect(key).toHaveValue('khu-moi-1')
+      expect(dialog.getByRole('button', { name: 'Quét bằng robot' })).toBeEnabled()
 
-      await waitFor(() => expect(panel.queryByText('Đang tải danh sách khu vực…')).not.toBeInTheDocument())
-      fireEvent.change(panel.getByLabelText('Khu vực'), { target: { value: 'Sảnh A' } })
-      expect(panel.getByText('Khu vực có sẵn (quét lại).')).toBeInTheDocument()
-      fireEvent.change(panel.getByLabelText('Khu vực'), { target: { value: 'Kho C.' } })
-      expect(panel.getByRole('alert')).toHaveTextContent('Mã kho-c đã thuộc khu vực Kho C.')
-      fireEvent.click(await panel.findByRole('radio', { name: /amr_05/ }))
-      expect(panel.getByRole('button', { name: mappingText.start })).toBeDisabled()
-
-      fireEvent.change(panel.getByLabelText('Khu vực'), { target: { value: 'Khu Mới 1' } })
-      expect(panel.getByRole('button', { name: mappingText.start })).toBeEnabled()
+      fireEvent.change(dialog.getByLabelText('Tên khu vực'), { target: { value: 'Sảnh A' } })
+      expect(dialog.getByRole('alert')).toHaveTextContent('Đã có khu vực tên Sảnh A')
+      expect(dialog.getByRole('button', { name: 'Quét bằng robot' })).toBeDisabled()
+      fireEvent.change(dialog.getByLabelText('Tên khu vực'), { target: { value: 'Kho C.' } })
+      expect(dialog.getByRole('alert')).toHaveTextContent('Mã kho-c đã thuộc khu vực Kho C.')
+      fireEvent.change(dialog.getByLabelText('Tên khu vực'), { target: { value: 'Khu Mới 1' } })
+      fireEvent.click(dialog.getByRole('button', { name: 'Quét bằng robot' }))
+      const scan = within(screen.getByRole('dialog', { name: mappingText.scanTitle }))
+      fireEvent.click(await scan.findByRole('radio', { name: /amr_05/ }))
+      expect(scan.getByRole('button', { name: mappingText.start })).toBeEnabled()
     })
 
     it('disables "Quét lại" with the assigned robot code on the area row while allowing unassigned areas to open the popup', async () => {
@@ -286,6 +385,66 @@ describe('ADR-0092 robot mapping on the web', () => {
       expect(allowed).toBeEnabled()
       fireEvent.click(allowed)
       expect(rescanDialog()).toBeInTheDocument()
+    })
+
+    it('opens a row rescan with the exact area and row version fixed', async () => {
+      mapVersions = [mapScanUnchecked, mapScanOldChecked]
+      robots = [live(connected)]
+      renderAt('/technical/maps')
+      await fromMenu('Tầng 6 thử', 'tang-6-thu', 'Quét lại')
+      const dialog = within(await screen.findByRole('dialog', { name: mappingText.rescanTitle }))
+      expect(dialog.getByLabelText('Khu vực')).toHaveValue('Tầng 6 thử')
+      expect(dialog.getByLabelText('Khu vực')).toHaveAttribute('readonly')
+      expect(dialog.getByLabelText('Phiên bản hiện tại của dòng')).toHaveValue('v2')
+      expect(dialog.queryByRole('combobox', { name: 'Khu vực' })).not.toBeInTheDocument()
+      fireEvent.click(await dialog.findByRole('radio', { name: /amr_05/ }))
+      fireEvent.click(dialog.getByRole('button', { name: mappingText.start }))
+      await waitFor(() => expect(posted.find(item => item.path === '/api/technical/mapping-sessions')?.body).toEqual({ requestId: expect.any(String), robotId: 'robot-5', areaKey: 'tang-6-thu' }))
+    })
+
+    it('assigns the older version opened from the version detail and sends that exact id on confirmation', async () => {
+      const pendingV1 = { ...mapScanUnchecked, map: { ...mapScanUnchecked.map, id: 'map-pending-v1', versionNumber: 1 } }
+      const currentV2 = { ...mapScanOldChecked, map: { ...mapScanOldChecked.map, id: 'map-checked-v2', versionNumber: 2 } }
+      mapVersions = [pendingV1, currentV2]
+      robots = [live(connected)]
+      renderAt('/technical/maps')
+      fireEvent.click(await screen.findByRole('button', { name: 'Xem chi tiết Tầng 6 thử · v2' }))
+      const detail = within(screen.getByRole('dialog', { name: 'Tầng 6 thử · v2' }))
+      fireEvent.click(detail.getByRole('button', { name: 'Xem phiên bản 1' }))
+      fireEvent.click(within(screen.getByRole('dialog', { name: 'Tầng 6 thử · v1' })).getByRole('button', { name: mapText.assignToCheck }))
+
+      const assign = within(await screen.findByRole('dialog', { name: 'Gán bản đồ cho robot' }))
+      await waitFor(() => expect(assign.getByLabelText('Khu vực')).toHaveValue('Tầng 6 thử'))
+      expect(assign.getByLabelText('Khu vực')).toHaveValue('Tầng 6 thử')
+      expect(assign.getByLabelText('Phiên bản bản đồ')).toHaveValue('v1')
+      expect(assign.queryByRole('combobox', { name: 'Khu vực' })).not.toBeInTheDocument()
+      expect(assign.queryByRole('combobox', { name: 'Phiên bản bản đồ' })).not.toBeInTheDocument()
+      fireEvent.click(await assign.findByRole('radio', { name: /amr_05/ }))
+      fireEvent.click(assign.getByRole('button', { name: 'Lưu bản đồ' }))
+      const confirmation = within(await screen.findByRole('dialog', { name: 'Gán bản đồ cho amr_05?' }))
+      expect(confirmation.getAllByText(/Tầng 6 thử · v1/).length).toBeGreaterThan(0)
+      fireEvent.click(confirmation.getByRole('button', { name: 'Gán bản đồ' }))
+      await waitFor(() => expect(posted.find(item => item.method === 'PUT' && item.path.endsWith('/map-assignment'))?.body).toMatchObject({ mapVersionId: 'map-pending-v1' }))
+    })
+
+    it('uses the newly opened row context after closing an assignment dialog', async () => {
+      mapVersions = [mapScanUnchecked, mapA]
+      robots = [live(connected)]
+      renderAt('/technical/maps')
+      const first = within(await screen.findByRole('listitem', { name: /Tầng 6 thử/ }))
+      fireEvent.click(first.getAllByRole('button', { name: 'Gán robot' })[0])
+      const firstDialog = within(await screen.findByRole('dialog', { name: 'Gán bản đồ cho robot' }))
+      await waitFor(() => expect(firstDialog.getByLabelText('Khu vực')).toHaveValue('Tầng 6 thử'))
+      expect(firstDialog.getByLabelText('Khu vực')).toHaveValue('Tầng 6 thử')
+      expect(firstDialog.getByLabelText('Phiên bản bản đồ')).toHaveValue('v2')
+      fireEvent.click(firstDialog.getAllByRole('button', { name: 'Đóng' })[0])
+
+      const second = within(screen.getByRole('listitem', { name: /Sảnh A/ }))
+      fireEvent.click(second.getAllByRole('button', { name: 'Gán robot' })[0])
+      const secondDialog = within(await screen.findByRole('dialog', { name: 'Gán bản đồ cho robot' }))
+      await waitFor(() => expect(secondDialog.getByLabelText('Khu vực')).toHaveValue('Sảnh A'))
+      expect(secondDialog.getByLabelText('Khu vực')).toHaveValue('Sảnh A')
+      expect(secondDialog.getByLabelText('Phiên bản bản đồ')).toHaveValue('v1')
     })
 
     it('lists every active robot: the ones that can scan with "online N giây trước", the others greyed with the reason beside the name', async () => {
@@ -413,8 +572,9 @@ describe('ADR-0092 robot mapping on the web', () => {
       robots = [live(assigned)]
       const panel = await openRescan()
       expect(panel.getByText('Sảnh A')).toBeInTheDocument()
-      expect(panel.getByRole('combobox', { name: 'Khu vực' })).toHaveValue('Sảnh A')
-      expect(panel.getByLabelText('Mã khu vực')).toHaveValue('sanh-a')
+      expect(panel.getByLabelText('Khu vực')).toHaveValue('Sảnh A')
+      expect(panel.getByLabelText('Khu vực')).toHaveAttribute('readonly')
+      expect(panel.getByLabelText('Phiên bản hiện tại của dòng')).toHaveValue('v1')
       fireEvent.click(await panel.findByRole('button', { name: 'Bỏ gán amr_06' }))
       const confirm = within(await screen.findByRole('dialog', { name: 'Bỏ gán Sảnh A · v1 khỏi amr_06?' }))
       expect(confirm.getByText('Robot sẽ không nhận Tour cho tới khi gán và kiểm lại.')).toBeInTheDocument()
@@ -438,9 +598,7 @@ describe('ADR-0092 robot mapping on the web', () => {
     it('starts a new area with the generated key, and keeps a 409 beside the button inside the box', async () => {
       robots = [live(connected)]
       startReply = () => refused(409, 'ROBOT_MAP_ASSIGNED', 'Robot đang gán bản đồ.')
-      const panel = await openScan()
-      await waitFor(() => expect(panel.queryByText('Đang tải danh sách khu vực…')).not.toBeInTheDocument())
-      fireEvent.change(panel.getByLabelText('Khu vực'), { target: { value: 'Tầng 7 thư viện' } })
+      const panel = await openScan('/technical/maps', 'Tầng 7 thư viện')
       fireEvent.click(await panel.findByRole('radio', { name: /amr_05/ }))
       fireEvent.click(panel.getByRole('button', { name: mappingText.start }))
       const start = panel.getByRole('button', { name: mappingText.start })

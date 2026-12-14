@@ -20,6 +20,7 @@ public sealed class CreateMapVersionCommandHandler(
     public const string AreaNameTakenCode = "MAP_AREA_NAME_TAKEN";
     public const string PackageFromOtherAreaCode = "PACKAGE_FROM_OTHER_AREA";
     public const string PackageNotFromSystemCode = "PACKAGE_NOT_FROM_SYSTEM";
+    public const string AreaAlreadyHasVersionsCode = "MAP_AREA_ALREADY_HAS_VERSIONS";
     public const string PackageDimensionMismatchCode = "PACKAGE_DIMENSION_MISMATCH";
 
     internal static string AreaNameKey(string name) => name.Trim().Normalize(NormalizationForm.FormC).ToUpperInvariant();
@@ -35,7 +36,8 @@ public sealed class CreateMapVersionCommandHandler(
         {
             AreaKey = areaKey,
             AreaName = areaName,
-            Sha256 = Convert.ToHexString(package.Sha256)
+            Sha256 = Convert.ToHexString(package.Sha256),
+            CreateFirstVersion = request.CreateFirstVersion
         });
 
         await requestLock.LockRequestAsync(command.ActorUserId, request.RequestId, "map-upload", cancellationToken);
@@ -62,10 +64,16 @@ public sealed class CreateMapVersionCommandHandler(
             throw new ConflictException("Mã khu vực này đã được dùng với tên khác. Chọn khu vực đã có hoặc dùng mã mới.", "MAP_AREA_NAME_CONFLICT");
         }
 
-        if (string.IsNullOrWhiteSpace(extracted.AreaKey))
+        // First-version imports can target a newly named area or a persisted empty area left by an earlier failed/cancelled scan.
+        // FindLatestMapVersionAsync includes retired versions, so an old map cannot be silently reset to v1.
+        var latest = isNewArea ? null : await repository.FindLatestMapVersionAsync(areaKey, cancellationToken);
+        if (request.CreateFirstVersion && latest is not null)
+            throw new ConflictException("Khu vực này đã có phiên bản bản đồ. Dùng Quét lại hoặc Tải phiên bản mới.", AreaAlreadyHasVersionsCode);
+
+        if (string.IsNullOrWhiteSpace(extracted.AreaKey) && (!request.CreateFirstVersion || latest is not null))
             throw new ConflictException("Gói không tải xuống từ hệ thống. Khu vực mới thì quét bằng robot.", PackageNotFromSystemCode);
 
-        if (!string.Equals(extracted.AreaKey, areaKey, StringComparison.OrdinalIgnoreCase))
+        if (!string.IsNullOrWhiteSpace(extracted.AreaKey) && !string.Equals(extracted.AreaKey, areaKey, StringComparison.OrdinalIgnoreCase))
         {
             var sourceArea = await repository.GetAreaAsync(extracted.AreaKey, cancellationToken);
             throw new ConflictException(
@@ -91,7 +99,6 @@ public sealed class CreateMapVersionCommandHandler(
 
         // A package uploaded to an area that already has versions is an edit of the version it was stamped from (or its
         // newest one by VersionNumber when the stamped version is missing). Read under the area lock taken above.
-        var latest = isNewArea ? null : await repository.FindLatestMapVersionAsync(area!.AreaKey, cancellationToken);
         if (latest is not null && !request.ConfirmDimensionMismatch)
             EnsureMatchingDimensions(package.Metadata, latest);
 

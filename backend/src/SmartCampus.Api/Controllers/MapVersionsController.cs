@@ -20,7 +20,8 @@ public sealed class MapVersionsController(ISender sender) : ControllerBase
     [RequestFormLimits(MultipartBodyLengthLimit = MapPackageValidator.MaxPackageBytes + 1024 * 1024)]
     public async Task<ActionResult<BaseResponse<MapVersionView>>> UploadMap(
         [FromForm] string areaKey, [FromForm] string areaName, [FromForm] Guid requestId,
-        [FromForm] IFormFile package, [FromForm] bool confirmDimensionMismatch = false, CancellationToken ct = default)
+        [FromForm] IFormFile package, [FromForm] bool confirmDimensionMismatch = false,
+        [FromForm] bool createFirstVersion = false, CancellationToken ct = default)
     {
         var packageBytes = await FormFileReader.ReadBoundedBytesAsync(
             package,
@@ -30,7 +31,7 @@ public sealed class MapVersionsController(ISender sender) : ControllerBase
             ct);
 
         var result = await sender.Send(new CreateMapVersionCommand(User.GetRequiredUserId(),
-            new(areaKey, areaName, requestId, packageBytes, confirmDimensionMismatch)), ct);
+            new(areaKey, areaName, requestId, packageBytes, confirmDimensionMismatch, createFirstVersion)), ct);
         return Ok(BaseResponse.Ok(result, "Map package validated and versioned."));
     }
 

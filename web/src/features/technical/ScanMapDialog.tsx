@@ -16,6 +16,13 @@ const SCAN_ROBOTS_REFRESH_MS = 5_000
 export type ScanMapDialogProps = {
   /** Present when "Quét lại" is pressed on an existing area (robot picker only); omitted when creating a new area. */
   area?: MapAreaOption
+  /** Makes the existing area read-only, including areas that have no saved map version yet. */
+  fixedArea?: boolean
+  /** Locks the area and shows the source row's version when rescan starts from a map row. */
+  fixedAreaVersionNumber?: number
+  /** A name already entered in the create-area step; the scan dialog only asks for the robot. */
+  initialNewAreaName?: string
+  forceNewArea?: boolean
   initialRobotId?: string
   /** Closes the dialog: Đóng, Escape, or a scan that started (just before its screen opens). */
   onClose: () => void
@@ -26,7 +33,7 @@ export type ScanMapDialogProps = {
  * (robot picker only). Robots that cannot scan stay listed, greyed, with the reason beside the name. "Bắt đầu" opens
  * the scan screen; a refusal that raced the list shows its reason beside the button and reads the robots again.
  */
-export function ScanMapDialog({ area, initialRobotId, onClose }: ScanMapDialogProps) {
+export function ScanMapDialog({ area, fixedArea, fixedAreaVersionNumber, initialNewAreaName, forceNewArea = false, initialRobotId, onClose }: ScanMapDialogProps) {
   const navigate = useNavigate()
   const areas = useMapAreas()
   const maps = useAllMapVersions()
@@ -37,8 +44,8 @@ export function ScanMapDialog({ area, initialRobotId, onClose }: ScanMapDialogPr
   const clearMap = useClearRobotMap()
   const mapLabelOf = useMapShortLabel()
 
-  const [selectedExistingKey, setSelectedExistingKey] = useState<string>(area?.areaKey ?? '')
-  const [newName, setNewName] = useState(area?.displayName ?? '')
+  const [selectedExistingKey, setSelectedExistingKey] = useState<string>(forceNewArea ? '' : area?.areaKey ?? '')
+  const [newName, setNewName] = useState(initialNewAreaName ?? area?.displayName ?? '')
   const [comboOpen, setComboOpen] = useState(false)
   const [robotId, setRobotId] = useState(initialRobotId ?? '')
   const [unassigning, setUnassigning] = useState<PhysicalRobotOption | null>(null)
@@ -51,15 +58,16 @@ export function ScanMapDialog({ area, initialRobotId, onClose }: ScanMapDialogPr
     setRequestId(crypto.randomUUID())
   }
 
-  const existingArea = selectedExistingKey
+  const existingArea = !forceNewArea && selectedExistingKey
     ? (areas.data?.find(item => item.areaKey === selectedExistingKey) ?? (area?.areaKey === selectedExistingKey ? area : undefined))
     : undefined
-  const isRescan = Boolean(existingArea)
+  const isRescan = Boolean(existingArea) && !forceNewArea
   const resolvedAreaName = existingArea?.displayName ?? ''
   const newKey = isRescan ? existingArea!.areaKey : areaKeyFrom(newName)
   const takenNameArea = !isRescan && newName.trim() ? areas.data?.find(item => sameAreaName(item.displayName, newName)) : undefined
   const takenKeyArea = !isRescan && newKey && !takenNameArea ? areas.data?.find(item => item.areaKey === newKey) : undefined
   const areaReady = isRescan || (!areas.isPending && !areas.isError && Boolean(newName.trim() && newKey && !takenNameArea && !takenKeyArea))
+  const lockArea = fixedArea || fixedAreaVersionNumber != null || forceNewArea
 
   // Consequence line for an existing area (Rule C1 / A1 / A2).
   const activeAreaVersions = existingArea
@@ -143,18 +151,20 @@ export function ScanMapDialog({ area, initialRobotId, onClose }: ScanMapDialogPr
               <label className={labelClass} htmlFor="scan-area-name">Khu vực</label>
               <input
                 id="scan-area-name"
-                role="combobox"
-                aria-expanded={comboOpen}
-                aria-autocomplete="list"
+                role={lockArea ? undefined : 'combobox'}
+                aria-expanded={lockArea ? undefined : comboOpen}
+                aria-autocomplete={lockArea ? undefined : 'list'}
                 className={`${inputClass} mt-1`}
                 required
+                readOnly={lockArea}
                 maxLength={150}
-                value={newName}
-                placeholder="Gõ tên mới hoặc chọn khu vực có sẵn"
+                value={lockArea && !forceNewArea ? resolvedAreaName : newName}
+                placeholder={lockArea ? undefined : 'Gõ tên mới hoặc chọn khu vực có sẵn'}
                 aria-invalid={Boolean(takenNameArea || takenKeyArea)}
-                onFocus={() => setComboOpen(true)}
+                onFocus={() => { if (!lockArea) setComboOpen(true) }}
                 onBlur={() => setTimeout(() => setComboOpen(false), 120)}
                 onChange={event => {
+                  if (lockArea) return
                   const value = event.target.value
                   setNewName(value)
                   const exact = areas.data?.find(item => sameAreaName(item.displayName, value))
@@ -163,7 +173,7 @@ export function ScanMapDialog({ area, initialRobotId, onClose }: ScanMapDialogPr
                   fieldChanged()
                 }}
               />
-              {comboOpen && filteredAreas.length > 0 && (
+              {!lockArea && comboOpen && filteredAreas.length > 0 && (
                 <ul role="listbox" aria-label="Khu vực có sẵn" className="absolute z-20 mt-1 max-h-48 w-full overflow-auto rounded-lg border border-[#cbd5e1] bg-white py-1 shadow-lg">
                   {filteredAreas.map(item => (
                     <li key={item.areaKey} role="option" aria-selected={selectedExistingKey === item.areaKey}>
@@ -187,28 +197,34 @@ export function ScanMapDialog({ area, initialRobotId, onClose }: ScanMapDialogPr
               )}
             </div>
             <div>
-              <label className={labelClass} htmlFor="scan-area-key">Mã khu vực</label>
-              {/* Generated from the name (or locked to the chosen existing area). */}
-              <input id="scan-area-key" readOnly tabIndex={-1} aria-describedby="scan-area-key-help" value={newKey} placeholder="tự sinh từ tên"
-                className={`${inputClass} mt-1 cursor-default bg-[#f1f5f9] font-mono text-[#64748b]`} />
-              <p id="scan-area-key-help" className="mt-1 text-xs text-[#5b6b7f]">{isRescan ? 'Khu vực có sẵn (quét lại).' : 'Tự sinh từ tên.'}</p>
+              {lockArea && !forceNewArea ? <>
+                <label className={labelClass} htmlFor="scan-area-version">Phiên bản hiện tại của dòng</label>
+                <input id="scan-area-version" readOnly tabIndex={-1} value={fixedAreaVersionNumber == null ? 'Chưa có bản đồ' : `v${fixedAreaVersionNumber}`}
+                  className={`${inputClass} mt-1 cursor-default bg-[#f1f5f9] text-[#64748b]`} />
+              </> : <>
+                <label className={labelClass} htmlFor="scan-area-key">Mã khu vực</label>
+                {/* Generated from the name (or locked to the chosen existing area). */}
+                <input id="scan-area-key" readOnly tabIndex={-1} aria-describedby="scan-area-key-help" value={newKey} placeholder="tự sinh từ tên"
+                  className={`${inputClass} mt-1 cursor-default bg-[#f1f5f9] font-mono text-[#64748b]`} />
+                <p id="scan-area-key-help" className="mt-1 text-xs text-[#5b6b7f]">{isRescan ? 'Khu vực có sẵn (quét lại).' : 'Tự sinh từ tên.'}</p>
+              </>}
             </div>
             {consequenceLine && (
               <p role="status" className="rounded-lg border border-[#cbd5e1] bg-[#f8fafc] px-3 py-2 text-[13px] text-[#334155] sm:col-span-2">
                 {consequenceLine}
               </p>
             )}
-            {areas.isPending && <p role="status" className="text-[13px] text-[#5b6b7f] sm:col-span-2">Đang tải danh sách khu vực…</p>}
-            {areas.isError && (
+            {!lockArea && areas.isPending && <p role="status" className="text-[13px] text-[#5b6b7f] sm:col-span-2">Đang tải danh sách khu vực…</p>}
+            {!lockArea && areas.isError && (
               <div role="alert" className="space-y-2 text-[13px] text-[#b23e31] sm:col-span-2">
                 <p>{errorText(areas.error)}</p>
                 <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void areas.refetch()}>Tải lại danh sách khu vực</button>
               </div>
             )}
-            {takenNameArea && <p role="alert" className="text-xs text-[#b23e31] sm:col-span-2">
+            {!lockArea && takenNameArea && <p role="alert" className="text-xs text-[#b23e31] sm:col-span-2">
               Đã có khu vực tên {takenNameArea.displayName} ({takenNameArea.areaKey}). Chọn từ danh sách để quét lại hoặc đặt tên khác.
             </p>}
-            {takenKeyArea && <p role="alert" className="text-xs text-[#b23e31] sm:col-span-2">
+            {!lockArea && takenKeyArea && <p role="alert" className="text-xs text-[#b23e31] sm:col-span-2">
               Mã {takenKeyArea.areaKey} đã thuộc khu vực {takenKeyArea.displayName}. Chọn từ danh sách để quét lại hoặc đặt tên khác.
             </p>}
           </div>
