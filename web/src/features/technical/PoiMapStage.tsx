@@ -5,10 +5,11 @@ import { formatTime } from '../../components/ui/date-time'
 import { buttonClass } from '../../components/ui/ui-classes'
 import { fitView } from '../administration/pois/map/fit-view'
 import { rosToImage, type ImagePoint } from '../administration/pois/map/occupancy-grid'
+import { RobotMapIcon, RobotMark } from '../administration/pois/map/RobotMark'
+import { robotMarkLength } from '../administration/pois/map/robot-footprint'
 import { isTouchScreen, mapZoomHint } from '../administration/pois/map/touch-screen'
 import { useMapRaster } from '../administration/pois/map/use-map-raster'
 import { ZoomableMap } from '../administration/pois/map/ZoomableMap'
-import { RobotGlyph } from './RobotGlyph'
 import './poi-map-first.css'
 
 export type PoiPinStatus = 'pending' | 'passed' | 'retry'
@@ -57,11 +58,6 @@ export function PoiMapStage({ mapVersionId, points, selectedId, highlightId, sta
   const fitted = fitView(map, placed.map(({ at }) => at))
   const stop = arrival ? rosToImage(map, arrival) : null
   const robotAt = robot ? rosToImage(map, robot) : null
-  // The robot's facing on the raster, measured like a pin's arrow so a rotated map origin still turns it the right way.
-  const robotTurn = robot && robotAt ? (() => {
-    const tip = rosToImage(map, { x: robot.x + Math.cos(robot.yaw), y: robot.y + Math.sin(robot.yaw) })
-    return (Math.atan2(tip.v - robotAt.v, tip.u - robotAt.u) * 180) / Math.PI
-  })() : 0
   const press = (id: string) => (event: KeyboardEvent) => {
     if (event.key !== 'Enter' && event.key !== ' ') return
     event.preventDefault()
@@ -114,9 +110,9 @@ export function PoiMapStage({ mapVersionId, points, selectedId, highlightId, sta
                 )
               })}
               {robot && robotAt && (
-                <g data-testid="poi-robot-pose" role="img" aria-label={`Robot ${robot.robotCode}, ${robot.fresh ? 'vị trí hiện tại' : `vị trí cuối lúc ${formatTime(robot.capturedAt)}`}`}
-                  className="pointer-events-none" opacity={robot.fresh ? 1 : 0.5} transform={`translate(${robotAt.u} ${robotAt.v}) scale(${1.25 * unit})`}>
-                  <RobotGlyph rotate={robotTurn} />
+                <g data-testid="poi-robot-pose" role="img" aria-label={`Robot ${robot.robotCode}, ${robot.fresh ? 'vị trí hiện tại' : `vị trí cuối lúc ${formatTime(robot.capturedAt)}`}`}>
+                  <RobotMark at={robotAt} heading={map.origin[2] - robot.yaw}
+                    length={robotMarkLength(map.resolution, unit, 18)} unit={unit} fresh={robot.fresh} />
                 </g>
               )}
             </g>
@@ -128,7 +124,7 @@ export function PoiMapStage({ mapVersionId, points, selectedId, highlightId, sta
         {stop && <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="size-2.5 rounded-[3px] bg-[#0f172a]" />Robot dừng ở lần chạy gần nhất</span>}
         {robot && (
           <span className="inline-flex items-center gap-1.5">
-            <svg aria-hidden="true" viewBox="-18 -18 36 36" className="size-4 overflow-visible" opacity={robot.fresh ? 1 : 0.5}><RobotGlyph rotate={0} /></svg>
+            <RobotMapIcon aria-hidden="true" className="size-5 shrink-0" opacity={robot.fresh ? 1 : 0.45} />
             Robot <span className="font-mono">{robot.robotCode}</span>{robot.fresh ? ', vị trí hiện tại' : `, vị trí cuối lúc ${formatTime(robot.capturedAt)}`}
           </span>
         )}

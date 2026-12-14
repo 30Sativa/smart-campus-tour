@@ -70,30 +70,23 @@ describe('viewer twin model (ADR-0091)', () => {
     expect(route.legs).toBeUndefined()
   })
 
-  it('draws the leg from the current stop to the next one once the next is known (ADR-0065)', () => {
+  it('highlights the current stop without drawing a stop-to-stop leg', () => {
     const pois = [poi('a', { mapPose: { x: 0, y: 0, yaw: 0 } }), poi('b'), poi('c', { mapPose: { x: 4, y: 1, yaw: 0 } })]
     const route = viewerTwinRoute(placedPois(pois), viewerStopViews(pois, null, [], 'a', 'c'), scene)
-    expect(route.legs).toEqual([{ from: { x: 0, y: 0, yaw: 0 }, to: { x: 4, y: 1, yaw: 0 }, kind: 'next' }])
-  })
-
-  it('drops the stop-to-stop leg while the robot drives its own line to the stop', () => {
-    const pois = [poi('a', { mapPose: { x: 0, y: 0, yaw: 0 } }), poi('c', { mapPose: { x: 4, y: 1, yaw: 0 } })]
-    const route = viewerTwinRoute(placedPois(pois), viewerStopViews(pois, null, [], 'a', 'c'), scene, true)
     expect(route.legs).toBeUndefined()
     expect(route.targetIndex).toBe(0)
   })
 
-  it('leads from the robot to the stop it drives to: along its Nav2 plan when the plan ends there, else straight', () => {
+  it('leads from the robot only along a Nav2 plan ending at the active stop', () => {
     const target = poi('c', { mapPose: { x: 10, y: 0, yaw: 0 } }) as PlacedPoi
     const at = (plannedPath: { x: number; y: number }[] | null, over: Partial<ViewerRobotPosition> = {}) =>
       viewerLeadPoints(target, { ...position, pose: { x: 2, y: 0.1, yaw: 0 }, plannedPath, ...over }, 'map2-v1')
-    // No plan: the straight line to the stop, which shows where the robot will stop.
-    expect(at(null)).toEqual([{ x: 2, y: 0.1 }, { x: 10, y: 0 }])
+    expect(at(null)).toBeNull()
     // A plan to this stop is cut at the robot and kept from there on, corner included.
     expect(at([{ x: 0, y: 0 }, { x: 5, y: 0 }, { x: 5, y: 5 }, { x: 10, y: 0.5 }]))
       .toEqual([{ x: 2, y: 0.1 }, { x: 5, y: 0 }, { x: 5, y: 5 }, { x: 10, y: 0.5 }])
     // A plan that ends elsewhere (still the last goal's right after the leg changed) is not this leg's way.
-    expect(at([{ x: 0, y: 0 }, { x: 3, y: 7 }])).toEqual([{ x: 2, y: 0.1 }, { x: 10, y: 0 }])
+    expect(at([{ x: 0, y: 0 }, { x: 3, y: 7 }])).toBeNull()
     // No line without a stop, without a robot, or with the robot on another map.
     expect(viewerLeadPoints(null, position, 'map2-v1')).toBeNull()
     expect(viewerLeadPoints(target, null, 'map2-v1')).toBeNull()
