@@ -44,7 +44,12 @@ public sealed record MappingSessionView(
         preview is null ? null : MappingPreviewImageView.Of(preview),
         session.ReassignRobotAfterSave,
         session.ReplacedMapVersion?.VersionNumber,
-        session.ReassignRobotAfterSave && session.State == MappingSessionStates.Completed ? session.Robot.RobotCode : null);
+        TookResult(session) ? session.Robot.RobotCode : null);
+
+    /// <summary>The scanning robot moved to the new version: planned at the start (Rule A1) or because it holds it now (ADR-0101).</summary>
+    private static bool TookResult(MappingSession session) => session.State == MappingSessionStates.Completed &&
+        (session.ReassignRobotAfterSave ||
+         session.ResultMapVersionId is { } result && session.Robot.AssignedMapVersionId == result);
 }
 
 /// <summary>

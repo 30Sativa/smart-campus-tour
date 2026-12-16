@@ -3,6 +3,15 @@
 - **Status:** Accepted (owner spec PROMPT-FIX robot-mapping-from-web, 09/12/2026)
 - **Date:** 2026-12-09
 - **Update 2026-12-09 (schema v1.31):** `MappingSessions.FirstPreviewAt` and `firstPreviewAt` on the session views (decisions 2, 6, 8, 9).
+- **Update 2026-12-16 (a start lost with its bridge, no schema change):** unloading a map edits the MiniPC's fleet
+  configuration, and `sct-fleet` restarted the bridge for it seconds later. A StartMapping received in between was lost:
+  the web waited, and the robot stayed `ROBOT_COMMAND_OPEN` until `LegResultTimeoutSeconds`, also after Hủy.
+  - Robot: while a LoadMap, StartMapping or StopMapping is worked on (until its result is delivered, `nav-transition.lock`)
+    and while `robot map` runs, the supervisor does not restart the bridge; a configuration change settles and applies afterwards.
+  - Backend: a StartMapping that was delivered but never `ACCEPTED` closes as `FAILED` `STREAM_CHANGED` when another stream
+    polls more than 10 s after the delivery. A running session fails with it, an ended one keeps its result, and the
+    robot gets a discard StopMapping because the lost bridge may have started `robot map`. An `ACCEPTED` start still
+    waits for its answer or the timeout.
 - **Supersedes / updates:**
   - Updates [ADR-0090](0090-robot-self-loads-assigned-map.md) (two more configuration kinds, `StartMapping`/`StopMapping`, on the same `RobotCommands` channel; `Purpose = 'MAPPING'`, already allowed by the v1.28 CHECK, is now used).
   - Updates [ADR-0066](0066-robot-ready-on-map-one-rule.md) (a scanning robot is MAPPING: not ready and takes no map; "connection confirmed" no longer needs an accepted Fleet Sync report).

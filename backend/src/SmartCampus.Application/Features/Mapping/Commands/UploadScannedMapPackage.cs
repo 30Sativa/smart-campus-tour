@@ -104,14 +104,10 @@ public sealed class UploadScannedMapPackageCommandHandler(IMappingSessionReposit
             preferredOldMapVersionId: session.ReassignRobotAfterSave ? session.ReplacedMapVersionId : null);
         var takenByRobotCode = replacement?.RobotCode;
         // ADR-0101: nothing replaced, so the area uses its newest scan at once when the scanning robot is free and no robot
-        // holds the area. The flag makes the session view name the robot and lets the lifecycle queue LoadMap after
-        // StopMapping closes, exactly as for a rescan.
-        if (replacement is null
-            && await maps.AssignScannedVersionToFreeRobotAsync(robot.Id, version, session.StartedByUserId, now, ct) is { } assignedCode)
-        {
-            session.ReassignRobotAfterSave = true;
-            takenByRobotCode = assignedCode;
-        }
+        // holds the area. The session view and the lifecycle (LoadMap after StopMapping closes) read that from the robot's
+        // assignment: ReassignRobotAfterSave is insert-only for the runtime login, so writing it here fails the whole save.
+        if (replacement is null)
+            takenByRobotCode = await maps.AssignScannedVersionToFreeRobotAsync(robot.Id, version, session.StartedByUserId, now, ct);
         session.Complete(version.Id, now);
         previews.Remove(session.Id);
         sessions.AddAuditLog(new AuditLog

@@ -1,22 +1,22 @@
-import { useRef, useState, type FormEvent, type PointerEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type PointerEvent } from 'react'
 import { Check, Clock, Crosshair, LoaderCircle, X } from 'lucide-react'
 import { formatTime } from '../../components/ui/date-time'
 import { Modal } from '../../components/ui/Drawer'
 import { buttonClass, inputClass, labelClass } from '../../components/ui/ui-classes'
 import { fitView } from '../administration/pois/map/fit-view'
-import { rosToImage, screenToImage, type ImagePoint } from '../administration/pois/map/occupancy-grid'
+import { rosToImage, screenToImage } from '../administration/pois/map/occupancy-grid'
 import { useMapRaster } from '../administration/pois/map/use-map-raster'
 import { ZoomableMap } from '../administration/pois/map/ZoomableMap'
-import { computeInitialPoseFromImageDrag } from './initial-pose'
+import { computeInitialPoseFromImageDrag, headingTip, type InitialPoseDraft } from './initial-pose'
 import { CheckRow, SaveBlockedHint } from './TechnicalUi'
 import type { MapVersion, PhysicalRobotOption } from './api/technical'
-import { useAllMapVersions, useAllPhysicalRobots, useDuplicateAreaNames, useRecordDeployment, useRobotDiagnostics, useSetRobotInitialPose } from './technical-hooks'
+import { useAllMapVersions, useAllPhysicalRobots, useDuplicateAreaNames, useRecordDeployment, useRefreshPhysicalRobots, useRobotDiagnostics, useSetRobotInitialPose } from './technical-hooks'
 import { deploymentErrorText, deploymentFormText, errorText, mapLoadErrorLabel } from './technical-format'
 import { EvidencePhotoField } from './EvidencePhotos'
 import { useEvidencePhotos } from './use-evidence-photos'
 import { mapShortLabel } from './poi-labels'
 import { robotOfflineWarning } from './robot-readiness'
-import { SETUP_REFRESH_MS } from './robot-setup-helpers'
+import { POSE_WAIT_REFRESH_MS, SETUP_REFRESH_MS } from './robot-setup-helpers'
 import { useRobotNav } from './use-robot-nav'
 
 const shortSha = (sha: string) => (sha.length > 16 ? `${sha.slice(0, 8)}…${sha.slice(-4)}` : sha)
@@ -96,19 +96,25 @@ const machineCheckTitleClass: Record<MachineCheckState, string> = {
   failed: 'text-[#b23e31]',
 }
 
-/** Small map showing the robot's latest reported pose from `/api/technical/robots/{code}/diagnostics` (same source as Giám sát), plus click-and-drag initial pose placement (ADR-0100). */
+/** Small map showing the robot's latest reported pose from `/api/technical/robots/{code}/diagnostics` (same source as Giám sát), plus initial pose placement (ADR-0100): press where the robot stands, drag or press again towards its nose, then confirm. */
 function DeploymentRobotMiniMap({
   robot,
   map,
   pickingPose,
+  sendingPose,
   waitingForPose,
+  draft,
+  onDraft,
   onPoseChosen,
   poseError,
 }: {
   robot: PhysicalRobotOption
   map: MapVersion
   pickingPose: boolean
+  sendingPose: boolean
   waitingForPose: boolean
+  draft: InitialPoseDraft | null
+  onDraft: (draft: InitialPoseDraft | null) => void
   onPoseChosen: (pose: { x: number; y: number; yawDeg: number }) => void
   poseError: string | null
 }) {
@@ -117,7 +123,6 @@ function DeploymentRobotMiniMap({
   const detail = diagnostics.data
   const sameMap = !detail?.assignedMapKey || detail.assignedMapKey === map.mapKey
   const pose = detail?.pose && sameMap ? detail.pose : null
-  const [drag, setDrag] = useState<{ start: ImagePoint; end: ImagePoint } | null>(null)
   const pointerIdRef = useRef<number | null>(null)
   const matrixRef = useRef<DOMMatrix | null>(null)
 
@@ -126,41 +131,39 @@ function DeploymentRobotMiniMap({
     return screenToImage(matrix, clientX, clientY)
   }
 
+  // Image pixels per screen pixel, from the matrix of this gesture.
+  const gestureUnit = () => (matrixRef.current ? 1 / Math.hypot(matrixRef.current.a, matrixRef.current.b) : 1)
+
+  // The first press puts the robot down; every later press or drag only turns it ("Chọn lại" starts over).
   const handlePosePointerDown = (event: PointerEvent<SVGRectElement>) => {
-    if (!pickingPose || event.button !== 0) return
+    if (!pickingPose || sendingPose || event.button !== 0) return
     const svg = event.currentTarget.ownerSVGElement
     if (!svg) return
     matrixRef.current = svg.getScreenCTM()
-    const start = readPoint(svg, event.clientX, event.clientY)
-    if (!start) return
+    const point = readPoint(svg, event.clientX, event.clientY)
+    if (!point) return
     pointerIdRef.current = event.pointerId
-    event.currentTarget.setPointerCapture(event.pointerId)
-    setDrag({ start, end: start })
+    event.currentTarget.setPointerCapture?.(event.pointerId)
+    onDraft(draft ? { start: draft.start, tip: headingTip(draft.start, point, gestureUnit()) ?? draft.tip } : { start: point, tip: null })
   }
 
   const handlePosePointerMove = (event: PointerEvent<SVGRectElement>) => {
-    if (!pickingPose || pointerIdRef.current !== event.pointerId) return
-    const svg = event.currentTarget.ownerSVGElement
-    const end = readPoint(svg, event.clientX, event.clientY)
-    if (!end) return
-    setDrag(current => (current ? { start: current.start, end } : null))
+    if (!draft || pointerIdRef.current !== event.pointerId) return
+    const point = readPoint(event.currentTarget.ownerSVGElement, event.clientX, event.clientY)
+    const tip = point && headingTip(draft.start, point, gestureUnit())
+    if (tip) onDraft({ start: draft.start, tip })
   }
 
-  const handlePosePointerUp = (event: PointerEvent<SVGRectElement>) => {
-    if (pointerIdRef.current !== event.pointerId || !raster.map) return
+  const endPosePointer = (event: PointerEvent<SVGRectElement>) => {
+    if (pointerIdRef.current !== event.pointerId) return
     pointerIdRef.current = null
-    const current = drag
-    setDrag(null)
     matrixRef.current = null
-    if (!current) return
-    const computed = computeInitialPoseFromImageDrag(raster.map, current.start, current.end)
+  }
+
+  const confirmPose = () => {
+    if (!raster.map || !draft?.tip) return
+    const computed = computeInitialPoseFromImageDrag(raster.map, draft.start, draft.tip)
     onPoseChosen({ x: computed.x, y: computed.y, yawDeg: computed.yawDeg })
-  }
-
-  const handlePosePointerCancel = () => {
-    pointerIdRef.current = null
-    setDrag(null)
-    matrixRef.current = null
   }
 
   return (
@@ -177,11 +180,6 @@ function DeploymentRobotMiniMap({
         const robotAt = pose ? rosToImage(grid, pose) : null
         const fitted = fitView(grid, robotAt ? [robotAt] : [])
         const heading = pose ? grid.origin[2] - pose.yaw : 0
-
-        const dragAngleDeg = drag
-          ? (Math.atan2(drag.end.v - drag.start.v, drag.end.u - drag.start.u) * 180) / Math.PI
-          : 0
-        const dragLength = drag ? Math.hypot(drag.end.u - drag.start.u, drag.end.v - drag.start.v) : 0
 
         return (
           <ZoomableMap
@@ -207,7 +205,8 @@ function DeploymentRobotMiniMap({
                       <circle r={r * 1.9} fill="#dc2626" fillOpacity={0.18} />
                       <g transform={`rotate(${(heading * 180) / Math.PI})`}>
                         <path
-                          d={`M ${r * 0.7} ${-r * 0.55} L ${r * 1.9} 0 L ${r * 0.7} ${r * 0.55} Z`}
+                          data-testid="deployment-robot-heading"
+                          d={`M ${r * 0.5} ${-r * 1.05} L ${r * 2.7} 0 L ${r * 0.5} ${r * 1.05} Z`}
                           fill="#dc2626"
                           stroke="#fff"
                           strokeWidth={1.2 * view.unit}
@@ -217,28 +216,7 @@ function DeploymentRobotMiniMap({
                       <circle r={r} fill="#dc2626" stroke="#fff" strokeWidth={1.8 * view.unit} />
                     </g>
                   )}
-                  {drag && (
-                    <g data-testid="initial-pose-arrow" pointerEvents="none">
-                      <line
-                        x1={drag.start.u}
-                        y1={drag.start.v}
-                        x2={drag.end.u}
-                        y2={drag.end.v}
-                        stroke="#2563eb"
-                        strokeWidth={2.5 * view.unit}
-                        strokeLinecap="round"
-                      />
-                      <circle cx={drag.start.u} cy={drag.start.v} r={r * 0.85} fill="#2563eb" stroke="#fff" strokeWidth={1.5 * view.unit} />
-                      {dragLength > r * 0.5 && (
-                        <g transform={`translate(${drag.end.u} ${drag.end.v}) rotate(${dragAngleDeg})`}>
-                          <path
-                            d={`M ${-r * 0.9} ${-r * 0.6} L ${r * 0.4} 0 L ${-r * 0.9} ${r * 0.6} Z`}
-                            fill="#2563eb"
-                          />
-                        </g>
-                      )}
-                    </g>
-                  )}
+                  {draft && <InitialPoseMarker draft={draft} unit={view.unit} />}
                   {pickingPose && (
                     <rect
                       data-testid="initial-pose-hit-layer"
@@ -250,8 +228,8 @@ function DeploymentRobotMiniMap({
                       style={{ cursor: 'crosshair' }}
                       onPointerDown={handlePosePointerDown}
                       onPointerMove={handlePosePointerMove}
-                      onPointerUp={handlePosePointerUp}
-                      onPointerCancel={handlePosePointerCancel}
+                      onPointerUp={endPosePointer}
+                      onPointerCancel={endPosePointer}
                     />
                   )}
                 </>
@@ -264,7 +242,7 @@ function DeploymentRobotMiniMap({
         {poseError ? (
           <span role="alert" className="font-medium text-[#b23e31]">{poseError}</span>
         ) : pickingPose ? (
-          <span className="font-medium text-[#1d4ed8]">Bấm một điểm trên bản đồ để đặt vị trí, kéo theo hướng đầu robot rồi thả.</span>
+          <span className="font-medium text-[#1d4ed8]">{poseStepText(draft)}</span>
         ) : waitingForPose ? (
           <span role="status" className="font-medium text-[#1d4ed8]">Đã gửi vị trí, chờ robot báo về…</span>
         ) : diagnostics.isError ? (
@@ -277,7 +255,41 @@ function DeploymentRobotMiniMap({
           `Vị trí robot đã cũ (lúc ${formatTime(pose.capturedAt)}).`
         )}
       </p>
+      {pickingPose && draft && (
+        <div className="flex flex-wrap justify-end gap-2 bg-white px-3 pb-2">
+          <button type="button" className={buttonClass('secondary', 'sm')} disabled={sendingPose} onClick={() => onDraft(null)}>Chọn lại</button>
+          <button type="button" className={buttonClass('primary', 'sm')} disabled={!draft.tip || sendingPose} onClick={confirmPose}>
+            {sendingPose ? 'Đang gửi…' : 'Xác nhận vị trí'}
+          </button>
+        </div>
+      )}
     </div>
+  )
+}
+
+const poseStepText = (draft: InitialPoseDraft | null) => !draft
+  ? 'Bước 1: bấm vào chỗ robot đang đứng.'
+  : !draft.tip
+    ? 'Bước 2: kéo hoặc bấm về phía mũi robot để chọn hướng.'
+    : 'Mũi tên là hướng mũi robot. Bấm chỗ khác để xoay lại, hoặc xác nhận.'
+
+/** The chosen place and, once picked, the heading. It stays on the map until the robot reports the pose back. */
+function InitialPoseMarker({ draft: { start, tip }, unit }: { draft: InitialPoseDraft; unit: number }) {
+  const r = 7 * unit
+  const angleDeg = tip ? (Math.atan2(tip.v - start.v, tip.u - start.u) * 180) / Math.PI : 0
+  // Never shorter than 5 dots: a tip picked close by still shows its direction.
+  const length = tip ? Math.max(Math.hypot(tip.u - start.u, tip.v - start.v), r * 5) : 0
+  return (
+    <g data-testid="initial-pose-marker" pointerEvents="none" transform={`translate(${start.u} ${start.v})`}>
+      {tip && (
+        <g data-testid="initial-pose-arrow" transform={`rotate(${angleDeg})`}>
+          <line x1={0} y1={0} x2={length - r} y2={0} stroke="#fff" strokeWidth={6 * unit} strokeLinecap="round" />
+          <line x1={0} y1={0} x2={length - r} y2={0} stroke="#2563eb" strokeWidth={3.5 * unit} strokeLinecap="round" />
+          <path d={`M ${length - r * 1.8} ${-r * 1.1} L ${length} 0 L ${length - r * 1.8} ${r * 1.1} Z`} fill="#2563eb" stroke="#fff" strokeWidth={1.2 * unit} strokeLinejoin="round" />
+        </g>
+      )}
+      <circle r={r} fill="#2563eb" stroke="#fff" strokeWidth={1.8 * unit} />
+    </g>
   )
 }
 
@@ -291,14 +303,17 @@ export function DeploymentCheckForm({ robot, map, onDone, onCancel }: { robot: P
   const initialPose = useSetRobotInitialPose()
   const duplicates = useDuplicateAreaNames()
   const nav = useRobotNav(robot)
-  const diagnostics = useRobotDiagnostics(robot.robotCode, SETUP_REFRESH_MS)
+  const refreshRobots = useRefreshPhysicalRobots()
+  const [poseRequestBaselineAt, setPoseRequestBaselineAt] = useState<string | null>(null)
+  // After a pose was sent the person compares the dot with the real robot, so it is read faster from then on.
+  const diagnostics = useRobotDiagnostics(robot.robotCode, poseRequestBaselineAt === null ? SETUP_REFRESH_MS : POSE_WAIT_REFRESH_MS)
   const offlineText = robotOfflineWarning(robot)
   const [note, setNote] = useState('')
   const [failing, setFailing] = useState(false)
   const [failReason, setFailReason] = useState('')
   const [localizationPassed, setLocalizationPassed] = useState(false)
   const [pickingPose, setPickingPose] = useState(false)
-  const [poseRequestBaselineAt, setPoseRequestBaselineAt] = useState<string | null>(null)
+  const [poseDraft, setPoseDraft] = useState<InitialPoseDraft | null>(null)
   const [requestId, setRequestId] = useState(() => crypto.randomUUID())
   const photos = useEvidencePhotos(() => { deployment.reset(); setRequestId(crypto.randomUUID()) })
 
@@ -311,14 +326,17 @@ export function DeploymentCheckForm({ robot, map, onDone, onCancel }: { robot: P
     && (!Number.isFinite(reportedPoseMs) || (Number.isFinite(baselinePoseMs) && reportedPoseMs <= baselinePoseMs))
 
   const handlePoseChosen = (pose: { x: number; y: number; yawDeg: number }) => {
-    setPickingPose(false)
     initialPose.reset()
     const baselinePoseAt = diagnostics.data?.pose?.capturedAt ?? ''
     initialPose.mutate(
       { id: robot.id, robotCode: robot.robotCode, ...pose },
-      { onSuccess: () => setPoseRequestBaselineAt(baselinePoseAt) },
+      { onSuccess: () => { setPickingPose(false); setPoseRequestBaselineAt(baselinePoseAt) } },
     )
   }
+
+  // The position item comes from the robot list: read it again as soon as the pose is back, not at its next refresh.
+  const poseReported = poseRequestBaselineAt !== null && !waitingForPose
+  useEffect(() => { if (poseReported) void refreshRobots() }, [poseReported, refreshRobots])
 
   const missingToSave = failing
     ? [!failReason.trim() && 'ghi lý do FAIL', photos.uploading && 'chờ tải ảnh xong']
@@ -381,7 +399,7 @@ export function DeploymentCheckForm({ robot, map, onDone, onCancel }: { robot: P
                       type="button"
                       className={buttonClass(pickingPose ? 'primary' : 'secondary', 'sm')}
                       disabled={Boolean(offlineText) || !robot.navActive || initialPose.isPending}
-                      onClick={() => { initialPose.reset(); setPickingPose(value => !value) }}
+                      onClick={() => { initialPose.reset(); setPoseDraft(null); setPickingPose(value => !value) }}
                     >
                       <Crosshair size={13} aria-hidden="true" />
                       {initialPose.isPending ? 'Đang gửi…' : pickingPose ? 'Hủy đặt vị trí' : 'Đặt vị trí ban đầu'}
@@ -413,7 +431,10 @@ export function DeploymentCheckForm({ robot, map, onDone, onCancel }: { robot: P
           robot={robot}
           map={map}
           pickingPose={pickingPose}
+          sendingPose={initialPose.isPending}
           waitingForPose={waitingForPose}
+          draft={pickingPose || waitingForPose ? poseDraft : null}
+          onDraft={setPoseDraft}
           onPoseChosen={handlePoseChosen}
           poseError={initialPose.isError ? errorText(initialPose.error) : null}
         />

@@ -14,6 +14,17 @@ export type InitialPoseInput = {
   yawDeg: number
 }
 
+/** Where the person put the robot on the map image; `tip` is null until they show where its nose points. */
+export type InitialPoseDraft = { start: ImagePoint; tip: ImagePoint | null }
+
+/** A shorter press-and-move is a click, not a heading: a few pixels of hand shake must not turn into a direction. */
+export const MIN_HEADING_DRAG_PX = 10
+
+/** The point as a heading tip, or null when it is too close to `start`. `unit` is image pixels per screen pixel. */
+export function headingTip(start: ImagePoint, point: ImagePoint, unit: number): ImagePoint | null {
+  return Math.hypot(point.u - start.u, point.v - start.v) >= MIN_HEADING_DRAG_PX * unit ? point : null
+}
+
 /**
  * Convert a click-and-drag gesture on a map image (pixel coordinates, origin at top-left, y down)
  * into ROS map coordinates (metres, y flipped via `imageToRos`, yaw in degrees in (-180, 180]).

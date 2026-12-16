@@ -1336,6 +1336,38 @@ def test_fleet_service_restarts_the_bridge_once_when_the_config_changes(world):
         stop_service(svc)
 
 
+# 16/12 (amr_02): the unload before a scan edited fleet-sync.env; the restart for it 2.7 s later killed the bridge that had
+# just received StartMapping, and the web waited for a scan no bridge knew about.
+@pytest.mark.parametrize('lock, info', [
+    ('nav-transition', {'expiresAt': 60.0}),                               # a command whose result is not delivered
+    ('workflow', {'workflow': 'map'}),                                     # the scan itself
+])
+def test_fleet_service_applies_a_config_change_only_after_the_command_or_scan(world, lock, info):
+    import fcntl
+    fleet_profile(world)
+    svc = start_service(world, SCT_FLEET_SETTLE='0.6')
+    fd = None
+    try:
+        assert wait_until(lambda: len(bridge_runs(world)) == 1), service_status(world)
+        fd = os.open(world['state'] / f'{lock}.lock', os.O_RDWR | os.O_CREAT, 0o644)
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        held = dict(info, pid=os.getpid())
+        if 'expiresAt' in held:
+            held['expiresAt'] += time.time()
+        os.write(fd, json.dumps(held).encode())
+        edit_env(world, 'map2-key', 'tang-1-v1')
+        time.sleep(3)
+        assert len(bridge_runs(world)) == 1
+        os.close(fd)
+        fd = None
+        assert wait_until(lambda: len(bridge_runs(world)) == 2), service_status(world)
+        assert 'map_key:=tang-1-v1' in bridge_runs(world)[-1]
+    finally:
+        if fd is not None:
+            os.close(fd)
+        stop_service(svc)
+
+
 def test_fleet_service_keeps_the_running_bridge_when_the_new_config_is_invalid(world):
     fleet_profile(world)
     svc = start_service(world, SCT_FLEET_SETTLE='0.6')

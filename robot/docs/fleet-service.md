@@ -77,6 +77,9 @@ systemd --user (linger)          sct-fleet.service  ->  robot fleet --service   
   mới (`LoadMap`) rồi mới chạy nav. Bridge khởi động lại giữa phiên không tự phục hồi: Technical Staff hủy (hoặc
   server xếp lại lệnh); `robot map` do bridge cũ chạy vẫn sống (process group riêng) và bị `StopMapping` kế tiếp dừng,
   còn `robot fleet stop|restart` (systemd dọn cả cgroup) thì dừng luôn nó.
+  Vì vậy bộ giám sát không khởi động lại bridge khi bridge còn giữ `nav-transition.lock` (đang xử lý `LoadMap`,
+  `StartMapping`, `StopMapping`, `StartNav`, `StopNav` và chưa giao xong kết quả) hoặc khi `robot map` đang chạy. Cấu hình
+  đổi trong lúc đó (`LoadMap` ghi `fleet-sync.env`, đổi khóa) được áp dụng sau khi bridge rảnh, tính lại từ lúc rảnh.
 - **Bật/tắt nav từ web (`StartNav` / `StopNav`, ADR-0094) & `arrivedPose` (ADR-0095).**
   - `robot nav-control start|stop|status`: `start` chạy `robot nav --fleet` trong process group riêng. Bridge chờ tối đa
     `startTimeoutSec` của lệnh (`FleetCommands:NavStartTimeout`, mặc định 240 s) để `controller_server` và `amcl` active, **không chờ

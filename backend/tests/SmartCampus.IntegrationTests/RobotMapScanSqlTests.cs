@@ -121,7 +121,8 @@ public sealed partial class RobotIntegritySqlTests
             var load = await db.RobotCommands.AsNoTracking().SingleAsync(c => c.RobotId == second.Id && c.IsOpen);
             Assert.Equal(RobotCommandKinds.LoadMap, load.Kind);
             Assert.Equal(version.Id, load.MapVersionId);
-            Assert.True(stored.ReassignRobotAfterSave);
+            // Insert-only for campus_tour_app (no column UPDATE grant): writing it at the save answered 500 in production.
+            Assert.False(stored.ReassignRobotAfterSave);
             Assert.True(await db.AuditLogs.AnyAsync(a => a.RobotId == second.Id
                 && a.Action == UploadScannedMapPackageCommandHandler.AutoAssignAuditAction));
             // Older versions keep Source UPLOAD (the column default).

@@ -62,6 +62,11 @@ public sealed class PollRobotCommandCommandHandler(ITourManagementRepository rep
                     await mapping.OnTimeoutAsync(mappingCommand, now, ct);
                     return new(null);
                 }
+                if (MappingSessionLifecycle.StartLost(mappingCommand, poll.StreamId, now))
+                {
+                    await mapping.OnStartLostAsync(mappingCommand, now, ct);
+                    return new(null);
+                }
                 if (mappingCommand.State == RobotCommandStates.Pending) mappingCommand.Deliver(poll.StreamId, now);
                 else if (mappingCommand.DeliveredStreamId != poll.StreamId) return new(null);
                 return new(mappingCommand, await mapping.WireAsync(mappingCommand, ct));

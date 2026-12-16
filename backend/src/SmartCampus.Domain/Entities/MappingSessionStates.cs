@@ -25,6 +25,8 @@ public static class MappingEndReasons
     public const string UploadMissing = "UPLOAD_MISSING";
     public const string StopRejected = "STOP_REJECTED";
     public const string StartRejected = "START_REJECTED";
+    /// <summary>The bridge that got StartMapping restarted before it answered (ADR-0092 update 2026-12-16).</summary>
+    public const string StreamChanged = "STREAM_CHANGED";
     /// <summary>The bridge could not parse the delivered command (older than the backend, or a malformed field); it
     /// answers TERMINAL FAILED BAD_COMMAND instead of dropping it, and the session fails with that reason.</summary>
     public const string BadCommand = "BAD_COMMAND";

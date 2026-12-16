@@ -130,7 +130,10 @@ package arrived first and `packageSha256` differs, `409 RESULT_CONFLICT`. Its
 `FAILED` reasons are `SAVE_FAILED`, `PACKAGE_INVALID`, `UPLOAD_FAILED`,
 `MAP_TOPIC_SILENT`. A delivered mapping command that gets no terminal answer
 within `FleetCommands:LegResultTimeoutSeconds` of its delivery closes `FAILED`
-`START_TIMEOUT` / `STOP_TIMEOUT` and the session fails with it.
+`START_TIMEOUT` / `STOP_TIMEOUT` and the session fails with it. A delivered StartMapping
+that was never `ACCEPTED` closes sooner: when another stream of the robot polls more
+than 10 s after the delivery, the bridge that received it has restarted, so it closes
+`FAILED` `STREAM_CHANGED` and the next poll delivers a `discard: true` StopMapping.
 
 Scanning robot endpoints (same robot scheme):
 
