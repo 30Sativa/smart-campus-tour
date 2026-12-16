@@ -38,6 +38,8 @@ type Actions = {
   onDeleteArea?: (area: MapAreaOption, title: string) => void
   /** ADR-0100: "Mô hình 3D" of one version: upload, fit, replace or remove it. */
   onModel?: (item: MapVersionItem) => void
+  /** ADR-0100: look at the saved model on its scan, without the upload/fit form. */
+  onViewModel?: (item: MapVersionItem) => void
 }
 
 /** The area as the server lists it (with `canDelete`), or the name a version carries while that list loads. */
@@ -177,7 +179,7 @@ const panelIconButton = 'grid size-8 shrink-0 place-items-center rounded-lg text
  * The checksum is here so the file on the robot can be compared with the one uploaded; the version list switches which
  * version the panel shows. Assigning or unassigning a map is done on the Robot page, so the panel only says who holds it.
  */
-function MapVersionDetail({ mapVersionLabel, area, areaInfo, areaTitle, itemId, position, robotsByCode, onSelect, onStep, onClose, onUpload, onRetire, onAssignMap, onUnassignRobot, onRetireArea, onDeleteArea, onModel }: {
+function MapVersionDetail({ mapVersionLabel, area, areaInfo, areaTitle, itemId, position, robotsByCode, onSelect, onStep, onClose, onUpload, onRetire, onAssignMap, onUnassignRobot, onRetireArea, onDeleteArea, onModel, onViewModel }: {
   mapVersionLabel: (map: MapVersionItem['map']) => string
   area: AreaRow
   areaInfo: AreaInfo
@@ -257,6 +259,9 @@ function MapVersionDetail({ mapVersionLabel, area, areaInfo, areaTitle, itemId, 
               {onModel && <DetailFact label="Mô hình 3D">
                 <span className="flex flex-wrap items-center gap-2">
                   <span>{item.model ? `Có, ${item.model.fitMethod === 'LANDMARKS' ? 'khớp bằng điểm mốc' : 'dựng trùng bản quét'}` : 'Chưa có'}</span>
+                  {item.model && onViewModel && <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => { onClose(); onViewModel(item) }}>
+                    <Eye size={14} aria-hidden="true" />Xem 3D
+                  </button>}
                   <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => { onClose(); onModel(item) }}>
                     <Box size={14} aria-hidden="true" />{item.model ? 'Sửa mô hình 3D' : 'Thêm mô hình 3D'}
                   </button>
@@ -494,7 +499,7 @@ function NextAction({ next, onUpload, onAssignMap, onDeployCheck, onViewRobot }:
 /**
  * The areas, one row each. Filters and figures refer to the latest version; history remains accessible.
  */
-export function MapVersionTable({ items, robots, initialMapVersionId, filter, onClearFilter, onRescan, onUpload, onRetire, onAssignMap, onDeployCheck, onViewRobot, onUnassignRobot, onRetireArea, onDeleteArea, onModel }: {
+export function MapVersionTable({ items, robots, initialMapVersionId, filter, onClearFilter, onRescan, onUpload, onRetire, onAssignMap, onDeployCheck, onViewRobot, onUnassignRobot, onRetireArea, onDeleteArea, onModel, onViewModel }: {
   items: MapVersionItem[]
   robots?: PhysicalRobotOption[]
   /** `?map=<version>` (the dashboard's "bản đồ chưa có robot" link): that version's detail opens first. */
@@ -572,6 +577,7 @@ export function MapVersionTable({ items, robots, initialMapVersionId, filter, on
           onRetireArea={onRetireArea}
           onDeleteArea={onDeleteArea}
           onModel={onModel}
+          onViewModel={onViewModel}
         />
       )}
     </section>

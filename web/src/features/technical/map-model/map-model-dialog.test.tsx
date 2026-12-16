@@ -18,6 +18,10 @@ vi.mock('../../../api/cloudinary-upload', async importOriginal => ({
     onProgress(100)
   },
 }))
+vi.mock('./MapModelPreview', () => ({
+  default: ({ source, fit, showScan }: { source: { url?: string }; fit: { x0: number }; showScan: boolean }) =>
+    <div data-testid="model-preview" data-url={source.url} data-x0={fit.x0} data-scan={String(showScan)} />,
+}))
 vi.mock('../../administration/pois/map/use-map-raster', () => ({ useMapRaster: () => ({ map: null, error: null, retry: vi.fn() }) }))
 
 const mapVersion = (versionNumber: number): MapVersion => ({
@@ -160,6 +164,32 @@ describe('Map version 3D model', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu mô hình 3D' }))
     await waitFor(() => expect(onClose).toHaveBeenCalled())
     expect(bodyOf('/api/technical/map-versions/tang-6-2/model', 'POST')).toMatchObject({ modelUrl: model(1).url, fitMethod: 'IDENTITY' })
+  })
+
+  it('shows a saved model on its own, with the saved fit, and can switch to editing it', async () => {
+    maps = [item(2, model(2, { fitMethod: 'LANDMARKS', x0: 5, maxResidualMeters: 0.04 })), item(1)]
+    render(<QueryClientProvider client={client()}><MemoryRouter><TechnicalMapsPage /></MemoryRouter></QueryClientProvider>)
+    fireEvent.click(await screen.findByRole('button', { name: 'Xem chi tiết Tầng 6 · v2' }))
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Tầng 6 · v2' })).getByRole('button', { name: 'Xem 3D' }))
+    const view = await screen.findByRole('dialog', { name: 'Xem mô hình 3D' })
+    expect(view).toHaveTextContent('Tầng 6 · phiên bản 2')
+    expect(view).toHaveTextContent('khớp bằng điểm mốc · sai lệch lớn nhất 0.04 m')
+    const preview = await within(view).findByTestId('model-preview')
+    expect(preview).toHaveAttribute('data-url', model(2).url)
+    expect(preview).toHaveAttribute('data-x0', '5')
+    expect(preview).toHaveAttribute('data-scan', 'true')
+    fireEvent.click(within(view).getByRole('checkbox', { name: 'Hiện bản quét 2D' }))
+    expect(preview).toHaveAttribute('data-scan', 'false')
+    expect(within(view).queryByRole('button', { name: 'Lưu mô hình 3D' })).not.toBeInTheDocument()
+    fireEvent.click(within(view).getByRole('button', { name: 'Sửa mô hình 3D' }))
+    expect(await screen.findByRole('dialog', { name: 'Mô hình 3D' })).toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: 'Xem mô hình 3D' })).not.toBeInTheDocument()
+  })
+
+  it('offers no 3D view for a version without a model', async () => {
+    render(<QueryClientProvider client={client()}><MemoryRouter><TechnicalMapsPage /></MemoryRouter></QueryClientProvider>)
+    fireEvent.click(await screen.findByRole('button', { name: 'Xem chi tiết Tầng 6 · v2' }))
+    expect(within(screen.getByRole('dialog', { name: 'Tầng 6 · v2' })).queryByRole('button', { name: 'Xem 3D' })).not.toBeInTheDocument()
   })
 
   it('removes the model after a confirmation', async () => {
