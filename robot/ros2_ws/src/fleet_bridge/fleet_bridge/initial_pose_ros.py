@@ -11,7 +11,7 @@ def create_initial_pose_publisher(node) -> Callable[[dict[str, object]], None]:
 
     pub = node.create_publisher(PoseWithCovarianceStamped, 'initialpose', 10)
 
-    def publish(data: dict[str, object]) -> None:
+    def publish(data: dict[str, object]) -> tuple[int, int]:
         msg = PoseWithCovarianceStamped()
         msg.header.stamp = node.get_clock().now().to_msg()
         msg.header.frame_id = str(data['frame_id'])
@@ -24,5 +24,6 @@ def create_initial_pose_publisher(node) -> Callable[[dict[str, object]], None]:
         msg.pose.pose.orientation.w = float(data['qw'])
         msg.pose.covariance = [float(v) for v in data['covariance']]
         pub.publish(msg)
+        return msg.header.stamp.sec, msg.header.stamp.nanosec
 
     return publish

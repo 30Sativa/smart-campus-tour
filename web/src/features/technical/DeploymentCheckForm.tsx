@@ -291,27 +291,32 @@ export function DeploymentCheckForm({ robot, map, onDone, onCancel }: { robot: P
   const initialPose = useSetRobotInitialPose()
   const duplicates = useDuplicateAreaNames()
   const nav = useRobotNav(robot)
+  const diagnostics = useRobotDiagnostics(robot.robotCode, SETUP_REFRESH_MS)
   const offlineText = robotOfflineWarning(robot)
   const [note, setNote] = useState('')
   const [failing, setFailing] = useState(false)
   const [failReason, setFailReason] = useState('')
   const [localizationPassed, setLocalizationPassed] = useState(false)
   const [pickingPose, setPickingPose] = useState(false)
-  const [sentPoseAt, setSentPoseAt] = useState<string | null>(null)
+  const [poseRequestBaselineAt, setPoseRequestBaselineAt] = useState<string | null>(null)
   const [requestId, setRequestId] = useState(() => crypto.randomUUID())
   const photos = useEvidencePhotos(() => { deployment.reset(); setRequestId(crypto.randomUUID()) })
 
   const machineChecks = buildMachineChecks(robot, map)
   const allMachineChecksPassed = machineChecks.every(item => item.state === 'ok')
-  const telemetryCheck = machineChecks.find(item => item.id === 'telemetry')
-  const waitingForPose = Boolean(sentPoseAt) && telemetryCheck?.state !== 'ok'
+  const reportedPoseAt = diagnostics.data?.pose?.capturedAt
+  const reportedPoseMs = reportedPoseAt ? Date.parse(reportedPoseAt) : Number.NaN
+  const baselinePoseMs = poseRequestBaselineAt ? Date.parse(poseRequestBaselineAt) : Number.NaN
+  const waitingForPose = poseRequestBaselineAt !== null
+    && (!Number.isFinite(reportedPoseMs) || (Number.isFinite(baselinePoseMs) && reportedPoseMs <= baselinePoseMs))
 
   const handlePoseChosen = (pose: { x: number; y: number; yawDeg: number }) => {
     setPickingPose(false)
     initialPose.reset()
+    const baselinePoseAt = diagnostics.data?.pose?.capturedAt ?? ''
     initialPose.mutate(
       { id: robot.id, robotCode: robot.robotCode, ...pose },
-      { onSuccess: () => setSentPoseAt(new Date().toISOString()) },
+      { onSuccess: () => setPoseRequestBaselineAt(baselinePoseAt) },
     )
   }
 

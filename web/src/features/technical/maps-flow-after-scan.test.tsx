@@ -112,15 +112,15 @@ describe('initial-pose math (D4)', () => {
   it('converts image click+drag to ROS map coordinates with Y flipped and exact yaw', () => {
     const grid = {
       width: 100,
-      height: 80,
+      height: 50,
       resolution: 0.05,
       origin: [-2.0, -1.0, 0] as const,
     }
-    // Start at pixel (40, 20): x = -2 + 40*0.05 = 0.0, y = -1 + (80-20)*0.05 = 2.0
+    // Start at pixel (40, 20): x = -2 + 40*0.05 = 0.0, y = -1 + (50-20)*0.05 = 0.5
     // Drag straight UP in image (40, 10): y increases (+0.5m) => yaw = +90 deg (+pi/2)
     const up = computeInitialPoseFromImageDrag(grid, { u: 40, v: 20 }, { u: 40, v: 10 })
     expect(up.x).toBeCloseTo(0.0, 4)
-    expect(up.y).toBeCloseTo(2.0, 4)
+    expect(up.y).toBeCloseTo(0.5, 4)
     expect(up.yawDeg).toBeCloseTo(90, 1)
     expect(up.yaw).toBeCloseTo(Math.PI / 2, 5)
 
@@ -128,6 +128,9 @@ describe('initial-pose math (D4)', () => {
     const right = computeInitialPoseFromImageDrag(grid, { u: 40, v: 20 }, { u: 60, v: 20 })
     expect(right.yawDeg).toBeCloseTo(0, 1)
     expect(right.yaw).toBeCloseTo(0, 5)
+
+    expect(computeInitialPoseFromImageDrag(grid, { u: 0, v: 0 }, { u: 1, v: 0 })).toMatchObject({ x: -2, y: 1.5 })
+    expect(computeInitialPoseFromImageDrag(grid, { u: 0, v: 50 }, { u: 1, v: 50 })).toMatchObject({ x: -2, y: -1 })
   })
 })
 
