@@ -411,8 +411,9 @@ describe('ADR-0092 robot mapping on the web', () => {
 
       const assign = within(await screen.findByRole('dialog', { name: 'Gán bản đồ cho robot' }))
       await waitFor(() => expect(assign.getByLabelText('Khu vực')).toHaveValue('Tầng 6 thử'))
-      expect(assign.getByLabelText('Khu vực')).toHaveValue('Tầng 6 thử')
+      expect(assign.getByLabelText('Khu vực')).toBeDisabled()
       expect(assign.getByLabelText('Phiên bản bản đồ')).toHaveValue('v1')
+      expect(assign.getByLabelText('Phiên bản bản đồ')).toBeDisabled()
       expect(assign.queryByRole('combobox', { name: 'Khu vực' })).not.toBeInTheDocument()
       expect(assign.queryByRole('combobox', { name: 'Phiên bản bản đồ' })).not.toBeInTheDocument()
       fireEvent.click(await assign.findByRole('radio', { name: /amr_05/ }))
