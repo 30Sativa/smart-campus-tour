@@ -13,13 +13,14 @@ const MapModelPreview = lazy(() => import('./MapModelPreview'))
 const sizeText = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MB`
 
 /**
- * ADR-0100: the saved 3D model of one map version, only to look at. Technical turns it, zooms in and lays the
- * version's scan on it with the saved fit, without opening the upload/fit form. The canvas is unmounted on close, so
- * its WebGL context is released each time.
+ * ADR-0100: the saved 3D model of one map version, only to look at. Technical turns it, zooms in and, when asked,
+ * lays the version's scan on it with the saved fit, without opening the upload/fit form. The model shows alone at
+ * first (owner request 16/12/2026); the fit form keeps the scan on, since that is where alignment is judged. The
+ * canvas is unmounted on close, so its WebGL context is released each time.
  */
 export function MapModelViewDialog({ item, onEdit, onClose }: { item: MapVersionItem & { model: MapVersionModel }; onEdit?: () => void; onClose: () => void }) {
   const { map, model } = item
-  const [showScan, setShowScan] = useState(true)
+  const [showScan, setShowScan] = useState(false)
   const scan = useMapRaster(map.id)
   const source = useMemo<PreviewSource>(() => ({ url: model.url }), [model.url])
   const fit = useMemo<MapModelFit>(() => ({
