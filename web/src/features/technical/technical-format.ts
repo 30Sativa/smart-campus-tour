@@ -925,4 +925,4 @@ const areaBlockerText = ({ code, count }: { code: string; count: number }) => {
 
 /** Why an area cannot be deleted, naming exactly what the server counted; the old sentence when an older server sends none. */
 export const areaDeleteBlockedText = (blockers?: { code: string; count: number }[] | null) =>
-  blockers?.length ? `Đã có ${blockers.map(areaBlockerText).join(', ')}, chỉ ngừng sử dụng được.` : 'Khu vực đã có dữ liệu, chỉ ngừng sử dụng được.'
+  blockers?.length ? `Đã có ${blockers.map(areaBlockerText).join(', ')}, chỉ ngừng sử dụng được.` : 'Khu vực đã có dữ liệu, chỉ ngừng sử dụng được'
