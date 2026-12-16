@@ -20,7 +20,7 @@ public sealed class MapAreaLifecycleTests
     [Fact]
     public async Task Retire_is_refused_with_AREA_IN_USE_while_a_robot_holds_a_version_of_the_area()
     {
-        var h = new Harness { Blockers = new(["amr_01", "amr_02"], []) };
+        var h = new Harness { Blockers = new(["amr_01", "amr_02"], [], []) };
 
         var error = await Assert.ThrowsAsync<ConflictException>(() => h.Retire());
 
@@ -38,7 +38,7 @@ public sealed class MapAreaLifecycleTests
     [InlineData("Tour đang chạy")]     // RUNNING
     public async Task Retire_is_refused_with_AREA_IN_USE_while_a_scheduled_ready_or_running_Tour_uses_a_version(string tourName)
     {
-        var h = new Harness { Blockers = new([], [tourName]) };
+        var h = new Harness { Blockers = new([], [tourName], []) };
 
         var error = await Assert.ThrowsAsync<ConflictException>(() => h.Retire());
 
@@ -52,11 +52,41 @@ public sealed class MapAreaLifecycleTests
     [Fact]
     public async Task Retire_lists_robots_and_Tours_together_when_both_block()
     {
-        var h = new Harness { Blockers = new(["amr_01"], ["Tour A"]) };
+        var h = new Harness { Blockers = new(["amr_01"], ["Tour A"], []) };
 
         var error = await Assert.ThrowsAsync<ConflictException>(() => h.Retire());
 
         Assert.Equal(["ROBOT", "TOUR"], error.Blockers!.Select(b => b.Code));
+        h.AssertNothingWritten();
+    }
+
+    [Fact]
+    public async Task Retire_is_refused_with_AREA_IN_USE_while_a_robot_is_still_scanning_the_area()
+    {
+        // A RUNNING or SAVING scan would upload its package as a new in-use version after the area was retired.
+        var h = new Harness { Blockers = new([], [], ["amr_03"]) };
+
+        var error = await Assert.ThrowsAsync<ConflictException>(() => h.Retire());
+
+        Assert.Equal(MapAreaLifecycleCodes.InUse, error.Code);
+        Assert.Contains("amr_03 đang quét khu vực này", error.Message);
+        Assert.Contains("Kết thúc hoặc hủy phiên quét", error.Message);
+        Assert.Equal([("MAPPING_SESSION", "Robot amr_03 đang quét khu vực này")], error.Blockers!.Select(b => (b.Code, b.Message)));
+        h.AssertNothingWritten();
+    }
+
+    [Fact]
+    public async Task Retire_names_every_kind_of_blocker_when_robots_Tours_and_a_scan_all_block()
+    {
+        var h = new Harness { Blockers = new(["amr_01"], ["Tour A"], ["amr_03"]) };
+
+        var error = await Assert.ThrowsAsync<ConflictException>(() => h.Retire());
+
+        Assert.Equal(["ROBOT", "TOUR", "MAPPING_SESSION"], error.Blockers!.Select(b => b.Code));
+        Assert.Contains("amr_01", error.Message);
+        Assert.Contains("Tour A", error.Message);
+        Assert.Contains("amr_03 đang quét", error.Message);
+        Assert.Contains("hủy phiên quét trước", error.Message);
         h.AssertNothingWritten();
     }
 
@@ -271,7 +301,7 @@ public sealed class MapAreaLifecycleTests
         public bool AreaExists { get; init; } = true;
         public Guid? ActiveVersionIdAtRetire { get; set; }
         public Dictionary<Guid, ActiveMapPackageMatch> PackageConflicts { get; } = [];
-        public MapAreaRetireBlockers Blockers { get; init; } = new([], []);
+        public MapAreaRetireBlockers Blockers { get; init; } = new([], [], []);
         public MapAreaReferenceCounts Counts { get; init; } = MapAreaReferenceCounts.None;
         public MapAreaDeletion Deletion { get; init; } = new(0, 0, 0);
         public Dictionary<Guid, MapAreaVersionState> Versions { get; } = [];

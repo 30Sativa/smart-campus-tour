@@ -26,6 +26,7 @@ public sealed class RetireMapAreaCommandHandler(IMapAreaLifecycleRepository area
             throw new ConflictException(InUseMessage(area.DisplayName, blockers), MapAreaLifecycleCodes.InUse,
                 blockers: blockers.RobotCodes.Select(code => new ConflictBlocker("ROBOT", code))
                     .Concat(blockers.TourNames.Select(name => new ConflictBlocker("TOUR", name)))
+                    .Concat(blockers.ScanningRobotCodes.Select(code => new ConflictBlocker("MAPPING_SESSION", $"Robot {code} đang quét khu vực này")))
                     .ToArray());
 
         var now = timeProvider.GetUtcNow();
@@ -67,14 +68,36 @@ public sealed class RetireMapAreaCommandHandler(IMapAreaLifecycleRepository area
 
     private static string InUseMessage(string displayName, MapAreaRetireBlockers blockers)
     {
-        if (blockers.RobotCodes.Count > 0 && blockers.TourNames.Count == 0)
+        if (blockers.RobotCodes.Count > 0 && blockers.TourNames.Count == 0 && blockers.ScanningRobotCodes.Count == 0)
         {
             return $"Chưa ngừng được {displayName}: hiện có robot {string.Join(", ", blockers.RobotCodes)} đang gán phiên bản của khu vực, nên không thể ngừng sử dụng hoặc xóa khu vực. Bỏ gán hoặc đổi bản đồ cho robot trước.";
         }
-        if (blockers.RobotCodes.Count == 0 && blockers.TourNames.Count > 0)
+        if (blockers.RobotCodes.Count == 0 && blockers.TourNames.Count > 0 && blockers.ScanningRobotCodes.Count == 0)
         {
             return $"Chưa ngừng được {displayName}: Tour {string.Join(", ", blockers.TourNames)} đã lên lịch, sẵn sàng hoặc đang chạy trên phiên bản của khu vực. Hủy hoặc đổi tuyến các Tour đó trước.";
         }
-        return $"Chưa ngừng được {displayName}: hiện có robot {string.Join(", ", blockers.RobotCodes)} đang gán phiên bản của khu vực; Tour {string.Join(", ", blockers.TourNames)} đã lên lịch, sẵn sàng hoặc đang chạy trên phiên bản của khu vực. Bỏ gán robot và hủy hoặc đổi tuyến các Tour đó trước.";
+        if (blockers.RobotCodes.Count == 0 && blockers.TourNames.Count == 0)
+        {
+            return $"Chưa ngừng được {displayName}: robot {string.Join(", ", blockers.ScanningRobotCodes)} đang quét khu vực này. Kết thúc hoặc hủy phiên quét trước.";
+        }
+        var reasons = new List<string>();
+        var steps = new List<string>();
+        if (blockers.RobotCodes.Count > 0)
+        {
+            reasons.Add($"hiện có robot {string.Join(", ", blockers.RobotCodes)} đang gán phiên bản của khu vực");
+            steps.Add("bỏ gán robot");
+        }
+        if (blockers.TourNames.Count > 0)
+        {
+            reasons.Add($"Tour {string.Join(", ", blockers.TourNames)} đã lên lịch, sẵn sàng hoặc đang chạy trên phiên bản của khu vực");
+            steps.Add("hủy hoặc đổi tuyến các Tour đó");
+        }
+        if (blockers.ScanningRobotCodes.Count > 0)
+        {
+            reasons.Add($"robot {string.Join(", ", blockers.ScanningRobotCodes)} đang quét khu vực này");
+            steps.Add("kết thúc hoặc hủy phiên quét");
+        }
+        var todo = string.Join(", ", steps[..^1]) + " và " + steps[^1];
+        return $"Chưa ngừng được {displayName}: {string.Join("; ", reasons)}. {char.ToUpperInvariant(todo[0])}{todo[1..]} trước.";
     }
 }

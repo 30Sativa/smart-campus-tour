@@ -581,6 +581,7 @@ const MAPPING_END_REASON: Record<string, string> = {
   ROBOT_LOST: 'Mất liên lạc với robot trong lúc quét.',
   CANCELLED_BY_STAFF: 'Technical Staff đã hủy phiên quét.',
   MAP_PACKAGE_DUPLICATE: 'Gói bản đồ trùng với một phiên bản đã có của khu vực này.',
+  AREA_RETIRED: 'Khu vực đã ngừng sử dụng nên gói bản đồ không được lưu. Khôi phục khu vực rồi quét lại.',
 }
 export const mappingEndReasonText = (code: string | null | undefined) =>
   (code && MAPPING_END_REASON[code]) || 'Phiên quét dừng vì một lỗi chưa rõ.'

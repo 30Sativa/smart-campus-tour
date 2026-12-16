@@ -46,6 +46,7 @@ ended) and has no open command other than an undelivered LoadMap (decision 11). 
 the first unmet condition, in this order: `ROBOT_DEACTIVATED`, `ROBOT_CREDENTIAL_NOT_CONFIRMED`,
 `ROBOT_OFFLINE`, `ROBOT_MAP_ASSIGNED` ("Bỏ gán bản đồ cho robot trước khi quét."), `ROBOT_MAPPING`,
 `ROBOT_IN_TOUR`, `ROBOT_RESERVED`, `ROBOT_COMMAND_OPEN`; then one session per area (`AREA_MAPPING`).
+An existing area whose versions are all retired (ADR-0097) is refused first with `AREA_RETIRED`.
 `ROBOT_CREDENTIAL_NOT_CONFIRMED` replaced the earlier `ROBOT_NOT_CONNECTED` (same meaning; only this
 repo's web used it).
 
@@ -185,7 +186,8 @@ Robot scheme only:
   of this robot the package goes through `MapPackageValidator` and becomes the next version of the
   session's area (`ROBOT_SCAN`), completing the session. An exact retry answers the same version.
   422 `MAP_PACKAGE_INVALID` fails the session (`PACKAGE_INVALID`), 409 `MAP_PACKAGE_DUPLICATE` fails
-  it too; 409 `MAPPING_SESSION_NOT_SAVING`. The refusal is answered after the FAILED state commits.
+  it too, and so does 409 `AREA_RETIRED` (end reason `AREA_RETIRED`) when every version of the area
+  is retired (ADR-0097); 409 `MAPPING_SESSION_NOT_SAVING`. The refusal is answered after the FAILED state commits.
 
 ### 10. StopMapping result
 

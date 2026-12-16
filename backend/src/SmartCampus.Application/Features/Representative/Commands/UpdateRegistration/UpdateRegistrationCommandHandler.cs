@@ -23,7 +23,8 @@ public sealed class UpdateRegistrationCommandHandler(IRegistrationRepository rep
         var heldBefore = registration.RosterRows.Count(row => row.IsActive && RosterParticipationStates.HoldsSeat(row.ParticipationState));
         var loaded = await invitations.LoadAsync(registration.Id, ct);
         var revocable = InvitationRevokeNotice.Revocable(tour, registration, loaded, now);
-        var removed = RegistrationDraftWriter.Apply(registration, input, loaded, now);
+        var removed = RegistrationDraftWriter.Apply(registration, input, loaded, now,
+            reviewClosed: RegistrationExpiry.IsReviewClosed(tour.ScheduledStartAt, now, tour.IsShortNotice));
         TourCapacity.EnsureRoom(tour, await repository.CountHeldSeatsAsync(tour.Id, registration.Id, ct), heldBefore,
             registration.RosterRows.Count(row => row.IsActive && RosterParticipationStates.HoldsSeat(row.ParticipationState)));
         foreach (var invitation in removed)

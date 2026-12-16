@@ -3,10 +3,14 @@ namespace SmartCampus.Application.Features.MapPoi;
 /// <summary>One version of an area as the area actions need it: no package bytes.</summary>
 public sealed record MapAreaVersionState(Guid Id, int VersionNumber, DateTimeOffset? RetiredAt);
 
-/// <summary>What stops "Ngừng sử dụng khu vực": robot codes and Tour names.</summary>
-public sealed record MapAreaRetireBlockers(IReadOnlyList<string> RobotCodes, IReadOnlyList<string> TourNames)
+/// <summary>
+/// What stops "Ngừng sử dụng khu vực": robots holding a version, Tour names, and robots whose scan of the area is still
+/// RUNNING or SAVING (its package would otherwise land as an in-use version of a retired area).
+/// </summary>
+public sealed record MapAreaRetireBlockers(IReadOnlyList<string> RobotCodes, IReadOnlyList<string> TourNames,
+    IReadOnlyList<string> ScanningRobotCodes)
 {
-    public bool IsEmpty => RobotCodes.Count == 0 && TourNames.Count == 0;
+    public bool IsEmpty => RobotCodes.Count == 0 && TourNames.Count == 0 && ScanningRobotCodes.Count == 0;
 }
 
 /// <summary>

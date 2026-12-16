@@ -50,6 +50,12 @@ public sealed class EfMappingSessionRepository(ApplicationDbContext db) : IMappi
     public Task<MappingSession?> FindActiveForAreaAsync(string areaKey, CancellationToken ct) =>
         db.MappingSessions.AsNoTracking().SingleOrDefaultAsync(m => m.AreaKey == areaKey && Active.Contains(m.State), ct);
 
+    public async Task<bool> IsAreaRetiredAsync(string areaKey, CancellationToken ct)
+    {
+        var versions = db.MapVersions.AsNoTracking().Where(version => version.AreaKey == areaKey);
+        return await versions.AnyAsync(ct) && !await versions.AnyAsync(version => version.RetiredAt == null, ct);
+    }
+
     public Task<MappingSession?> ReadAsync(Guid sessionId, CancellationToken ct) =>
         WithView(db.MappingSessions.AsNoTracking()).SingleOrDefaultAsync(m => m.Id == sessionId, ct);
 

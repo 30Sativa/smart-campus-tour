@@ -372,6 +372,53 @@ public sealed class RobotMappingSessionTests
     }
 
     [Fact]
+    public async Task Start_ForARetiredArea_IsRefusedWithAREA_RETIRED_AndQueuesNothing()
+    {
+        // ADR-0097: "Ngừng sử dụng khu vực" left every version retired; a scan would add an in-use version to it.
+        var world = new World();
+        world.Maps.Versions.Add(new MapVersion { Id = Guid.NewGuid(), AreaKey = "tang-6", VersionNumber = 1,
+            Source = MapVersionSources.Upload, PackageSha256 = new byte[32], RetiredAt = T0.AddDays(-1) });
+
+        var error = await Assert.ThrowsAsync<ConflictException>(() => world.StartAsync());
+
+        Assert.Equal(MappingErrorCodes.AreaRetired, error.Code);
+        Assert.Empty(world.Sessions.Sessions);
+        Assert.Empty(world.Sessions.Commands);
+    }
+
+    [Fact]
+    public async Task Start_ForAnAreaWithAVersionStillInUse_IsNotTreatedAsRetired()
+    {
+        var world = new World();
+        world.Maps.Versions.AddRange([
+            new MapVersion { Id = Guid.NewGuid(), AreaKey = "tang-6", VersionNumber = 1, Source = MapVersionSources.Upload,
+                PackageSha256 = new byte[32], RetiredAt = T0.AddDays(-1) },
+            new MapVersion { Id = Guid.NewGuid(), AreaKey = "tang-6", VersionNumber = 2, Source = MapVersionSources.Upload,
+                PackageSha256 = new byte[32] }]);
+
+        var view = await world.StartAsync();
+
+        Assert.Equal(MappingSessionStates.Running, view.State);
+    }
+
+    [Fact]
+    public async Task Package_ForAnAreaRetiredDuringTheScan_FailsTheSession_AndAddsNoVersion()
+    {
+        var world = new World();
+        await world.ScanUntilSavingAsync();
+        world.Maps.Versions.Add(new MapVersion { Id = Guid.NewGuid(), AreaKey = "tang-6", VersionNumber = 1,
+            Source = MapVersionSources.Upload, PackageSha256 = new byte[32], RetiredAt = T0 });
+
+        var result = await world.UploadHandler().Handle(new(world.Robot.RobotCode, world.Session.Id, ValidPackage()), CancellationToken.None);
+
+        Assert.Null(result.Version);
+        Assert.Equal(MappingErrorCodes.AreaRetired, result.ErrorCode);
+        Assert.Equal(MappingSessionStates.Failed, world.Session.State);
+        Assert.Equal(MappingEndReasons.AreaRetired, world.Session.EndReason);
+        Assert.Single(world.Maps.Versions);
+    }
+
+    [Fact]
     public void Timeouts_DeliveredMappingCommandsCloseAfterLegResultTimeout()
     {
         var settings = new FleetCommandSettings(legResultTimeoutSeconds: 600);
@@ -822,6 +869,11 @@ public sealed class RobotMappingSessionTests
             Task.FromResult(Sessions.SingleOrDefault(s => s.RobotId == robotId && s.IsActive));
         public Task<MappingSession?> FindActiveForAreaAsync(string areaKey, CancellationToken ct) =>
             Task.FromResult(Sessions.SingleOrDefault(s => s.AreaKey == areaKey && s.IsActive));
+        public Task<bool> IsAreaRetiredAsync(string areaKey, CancellationToken ct)
+        {
+            var versions = world.Maps.Versions.Where(v => v.AreaKey == areaKey).ToArray();
+            return Task.FromResult(versions.Length > 0 && versions.All(v => v.RetiredAt is not null));
+        }
         public Task<MappingSession?> ReadAsync(Guid sessionId, CancellationToken ct)
         {
             // Like the EF read, the result version comes with the session.
