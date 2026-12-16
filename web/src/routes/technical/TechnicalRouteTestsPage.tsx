@@ -45,9 +45,9 @@ function RouteFilterTile({ label, value, hint, icon: Icon, tint, pressed, dot, o
     <button type="button" aria-label={`${label}: ${value}`} aria-pressed={pressed} onClick={onClick}
       className={`relative grid min-w-0 grid-cols-[auto_minmax(0,1fr)] content-center items-center gap-x-2 gap-y-1 rounded-xl border px-2.5 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700 sm:gap-x-3 sm:gap-y-0.5 sm:px-3.5 sm:py-2.5 ${pressed ? 'border-[#518aab] bg-[#f2f9fd] ring-1 ring-inset ring-[#518aab]' : 'border-[#dbe5ee] bg-white hover:border-[#83b0cb] hover:bg-[#f8fbfd]'}`}>
       <span className={`grid size-6 place-items-center rounded-md sm:row-span-2 sm:size-8 sm:rounded-lg ${tint}`}><Icon size={15} aria-hidden="true" /></span>
-      <span className={`contents sm:flex sm:min-w-0 sm:flex-wrap sm:items-baseline sm:gap-x-2 ${dot ? 'sm:pr-4' : ''}`}>
+      <span className={`contents sm:flex sm:min-w-0 sm:flex-nowrap sm:items-baseline sm:gap-x-2 ${dot ? 'sm:pr-4' : ''}`}>
         <span className={`text-lg leading-none font-bold tabular-nums text-[#122a40] sm:text-[22px] ${dot ? 'max-sm:pr-2' : ''}`}>{value}</span>
-        <span className="col-span-2 text-xs leading-tight font-semibold text-[#233c54] sm:text-sm">{label}</span>
+        <span className="col-span-2 text-xs leading-tight font-semibold text-[#233c54] sm:truncate sm:text-sm" title={label}>{label}</span>
       </span>
       {dot && <span data-testid="stat-dot" aria-hidden="true" className="absolute top-2 right-2 size-1.5 rounded-full bg-[#d14343] sm:top-3 sm:right-3 sm:size-2" />}
       {hint && <span className="hidden truncate text-xs text-[#516477] sm:col-start-2 sm:block" title={hint}>{hint}</span>}
@@ -94,7 +94,7 @@ function tileHints(rows: RouteRow[]) {
     pending: of('pending').length ? `${neverRun} tuyến chưa chạy lần nào` : 'Không có tuyến đang chờ',
     passed: passed.length ? `${inUse} tuyến tạo Tour được` : 'Chưa có tuyến đạt',
     failed: lastFail ? `Gần nhất: ${lastFail.route.name}${lastFail.run ? `, ${campusShortStamp(lastFail.run.checkedAt)}` : ''}` : 'Không có tuyến không đạt',
-    returned: of('returned').length ? 'Chờ Staff sửa và gửi lại' : 'Không có tuyến bị trả lại',
+    returned: of('returned').length ? 'Chờ Staff sửa' : 'Không có tuyến bị trả lại',
   }
 }
 
