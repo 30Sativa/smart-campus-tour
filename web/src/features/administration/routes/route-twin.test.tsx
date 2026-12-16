@@ -7,7 +7,7 @@ import { RouteTwinButton } from './RouteTwinDialog'
 
 // jsdom has no WebGL: the scene reports what it was asked to draw.
 vi.mock('../../digital-twin/TwinScene', () => ({
-  default: (props: TwinSceneProps) => <div data-testid="twin-scene" data-model={props.modelKey} data-stops={props.route?.stops.map(stop => stop.name).join('|')} />,
+  default: (props: TwinSceneProps) => <div data-testid="twin-scene" data-model={props.modelKey} data-stops={props.route?.stops.map(stop => stop.name).join('|')} data-names={String(props.showLabels)} />,
 }))
 // An uploaded model never finishes downloading here, so its dialog stays loading.
 vi.mock('../../digital-twin/uploaded-model-loader', () => ({ loadUploadedModel: () => new Promise(() => undefined) }))
@@ -47,6 +47,10 @@ describe('Staff route 3D view', () => {
     const scene = await within(dialog).findByTestId('twin-scene')
     expect(scene).toHaveAttribute('data-model', 'fpt-beta')
     expect(scene).toHaveAttribute('data-stops', 'Sảnh|Quầy cà phê')
+    expect(scene).toHaveAttribute('data-names', 'true')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Ẩn tên điểm dừng' }))
+    expect(within(dialog).getByTestId('twin-scene')).toHaveAttribute('data-names', 'false')
+    expect(within(dialog).getByRole('button', { name: 'Hiện tên điểm dừng' })).toHaveAttribute('aria-pressed', 'false')
     fireEvent.click(within(dialog).getAllByRole('button', { name: 'Đóng' }).at(-1)!)
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })

@@ -29,6 +29,7 @@ import type { ScenePoint, TwinTrail } from './trail'
 import type { StopTwinState } from '../tour-vote/vote'
 import { COUNTDOWN_MATERIAL, STOP_STATE_LOOK, VOTE_COLUMN_GEOMETRY, VOTE_COLUMN_MATERIAL, countdownArc, voteColumnHeight } from './stop-markers'
 import { StopButton } from './StopButton'
+import { END_POINT_ID, stopNameShown, useStopReveal } from './stop-reveal'
 import { FOCUS_DISTANCE, focusDistance } from './focus-distance'
 import { LeadPath, type TwinLead } from './LeadPath'
 
@@ -134,6 +135,8 @@ export type TwinSceneProps = {
    * camera move and opens nothing. Receives the route stop's `id`.
    */
   onSelectStop?: (stopId: string) => void
+  /** A tap on the empty map (not a drag): the Viewer closes the open stop. A name shown by a tap hides on it as well. */
+  onClearStop?: () => void
   /** ADR-0091: each stop's state by route stop `id`, from the server only (`stopTwinState`); colours and names it. */
   stopStates?: Record<string, StopTwinState>
   /** ADR-0091: the votes of each ballot candidate by route stop `id`, drawn as a column on its marker. */
@@ -405,11 +408,12 @@ const ground = (pose: MapPose, transform?: Affine2D, groundY = 0): [number, numb
   return [position[0], groundY, position[2]]
 }
 
-function Marker({ position, color, label, number, emphasis, showLabel, fixedLabel = false, transform, groundY, scale = 1, note = '', column = null, onSelect, vote }: { position: MapPose; color: string; label: string; number: string; emphasis: 'target' | 'selected' | null; showLabel: boolean; fixedLabel?: boolean; transform?: Affine2D; groundY?: number; scale?: number; note?: string; column?: number | null; onSelect?: () => void; vote?: TwinStopVote & { onVote: () => void } }) {
-  const chip = <span aria-label={fixedLabel ? `Điểm point ${number}` : undefined} className={`pointer-events-none inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold whitespace-nowrap ${fixedLabel ? 'text-[#40546f]' : emphasis === 'target' ? 'bg-[#2f62b8] text-white shadow-sm' : emphasis === 'selected' ? 'bg-[#1f314d] text-white shadow-sm' : 'bg-white/90 text-[#40546f] shadow-sm'}`}>
+function Marker({ position, color, label, number, emphasis, showLabel, revealed = false, fixedLabel = false, transform, groundY, scale = 1, note = '', column = null, onSelect, vote }: { position: MapPose; color: string; label: string; number: string; emphasis: 'target' | 'selected' | null; showLabel: boolean; revealed?: boolean; fixedLabel?: boolean; transform?: Affine2D; groundY?: number; scale?: number; note?: string; column?: number | null; onSelect?: () => void; vote?: TwinStopVote & { onVote: () => void } }) {
+  const named = fixedLabel || stopNameShown({ showLabel, emphasis, revealed })
+  const chip = <span aria-label={fixedLabel ? `Điểm point ${number}` : undefined} className={`pointer-events-none inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold whitespace-nowrap ${fixedLabel ? 'text-[#40546f]' : emphasis === 'target' ? 'bg-[#2f62b8] text-white shadow-sm' : emphasis === 'selected' || revealed ? 'bg-[#1f314d] text-white shadow-sm' : 'bg-white/90 text-[#40546f] shadow-sm'}`}>
     <span className="tabular-nums">{number}</span>
-    {!fixedLabel && (showLabel || emphasis) && <span>{label}</span>}
-    {note && <span className="font-semibold">· {note}</span>}
+    {!fixedLabel && named && <span>{label}</span>}
+    {note && named && <span className="font-semibold">· {note}</span>}
   </span>
   return (
     <group position={ground(position, transform, groundY)} scale={scale}>
@@ -453,27 +457,30 @@ function StopVoteButton({ label, vote }: { label: string; vote: TwinStopVote & {
  * order to read from the numbers, so it draws thin straight connectors for the order driven and the next leg; they say
  * which POI follows which, not the path the robot takes.
  */
-function Route({ route, selectedStopId, showLabels, stopStates, voteColumns, onSelectStop, stopVotes, onVoteStop }: { route: TwinRoute; selectedStopId?: string | null; showLabels: boolean; stopStates?: Record<string, StopTwinState>; voteColumns?: Record<string, number>; onSelectStop?: (stopId: string) => void; stopVotes?: Record<string, TwinStopVote> | null; onVoteStop?: (stopId: string) => void }) {
+function Route({ route, selectedStopId, showLabels, stopStates, voteColumns, onSelectStop, onClearStop, stopVotes, onVoteStop }: { route: TwinRoute; selectedStopId?: string | null; showLabels: boolean; stopStates?: Record<string, StopTwinState>; voteColumns?: Record<string, number>; onSelectStop?: (stopId: string) => void; onClearStop?: () => void; stopVotes?: Record<string, TwinStopVote> | null; onVoteStop?: (stopId: string) => void }) {
   const place = { transform: route.transform, groundY: route.groundY, scale: route.markerScale ?? 1 }
+  const { revealedId: shownId, toggle: reveal, miss } = useStopReveal(showLabels)
+  const tap = (stopId: string) => { reveal(stopId); onSelectStop?.(stopId) }
   const mostVotes = Math.max(0, ...Object.values(voteColumns ?? {}))
   const look = (stop: RouteStop) => {
     const state = stopStates?.[stop.id]
     const votes = voteColumns?.[stop.id]
     const note = [state ? STOP_STATE_LOOK[state].note : '', votes !== undefined ? `${votes} phiếu` : ''].filter(Boolean).join(' · ')
     return { color: state ? STOP_STATE_LOOK[state].color : STOP_COLOR[stop.status], note, column: votes !== undefined ? voteColumnHeight(votes, mostVotes) : null,
-      onSelect: onSelectStop ? () => onSelectStop(stop.id) : undefined,
+      onSelect: onSelectStop || !showLabels ? () => tap(stop.id) : undefined,
       vote: stopVotes?.[stop.id] && onVoteStop ? { ...stopVotes[stop.id], onVote: () => onVoteStop(stop.id) } : undefined }
   }
   return (
-    <group>
+    <group name="tour-route" onPointerMissed={(event: MouseEvent) => { if (miss(event)) onClearStop?.() }}>
       {route.legs?.map((leg, index) => <Line key={`${leg.kind}-${index}`} name={`tour-leg-${leg.kind}`}
         points={[ground(leg.from, route.transform, (route.groundY ?? 0) + 0.04), ground(leg.to, route.transform, (route.groundY ?? 0) + 0.04)]}
         color={leg.kind === 'next' ? '#2f62b8' : '#2f8f6b'} lineWidth={leg.kind === 'next' ? 3 : 2} dashed={leg.kind === 'next'} dashSize={0.3} gapSize={0.2}
         transparent opacity={leg.kind === 'next' ? 0.95 : 0.6} />)}
       {route.stops.map((stop, index) => (
-        <Marker key={stop.id} position={stop.position} {...look(stop)} label={stop.name} number={String(index + 1)} showLabel={showLabels} {...place} emphasis={stop.id === selectedStopId ? 'selected' : route.heading === 'poi' && route.targetIndex === index ? 'target' : null} />
+        <Marker key={stop.id} position={stop.position} {...look(stop)} label={stop.name} number={String(index + 1)} showLabel={showLabels} revealed={shownId === stop.id} {...place} emphasis={stop.id === selectedStopId ? 'selected' : route.heading === 'poi' && route.targetIndex === index ? 'target' : null} />
       ))}
-      {route.endPoint && <Marker position={route.endPoint.position} color="#1f314d" label={`Kết thúc · ${route.endPoint.name}`} number="⚑" showLabel={showLabels} {...place} emphasis={route.heading === 'end' ? 'target' : null} />}
+      {route.endPoint && <Marker position={route.endPoint.position} color="#1f314d" label={`Kết thúc · ${route.endPoint.name}`} number="⚑" showLabel={showLabels} {...place}
+        revealed={shownId === END_POINT_ID} onSelect={showLabels ? undefined : () => reveal(END_POINT_ID)} emphasis={route.heading === 'end' ? 'target' : null} />}
     </group>
   )
 }
@@ -495,7 +502,7 @@ function AdaptiveResolution() {
   return <PerformanceMonitor bounds={() => [45, 58]} onDecline={() => setDpr(DPR_MIN)} onIncline={() => setDpr(DPR_MAX)} />
 }
 
-export function TwinScene({ robots, route, selectedStopId, overhead, showLabels, modelKey, uploadedModel, syntheticPatrol = false, patrolPaths = [], seconds = 0, onSelectRobot, heat = {}, viewMode = 'scene', sensors = false, showCameras = false, cameraPoint = 0, onSelectCamera, tool = 'select', focus, showRoute, frameloop = 'always', onPerf, follow, trails = [], onSelectStop, stopStates, voteColumns, stopVotes, onVoteStop, countdown, onFrameDelta, onCameraInteraction, projectPoint, viewInset, lead }: TwinSceneProps) {
+export function TwinScene({ robots, route, selectedStopId, overhead, showLabels, modelKey, uploadedModel, syntheticPatrol = false, patrolPaths = [], seconds = 0, onSelectRobot, heat = {}, viewMode = 'scene', sensors = false, showCameras = false, cameraPoint = 0, onSelectCamera, tool = 'select', focus, showRoute, frameloop = 'always', onPerf, follow, trails = [], onSelectStop, onClearStop, stopStates, voteColumns, stopVotes, onVoteStop, countdown, onFrameDelta, onCameraInteraction, projectPoint, viewInset, lead }: TwinSceneProps) {
   // The fitted campus models (NVH tầng 6, FPT HCM tầng 1, Quán Cafe Beta) share the dark stage, the baked sun shadow and the orbit range.
   const fpt = modelKey === 'fpt-hcm-f1'
   // An uploaded model (ADR-0100) is framed and lit like the built FPT models: a floor at y = 0, fitted to 20 units.
@@ -563,7 +570,7 @@ export function TwinScene({ robots, route, selectedStopId, overhead, showLabels,
       {trails.map(trail => <Line key={trail.id} name="robot-trail" points={trail.points.map(([px, py, pz]) => [px, py + 0.03, pz] as ScenePoint)}
         color={trail.color} lineWidth={3} transparent opacity={0.7} depthWrite={false} />)}
       {lead && <LeadPath lead={lead} />}
-      {route && (showRoute ?? showLabels) && <Route route={route} selectedStopId={selectedStopId} showLabels={showLabels} stopStates={stopStates} voteColumns={voteColumns} onSelectStop={onSelectStop} stopVotes={stopVotes} onVoteStop={onVoteStop} />}
+      {route && (showRoute ?? showLabels) && <Route route={route} selectedStopId={selectedStopId} showLabels={showLabels} stopStates={stopStates} voteColumns={voteColumns} onSelectStop={onSelectStop} onClearStop={onClearStop} stopVotes={stopVotes} onVoteStop={onVoteStop} />}
       {robots.map((robot) => { const synthetic = robot.synthetic ?? syntheticPatrol; return (
         <RobotModel key={robot.id} livePose={robot.livePose} cad={synthetic} onSelect={onSelectRobot ? () => onSelectRobot(robot.id) : undefined} pose={{ x: robot.pose.x, y: robot.pose.y, yaw: robot.pose.yaw ?? 0 }} transform={robot.transform} accent={robot.color} pulse={robot.active && !robot.stale} dimmed={robot.stale || robot.synthetic === true || (!robot.focused && Boolean(route))} stale={robot.stale} headYaw={robot.headYaw} showViewCone={robot.showViewCone} scale={robot.scale} groundY={robot.groundY} exactPose={robot.exactPose} showDirection={!synthetic}>
           {synthetic && viewMode === 'traffic' && <mesh position={[0,0.025,0]} rotation={[-Math.PI/2,0,0]}><ringGeometry args={[0.72,0.85,40]}/><meshBasicMaterial color={robot.traffic==='hold'?'#dc2626':robot.traffic==='yield'?'#f59e0b':'#16a34a'} transparent opacity={0.75}/></mesh>}

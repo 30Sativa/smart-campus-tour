@@ -1,5 +1,5 @@
 import { lazy, Suspense, useMemo, useRef, useState } from 'react'
-import { Crosshair, Footprints, Layers, LoaderCircle } from 'lucide-react'
+import { Crosshair, Eye, EyeOff, Footprints, Layers, LoaderCircle } from 'lucide-react'
 import { Segmented } from '../../../../components/ui/ConsolePrimitives'
 import type { TourDetails } from '../../../administration/tours/types'
 import type { TwinRoute } from '../../../digital-twin/TwinScene'
@@ -47,6 +47,8 @@ function LiveTwinStage({ detail, route, robotCode }: { detail: TourDetails; rout
   const [following, setFollowing] = useState(true)
   const [showTrail, setShowTrail] = useState(true)
   const [overhead, setOverhead] = useState(false)
+  // Stop names stay off on this small map: a tap on a stop shows its name, the eye button shows them all.
+  const [showNames, setShowNames] = useState(false)
 
   const robotList = realTwinRobots(views, mine?.robot.id ?? null, now)
   const robots = useStable(robotList, JSON.stringify(robotList))
@@ -67,7 +69,7 @@ function LiveTwinStage({ detail, route, robotCode }: { detail: TourDetails; rout
     <div ref={stage} data-testid="live-twin-stage" data-frameloop={frameloop} className="relative h-72 overflow-hidden rounded-xl bg-[#20313f]">
       <div className="absolute inset-0" role="img" aria-label={`Bản đồ 3D của Tour${mine?.scenePoint ? ` với robot ${mine.robot.id}` : ''}`}>
         <Suspense fallback={<div className="grid size-full place-items-center text-sm text-[#c7d4e4]"><span className="flex items-center gap-2"><LoaderCircle size={16} className="animate-spin" aria-hidden="true" />Đang tải bản đồ 3D…</span></div>}>
-          <TwinScene modelKey="nvh-v3" robots={robots} route={route} showRoute selectedStopId={null} overhead={overhead} showLabels={false} focus={focus}
+          <TwinScene modelKey="nvh-v3" robots={robots} route={route} showRoute selectedStopId={null} overhead={overhead} showLabels={showNames} focus={focus}
             frameloop={frameloop} follow={follow} trails={showTrail ? trails : undefined} />
         </Suspense>
       </div>
@@ -75,6 +77,7 @@ function LiveTwinStage({ detail, route, robotCode }: { detail: TourDetails; rout
         <button type="button" {...iconButton(following ? 'Thôi bám theo robot' : 'Bám theo robot', following)} disabled={!point}
           onClick={() => { if (!following && point) setFocus(value => ({ id: (value?.id ?? 0) + 1, position: point })); setFollowing(value => !value) }}><Crosshair size={15} aria-hidden="true" /></button>
         <button type="button" {...iconButton(showTrail ? 'Ẩn vệt đường đi' : 'Hiện vệt đường đi', showTrail)} onClick={() => setShowTrail(value => !value)}><Footprints size={15} aria-hidden="true" /></button>
+        <button type="button" {...iconButton(showNames ? 'Ẩn tên điểm dừng' : 'Hiện tên điểm dừng', showNames)} onClick={() => setShowNames(value => !value)}>{showNames ? <EyeOff size={15} aria-hidden="true" /> : <Eye size={15} aria-hidden="true" />}</button>
         <button type="button" {...iconButton(overhead ? 'Góc nhìn 3D' : 'Nhìn từ trên', overhead)} onClick={() => { setOverhead(value => !value); setFlown(false) }}><Layers size={15} aria-hidden="true" /></button>
       </div>
     </div>

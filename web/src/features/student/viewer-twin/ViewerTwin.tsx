@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronDown, ChevronUp, Crosshair, LoaderCircle, Map as MapIcon, Minimize2, Play, Scan, Square, Video, type LucideIcon } from 'lucide-react'
+import { ChevronDown, ChevronUp, Crosshair, Eye, EyeOff, LoaderCircle, Map as MapIcon, Minimize2, Play, Scan, Square, Video, type LucideIcon } from 'lucide-react'
 import type { Object3D } from 'three'
 import { mapConfigFor, mapToScenePose, type MapPose } from '../../digital-twin/map-config'
 import { useTwinMap, type UploadedModelRef } from '../../digital-twin/use-uploaded-model'
@@ -135,6 +135,8 @@ function ViewerTwinStage({ tourId, pois, mapKey, scene, modelKey, uploadedModel,
   const following = view !== 'wide'
   const overhead = view === 'top'
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  // Stop names on the map; off, only the stop tapped open shows its name, so the moving robot stays in sight.
+  const [showNames, setShowNames] = useState(true)
 
   const views = viewerStopViews(pois, preview ? null : ballot, preview ? [] : locked, preview ? null : currentPoiId, preview ? null : nextPoiId)
   const placed = placedPois(pois)
@@ -299,7 +301,11 @@ function ViewerTwinStage({ tourId, pois, mapKey, scene, modelKey, uploadedModel,
           <Icon size={16} aria-hidden="true" /><span>{label}</span>
         </button>)}
     </div>
-    {((journey && journey.length > 0) || onClose) && <div className="st-vt__tools" role="toolbar" aria-label="Công cụ bản đồ 3D">
+    <div className="st-vt__tools" role="toolbar" aria-label="Công cụ bản đồ 3D">
+      <button type="button" className="st-icon-btn st-vt__tool" aria-pressed={showNames} onClick={() => setShowNames(value => !value)}
+        aria-label={showNames ? 'Ẩn tên điểm dừng' : 'Hiện tên điểm dừng'} title={showNames ? 'Ẩn tên điểm dừng' : 'Hiện tên điểm dừng'}>
+        {showNames ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
+      </button>
       {journey && journey.length > 0 && <button type="button" className="st-vt__replay" aria-pressed={replayAt !== null}
         onClick={() => setReplayAt(value => value === null ? 0 : null)}>
         {replayAt === null ? <Play size={16} aria-hidden="true" /> : <Square size={14} aria-hidden="true" />}
@@ -309,13 +315,13 @@ function ViewerTwinStage({ tourId, pois, mapKey, scene, modelKey, uploadedModel,
         {/* Around the Tour the 3D map folds back into its card; on the live page it gives the stage back to the video. */}
         {preview ? <Minimize2 size={18} aria-hidden="true" /> : <Video size={18} aria-hidden="true" />}
       </button>}
-    </div>}
+    </div>
     <div ref={stage} className="st-vt__stage" data-frameloop={frameloop}>
       <div className="st-vt__canvas" role="img" aria-label={`Bản đồ 3D với ${placed.length} điểm dừng${robotLabel}`}>
         <Suspense fallback={<p className="st-vt__loading"><LoaderCircle size={16} className="st-vt__spin" aria-hidden="true" />Đang tải bản đồ 3D…</p>}>
-          <TwinScene modelKey={modelKey} uploadedModel={uploadedModel} robots={robots} route={route} showRoute selectedStopId={selectedId} overhead={overhead} showLabels
+          <TwinScene modelKey={modelKey} uploadedModel={uploadedModel} robots={robots} route={route} showRoute selectedStopId={selectedId} overhead={overhead} showLabels={showNames}
             focus={focus} frameloop={frameloop} follow={follow}
-            onSelectStop={setSelectedId} stopStates={stopStates} voteColumns={voteColumns} stopVotes={stopVotes} onVoteStop={voteStop} countdown={countdown} onFrameDelta={onFrameDelta} onCameraInteraction={setDragging} projectPoint={projectPoint} viewInset={inset} lead={lead} />
+            onSelectStop={id => setSelectedId(value => value === id ? null : id)} onClearStop={() => setSelectedId(null)} stopStates={stopStates} voteColumns={voteColumns} stopVotes={stopVotes} onVoteStop={voteStop} countdown={countdown} onFrameDelta={onFrameDelta} onCameraInteraction={setDragging} projectPoint={projectPoint} viewInset={inset} lead={lead} />
         </Suspense>
       </div>
       {!preview && vote.phase === 'PAUSED' && <p className="st-vt__overlay" role="status">{VOTE_PAUSED_TEXT}</p>}
