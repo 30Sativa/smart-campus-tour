@@ -169,7 +169,7 @@ export function ConsoleActionButton({ action, detail, frozen, lead = true }: { a
     hint="Chỉ dùng sau khi đã tới robot và xác nhận robot đứng yên an toàn."
     dialog={{ title: 'Đối soát lệnh chưa rõ kết quả?', confirmLabel: 'Đối soát', busyLabel: 'Đang đối soát…',
       description: <>Đối soát đóng lệnh mà <strong>không ghi kết quả</strong>: không ai biết robot đã tới đâu. Robot bị đánh dấu cần kỹ thuật viên kiểm tra tại chỗ, và một Tour đang chạy chỉ còn Kết thúc sớm. Chỉ đối soát khi đã xác nhận tại chỗ robot đứng yên an toàn.</>,
-      reason: { label: 'Điều bạn thấy tại chỗ', placeholder: 'Ví dụ: đã tới robot, robot đứng yên cạnh cửa phòng 601, không còn di chuyển.' } }}
+      reason: { label: 'Điều bạn thấy tại chỗ', placeholder: 'Ghi điều bạn thấy tại chỗ' } }}
     mutation={reconcile}
     submit={reason => command
       ? reconcile.mutateAsync({ id: tour.id, commandId: command.id, requestId: requestId(`reconcile:${command.id}:${reason}`), reason })
@@ -297,7 +297,7 @@ export function VideoModePanel({ detail, isOperator, disabled }: { detail: TourD
       description={fallback ? 'Viewer rời bản ghi và xem lại hình trực tiếp từ kính.'
         : 'Viewer thấy thông báo, sau đó là bản ghi hành trình được ghi rõ “không phải trực tiếp”, phát từ đầu. Sau đó bạn chọn điểm để bản ghi nhảy tới. Hệ thống không tự chuyển lại.'}
       confirmLabel={fallback ? 'Chuyển về trực tiếp' : 'Chuyển sang video dự phòng'} busyLabel="Đang chuyển…" busy={set.isPending}
-      requireReason reasonLabel="Lý do" reasonPlaceholder={fallback ? 'Ví dụ: kính đã có hình lại.' : 'Ví dụ: kính mất hình ở hành lang tầng 3.'}
+      requireReason reasonLabel="Lý do" reasonPlaceholder="Nhập lý do"
       error={set.isError ? operationRefusal(set.error).message : undefined}
       onCancel={close}
       onConfirm={reason => set.mutate({ id: detail.tour.id, mode: target, reason }, {
@@ -353,7 +353,7 @@ export function EndEarlyAction({ detail }: { detail: TourDetails }) {
         <p>Hệ thống chưa tự báo cho các đoàn hay tắt phát trực tiếp: báo cho đoàn theo cách thông thường.</p>
         <p className="font-semibold text-[#9d3428]">Đây không phải dừng khẩn cấp. Nếu robot cần dừng ngay, bấm nút dừng khẩn cấp trên robot.</p>
       </div>,
-      reason: { label: 'Lý do kết thúc sớm', placeholder: 'Ví dụ: hành lang tầng 6 bị chặn, không thể tiếp tục.' } }}
+      reason: { label: 'Lý do kết thúc sớm', placeholder: 'Nhập lý do kết thúc sớm' } }}
     mutation={end}
     submit={reason => end.mutateAsync({ id: tour.id, requestId: requestId(`end:${tour.id}:${tour.rowVersion}:${reason}`), rowVersion: tour.rowVersion, reason })
       .then(() => notify({ title: `Đã kết thúc sớm Tour “${tour.name}”` }))} />

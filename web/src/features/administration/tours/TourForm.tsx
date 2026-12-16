@@ -82,7 +82,7 @@ export function TourForm({ initial, currentCoverUrl = null, currentRoute, fixedS
     <fieldset disabled={busy} className={`${panelClass} space-y-4 p-4`}>
       <legend className="sr-only">Thông tin Tour</legend>
       {(clientError || error) && <Notice tone="danger">{clientError || error}</Notice>}
-      <label className="block text-sm">Tên Tour<input required maxLength={150} className={inputClass} value={name} onChange={e => setName(e.target.value)} placeholder="Ví dụ: Tham quan từ xa · Sáng thứ Bảy" /></label>
+      <label className="block text-sm">Tên Tour<input required maxLength={150} className={inputClass} value={name} onChange={e => setName(e.target.value)} placeholder="Nhập tên Tour" /></label>
       {/* A Tour on a route revision keeps its time, route and robot; showing locked inputs read as if they could change. */}
       {fixedStops ? <dl className="grid gap-3 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-3 text-sm sm:grid-cols-2">
         <div><dt className="text-xs text-[#64748b]">Thời gian dự kiến</dt><dd className="font-medium text-[#0f172a]">{formatSlot(initial?.scheduledStartAt)}</dd></div>

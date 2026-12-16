@@ -220,8 +220,8 @@ export function CreateTourForm({ busy, error, onSubmit }: CreateTourFormProps) {
         </button>)}
       </div>
       <p className="tour-create-kind-help">{quick ? QUICK_TOUR_RULES.summary : 'Tạo trước giờ bắt đầu ít nhất 72 giờ. Đăng ký đóng trước 48 giờ; Staff duyệt đơn trước 24 giờ.'}</p>
-      <label className="tour-create-field">Tên Tour<input required maxLength={150} className="tour-create-input" value={name} onChange={e => setName(e.target.value)} placeholder="Ví dụ: Tham quan từ xa · Sáng thứ Bảy" /></label>
-      {quick && <label className="tour-create-field">Lý do tạo gấp<textarea required maxLength={500} rows={2} className="tour-create-input" value={quickReason} onChange={e => setQuickReason(e.target.value)} placeholder="Ví dụ: Buổi trình diễn với đoàn khách của nhà trường." /></label>}
+      <label className="tour-create-field">Tên Tour<input required maxLength={150} className="tour-create-input" value={name} onChange={e => setName(e.target.value)} placeholder="Nhập tên Tour" /></label>
+      {quick && <label className="tour-create-field">Lý do tạo gấp<textarea required maxLength={500} rows={2} className="tour-create-input" value={quickReason} onChange={e => setQuickReason(e.target.value)} placeholder="Nhập lý do tạo gấp" /></label>}
       <label className="tour-create-field">Mô tả<textarea maxLength={1000} rows={3} className="tour-create-input" value={description} onChange={e => setDescription(e.target.value)} placeholder="Nội dung ngắn đại diện trường sẽ thấy khi đăng ký." /></label>
       </section>
       <section className="tour-create-section" aria-labelledby="create-tour-route-title">
