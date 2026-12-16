@@ -147,7 +147,8 @@ public sealed class ListPhysicalRobotsQueryHandler(
         var load = robot.RobotMapLoad;
         var matches = RobotMapReadiness.MatchesAssignedMapLoad(robot, load);
         var reportingAfterLoad = matches &&
-            RobotMapReadiness.IsReportingOnAssignedMap(robot, latest, now, settings, load?.MapLoadedAt);
+            RobotMapReadiness.IsReportingOnAssignedMap(robot, latest, now, settings, load?.MapLoadedAt) &&
+            latest!.Report.Pose is not null;
         var hasErrorSinceAssign = load?.LastMapLoadErrorCode is not null &&
             (robot.MapAssignedAt is null || (load.LastMapLoadErrorAt is { } errAt && errAt >= robot.MapAssignedAt.Value));
 

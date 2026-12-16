@@ -60,7 +60,7 @@ class FleetBridgeNode(Node):
         self.declare_parameter('map_package_path', '')
         self.declare_parameter('map_package_sha256', '')
         self.declare_parameter('map_version_id', '')
-        self.declare_parameter('nav_start_timeout_sec', 60.0)
+        self.declare_parameter('nav_start_timeout_sec', 240.0)
         self.declare_parameter('map_server_name', 'map_server')
         self.declare_parameter('localized_max_tf_age_sec', 1.0)
         self.declare_parameter('localized_max_xy_variance', 0.09)
@@ -171,10 +171,8 @@ class FleetBridgeNode(Node):
         self._last_logged_pose_reason = None
         self._amcl_pose = None
         self._amcl_stamp_ns = None
+        self._amcl_received_ns = None
         self._amcl_condition = threading.Condition(self._observation_lock)
-        self._bt_active = False
-        self._amcl_active = False
-        self._nav_active = False
         self._map_version_id = str(self.get_parameter('map_version_id').value).strip() or None
         nav_start_timeout_sec = float(self.get_parameter('nav_start_timeout_sec').value)
         if nav_start_timeout_sec <= 0:
@@ -190,7 +188,7 @@ class FleetBridgeNode(Node):
 
         from .initial_pose import InitialPoseExecutor
         from .initial_pose_ros import create_initial_pose_publisher
-        from .nav_control import NavLifecycleController, RobotScriptNavLauncher
+        from .nav_control import NAV_ACTIVE_NODES, NavActivity, NavLifecycleController, RobotScriptNavLauncher
 
         latched = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
                              durability=DurabilityPolicy.TRANSIENT_LOCAL)
@@ -202,8 +200,8 @@ class FleetBridgeNode(Node):
             on_log=self.get_logger().warning,
         )
         self._nav_launcher = RobotScriptNavLauncher(on_log=self.get_logger().warning)
-        self._bt_state_client = self.create_client(GetState, 'bt_navigator/get_state')
-        self._amcl_state_client = self.create_client(GetState, 'amcl/get_state')
+        self._nav_activity = NavActivity()
+        self._nav_state_clients = {name: self.create_client(GetState, f'{name}/get_state') for name in NAV_ACTIVE_NODES}
         self._nav_lifecycle_timer = self.create_timer(1.0, self._poll_nav_lifecycle)
         self._nav_controller = NavLifecycleController(
             self._nav_launcher,
@@ -272,7 +270,7 @@ class FleetBridgeNode(Node):
             map_key, frame_id, lambda: report_state.stream_id, self.get_logger().warning, goto_guard,
             map_loader=create_map_loader, mapper_factory=create_mapper,
             nav_controller=self._nav_controller.execute,
-            nav_transition_acquire=self._nav_launcher.acquire_transition_lock,
+            nav_transition_acquire=self._nav_controller.acquire_transition_lock,
             nav_transition_release=self._nav_launcher.release_transition_lock,
             arrived_pose_provider=self._arrived_pose,
             map_version_id=self._map_version_id,
@@ -311,7 +309,7 @@ class FleetBridgeNode(Node):
                 goto_guard=lambda: 'COMMANDS_DISABLED', map_loader=loader,
                 mapper=mapping[0] if mapping else None, mapping_active=mapping[1] if mapping else None,
                 nav_controller=self._nav_controller.execute,
-                nav_transition_acquire=self._nav_launcher.acquire_transition_lock,
+                nav_transition_acquire=self._nav_controller.acquire_transition_lock,
                 nav_transition_release=self._nav_launcher.release_transition_lock,
                 arrived_pose_provider=self._arrived_pose,
                 map_version_id=self._map_version_id,
@@ -624,24 +622,29 @@ class FleetBridgeNode(Node):
         with self._observation_lock:
             self._amcl_pose = (x, y, math.degrees(yaw), frame_id)
             self._amcl_stamp_ns = int(msg.header.stamp.sec) * 1_000_000_000 + int(msg.header.stamp.nanosec)
+            self._amcl_received_ns = self.get_clock().now().nanoseconds
             self._amcl_condition.notify_all()
 
     def _is_nav_active(self) -> bool:
-        with self._observation_lock:
-            return self._nav_active
+        """For SetInitialPose, outside the ROS executor: a bridge that just started first learns whether Nav2 runs."""
+        with self._amcl_condition:
+            self._amcl_condition.wait_for(lambda: self._nav_activity.value is not None, timeout=5.0)
+            return self._nav_activity.value is True
 
     def _wait_for_amcl_update(self, stamp: object, timeout_sec: float) -> dict[str, object] | None:
-        """Wait for an AMCL sample stamped after the published initial pose; run outside the ROS executor thread."""
+        """Wait for the AMCL sample that answers the published initial pose; run outside the ROS executor thread."""
+        from .initial_pose import is_amcl_update
+
         if not isinstance(stamp, tuple) or len(stamp) != 2:
             return None
         requested_stamp_ns = int(stamp[0]) * 1_000_000_000 + int(stamp[1])
         deadline = time.monotonic() + timeout_sec
         with self._amcl_condition:
             while True:
-                if not self._nav_active:
+                if not self._nav_activity.value:
                     return {'error': 'NAV_OFF'}
-                if (self._amcl_stamp_ns is not None and self._amcl_stamp_ns > requested_stamp_ns
-                        and self._amcl_pose is not None):
+                if (self._amcl_pose is not None
+                        and is_amcl_update(requested_stamp_ns, self._amcl_stamp_ns, self._amcl_received_ns)):
                     x, y, yaw_deg, frame_id = self._amcl_pose
                     if frame_id == self._map_frame:
                         return {'x': x, 'y': y, 'yawDeg': yaw_deg, 'frameId': frame_id}
@@ -674,45 +677,43 @@ class FleetBridgeNode(Node):
         from lifecycle_msgs.msg import State
         from lifecycle_msgs.srv import GetState
 
-        alive = self._nav_launcher.nav_process_alive()
-        if not alive:
-            with self._observation_lock:
-                self._bt_active = False
-                self._amcl_active = False
-                self._nav_active = False
+        if not self._nav_launcher.nav_process_alive():
+            with self._amcl_condition:
+                self._nav_activity.process_gone()
+                self._amcl_condition.notify_all()
             return
 
-        def query(client, attr: str) -> None:
+        def report(name: str, active: bool | None) -> None:
+            with self._amcl_condition:
+                self._nav_activity.report(name, active)
+                self._amcl_condition.notify_all()
+
+        def query(name: str, client) -> None:
             if not client.service_is_ready():
-                with self._observation_lock:
-                    setattr(self, attr, False)
-                    self._nav_active = bool(self._bt_active and self._amcl_active)
+                report(name, None)
                 return
 
             def done(future) -> None:
-                active = False
                 try:
                     active = future.result().current_state.id == State.PRIMARY_STATE_ACTIVE
                 except Exception:  # noqa: BLE001
                     active = False
-                with self._observation_lock:
-                    setattr(self, attr, active)
-                    self._nav_active = bool(self._nav_launcher.nav_process_alive()
-                                            and self._bt_active and self._amcl_active)
+                if self._nav_launcher.nav_process_alive():
+                    report(name, active)
 
             client.call_async(GetState.Request()).add_done_callback(done)
 
-        query(self._bt_state_client, '_bt_active')
-        query(self._amcl_state_client, '_amcl_active')
+        for name, client in self._nav_state_clients.items():
+            query(name, client)
 
     def _lifecycle_active(self) -> bool:
         with self._observation_lock:
-            return self._bt_active and self._amcl_active
+            return self._nav_activity.value is True
 
     def _snapshot(self) -> dict[str, object]:
         with self._observation_lock:
             pose = dict(self._pose) if self._pose is not None else None
-            nav_active = self._nav_active
+            nav_active = self._nav_activity.value
         planned_path = self._planned_path.current() if self._planned_path is not None else None
         # Without the full command+readiness path there is no authoritative execution-state source or backend legId.
         if self._commands is None or self._readiness is None:

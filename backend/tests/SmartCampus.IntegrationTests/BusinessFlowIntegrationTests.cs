@@ -1299,6 +1299,9 @@ public sealed class BusinessFlowIntegrationTests
         string robotCode, string secret, string mapKey, string frameId, Guid mapVersionId,
         double x, double y, double yawDeg)
     {
+        // A run starts only once the robot knows its position (409 NOT_LOCALIZED before).
+        using (var localized = await FleetSync(client, robotCode, secret, mapKey, frameId, navActive: true))
+            Assert.Equal(HttpStatusCode.OK, localized.StatusCode);
         using var startRun = await Json(client, HttpMethod.Post, $"/api/technical/poi-revisions/{poiRevisionId:D}/check-runs", technicalToken, new { });
         Assert.True(startRun.StatusCode == HttpStatusCode.OK, $"{startRun.StatusCode}: {await startRun.Content.ReadAsStringAsync()}");
         var runId = (await Body(startRun)).GetProperty("data").GetProperty("id").GetGuid();

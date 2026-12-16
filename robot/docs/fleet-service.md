@@ -78,13 +78,15 @@ systemd --user (linger)          sct-fleet.service  ->  robot fleet --service   
   server xếp lại lệnh); `robot map` do bridge cũ chạy vẫn sống (process group riêng) và bị `StopMapping` kế tiếp dừng,
   còn `robot fleet stop|restart` (systemd dọn cả cgroup) thì dừng luôn nó.
 - **Bật/tắt nav từ web (`StartNav` / `StopNav`, ADR-0094) & `arrivedPose` (ADR-0095).**
-  - `robot nav-control start|stop|status`: `start` chạy `robot nav --fleet` trong process group riêng và chờ tối đa 60 s
-    để Nav2 lifecycle active, báo `TERMINAL ARRIVED` (`{ navActive: true }`) hoặc `FAILED` (`NAV_LAUNCH_FAILED` / `NAV_TIMEOUT`
+  - `robot nav-control start|stop|status`: `start` chạy `robot nav --fleet` trong process group riêng. Bridge chờ tối đa
+    `startTimeoutSec` của lệnh (`FleetCommands:NavStartTimeout`, mặc định 240 s) để `controller_server` và `amcl` active, **không chờ
+    vị trí** (`planner_server` chỉ active sau khi đặt vị trí ban đầu), báo `TERMINAL ARRIVED` (`{ navActive: true }`) hoặc `FAILED` (`NAV_LAUNCH_FAILED` / `NAV_TIMEOUT`
     kèm 20 dòng log cuối); `stop` gửi `SIGINT` cho process group và báo `ARRIVED` (`{ navActive: false }`); `status` kiểm tra
     tiến trình thực tế.
   - `nav-transition.lock`: trong khi `StartNav`/`StopNav` đang chạy, `fleet_bridge` giữ khóa `nav-transition.lock` để bộ giám sát
     `fleet_service` không kill/restart `fleet_bridge` (khi đổi giữa chế độ telemetry và commands) trước khi kết quả `TERMINAL`
-    được gửi xong về `/results`. Khóa này có TTL tối đa cứng **90 s**: nếu quá hạn, bộ giám sát `fleet_service` tự động xóa khóa
+    được gửi xong về `/results`. Khóa này có TTL tối đa cứng **90 s cộng thời gian chờ Nav2**
+    (330 s với mặc định): nếu quá hạn, bộ giám sát `fleet_service` tự động xóa khóa
     để tránh việc khởi động nav bị treo làm kẹt `fleet_bridge`.
   - `navActive`: trường telemetry trong Fleet Sync v1 phản ánh trạng thái thực của tiến trình launcher + Nav2 lifecycle active
     (không bao giờ dùng cờ nhớ). `StartMapping` luôn đặt lại `navActive = false`.

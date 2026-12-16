@@ -93,6 +93,24 @@ public sealed class PoiCheckAndNavSqlTests
         Assert.Equal(photo, listed.PhotoRef);
     }
 
+    /// <summary>ADR-0094 update 2026-12-16: Nav2 is on without a position; the run is refused until the initial pose is set.</summary>
+    [SchemaV11Fact]
+    public async Task PoiCheckRun_BeforeTheRobotHasAPosition_Is409NotLocalized_AndStartsAfterIt()
+    {
+        await using var h = await Harness.Create();
+        await h.EnableNavAsync();
+        h.PushTelemetryWithoutPose();
+
+        var refused = await Assert.ThrowsAsync<ConflictException>(() => h.Send(new StartPoiCheckRunCommand(h.RevisionId, h.TechnicalId)));
+        Assert.Equal("NOT_LOCALIZED", refused.Code);
+        var preview = await h.Send(new ListPoiRevisionCheckRunsQuery(h.RevisionId));
+        Assert.Equal((false, "NOT_LOCALIZED"), (preview.CanStart, preview.BlockerCode));
+        Assert.Equal(0, await h.Database.ScalarAsync<int>("SELECT COUNT(*) FROM dbo.PoiCheckRuns;"));
+
+        h.PushHealthyTelemetry();
+        Assert.Equal(PoiCheckRunStatuses.Queued, (await h.Send(new StartPoiCheckRunCommand(h.RevisionId, h.TechnicalId))).Status);
+    }
+
     /// <summary>
     /// 16/12/2026: the team checks a POI by driving the robot to it, so the robot's head POIs carry the revision under
     /// check (before it has passed) while the run is open, and drop it again when the run is cancelled.
@@ -301,11 +319,15 @@ public sealed class PoiCheckAndNavSqlTests
                 new MapLoadResultPayload(null, null, null, null, null, NavActive: true)));
         }
 
-        public void PushHealthyTelemetry()
+        public void PushHealthyTelemetry() => PushTelemetry(2, new FleetPose(1.0, 2.0, 0.0, Now), localized: true);
+
+        public void PushTelemetryWithoutPose() => PushTelemetry(1, null, localized: false);
+
+        private void PushTelemetry(long seq, FleetPose? pose, bool localized)
         {
             var robot = new FleetRobotIdentity(RobotCode, "PHYSICAL", "AMR Check", false, MapKey, "map");
-            var report = new FleetTelemetryReport(RobotCode, StreamId, 1, Now, MapKey, "map",
-                new FleetPose(1.0, 2.0, 0.0, Now), "IDLE", null, true, true, null, 95.0, NavActive: true);
+            var report = new FleetTelemetryReport(RobotCode, StreamId, seq, Now, MapKey, "map",
+                pose, "IDLE", null, localized, localized, null, 95.0, NavActive: true);
             telemetry.ApplyAsync(new FleetTelemetrySnapshot(robot, report, Now), CancellationToken.None).GetAwaiter().GetResult();
         }
 

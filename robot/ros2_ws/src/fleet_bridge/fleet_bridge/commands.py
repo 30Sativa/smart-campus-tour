@@ -47,6 +47,7 @@ class CancelCommand:
 @dataclass(frozen=True)
 class StartNavCommand:
     command_id: str
+    start_timeout_sec: float | None = None
 
 
 @dataclass(frozen=True)
@@ -181,7 +182,11 @@ def parse_poll_response(body: object) -> AnyCommand | None:
             raise ValueError('StopMapping discard must be a boolean')
         return StopMappingCommand(command_id, session_id, area_key, discard)
     if kind == 'StartNav':
-        return StartNavCommand(command_id)
+        # FleetCommands:NavStartTimeout of the backend; an older backend sends none.
+        start_timeout = command.get('startTimeoutSec')
+        if start_timeout is not None and (start_timeout := _finite(start_timeout)) <= 0:
+            raise ValueError('StartNav startTimeoutSec must be positive')
+        return StartNavCommand(command_id, start_timeout)
     if kind == 'StopNav':
         return StopNavCommand(command_id)
     if kind == 'SetInitialPose':
@@ -266,7 +271,7 @@ class CommandExecutor:
                  mapping_active: Callable[[], bool] | None = None,
                  run_async: Callable[[Callable[[], None]], None] | None = None,
                  nav_controller: Callable[[NavControlCommand], tuple[str, str | None, dict[str, object] | None]] | None = None,
-                 nav_transition_acquire: Callable[[], None] | None = None,
+                 nav_transition_acquire: Callable[[NavControlCommand], None] | None = None,
                  nav_transition_release: Callable[[], None] | None = None,
                  arrived_pose_provider: Callable[[], dict[str, object] | None] | None = None,
                  map_version_id: str | None = None,
@@ -381,7 +386,7 @@ class CommandExecutor:
                                    'NAV_CONTROL_UNSUPPORTED'))
             return
         if self._nav_transition_acquire is not None:
-            self._nav_transition_acquire()
+            self._nav_transition_acquire(command)
             self._nav_transition_ids.add(command.command_id)
         self._add(build_result(command.command_id, None, stream_id, self._now(), 'ACCEPTED'))
         self._nav_command = command
@@ -459,7 +464,7 @@ class CommandExecutor:
                 self._results.popleft()
                 if result.is_terminal and result.command_id in self._nav_transition_ids:
                     self._nav_transition_ids.discard(result.command_id)
-                    release = True
+                    release = not self._nav_transition_ids
         if release and self._nav_transition_release is not None:
             self._nav_transition_release()
 

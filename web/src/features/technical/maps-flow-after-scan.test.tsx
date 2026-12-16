@@ -305,6 +305,31 @@ describe('ScanMapDialog combobox consequence line (C1)', () => {
 })
 
 describe('DeploymentCheckForm D3/D4/D6', () => {
+  it('opens the initial pose button as soon as navigation runs, and ticks the position item only once the robot reports it', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({ pose: null, assignedMapKey: 'room-huong-v1', telemetryFresh: true })))
+    const load = { state: 'LOADED', loadedMapVersionId: 'map-v1', loadedPackageSha256: 'a'.repeat(64), mapLoadedAt: '2026-12-16T11:00:00Z',
+      openCommandId: null, openCommandState: null, lastErrorCode: null, lastErrorAt: null, matchesAssignedMap: true, reportingAfterLoad: false,
+      openCommandDeliveredAt: null } as const
+    const positionItem = () => within(screen.getByText('Robot đã báo vị trí trên bản đồ này').closest('li')!)
+    const navOff = renderWithProviders(
+      <DeploymentCheckForm robot={makeRobot({ navActive: false, mapLoad: load })} map={makeMapVersion()} onDone={() => {}} onCancel={() => {}} />,
+    )
+    expect(screen.getByRole('button', { name: 'Đặt vị trí ban đầu' })).toBeDisabled()
+    navOff.unmount()
+
+    const noPose = renderWithProviders(
+      <DeploymentCheckForm robot={makeRobot({ mapLoad: load })} map={makeMapVersion()} onDone={() => {}} onCancel={() => {}} />,
+    )
+    expect(screen.getByRole('button', { name: 'Đặt vị trí ban đầu' })).toBeEnabled()
+    expect(positionItem().getByLabelText('Chưa đạt')).toBeInTheDocument()
+    noPose.unmount()
+
+    renderWithProviders(
+      <DeploymentCheckForm robot={makeRobot({ mapLoad: { ...load, reportingAfterLoad: true } })} map={makeMapVersion()} onDone={() => {}} onCancel={() => {}} />,
+    )
+    expect(positionItem().getByLabelText('Đạt')).toBeInTheDocument()
+  })
+
   it('shows offline banner and disables action buttons when robot is disconnected (D6)', () => {
     vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({ pose: null, assignedMapKey: 'room-huong-v1', telemetryFresh: false })))
     const offlineRobot = makeRobot({

@@ -43,6 +43,18 @@ def build_initial_pose_data(x: float, y: float, yaw: float, frame_id: str = 'map
     }
 
 
+AMCL_SCAN_AGE_NS = 1_000_000_000
+
+
+def is_amcl_update(requested_ns: int, stamp_ns: int, received_ns: int) -> bool:
+    """Whether an amcl_pose answers the initial pose published at requested_ns.
+
+    It carries the stamp of the laser scan it was computed from, which may have been taken just before the request, and a
+    stationary robot gets no second one: the arrival decides, and the stamp only rules out an old latched sample.
+    """
+    return received_ns > requested_ns and stamp_ns > requested_ns - AMCL_SCAN_AGE_NS
+
+
 class InitialPoseExecutor:
     """Publishes the requested pose and waits for a later localization observation."""
 

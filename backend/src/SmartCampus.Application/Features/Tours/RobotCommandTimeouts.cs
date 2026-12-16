@@ -35,8 +35,11 @@ public static class RobotCommandTimeouts
             };
             if (command.State == RobotCommandStates.Pending && now > command.IssuedAt + settings.NavCommandTimeout)
                 return new(RobotCommandStates.Expired, timeoutReason);
+            // ADR-0094 update 2026-12-16: the robot itself waits NavStartTimeout for Nav2 before it answers.
+            var answerWindow = command.Kind == RobotCommandKinds.StartNav
+                ? settings.NavStartTimeout + settings.NavCommandTimeout : settings.NavCommandTimeout;
             if (command.State is RobotCommandStates.Delivered or RobotCommandStates.Accepted &&
-                now > (command.DeliveredAt ?? command.IssuedAt) + settings.NavCommandTimeout)
+                now > (command.DeliveredAt ?? command.IssuedAt) + answerWindow)
                 return new(RobotCommandStates.Failed, timeoutReason);
             return null;
         }

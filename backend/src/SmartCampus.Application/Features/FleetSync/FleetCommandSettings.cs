@@ -12,7 +12,7 @@ public sealed class FleetCommandSettings
     public FleetCommandSettings(bool enabled = false, int maxTelemetryAgeSeconds = 2, int startLateLimitMinutes = 15,
         int acceptWindowSeconds = 30, int legResultTimeoutSeconds = 600, int sweepIntervalSeconds = 5,
         int startEarlyLimitMinutes = 10, double arrivalToleranceMeters = 0.7, double arrivalToleranceDegrees = 180.0,
-        int navCommandTimeoutSeconds = 90)
+        int navCommandTimeoutSeconds = 90, int navStartTimeoutSeconds = 240)
     {
         // ADR-0050: an early Start must stay inside the robot hold, which opens one buffer before the Tour start.
         if (startEarlyLimitMinutes < 0 || TimeSpan.FromMinutes(startEarlyLimitMinutes) > Tours.TourSchedule.ReservationBuffer)
@@ -37,6 +37,8 @@ public sealed class FleetCommandSettings
             throw new InvalidOperationException("FleetCommands:ArrivalToleranceDegrees must be between 0 and 180.");
         if (navCommandTimeoutSeconds <= 0)
             throw new InvalidOperationException("FleetCommands:NavCommandTimeoutSeconds must be positive.");
+        if (navStartTimeoutSeconds <= 0)
+            throw new InvalidOperationException("FleetCommands:NavStartTimeout must be positive.");
         Enabled = enabled;
         MaxTelemetryAge = TimeSpan.FromSeconds(maxTelemetryAgeSeconds);
         StartLateLimit = TimeSpan.FromMinutes(startLateLimitMinutes);
@@ -47,6 +49,7 @@ public sealed class FleetCommandSettings
         ArrivalToleranceMeters = arrivalToleranceMeters;
         ArrivalToleranceDegrees = arrivalToleranceDegrees;
         NavCommandTimeout = TimeSpan.FromSeconds(navCommandTimeoutSeconds);
+        NavStartTimeout = TimeSpan.FromSeconds(navStartTimeoutSeconds);
     }
 
     public bool Enabled { get; }
@@ -69,4 +72,9 @@ public sealed class FleetCommandSettings
     /// <summary>180 means the heading is recorded, not checked (ADR-0095).</summary>
     public double ArrivalToleranceDegrees { get; }
     public TimeSpan NavCommandTimeout { get; }
+    /// <summary>
+    /// FleetCommands:NavStartTimeout, in seconds: how long the robot waits for the Nav2 lifecycle after a StartNav. Sent with
+    /// the command. The server waits <see cref="NavCommandTimeout"/> longer, for the launch, the stop after a timeout and the result.
+    /// </summary>
+    public TimeSpan NavStartTimeout { get; }
 }

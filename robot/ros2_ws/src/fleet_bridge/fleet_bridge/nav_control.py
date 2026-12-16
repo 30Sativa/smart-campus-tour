@@ -20,6 +20,12 @@ from .commands import NavControlCommand, StartNavCommand
 
 Result = tuple[str, 'str | None', 'dict[str, object]']
 
+DEFAULT_NAV_START_TIMEOUT_SEC = 240.0
+# Lifecycle nodes that make navActive true. Neither needs a pose: planner_server (and bt_navigator after it) stays in
+# on_activate until map -> base exists, i.e. until somebody sets the initial pose, so they cannot be waited for here.
+# controller_server activates first in the navigation group, after every node of that group was configured.
+NAV_ACTIVE_NODES = ('controller_server', 'amcl')
+
 
 class NavLauncher(Protocol):
     """Starts, stops, and inspects `robot nav --fleet` plus `nav-transition.lock`."""
@@ -32,7 +38,7 @@ class NavLauncher(Protocol):
 
     def tail_log(self, lines: int = 20) -> str: ...
 
-    def acquire_transition_lock(self) -> None: ...
+    def acquire_transition_lock(self, work_sec: float = 0.0) -> None: ...
 
     def release_transition_lock(self) -> None: ...
 
@@ -47,6 +53,41 @@ def _pid_alive(pid: object) -> bool:
         return False
 
 
+class NavActivity:
+    """navActive from the launcher process and the NAV_ACTIVE_NODES states. The caller serializes access.
+
+    None means "not known yet": a bridge that just (re)started beside a running Nav2 has not discovered its services, and
+    reporting false then would switch the web back to "navigation off" for a few seconds.
+    """
+
+    def __init__(self, nodes: tuple[str, ...] = NAV_ACTIVE_NODES, discovery_sec: float = 15.0,
+                 monotonic: Callable[[], float] = time.monotonic):
+        self._states: dict[str, bool | None] = dict.fromkeys(nodes)
+        self._monotonic = monotonic
+        self._unknown_until: float | None = monotonic() + discovery_sec
+        self.value: bool | None = None
+
+    def process_gone(self) -> None:
+        self._states = dict.fromkeys(self._states)
+        self._settle(False)
+
+    def report(self, node: str, active: bool | None) -> None:
+        """active is None when the node's get_state service is not reachable."""
+        self._states[node] = active
+        states = self._states.values()
+        if all(states):
+            self._settle(True)
+        elif (None in states and False not in states and self._unknown_until is not None
+                and self._monotonic() < self._unknown_until):
+            self.value = None
+        else:
+            self._settle(False)
+
+    def _settle(self, value: bool) -> None:
+        self._unknown_until = None
+        self.value = value
+
+
 class RobotScriptNavLauncher:
     """Invokes `robot nav-control start|stop` and manages `nav-transition.lock`."""
 
@@ -57,7 +98,9 @@ class RobotScriptNavLauncher:
         runner=subprocess.run,
         timeout_sec: float = 40.0,
         on_log: Callable[[str], None] | None = None,
+        sleep: Callable[[float], None] = time.sleep,
     ):
+        self._sleep = sleep
         self._robot_bin = str(robot_bin) if robot_bin is not None else str(Path.home() / '.local' / 'bin' / 'robot')
         if state_dir is not None:
             self._state_dir = Path(state_dir)
@@ -113,22 +156,31 @@ class RobotScriptNavLauncher:
         result = '\n'.join(all_lines[-lines:]) if lines > 0 else ''
         return result[-2000:] if len(result) > 2000 else result
 
-    def acquire_transition_lock(self) -> None:
+    def acquire_transition_lock(self, work_sec: float = 0.0) -> None:
+        """Hold the lock for `work_sec` (the Nav2 wait) plus the margin for start, stop and delivering the result."""
+        # A result still waiting for its acknowledgement may hold an old lock: take a new one with a new expiry.
+        self.release_transition_lock()
         with self._lock:
-            if self._transition_fd is not None:
-                return
             self._state_dir.mkdir(parents=True, exist_ok=True)
             lock_path = self._state_dir / 'nav-transition.lock'
-            fd = os.open(lock_path, os.O_RDWR | os.O_CREAT, 0o644)
-            try:
-                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError:
-                os.close(fd)
+            for _ in range(20):
+                fd = os.open(lock_path, os.O_RDWR | os.O_CREAT, 0o644)
+                try:
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except BlockingIOError:
+                    # The supervisor probes with a shared lock for an instant; giving up here would leave no lock at all.
+                    os.close(fd)
+                    self._sleep(0.05)
+            else:
+                self._log('nav-transition.lock is held by another process: the bridge may restart before the nav '
+                          'result is delivered.')
                 return
-            os.ftruncate(fd, 0)
             now = time.time()
-            max_sec = float(os.environ.get('SCT_NAV_TRANSITION_MAX_SEC', '90.0'))
-            os.write(fd, json.dumps({'pid': os.getpid(), 'startedAt': now, 'expiresAt': now + max_sec}).encode())
+            margin_sec = float(os.environ.get('SCT_NAV_TRANSITION_MAX_SEC', '90.0'))
+            os.ftruncate(fd, 0)
+            os.write(fd, json.dumps({'pid': os.getpid(), 'startedAt': now,
+                                     'expiresAt': now + work_sec + margin_sec}).encode())
             self._transition_fd = fd
 
     def release_transition_lock(self) -> None:
@@ -176,7 +228,7 @@ class NavLifecycleController:
         self,
         launcher: NavLauncher,
         lifecycle_active: Callable[[], bool],
-        nav_start_timeout_sec: float = 60.0,
+        nav_start_timeout_sec: float = DEFAULT_NAV_START_TIMEOUT_SEC,
         poll_interval_sec: float = 0.5,
         sleep: Callable[[float], None] = time.sleep,
         monotonic: Callable[[], float] = time.monotonic,
@@ -192,12 +244,21 @@ class NavLifecycleController:
         self._log = on_log or (lambda message: None)
         self._info = on_info or self._log
 
+    def work_sec(self, command: NavControlCommand) -> float:
+        """How long the command may wait for Nav2: the backend's timeout, or this bridge's when it sent none."""
+        if not isinstance(command, StartNavCommand):
+            return 0.0
+        return command.start_timeout_sec or self._nav_start_timeout_sec
+
+    def acquire_transition_lock(self, command: NavControlCommand) -> None:
+        self._launcher.acquire_transition_lock(self.work_sec(command))
+
     def execute(self, command: NavControlCommand) -> Result:
         if isinstance(command, StartNavCommand):
-            return self._start()
+            return self._start(self.work_sec(command))
         return self._stop()
 
-    def _start(self) -> Result:
+    def _start(self, timeout_sec: float) -> Result:
         self._info('StartNav: starting robot nav --fleet...')
         if not self._launcher.start_nav():
             self._launcher.stop_nav()
@@ -206,7 +267,7 @@ class NavLifecycleController:
                 'logTail': self._launcher.tail_log(20),
             }
 
-        deadline = self._monotonic() + self._nav_start_timeout_sec
+        deadline = self._monotonic() + timeout_sec
         while True:
             if not self._launcher.nav_process_alive():
                 self._launcher.stop_nav()

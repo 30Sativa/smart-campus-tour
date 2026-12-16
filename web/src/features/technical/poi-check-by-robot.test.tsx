@@ -375,6 +375,13 @@ describe('POI check by real robot UI', () => {
     expect(screen.getByRole('button', { name: 'Chạy tới điểm' })).toBeDisabled()
     v3.unmount()
 
+    checkRunsView = makeCheckRunsView({ canStart: false, blockerCode: 'NOT_LOCALIZED' })
+    const vNoPose = renderApp('/technical/pois')
+    expect(await screen.findByText('Robot chưa có vị trí trên bản đồ. Đặt vị trí ban đầu cho robot rồi chạy lại.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Chạy tới điểm' })).toBeDisabled()
+    expect(screen.getByRole('link', { name: 'Mở trang Robot' })).toBeInTheDocument()
+    vNoPose.unmount()
+
     checkRunsView = makeCheckRunsView({ canStart: false, blockerCode: 'POI_NOT_PENDING' })
     const v4 = renderApp('/technical/pois')
     expect(await screen.findByText('POI không còn ở trạng thái chờ kiểm chứng.')).toBeInTheDocument()

@@ -120,6 +120,36 @@ public sealed class PhysicalRobotMapContextQueryTests
         Assert.Null(silentView.LatestReportFrameId);
     }
 
+    [Fact]
+    public async Task List_query_counts_a_report_after_load_only_once_it_carries_a_position()
+    {
+        var area = new MapArea { AreaKey = "betea", DisplayName = "Betea" };
+        var sha = new byte[32];
+        var assigned = new MapVersion { Id = Guid.NewGuid(), AreaKey = "betea", AreaKeyNavigation = area, VersionNumber = 2, MapKey = "betea-v2",
+            FrameId = "map", PackageSha256 = sha };
+        var now = DateTimeOffset.UtcNow;
+        var robot = new Robot
+        {
+            Id = Guid.NewGuid(), RobotCode = "amr_02", SourceType = "PHYSICAL", RowVersion = new byte[8], FirstAcceptedSyncAt = now.AddDays(-1),
+            AssignedMapVersionId = assigned.Id, AssignedMapVersion = assigned, MapAssignedAt = now.AddMinutes(-5), NavActive = true,
+            RobotMapLoad = new RobotMapLoad { LoadedMapVersionId = assigned.Id, LoadedPackageSha256 = sha, MapLoadedAt = now.AddMinutes(-4) }
+        };
+        var settings = new FleetSyncSettings(TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(30),
+            TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5));
+        var withoutPose = Snapshot("amr_02", "betea-v2", "map", now.AddSeconds(-1));
+        var withPose = withoutPose with { Report = withoutPose.Report with { Pose = new FleetPose(1, 2, 0, now.AddSeconds(-1)) } };
+
+        foreach (var (snapshot, expected) in new[] { (withoutPose, false), (withPose, true) })
+        {
+            var store = new FixedTelemetryStore([snapshot], new Dictionary<string, FleetRejectedReport>());
+            var view = Assert.Single(await new ListPhysicalRobotsQueryHandler(new RobotRepository([robot], []), store, settings, TimeProvider.System)
+                .Handle(new ListPhysicalRobotsQuery(), default));
+            Assert.True(view.NavActive);
+            Assert.True(view.MapLoad!.MatchesAssignedMap);
+            Assert.Equal(expected, view.MapLoad.ReportingAfterLoad);
+        }
+    }
+
     private static FleetTelemetrySnapshot Snapshot(string robotCode, string mapKey, string frameId, DateTimeOffset receivedAt) =>
         new(new FleetRobotIdentity(robotCode, "PHYSICAL", null, false, mapKey, frameId),
             new FleetTelemetryReport(robotCode, Guid.NewGuid(), 1, receivedAt, mapKey, frameId, null, "UNKNOWN", null, null, null, null, null),

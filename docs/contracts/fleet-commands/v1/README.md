@@ -151,7 +151,9 @@ and `StartMapping`/`StopMapping`, these are configuration/lifecycle commands (`P
 `legId: null`): poll delivers them **before** checking `FleetCommands:Enabled` or `navActive = true`.
 
 - **`StartNav`:** `fleet_bridge` runs `robot nav-control start` (launches `robot nav --fleet`),
-  waits up to a bounded 60 s for Nav2 lifecycle nodes to become active, and reports
+  waits up to `startTimeoutSec` (optional positive number of seconds, `FleetCommands:NavStartTimeout`,
+  default 240; a bridge that gets none uses its own 240 s) until the `controller_server` and `amcl`
+  lifecycle nodes are active, **without waiting for a position**, and reports
   `TERMINAL ARRIVED` with `payload: { navActive: true }`. On failure or timeout, it reports
   `TERMINAL FAILED` with reason `NAV_LAUNCH_FAILED` or `NAV_TIMEOUT` plus the last 20 log lines.
 - **`StopNav`:** `fleet_bridge` sends `SIGINT` via `robot nav-control stop` and reports

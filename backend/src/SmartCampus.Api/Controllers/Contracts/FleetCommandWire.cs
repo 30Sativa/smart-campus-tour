@@ -1,3 +1,4 @@
+using SmartCampus.Application.Features.FleetSync;
 using SmartCampus.Application.Features.Mapping;
 using SmartCampus.Domain.Entities;
 
@@ -9,13 +10,14 @@ namespace SmartCampus.Api.Controllers;
 /// </summary>
 public static class FleetCommandWire
 {
-    public static object For(RobotCommand command, MappingCommandWire? mapping) => command.Kind switch
+    public static object For(RobotCommand command, MappingCommandWire? mapping, FleetCommandSettings settings) => command.Kind switch
     {
         RobotCommandKinds.StartMapping => new FleetStartMappingCommand(command.Id, command.Kind, mapping!.MappingSessionId, mapping.AreaKey,
             command.IssuedAt),
         RobotCommandKinds.StopMapping => new FleetStopMappingCommand(command.Id, command.Kind, mapping!.MappingSessionId, mapping.AreaKey,
             mapping.Discard, command.IssuedAt),
-        RobotCommandKinds.StartNav or RobotCommandKinds.StopNav => new FleetNavCommand(command.Id, command.Kind, command.IssuedAt),
+        RobotCommandKinds.StartNav => new FleetNavCommand(command.Id, command.Kind, command.IssuedAt, (int)settings.NavStartTimeout.TotalSeconds),
+        RobotCommandKinds.StopNav => new FleetNavCommand(command.Id, command.Kind, command.IssuedAt),
         RobotCommandKinds.SetInitialPose => new FleetSetInitialPoseCommand(command.Id, command.Kind, command.MapKey!, command.FrameId!,
             (double)command.X!.Value, (double)command.Y!.Value, (double)command.Yaw!.Value, command.IssuedAt),
         RobotCommandKinds.GoTo => new FleetGoToCommand(command.Id, command.Kind, command.LegId, command.MapKey!, command.FrameId!, (double)command.X!.Value,
