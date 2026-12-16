@@ -3,10 +3,11 @@ import { useSearchParams } from 'react-router'
 import { ArrowRight, ChevronLeft, CircleCheck, CircleX, Clock3, LoaderCircle, MapPin, Route as RouteIcon, type LucideIcon } from 'lucide-react'
 import { PageHeader, PanelHead, SearchField, Segmented, panelClass } from '../../components/ui/ConsolePrimitives'
 import { EmptyState } from '../../components/ui/EmptyState'
-import { buttonClass, inputClass, rowClass, tdClass, thClass } from '../../components/ui/ui-classes'
+import { buttonClass, rowClass, tdClass, thClass } from '../../components/ui/ui-classes'
 import { RERUN_NEEDED, RESULT_KEPT, appliedFail, appliedRun, failedCheckNames, legCoverageText, legText, missingLegsText, resultSource, revisionLabel, revisionTone, routeChangeText, routeChanges, runOnPath, runResultTag, runRuleNote, sharedResultLine } from '../../features/administration/routes/route-messages'
 import { campusShortStamp } from '../../features/administration/tours/tour-calendar'
 import type { RouteTestRun, VersionedRoute } from '../../features/administration/routes/versioned-api'
+import { AreaSelect, type AreaOption } from '../../features/technical/AreaSelect'
 import { classifyMapAreas } from '../../features/technical/map-area-visibility'
 import { areaLabel } from '../../features/technical/poi-labels'
 import { RouteRerunSection } from '../../features/technical/RouteRerunSection'
@@ -21,24 +22,6 @@ import { usePageTitle } from '../../components/ui/use-page-title'
 
 type RouteFilter = 'pending' | 'passed' | 'failed'
 type RouteRow = { route: VersionedRoute; filter: RouteFilter }
-/** One area the page can be narrowed to, plus how many of its routes still wait for a run. */
-type AreaOption = { id: string; label: string; pending: number }
-
-/**
- * Every area used to sit on screen as a tab, and a campus with a dozen of them wrapped into a long scrolling row
- * above the figures. One list keeps the choice to a single line; each option carries its own waiting count.
- */
-function AreaSelect({ areas, value, onChange }: { areas: AreaOption[]; value: string; onChange: (id: string) => void }) {
-  return (
-    <div className="flex min-w-0 items-center gap-2">
-      <label className="text-[12.5px] font-medium whitespace-nowrap text-[#475569]" htmlFor="route-area">Khu vực</label>
-      <select id="route-area" value={value} onChange={event => onChange(event.target.value)}
-        className={`${inputClass} min-h-9 w-auto max-w-[280px] min-w-0 py-1.5 text-[13px] font-semibold`}>
-        {areas.map(area => <option key={area.id} value={area.id}>{area.pending > 0 ? `${area.label} (${area.pending} chờ chạy thử)` : area.label}</option>)}
-      </select>
-    </div>
-  )
-}
 
 const filterText: Record<RouteFilter, { title: string; empty: string }> = {
   pending: { title: 'Tuyến chờ chạy thử', empty: 'Chưa có tuyến chờ chạy thử' },
@@ -237,7 +220,7 @@ export default function TechnicalRouteTestsPage() {
         <PanelHead title={filterText[filter].title}
           description={queue.isSuccess ? `${visible.length} tuyến${needle ? ` khớp "${search.trim()}"` : ''}` : undefined} />
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-[#e6eef4] px-4 py-3">
-          {areaOptions.length > 0 && <AreaSelect areas={areaOptions} value={effectiveArea} onChange={setSelectedArea} />}
+          {areaOptions.length > 0 && <AreaSelect id="route-area" label="Khu vực" pendingLabel="chờ chạy thử" areas={areaOptions} value={effectiveArea} onChange={setSelectedArea} />}
           <SlidingSwitch label="Lọc khu vực theo tình trạng sử dụng" value={areaScope} onChange={next => { setAreaScope(next); setSelectedArea('all') }}
             options={[{ value: 'active', label: 'Đang dùng' }, { value: 'retired', label: retiredAreaCount > 0 ? `Đã ngừng (${retiredAreaCount})` : 'Đã ngừng' }]} />
           <SearchField className="w-full sm:ml-auto sm:w-64" value={search} onChange={setSearch} label="Tìm tuyến hoặc bản đồ" placeholder="Tìm tuyến hoặc bản đồ" />

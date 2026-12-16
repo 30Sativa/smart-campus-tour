@@ -1,6 +1,6 @@
 /*
- * Motion for the Technical POI page (map tabs, check steps, map pins), ported from Lucian UX/UI Prompt
- * #416, #444 and #262 (MIT License (c) 2026 Seokwoooo, https://lucianlabs.dev/uxui-prompt/).
+ * Motion for the Technical POI page (check steps, map pins), ported from Lucian UX/UI Prompt
+ * #444 and #262 (MIT License (c) 2026 Seokwoooo, https://lucianlabs.dev/uxui-prompt/).
  * Shapes and curves follow the elements; durations are cut to the console's 150-300ms and every movement
  * stops under prefers-reduced-motion.
  */
