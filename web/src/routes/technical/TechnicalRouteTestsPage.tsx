@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
-import { ArrowRight, ChevronLeft, CircleCheck, CircleX, Clock3, LoaderCircle, MapPin, Route as RouteIcon, type LucideIcon } from 'lucide-react'
+import { ArrowRight, ChevronLeft, CircleCheck, CircleX, Clock3, LoaderCircle, MapPin, Route as RouteIcon, Undo2, type LucideIcon } from 'lucide-react'
 import { PageHeader, PanelHead, SearchField, Segmented, panelClass } from '../../components/ui/ConsolePrimitives'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { buttonClass, rowClass, tdClass, thClass } from '../../components/ui/ui-classes'
@@ -20,19 +20,21 @@ import { useAllMapVersions, useDuplicateAreaNames, useMapShortLabel, usePrevious
 import { Notice } from '../../components/ui/Notice'
 import { usePageTitle } from '../../components/ui/use-page-title'
 
-type RouteFilter = 'pending' | 'passed' | 'failed'
+type RouteFilter = 'pending' | 'passed' | 'failed' | 'returned'
 type RouteRow = { route: VersionedRoute; filter: RouteFilter }
 
 const filterText: Record<RouteFilter, { title: string; empty: string }> = {
   pending: { title: 'Tuyến chờ chạy thử', empty: 'Chưa có tuyến chờ chạy thử' },
   passed: { title: 'Tuyến đã đạt', empty: 'Chưa có tuyến chạy thử đạt' },
   failed: { title: 'Tuyến không đạt', empty: 'Chưa có tuyến chạy thử không đạt' },
+  returned: { title: 'Tuyến bị trả lại', empty: 'Chưa có tuyến bị trả lại cho Staff' },
 }
 
 const routeFilters: { id: RouteFilter; label: string; icon: LucideIcon; tint: string }[] = [
   { id: 'pending', label: 'Chờ chạy thử', icon: Clock3, tint: 'bg-amber-50 text-amber-800' },
   { id: 'passed', label: 'Đã đạt', icon: CircleCheck, tint: 'bg-emerald-50 text-emerald-800' },
   { id: 'failed', label: 'Không đạt', icon: CircleX, tint: 'bg-rose-50 text-rose-800' },
+  { id: 'returned', label: 'Bị trả lại', icon: Undo2, tint: 'bg-slate-100 text-slate-700' },
 ]
 
 function RouteFilterTile({ label, value, hint, icon: Icon, tint, pressed, dot, onClick }: {
@@ -56,12 +58,16 @@ function RouteFilterTile({ label, value, hint, icon: Icon, tint, pressed, dot, o
 function toRows(queue: VersionedRoute[], routes: VersionedRoute[]): RouteRow[] {
   // A save carrying the result of its path is not waiting for a first run (ADR-0023 addendum); an older server still
   // lists it in the queue, so it is left out here too and shows in the passed or failed list.
-  const waiting = queue.filter(route => !['PASS', 'FAIL'].includes(route.verificationStatus))
+  // ADR-0102: a returned revision waits for Staff, not for a run; it is listed from the catalog under Bị trả lại.
+  const waiting = queue.filter(route => !['PASS', 'FAIL', 'RETURNED'].includes(route.verificationStatus))
   const queued = new Set(waiting.map(route => route.revisionId))
+  const recorded: Record<string, RouteFilter> = { PASS: 'passed', FAIL: 'failed', RETURNED: 'returned' }
   return [
     ...waiting.map(route => ({ route, filter: 'pending' as const })),
-    ...routes.filter(route => !queued.has(route.revisionId) && ['PASS', 'FAIL'].includes(route.verificationStatus))
-      .map(route => ({ route, filter: route.verificationStatus === 'PASS' ? 'passed' as const : 'failed' as const })),
+    ...routes.flatMap(route => {
+      const filter: RouteFilter | undefined = recorded[route.verificationStatus]
+      return !queued.has(route.revisionId) && filter ? [{ route, filter }] : []
+    }),
   ]
 }
 
@@ -88,6 +94,7 @@ function tileHints(rows: RouteRow[]) {
     pending: of('pending').length ? `${neverRun} tuyến chưa chạy lần nào` : 'Không có tuyến đang chờ',
     passed: passed.length ? `${inUse} tuyến tạo Tour được` : 'Chưa có tuyến đạt',
     failed: lastFail ? `Gần nhất: ${lastFail.route.name}${lastFail.run ? `, ${campusShortStamp(lastFail.run.checkedAt)}` : ''}` : 'Không có tuyến không đạt',
+    returned: of('returned').length ? 'Chờ Staff sửa và gửi lại' : 'Không có tuyến bị trả lại',
   }
 }
 
@@ -103,6 +110,11 @@ function RouteNeed({ route, filter, hasRun }: { route: VersionedRoute; filter: R
       {route.legCoverage && <p className={why}>{legCoverageText(route.legCoverage)}</p>}
     </>
   }
+  if (filter === 'returned') return <>
+    <p className={lead}>Bị trả lại · chờ Staff</p>
+    {route.returnReason && <p className={`${why} text-[#b23e31]`}>Lý do: {route.returnReason}</p>}
+    {route.returnedBy && <p className={why}>{route.returnedBy.name}, {campusShortStamp(route.returnedBy.at)}</p>}
+  </>
   if (filter === 'failed') {
     const reason = appliedFail(route)?.failureReason
     return <>
@@ -203,7 +215,7 @@ export default function TechnicalRouteTestsPage() {
       <div className="space-y-4">
       {!queue.isPending && !queue.error && (
         <div>
-          <section aria-label="Lọc tuyến theo kết quả chạy thử" className="grid grid-cols-3 gap-2 sm:gap-3">
+          <section aria-label="Lọc tuyến theo kết quả chạy thử" className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
             {routeFilters.map(({ id, ...tile }) => <RouteFilterTile key={id} {...tile}
               value={id === 'pending' ? count(id) : recordedCount(id)}
               hint={id === 'pending' || routes.isSuccess ? hints[id] : undefined}
@@ -249,7 +261,7 @@ export default function TechnicalRouteTestsPage() {
                       </div>
                     </div>
                   </td>
-                  <td className={cellClass}><ToneBadge tone={rowFilter === 'passed' ? 'ok' : rowFilter === 'failed' ? 'danger' : 'muted'}>{revisionTone(true, route.verificationStatus).label}</ToneBadge></td>
+                  <td className={cellClass}><ToneBadge tone={rowFilter === 'passed' ? 'ok' : rowFilter === 'failed' || rowFilter === 'returned' ? 'danger' : 'muted'}>{revisionTone(true, route.verificationStatus).label}</ToneBadge></td>
                   <td className={`${cellClass} @max-[790px]:order-3 @max-[790px]:col-span-2`}><RouteNeed route={route} filter={rowFilter} hasRun={Boolean(last)} /></td>
                   <td className={`${cellClass} text-[13px] text-[#0f172a] @max-[790px]:order-4 @max-[790px]:col-span-2 @max-[790px]:text-xs`}><span className="hidden text-[#64748b] @max-[790px]:inline">Lần chạy gần nhất: </span>{last ? <>{campusShortStamp(last.checkedAt)}<small className="block text-[11.5px] text-[#64748b] @max-[790px]:ml-1 @max-[790px]:inline">{last.checkedByName ?? last.participatingStaffName ?? last.robotCode}</small></> : <span className="text-[#64748b]">Chưa có</span>}</td>
                   <td className={`${cellClass} text-right`}>{rowFilter === 'pending' && areaScope === 'active'
@@ -332,6 +344,10 @@ function RouteResultView({ route, readOnly = false, onBack }: { route: Versioned
       </header>
 
       {passed && <PassedVerdict route={viewed} source={source} />}
+      {status === 'RETURNED' && <Notice tone="warn" className="mt-3">
+        <p className="font-semibold">Bị trả lại · chờ Staff</p>
+        <p className="mt-1">Lý do: {viewed.returnReason ?? 'không ghi'}{viewed.returnedBy ? ` (${viewed.returnedBy.name}, ${campusShortStamp(viewed.returnedBy.at)})` : ''}.</p>
+      </Notice>}
 
       {readOnly && <Notice role="status" tone="info" className="mt-3">Khu vực đã ngừng sử dụng, chỉ có thể xem kết quả.</Notice>}
       {/* A fixed route's legs are exactly the journey below, so its table would say the same thing twice. */}

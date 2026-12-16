@@ -70,7 +70,7 @@ export const AUDIT_ACTION_GROUPS: { label: string; actions: Record<string, strin
   } },
   { label: 'Tuyến', actions: {
     ROUTE_CREATED: 'Tạo tuyến', ROUTE_UPDATED: 'Sửa tuyến', ROUTE_DELETED: 'Xóa tuyến',
-    ROUTE_REVISION_CREATED: 'Tạo phiên bản tuyến', ROUTE_REVISION_SUBMITTED: 'Gửi kiểm chứng tuyến',
+    ROUTE_REVISION_CREATED: 'Tạo phiên bản tuyến', ROUTE_REVISION_SUBMITTED: 'Gửi kiểm chứng tuyến', ROUTE_REVISION_RETURNED: 'Trả tuyến về Staff',
     ROUTE_TEST_PASSED: 'Chạy thử tuyến đạt', ROUTE_TEST_FAILED: 'Chạy thử tuyến không đạt',
     ROUTE_DEACTIVATED: 'Ngừng sử dụng tuyến', ROUTE_ACTIVATED: 'Mở lại tuyến',
   } },
@@ -82,7 +82,7 @@ export const AUDIT_ACTION_GROUPS: { label: string; actions: Record<string, strin
   } },
   { label: 'POI', actions: {
     POI_PROPOSAL_CREATED: 'Tạo đề xuất POI', POI_PROPOSAL_REVISION_CREATED: 'Tạo phiên bản POI', POI_PROPOSAL_SUBMITTED: 'Gửi kiểm chứng POI',
-    POI_PROPOSAL_DISCARDED: 'Bỏ đề xuất POI', POI_PROPOSAL_RETIRED: 'Ngưng dùng POI', POI_PROPOSAL_REACTIVATED: 'Dùng lại POI', POI_PROPOSAL_RESUBMITTED_SAME_POSE: 'Gửi kiểm lại POI cùng vị trí', POI_TECHNICAL_VERIFIED: 'Kiểm chứng POI đạt', POI_TECHNICAL_REJECTED: 'Kiểm chứng POI không đạt',
+    POI_PROPOSAL_DISCARDED: 'Bỏ đề xuất POI', POI_PROPOSAL_DELETED: 'Xóa POI', POI_PROPOSAL_RETIRED: 'Ngưng dùng POI', POI_PROPOSAL_REACTIVATED: 'Dùng lại POI', POI_PROPOSAL_RESUBMITTED_SAME_POSE: 'Gửi kiểm lại POI cùng vị trí', POI_TECHNICAL_VERIFIED: 'Kiểm chứng POI đạt', POI_TECHNICAL_REJECTED: 'Kiểm chứng POI không đạt',
     POI_POSE_IMPORT_COMPLETED: 'Nhập POI từ file', POI_POSE_CAPTURE_VERIFIED: 'Ghi nhận vị trí trực tiếp trên robot',
     POI_CHECK_RUN_STARTED: 'Bắt đầu chạy robot kiểm chứng POI', POI_CHECK_RUN_RUNNING: 'Robot đang di chuyển tới POI',
     POI_CHECK_RUN_ARRIVED: 'Robot đã tới điểm POI', POI_CHECK_RUN_DEVIATED: 'Robot tới POI lệch quá ngưỡng',

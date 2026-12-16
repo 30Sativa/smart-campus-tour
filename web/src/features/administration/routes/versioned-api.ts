@@ -54,6 +54,13 @@ export type VersionedRoute = {
   viewerChoosesNextStop?: boolean
   /** ADR-0065: the legs the PASS runs since the newest FAIL drove; only on a voting route. */
   legCoverage?: RouteLegCoverage | null
+  /** ADR-0102: why and by whom Technical returned this revision to Staff (verificationStatus RETURNED). An older server omits them. */
+  returnReason?: string | null
+  returnedBy?: { userId: string; name: string; at: string } | null
+  /** ADR-0102: deletable only while no Tour uses the route; else up to three Tour names and how many more. An older server omits them. */
+  canDelete?: boolean
+  deleteBlockedBy?: string[] | null
+  deleteBlockedMore?: number
   testRuns: RouteTestRun[]; revisionHistory: Array<{ revisionId: string; revisionNumber: number; mapVersionId: string; mapPackageSha256: string; configurationFingerprint: string; isSubmitted: boolean; verificationStatus: string; effectiveTestRunId: string | null; createdAt: string }>; eligibilityIssues: string[]
 }
 export type VersionedRouteDraft = {
@@ -83,5 +90,9 @@ export const versionedRoutesApi = {
   get: (routeId: string, revisionId?: string) => apiClient<ApiResponse<VersionedRoute>>(`/api/routes/${routeId}/revisions${revisionId ? `?revisionId=${revisionId}` : ''}`).then(result => result.data!),
   create: (draft: VersionedRouteDraft) => apiClient<ApiResponse<VersionedRoute>>('/api/staff/routes', { method: 'POST', json: draft }).then(result => result.data!),
   revise: (routeId: string, draft: VersionedRouteDraft) => apiClient<ApiResponse<VersionedRoute>>(`/api/staff/routes/${routeId}/revisions`, { method: 'POST', json: draft }).then(result => result.data!),
+  /** ADR-0102: delete a route no Tour uses (409 ROUTE_HAS_TOURS otherwise). */
+  remove: (routeId: string) => apiClient<ApiResponse<{ routeId: string; name: string }>>(`/api/technical/routes/${routeId}`, { method: 'DELETE' }).then(result => result.data!),
+  /** ADR-0102: Technical returns the current submitted revision to Staff with a reason of at least 10 characters. */
+  returnToStaff: (revisionId: string, reason: string) => apiClient<ApiResponse<VersionedRoute>>(`/api/technical/route-revisions/${revisionId}/return`, { method: 'POST', json: { reason } }).then(result => result.data!),
   submit: (route: VersionedRoute) => apiClient<ApiResponse<VersionedRoute>>(`/api/staff/routes/${route.routeId}/revisions/${route.revisionId}/submit`, { method: 'POST', json: { requestId: crypto.randomUUID(), expectedCurrentRevision: route.revisionNumber } }).then(result => result.data!),
 }

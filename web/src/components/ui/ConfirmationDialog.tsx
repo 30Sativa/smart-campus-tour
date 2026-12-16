@@ -27,6 +27,7 @@ export function ConfirmationDialog({
   busy = false,
   confirmDisabled = false,
   reasonDisabled = false,
+  minReasonLength = 0,
   error,
   onConfirm,
   onCancel,
@@ -51,6 +52,8 @@ export function ConfirmationDialog({
   confirmDisabled?: boolean
   /** Nothing can be decided yet, so typing a reason would be wasted (e.g. something still blocks the action). */
   reasonDisabled?: boolean
+  /** The reason must have at least this many characters after trimming (a required reason only). */
+  minReasonLength?: number
   error?: string | null
   onConfirm: (reason: string) => void
   onCancel: () => void
@@ -65,7 +68,8 @@ export function ConfirmationDialog({
   }
   const panelRef = useOverlay(open, close)
   if (!open) return null
-  const missingReason = withReason && requireReason && !reason.trim()
+  const reasonLength = reason.trim().length
+  const missingReason = withReason && requireReason && (!reasonLength || reasonLength < minReasonLength)
   const danger = tone === 'danger'
   const marked = danger || tone === 'warn'
 
@@ -116,6 +120,7 @@ export function ConfirmationDialog({
               placeholder={reasonPlaceholder}
               className="mt-2 w-full rounded-xl border border-[#e2e8f0] px-3 py-2 text-sm text-[#334155] outline-none placeholder:text-[#94a3b8] focus:border-[#2d719e] focus:ring-[3px] focus:ring-[#2d719e]/25 disabled:cursor-not-allowed disabled:bg-[#f8fafc] disabled:text-[#94a3b8]"
             />
+            {requireReason && minReasonLength > 0 && reasonLength < minReasonLength && <p className="mt-1 text-xs text-[#64748b]">Cần ít nhất {minReasonLength} ký tự{reasonLength ? `, còn thiếu ${minReasonLength - reasonLength}` : ''}.</p>}
           </>
         )}
         {error && <p role="alert" className="mt-3 rounded-xl border border-[#f5c8c2] bg-[#fff1ef] px-3 py-2 text-sm font-semibold text-[#b23e31]">{error}</p>}
