@@ -1469,6 +1469,8 @@ CREATE USER smartcampus_api FOR LOGIN smartcampus_api;
 ALTER ROLE campus_tour_app ADD MEMBER smartcampus_api;
 EXEC sys.sp_addextendedproperty @name=N'CampusTourBootstrapHash', @value=N'$v136_hash';
 EXEC sys.sp_addextendedproperty @name=N'CampusTourSchemaVersion', @value=N'1.36';
+INSERT dbo.Robots(Id, RobotCode, SourceType, CredentialHash, IsDispatchEnabled, NeedsInspection, CreatedAt)
+VALUES('29000000-0000-0000-0000-000000000001', N'initial-pose-upgrade-robot', 'PHYSICAL', 0x01, 0, 0, SYSDATETIMEOFFSET());
 GO
 SQL
 before_v137=$(data_except_tours)
