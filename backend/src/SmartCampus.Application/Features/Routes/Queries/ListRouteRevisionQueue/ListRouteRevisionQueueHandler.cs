@@ -21,7 +21,8 @@ public sealed class ListRouteRevisionQueueHandler(IRouteRevisionRepository repo,
             var view = await RouteRevisionMapper.Load(repo, item.RouteId, item.Id, false, ct, schedule);
             // A save that only changed dwell or narration already has the result of its path (ADR-0023 addendum): it is not
             // waiting for a first run, and the passed or failed list shows it with that result.
-            if (view.VerificationStatus is not ("PASS" or "FAIL")) views.Add(view);
+            // ADR-0102: a returned revision waits for Staff, not for a run.
+            if (view.VerificationStatus is not ("PASS" or "FAIL" or RouteRevisionReturns.Returned)) views.Add(view);
         }
         return views;
     }

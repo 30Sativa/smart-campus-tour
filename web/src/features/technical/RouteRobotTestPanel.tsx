@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import { Activity, Bot, CircleCheck, CircleX, Clock3, Map, Play, RotateCcw, Route as RouteIcon } from 'lucide-react'
+import { Activity, Bot, CircleCheck, CircleX, Clock3, Map, Play, RotateCcw, Route as RouteIcon, Undo2 } from 'lucide-react'
 import { ConfirmationDialog } from '../../components/ui/ConfirmationDialog'
 import { formatDateTime } from '../../components/ui/date-time'
 import { buttonClass } from '../../components/ui/ui-classes'
@@ -16,7 +16,7 @@ import {
 import { ToneBadge } from './TechnicalUi'
 import { apiErrorCode, cancelRunText, errorText } from './technical-format'
 import {
-  isOpenRouteTestRun, useCancelRouteRobotTestRun, useMapVersions, usePhysicalRobots, useRouteLegEvidence, useRouteRobotTestRun,
+  isOpenRouteTestRun, useCancelRouteRobotTestRun, useMapVersions, usePhysicalRobots, useReturnRouteToStaff, useRouteLegEvidence, useRouteRobotTestRun,
   useRouteRobotTestRuns, useStartRouteRobotTestRun,
 } from './technical-hooks'
 
@@ -41,6 +41,8 @@ export function RouteRobotTestPanel({ route, showLegEvidence = true, readOnly = 
   const cancel = useCancelRouteRobotTestRun(route.revisionId)
   // Held as the run itself, so a refresh that moves it on does not close the dialog mid-cancel.
   const [cancelling, setCancelling] = useState<RouteRobotTestRunView | null>(null)
+  const returnToStaff = useReturnRouteToStaff(route.revisionId)
+  const [returning, setReturning] = useState(false)
 
   const data = view.data
   const listed = data ? [...(data.runs ?? [])].sort((a, b) => b.startedAt.localeCompare(a.startedAt)) : []
@@ -66,6 +68,8 @@ export function RouteRobotTestPanel({ route, showLegEvidence = true, readOnly = 
   // A run that just passed is the PASS, even before the route lists are read again.
   const showStart = !readOnly && Boolean(data) && !running && latest?.status !== 'Passed' && (route.verificationStatus !== 'PASS' || Boolean(data?.canStart))
   const startLabel = latest ? 'Chạy lại' : 'Chạy thử tuyến'
+  // ADR-0102: a revision still waiting for its run can go back to Staff; never one that passed, is returned or is being run.
+  const canReturn = showStart && route.verificationStatus !== 'RETURNED' && data?.blockerCode !== 'ROUTE_RETURNED'
 
   // A passed revision with nothing driven yet has nothing to show here.
   if (data && !showStart && !runs.length && !evidenceLegs.length) return null
@@ -90,6 +94,9 @@ export function RouteRobotTestPanel({ route, showLegEvidence = true, readOnly = 
         {latest ? <RotateCcw size={15} aria-hidden="true" /> : <Play size={15} aria-hidden="true" />}
         {start.isPending ? 'Đang gửi lệnh…' : startLabel}
       </button>
+      {canReturn && <button type="button" className={`${buttonClass('secondary')} w-full`} onClick={() => { returnToStaff.reset(); setReturning(true) }}>
+        <Undo2 size={15} aria-hidden="true" />Trả lại Staff
+      </button>}
     </section>
   )
 
@@ -122,6 +129,23 @@ export function RouteRobotTestPanel({ route, showLegEvidence = true, readOnly = 
 
       {runs.length > 0 && <RunHistory runs={runs} />}
       {showLegEvidence && evidenceLegs.length > 0 && <LegEvidence legs={evidenceLegs} />}
+
+      {returning && <ConfirmationDialog
+        open
+        tone="warn"
+        requireReason
+        minReasonLength={10}
+        reasonLabel="Lý do trả lại"
+        reasonPlaceholder="Ví dụ: Điểm dừng thứ hai đặt sai phòng, robot không vào được"
+        title={`Trả lại ${route.name} cho Staff?`}
+        description="Tuyến chuyển sang Bị trả lại · chờ Staff và không chạy thử được. Staff sửa tuyến rồi gửi phiên bản mới; phiên bản này giữ lại làm lịch sử."
+        confirmLabel="Trả lại Staff"
+        busy={returnToStaff.isPending}
+        busyLabel="Đang trả lại…"
+        error={returnToStaff.isError ? errorText(returnToStaff.error) : undefined}
+        onConfirm={reason => returnToStaff.mutate(reason, { onSuccess: () => setReturning(false) })}
+        onCancel={() => { setReturning(false); returnToStaff.reset() }}
+      />}
 
       {!readOnly && cancelling && <ConfirmationDialog
         open

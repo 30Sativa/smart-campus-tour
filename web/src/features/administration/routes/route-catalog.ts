@@ -42,6 +42,7 @@ export function catalogReason(route: VersionedRoute) {
   if (route.retiredPoiNames?.length) return `${route.retiredPoiNames.length} POI ngưng dùng`
   if (!route.stops.length) return 'Chưa có điểm dừng'
   if (!route.isSubmitted) return 'Cần gửi chạy thử'
+  if (route.verificationStatus === 'RETURNED') return 'Bị trả lại, cần sửa và gửi lại'
   if (route.verificationStatus !== 'PASS') return 'Cần chạy thử đạt'
   if (route.scheduleFit === 'TOO_LONG_FOR_SHIFT') return 'Cần rút ngắn cho vừa 1 ca'
   const issues = route.eligibilityIssues.filter(issue => issue !== 'INCOMPLETE_CONTENT_AUDIO_DATA').length

@@ -279,9 +279,6 @@
 .rep-error-list { display: grid; gap: var(--rep-space-xs); }
 .rep-diff { display: grid; gap: var(--rep-space-sm); }
 .rep-diff-item { padding-block: var(--rep-space-sm); border-bottom: 1px solid var(--rep-line); }
-.rep-profile-identity { display: flex; align-items: center; gap: var(--rep-space-lg); margin-bottom: var(--rep-space-xl); }
-.rep-profile-avatar { width: 64px; height: 64px; display: grid; place-items: center; color: #4a6fa5; background: var(--rep-accent); font-size: var(--rep-text-xl); font-weight: 800; border-radius: 18px; }
-.rep-profile-note { display: flex; align-items: flex-start; gap: var(--rep-space-sm); color: var(--rep-ink-2); font-size: var(--rep-text-sm); margin-top: var(--rep-space-md) !important; }
 .rep-page-skeleton { display: grid; gap: var(--rep-space-md); }
 .rep-skel { min-height: 48px; border-radius: var(--rep-radius-card); background: #e8edf4; }
 .rep-skel-title { width: min(460px,80%); min-height: 40px; }
@@ -367,5 +364,4 @@
   .rep-form-foot { align-items: stretch; }
   .rep-stepper { gap: var(--rep-space-xs); }
   .rep-stepper li, .rep-stepper button { font-size: var(--rep-text-xs); gap: var(--rep-space-xs); }
-  .rep-profile-identity { align-items: flex-start; gap: var(--rep-space-md); }
 }

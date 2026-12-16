@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
+import type { BellTone } from './NotificationBell'
 
 const READ_KEY = 'staff-notices-read:'
 /** More than the bell ever lists, so an id only drops out once its notice has. */
@@ -50,3 +51,46 @@ export function useReadNotices(owner: string, prefix = READ_KEY, cap = READ_CAP)
   }
   return { readIds: new Set(read.ids), clearedIds: new Set(read.cleared), markRead, clear }
 }
+
+/** One notice, already worded for a person: what the bell prints for it. */
+export type BellNotice = {
+  id: string
+  tone: BellTone
+  title: ReactNode
+  subject?: ReactNode
+  detail?: ReactNode
+  time?: ReactNode
+  to?: string | null
+  toLabel?: string
+}
+
+/**
+ * The one read rule every bell with notices follows (Staff, Representative):
+ * opening the bell is seeing it, so the count clears at once, while what was new
+ * stays marked until the panel closes. Read and cleared ids live on this browser
+ * per account (`useReadNotices`); `prefix` keeps each bell's ids apart.
+ */
+export function useBellNotices(all: readonly BellNotice[], owner: string, prefix?: string, cap?: number) {
+  const { readIds, clearedIds, markRead, clear } = useReadNotices(owner, prefix, cap)
+  const [newOnOpen, setNewOnOpen] = useState<ReadonlySet<string>>(new Set())
+  const notices = all.filter((notice) => !clearedIds.has(notice.id))
+  const unread = notices.filter((notice) => !readIds.has(notice.id))
+  // Still marked new until the panel closes, so not yet offered for clearing.
+  const read = notices.filter((notice) => readIds.has(notice.id) && !newOnOpen.has(notice.id))
+  const onOpen = () => {
+    setNewOnOpen(new Set(unread.map((notice) => notice.id)))
+    markRead(unread.map((notice) => notice.id))
+  }
+  return {
+    total: all.length,
+    notices,
+    unread,
+    read,
+    isNew: (id: string) => !readIds.has(id) || newOnOpen.has(id),
+    onOpen,
+    markRead,
+    clear,
+  }
+}
+
+export type BellNoticeState = ReturnType<typeof useBellNotices>

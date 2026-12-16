@@ -51,6 +51,8 @@ public sealed class ListVersionedRoutesMapInfoTests
             nameof(IRouteRevisionRepository.GetTestRunsForRouteAsync) => Task.FromResult<IReadOnlyList<RouteTestRun>>([]),
             nameof(IRouteRevisionRepository.GetRevisionsAsync) => Task.FromResult<IReadOnlyList<RouteRevision>>([revision]),
             nameof(IRouteRevisionRepository.ListScheduledToursAsync) => Task.FromResult<IReadOnlyList<RouteScheduledTourView>>([]),
+            nameof(IRouteRevisionRepository.ListReturnsAsync) => Task.FromResult<IReadOnlyList<RouteRevisionReturn>>([]),
+            nameof(IRouteRevisionRepository.ListRouteTourNamesAsync) => Task.FromResult<IReadOnlyList<string>>([]),
             _ => throw new NotImplementedException(method.Name)
         });
         var robotRepo = Proxy<IPhysicalRobotRepository>(method => method.Name switch

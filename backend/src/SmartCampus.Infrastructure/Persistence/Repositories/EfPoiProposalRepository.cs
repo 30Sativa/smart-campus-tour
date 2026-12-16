@@ -80,6 +80,42 @@ public sealed class EfPoiProposalRepository(ApplicationDbContext dbContext) : IP
             .Where(stop => proposalIds.Contains(stop.PoiProposalRevision.ProposalId))
             .Select(stop => stop.PoiProposalRevision.ProposalId).Distinct().ToArrayAsync(cancellationToken)).ToHashSet();
 
+    public async Task<IReadOnlyList<PoiRouteUse>> ListRoutesUsingProposalsAsync(IReadOnlyCollection<Guid> proposalIds,
+        CancellationToken cancellationToken)
+    {
+        if (proposalIds.Count == 0) return [];
+        var uses = await dbContext.RouteRevisionStops.AsNoTracking()
+            .Where(stop => proposalIds.Contains(stop.PoiProposalRevision.ProposalId))
+            .Select(stop => new { stop.PoiProposalRevision.ProposalId, stop.RouteRevision.RouteId })
+            .Distinct().ToArrayAsync(cancellationToken);
+        if (uses.Length == 0) return [];
+        var routeIds = uses.Select(use => use.RouteId).Distinct().ToArray();
+        // A route is named by its newest revision, as its pages name it.
+        var names = (await dbContext.RouteRevisions.AsNoTracking().Where(revision => routeIds.Contains(revision.RouteId))
+                .Select(revision => new { revision.RouteId, revision.RevisionNumber, revision.Name }).ToArrayAsync(cancellationToken))
+            .GroupBy(revision => revision.RouteId)
+            .ToDictionary(group => group.Key, group => group.MaxBy(revision => revision.RevisionNumber)!.Name);
+        return uses.Select(use => new PoiRouteUse(use.ProposalId, use.RouteId, names.GetValueOrDefault(use.RouteId) ?? ""))
+            .OrderBy(use => use.RouteName, StringComparer.Ordinal).ToArray();
+    }
+
+    public async Task<PoiDeletionCounts> CountProposalDeletionAsync(Guid proposalId, CancellationToken cancellationToken) =>
+        new(await dbContext.PoiProposalRevisions.AsNoTracking().CountAsync(revision => revision.ProposalId == proposalId, cancellationToken),
+            await dbContext.PoiCheckRuns.AsNoTracking().CountAsync(run => run.ProposalId == proposalId, cancellationToken));
+
+    public async Task DeleteProposalAsync(Guid proposalId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await dbContext.Database.ExecuteSqlInterpolatedAsync($"EXEC dbo.DeletePoiProposal @ProposalId = {proposalId};", cancellationToken);
+        }
+        catch (Exception error) when (Internal.EfSqlExceptionTranslator.HasErrorNumber(error, 51393))
+        {
+            throw new Application.Common.Exceptions.ConflictException(
+                "POI vừa được thêm vào một tuyến nên chỉ ngừng sử dụng được.", DeletePoiProposalCommandHandler.InRouteCode);
+        }
+    }
+
     // The same projection as the route's scheduled-tours list (EfRouteRevisionRepository.ListScheduledToursAsync).
     public async Task<IReadOnlyList<Application.Features.Routes.RouteScheduledTourView>> ListScheduledToursUsingAsync(Guid proposalId,
         CancellationToken cancellationToken) =>

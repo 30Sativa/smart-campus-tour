@@ -233,10 +233,45 @@ public sealed class EfRouteRevisionRepository(ApplicationDbContext db) : IRouteR
     public Task<string?> GetRobotCodeAsync(Guid robotId, CancellationToken ct) =>
         db.Robots.AsNoTracking().Where(r => r.Id == robotId).Select(r => r.RobotCode).SingleOrDefaultAsync(ct);
 
+    public async Task<IReadOnlyList<RouteRevisionReturn>> ListReturnsAsync(Guid routeId, CancellationToken ct) =>
+        await db.RouteRevisionReturns.AsNoTracking().Include(item => item.ReturnedByUser)
+            .Where(item => db.RouteRevisions.Any(revision => revision.Id == item.RouteRevisionId && revision.RouteId == routeId))
+            .OrderBy(item => item.ReturnedAt).ToArrayAsync(ct);
+
+    // The same rule dbo.DeleteVersionedRoute checks again: any Tour on the route or one of its revisions, any state.
+    public async Task<IReadOnlyList<string>> ListRouteTourNamesAsync(Guid routeId, CancellationToken ct) =>
+        await db.Tours.AsNoTracking()
+            .Where(tour => tour.RouteId == routeId || tour.ActiveRouteId == routeId ||
+                db.RouteRevisions.Any(revision => revision.Id == tour.RouteRevisionId && revision.RouteId == routeId))
+            .OrderByDescending(tour => tour.ScheduledStartAt).ThenBy(tour => tour.Id)
+            .Select(tour => tour.Name).ToArrayAsync(ct);
+
+    public async Task<RouteDeletionCounts> CountRouteDeletionAsync(Guid routeId, CancellationToken ct)
+    {
+        var revisions = db.RouteRevisions.AsNoTracking().Where(revision => revision.RouteId == routeId).Select(revision => revision.Id);
+        return new(await revisions.CountAsync(ct),
+            await db.RouteTestRuns.AsNoTracking().CountAsync(run => revisions.Contains(run.RouteRevisionId), ct),
+            await db.RouteRobotTestRuns.AsNoTracking().CountAsync(run => revisions.Contains(run.RouteRevisionId), ct));
+    }
+
+    public async Task DeleteRouteAsync(Guid routeId, CancellationToken ct)
+    {
+        try
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($"EXEC dbo.DeleteVersionedRoute @RouteId = {routeId};", ct);
+        }
+        catch (Exception error) when (EfSqlExceptionTranslator.HasErrorNumber(error, 51392))
+        {
+            throw new Application.Common.Exceptions.ConflictException(
+                "Tuyến vừa được dùng cho một Tour nên chỉ ngừng sử dụng được.", RouteDeletion.HasToursCode);
+        }
+    }
+
     public void Add(Route route) => db.Routes.Add(route);
     public void Add(RouteRevision revision) => db.RouteRevisions.Add(revision);
     public void Add(RouteRevisionStop stop) => db.RouteRevisionStops.Add(stop);
     public void Add(RouteRevisionSubmission submission) => db.RouteRevisionSubmissions.Add(submission);
     public void Add(RouteTestRun run) => db.RouteTestRuns.Add(run);
+    public void Add(RouteRevisionReturn returned) => db.RouteRevisionReturns.Add(returned);
     public void AddAudit(AuditLog audit) => db.AuditLogs.Add(audit);
 }

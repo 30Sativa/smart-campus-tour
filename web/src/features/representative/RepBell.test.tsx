@@ -41,7 +41,7 @@ beforeEach(() => {
 afterEach(() => { useAuthStore.getState().logout(); vi.unstubAllGlobals() })
 
 describe('RepBell', () => {
-  it('draws the same bell as the consoles: unread count, one heading, mark read, and a way to the full list', async () => {
+  it('draws the same bell as the consoles: unread count, one heading, opened means seen, and a way to the full list', async () => {
     renderShell()
     fireEvent.click(await screen.findByRole('button', { name: 'Thông báo, 2 chưa đọc' }))
     const panel = within(screen.getByRole('region', { name: 'Bảng thông báo' }))
@@ -50,10 +50,14 @@ describe('RepBell', () => {
     expect(panel.getByRole('link', { name: /Đơn đăng ký bị từ chối/ })).toHaveAttribute('href', '/dai-dien/dang-ky/rejected')
     expect(panel.getByRole('link', { name: 'Xem tất cả đơn đăng ký' })).toHaveAttribute('href', '/dai-dien/dang-ky')
 
-    fireEvent.click(panel.getByRole('button', { name: 'Đánh dấu đã đọc (2)' }))
-    expect(panel.queryByText('Chưa đọc:', { exact: false })).not.toBeInTheDocument()
+    // Opening the bell marks what it shows as seen, as on the Staff bell; the rows stay highlighted until it closes.
     expect(panel.queryByRole('button', { name: /Đánh dấu đã đọc/ })).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Thông báo' })).toBeInTheDocument()
+    const bell = screen.getByRole('button', { name: 'Thông báo' })
+    fireEvent.click(bell)
+    fireEvent.click(bell)
+    const reopened = within(screen.getByRole('region', { name: 'Bảng thông báo' }))
+    expect(reopened.queryByText('Chưa đọc:', { exact: false })).not.toBeInTheDocument()
+    expect(reopened.getByRole('button', { name: 'Xóa đã đọc (2)' })).toBeInTheDocument()
   })
 
   it('hears what Staff decided on the Representative requests, newest first, and links to the registration', async () => {
@@ -64,6 +68,8 @@ describe('RepBell', () => {
     ]
     renderShell()
     const bell = await screen.findByRole('button', { name: 'Thông báo, 4 chưa đọc' })
+    // A rejection is urgent: the pill is red until the bell is opened.
+    expect(bell.querySelector('span.bg-\\[\\#dc2626\\]')).not.toBeNull()
     fireEvent.click(bell)
     const panel = within(screen.getByRole('region', { name: 'Bảng thông báo' }))
     const rejected = panel.getByRole('link', { name: /Yêu cầu cấp mã mới bị từ chối/ })
@@ -75,17 +81,19 @@ describe('RepBell', () => {
     expect(panel.queryByText(/SOMETHING_NEW/)).not.toBeInTheDocument()
     const titles = panel.getAllByRole('link').map((link) => link.textContent ?? '')
     expect(titles.findIndex((t) => t.includes('Yêu cầu cấp mã mới bị từ chối'))).toBeLessThan(titles.findIndex((t) => t.includes('đổi email')))
-    // A rejection is urgent: the pill turns red until it is read.
-    expect(bell.querySelector('span.bg-\\[\\#dc2626\\]')).not.toBeNull()
   })
 
   it('clears read notices off the panel for good, while new ones keep coming', async () => {
     DECISIONS = [decision({ id: 5 })]
     const first = renderShell()
-    fireEvent.click(await screen.findByRole('button', { name: 'Thông báo, 3 chưa đọc' }))
+    const bell = await screen.findByRole('button', { name: 'Thông báo, 3 chưa đọc' })
+    fireEvent.click(bell)
     let panel = within(screen.getByRole('region', { name: 'Bảng thông báo' }))
+    // Just-seen notices are not offered for clearing until the bell has been closed once.
     expect(panel.queryByRole('button', { name: /Xóa đã đọc/ })).not.toBeInTheDocument()
-    fireEvent.click(panel.getByRole('button', { name: 'Đánh dấu đã đọc (3)' }))
+    fireEvent.click(bell)
+    fireEvent.click(bell)
+    panel = within(screen.getByRole('region', { name: 'Bảng thông báo' }))
     fireEvent.click(panel.getByRole('button', { name: 'Xóa đã đọc (3)' }))
     expect(panel.queryByRole('link', { name: /Staff đã duyệt yêu cầu cấp mã mới/ })).not.toBeInTheDocument()
     expect(panel.getByText('Đã xóa hết thông báo đã đọc.')).toBeInTheDocument()

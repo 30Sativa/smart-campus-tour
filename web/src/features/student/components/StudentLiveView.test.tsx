@@ -28,7 +28,7 @@ describe('Student live workspace navigation', () => {
     expect(current).toHaveTextContent('1. Thư viện: Đang xem')
   })
 
-  it('keeps the journey to the count, the progress, named metro stations and the next stop', () => {
+  it('keeps the journey to one line of count, next stop and progress over a thin bar of named stops', () => {
     const twoStops = buildLiveSnapshot({ tourId: 'tour', tourName: 'Buổi tham quan', tourState: 'RUNNING',
       scheduledStartAt: '2026-11-05T08:00:00Z', invitationExpiresAt: '2026-11-06T08:00:00Z', rowType: 'INDIVIDUAL', hasFallbackVideo: false }, {
       stops: [
@@ -45,8 +45,13 @@ describe('Student live workspace navigation', () => {
     expect(within(journey).getByRole('progressbar', { name: 'Tiến độ hành trình' })).toHaveAttribute('aria-valuenow', '17')
     // Each stop and the finish remain available in the journey's reading order.
     expect(journey.querySelectorAll('ol > li')).toHaveLength(3)
-    expect(within(journey).getByRole('button', { name: 'Điểm 2: Phòng thí nghiệm, Điểm tiếp theo' })).toHaveAttribute('aria-haspopup', 'dialog')
     expect(journey.querySelector('ol > li:nth-child(2)')).toHaveTextContent('2. Phòng thí nghiệm: Điểm tiếp theo')
+    expect(journey.querySelector('ol > li:nth-child(2)')).toHaveClass('is-next')
+    // The bar is no row of buttons any more: the whole route sits one tap away in its own tab.
+    expect(within(journey).getAllByRole('button')).toHaveLength(1)
+    fireEvent.click(within(journey).getByRole('button', { name: 'Xem lộ trình' }))
+    expect(useStudentStore.getState().activeTab).toBe('route')
+    expect(screen.getByRole('tab', { name: 'Lộ trình', selected: true })).toBeInTheDocument()
   })
 
   it('uses voting states rather than treating every earlier numbered station as visited', () => {
@@ -59,18 +64,19 @@ describe('Student live workspace navigation', () => {
     ]
     render(<StudentLiveView snapshot={{ ...snapshot, pois, currentPoi: pois[2], nextPoi: undefined }} showMap={false} />)
     const journey = screen.getByRole('region', { name: 'Hành trình' })
-    for (const name of ['Điểm 1: Sảnh, Đã xem', 'Điểm 2: Phòng Lab, Sắp tới', 'Điểm 3: Thư viện, Đang xem', 'Điểm 4: Hội trường, Tạm khóa', 'Điểm 5: Sân thể thao, Đã bỏ qua']) {
-      expect(within(journey).getByRole('button', { name })).toBeInTheDocument()
-    }
+    const stops = [...journey.querySelectorAll('ol > li')]
+    expect(stops.map(stop => stop.textContent)).toEqual(['1. Sảnh: Đã xem', '2. Phòng Lab: Sắp tới', '3. Thư viện: Đang xem',
+      '4. Hội trường: Tạm khóa', '5. Sân thể thao: Đã bỏ qua', 'Điểm kết thúc: Sau tham quan'])
+    expect(stops.slice(0, 5).map(stop => stop.className)).toEqual(['is-done', 'is-later', 'is-now', 'is-locked', 'is-skipped'])
     expect(journey).toHaveTextContent('Chưa chốt, theo bầu chọn')
     expect(journey.querySelector('li[aria-current="step"]')).toHaveTextContent('3. Thư viện: Đang xem')
   })
 
-  it('marks the finish while returning and hides the metro when no stops are known', () => {
+  it('marks the finish while returning and hides the journey when no stops are known', () => {
     const { rerender } = render(<StudentLiveView snapshot={{ ...snapshot, step: 'returning' }} showMap={false} />)
     const journey = screen.getByRole('region', { name: 'Hành trình' })
-    expect(journey.querySelector('li[aria-current="step"]')).toHaveTextContent('Điểm kết thúcĐang về')
-    expect(within(journey).getByRole('button', { name: 'Điểm 1: Thư viện, Đã xem' })).toBeInTheDocument()
+    expect(journey.querySelector('li[aria-current="step"]')).toHaveTextContent('Điểm kết thúc: Đang về')
+    expect(journey.querySelector('ol > li:first-child')).toHaveTextContent('1. Thư viện: Đã xem')
     rerender(<StudentLiveView snapshot={{ ...snapshot, pois: [], currentPoi: undefined }} showMap={false} />)
     expect(screen.queryByRole('region', { name: 'Hành trình' })).not.toBeInTheDocument()
   })

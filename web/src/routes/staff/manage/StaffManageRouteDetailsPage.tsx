@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import { Info, TriangleAlert } from 'lucide-react'
-import { Link, useParams, useSearchParams } from 'react-router'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { LoadErrorPanel, PageHeader, panelClass } from '../../../components/ui/ConsolePrimitives'
 import { buttonClass } from '../../../components/ui/ui-classes'
 import { AdminPage, SkeletonRows } from '../../../features/administration/AdminUi'
 import { Notice } from '../../../components/ui/Notice'
-import { RERUN_NEEDED, RESULT_KEPT, expectedDurationText, failedCheckNames, historyResultSource, legCoverageText, missingLegsText, passedAt, revisionLabel, routeAvailabilityError, saveResultText, scheduleFitLabel, staffRouteStatus } from '../../../features/administration/routes/route-messages'
+import { routeDeleteBlockedText, RERUN_NEEDED, RESULT_KEPT, expectedDurationText, failedCheckNames, historyResultSource, legCoverageText, missingLegsText, passedAt, revisionLabel, routeAvailabilityError, saveResultText, scheduleFitLabel, staffRouteStatus } from '../../../features/administration/routes/route-messages'
 import { RouteFailBanner } from '../../../features/administration/routes/RouteFailBanner'
 import { campusShortDate, campusShortStamp } from '../../../features/administration/tours/tour-calendar'
 import { ScheduleFitBadge } from '../../../features/administration/routes/ScheduleFitBadge'
@@ -26,6 +26,8 @@ import { mapAreaName } from '../../../features/administration/map-labels'
 import { useMapVersions } from '../../../features/technical/technical-hooks'
 import { ApiError } from '../../../api/client'
 import { notify } from '../../../components/ui/toast-store'
+import { TypedNameDeleteDialog } from '../../../components/ui/TypedNameDeleteDialog'
+import { errorText } from '../../../features/technical/technical-format'
 
 function submitMessage(error: unknown): string {
   if (!(error instanceof ApiError)) return 'Không gửi được tuyến. Kiểm tra kết nối rồi thử lại.'
@@ -42,7 +44,7 @@ const FAIL_NEXT_STEPS = [
   'Lỗi do robot: không cần sửa tuyến. Kỹ thuật sửa robot rồi ghi lần chạy mới trên bản này.',
 ]
 
-type RouteNotice = { tone: 'info' | 'warn' | 'ok'; text: string; createTour?: boolean; reopen?: boolean }
+type RouteNotice = { tone: 'info' | 'warn' | 'ok'; text: string; createTour?: boolean; reopen?: boolean; resubmit?: boolean }
 
 /**
  * The one thing this revision waits for, and who does it, in the order Tour create checks it
@@ -55,6 +57,9 @@ function routeNotice(route: VersionedRoute, hasUnverifiedPoi: boolean): RouteNot
   if (!route.isSubmitted) return hasUnverifiedPoi
     ? { tone: 'warn', text: 'Chưa gửi chạy thử được vì có POI không còn kết quả đạt. Staff sửa tuyến để chỉ dùng các POI đã đạt.' }
     : { tone: 'info', text: 'Bản này chưa gửi chạy thử. Staff kiểm tra lại các điểm dừng rồi bấm Gửi chạy thử để Kỹ thuật chạy thử.' }
+  // ADR-0102: Technical returned it with a reason; Staff save a new revision and submit it.
+  if (route.verificationStatus === 'RETURNED') return { tone: 'warn', resubmit: true,
+    text: `Bị trả lại${route.returnedBy?.name ? ` bởi ${route.returnedBy.name}` : ''}${route.returnedBy?.at ? ` lúc ${campusShortStamp(route.returnedBy.at)}` : ''}. Lý do: ${route.returnReason ?? 'không ghi'}. Sửa tuyến rồi gửi chạy thử lại.` }
   // The fail banner says why and what to do.
   if (route.verificationStatus === 'FAIL') return null
   if (route.verificationStatus === 'LEGS_INCOMPLETE') return { tone: 'warn', text: 'Chạy thử chưa đi đủ các chặng nên chưa tạo được Tour. Kỹ thuật cần chạy thêm theo thứ tự khác để đi các chặng còn thiếu.' }
@@ -90,6 +95,18 @@ export default function StaffManageRouteDetailsPage() {
     } })
   const maps = useMapVersions()
   const [deactivating, setDeactivating] = useState<VersionedRoute | null>(null)
+  const [deleting, setDeleting] = useState<VersionedRoute | null>(null)
+  const navigate = useNavigate()
+  const removal = useMutation({
+    mutationFn: (target: VersionedRoute) => versionedRoutesApi.remove(target.routeId),
+    onSuccess: async (_result, target) => {
+      setDeleting(null)
+      notify({ title: `Đã xóa tuyến ${target.name}.` })
+      client.removeQueries({ queryKey: ['versioned-routes', target.routeId] })
+      await client.invalidateQueries({ queryKey: ['versioned-routes'], refetchType: 'all' })
+      void navigate('/staff/manage/routes')
+    },
+  })
   const availability = useMutation({
     // A retry after a lost reply reuses this id, so the server does not count it twice.
     mutationFn: ({ target, requestId, open }: { target: VersionedRoute; requestId: string; open: boolean }) => versionedRoutesApi.setAvailability(target, requestId, open),
@@ -152,6 +169,7 @@ export default function StaffManageRouteDetailsPage() {
       {notice && <div role={submitMutation.isSuccess ? 'status' : undefined}><Notice role="none" tone={notice.tone}><div className="flex flex-wrap items-center justify-between gap-2">
         <p className="min-w-0 flex-1">{notice.text}</p>
         {notice.createTour && <Link to={`/staff/manage/tours/new?route=${value.revisionId}`} className={buttonClass('secondary', 'sm')}>Tạo Tour</Link>}
+        {notice.resubmit && <Link to={`/staff/manage/routes/${value.routeId}/edit`} className={buttonClass('primary', 'sm')}>Sửa và gửi lại</Link>}
         {notice.reopen && <button type="button" className={buttonClass('secondary', 'sm')} disabled={availability.isPending} onClick={() => availability.mutate({ target: value, requestId: crypto.randomUUID(), open: true })}>Mở lại</button>}
       </div></Notice></div>}
       {submitMutation.isError && <Notice tone="danger" action={submitMutation.error instanceof ApiError && submitMutation.error.status === 409 ? <button className={buttonClass('secondary', 'sm')} disabled={route.isFetching} onClick={() => void reload()}>Tải lại tuyến</button> : undefined}>{submitMessage(submitMutation.error)}</Notice>}
@@ -209,13 +227,24 @@ export default function StaffManageRouteDetailsPage() {
       })}</ol>
     </details>
     {/* Stopping a route is the one risky action here, so it sits last, away from Sửa tuyến and Gửi chạy thử. */}
-    {value.isActive && isCurrentRevision && <section className="mt-6 rounded-2xl border border-[#f3c7c0] bg-[#fff7f5] p-4" aria-labelledby="route-danger-zone">
+    {isCurrentRevision && (value.isActive || value.canDelete || Boolean(value.deleteBlockedBy?.length)) && <section className="mt-6 rounded-2xl border border-[#f3c7c0] bg-[#fff7f5] p-4" aria-labelledby="route-danger-zone">
       <h2 id="route-danger-zone" className="text-[15px] font-semibold text-[#9d3428]">Vùng nguy hiểm</h2>
-      <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
+      {value.isActive && <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
         <p className="max-w-2xl text-[13px] leading-5 text-[#334155]">Ngừng sử dụng thì tuyến không dùng được cho Tour mới. Tour đã lên lịch vẫn giữ tuyến này, và Staff mở lại được sau.</p>
         <button type="button" className={buttonClass('danger', 'sm')} onClick={() => { availability.reset(); setDeactivating(value) }}>Ngừng sử dụng</button>
-      </div>
+      </div>}
+      {/* ADR-0102: the server says whether a Tour uses the route; only an unused route is deleted. */}
+      {value.canDelete
+        ? <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-[#f3d5cf] pt-3">
+          <p className="max-w-2xl text-[13px] leading-5 text-[#334155]">Chưa có Tour nào dùng tuyến này. Xóa tuyến sẽ xóa hẳn mọi phiên bản và kết quả chạy thử của nó, không khôi phục được.</p>
+          <button type="button" className={buttonClass('danger', 'sm')} onClick={() => { removal.reset(); setDeleting(value) }}>Xóa tuyến</button>
+        </div>
+        : value.deleteBlockedBy?.length ? <p className="mt-3 border-t border-[#f3d5cf] pt-3 text-[13px] text-[#475569]">{routeDeleteBlockedText(value)}</p> : null}
     </section>}
+    {deleting && <TypedNameDeleteDialog name={deleting.name} title={`Xóa tuyến ${deleting.name}?`} confirmLabel="Xóa tuyến"
+      busy={removal.isPending} error={removal.isError ? errorText(removal.error) : null}
+      description="Tuyến, mọi phiên bản, các lần chạy thử bằng robot và kết quả chạy thử của nó sẽ bị xóa hẳn, không khôi phục được. Áp dụng cả với tuyến đã chạy thử đạt."
+      onConfirm={() => removal.mutate(deleting)} onCancel={() => { removal.reset(); setDeleting(null) }} />}
     {deactivating && <DeactivateRouteDialog route={deactivating} busy={availability.isPending} error={availability.isError ? routeAvailabilityError(availability.error) : null}
       onConfirm={requestId => availability.mutate({ target: deactivating, requestId, open: false })} onCancel={() => { availability.reset(); setDeactivating(null) }} />}
   </AdminPage>

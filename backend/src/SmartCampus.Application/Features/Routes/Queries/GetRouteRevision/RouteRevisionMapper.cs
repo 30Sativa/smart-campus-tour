@@ -5,6 +5,7 @@ using MediatR;
 using SmartCampus.Application.Common.Abstractions.Messaging;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
+using SmartCampus.Application.Common.Models;
 using SmartCampus.Application.Features.MapPoi;
 using SmartCampus.Domain.Entities;
 
@@ -47,6 +48,11 @@ internal static class RouteRevisionMapper
         // ADR-0065: a voting route's result also depends on which legs its PASS runs drove. ADR-0098: a POI that moved since
         // the revision was saved takes its PASS away.
         var applied = RouteVerification.WithPoiChanges(RouteVerification.Evaluate(revision, stops, pathRuns), poiStatus.AnyMoved);
+        // ADR-0102: a returned revision reads RETURNED whatever its runs say; it takes no test run and no Tour.
+        var returns = (await repo.ListReturnsAsync(route.Id, ct)).ToDictionary(item => item.RouteRevisionId);
+        var returned = returns.GetValueOrDefault(revision.Id);
+        var status = returned is null ? applied.Status : RouteRevisionReturns.Returned;
+        var (blockedBy, blockedMore) = RouteDeletion.Blockers(await repo.ListRouteTourNamesAsync(route.Id, ct));
         int? expected = schedule is null ? null
             : Tours.TourSchedule.EstimatedDurationSeconds(revision, stops, schedule.EstimatedSpeedMetersPerSecond);
         var duration = "INCOMPLETE_CONTENT_AUDIO_DATA";
@@ -89,14 +95,15 @@ internal static class RouteRevisionMapper
             summaries.Add(new RouteRevisionSummaryView(historical.Id, historical.RevisionNumber, historical.MapVersionId,
                 Convert.ToHexString(historical.MapPackageSha256).ToLowerInvariant(),
                 Convert.ToHexString(historical.NavigationFingerprint).ToLowerInvariant(),
-                (await repo.GetSubmissionsAsync(historical.Id, ct)).Count > 0, historicalResult.Status, historicalResult.Effective?.Id,
+                (await repo.GetSubmissionsAsync(historical.Id, ct)).Count > 0,
+                returns.ContainsKey(historical.Id) ? RouteRevisionReturns.Returned : historicalResult.Status, historicalResult.Effective?.Id,
                 historical.CreatedAt, historical.ViewerChoosesNextStop, historicalResult.LegCoverage));
         }
         return new RouteRevisionView(route.Id, revision.Id, revision.RevisionNumber, revision.Name, revision.Description,
             map.Id, map.MapKey, Convert.ToHexString(map.PackageSha256).ToLowerInvariant(), revision.StartX, revision.StartY,
             revision.StartYaw, revision.EndMode, revision.EndX, revision.EndY, revision.EndYaw,
             Convert.ToHexString(revision.NavigationFingerprint).ToLowerInvariant(), submissions.Count > 0,
-            applied.Status, applied.Effective?.Id, duration, dwell,
+            status, applied.Effective?.Id, duration, dwell,
             stops.Select(s => new RouteRevisionStopView(s.Id, s.PoiProposalRevisionId, s.SourcePoiVerificationRecordId,
                 s.StopOrder, s.DwellSeconds, Route.ReadHeadSteps(s.HeadStepsJson), s.Name, s.X, s.Y, s.Yaw,
                 s.CameraPreset, s.NarrationText, s.FallbackVideoUrl,
@@ -106,6 +113,10 @@ internal static class RouteRevisionMapper
             scheduledTours.Where(tour => tour.RouteRevisionId == revision.Id).ToArray(),
             revision.ViewerChoosesNextStop, applied.LegCoverage,
             NarrationNotApproved: narrationNotApproved, DeactivatedBy: deactivatedBy,
-            MapAreaName: map.AreaKeyNavigation?.DisplayName, MapVersionNumber: map.VersionNumber);
+            MapAreaName: map.AreaKeyNavigation?.DisplayName, MapVersionNumber: map.VersionNumber,
+            ReturnReason: returned?.ReturnReason,
+            ReturnedBy: returned is null ? null : new ActorStamp(returned.ReturnedByUserId,
+                returned.ReturnedByUser?.FullName ?? "", returned.ReturnedAt),
+            CanDelete: blockedBy.Count == 0, DeleteBlockedBy: blockedBy, DeleteBlockedMore: blockedMore);
     }
 }

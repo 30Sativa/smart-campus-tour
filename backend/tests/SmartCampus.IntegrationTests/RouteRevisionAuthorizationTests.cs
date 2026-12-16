@@ -13,6 +13,8 @@ public sealed class RouteRevisionAuthorizationTests
     [InlineData(nameof(RouteRevisionsController.Submit), ApplicationRoles.Staff)]
     [InlineData(nameof(RouteRevisionsController.Queue), ApplicationRoles.TechnicalStaff)]
     [InlineData(nameof(RouteRevisionsController.RecordRun), ApplicationRoles.TechnicalStaff)]
+    [InlineData(nameof(RouteRevisionsController.Return), ApplicationRoles.TechnicalStaff)]
+    [InlineData(nameof(RouteRevisionsController.Delete), ApplicationRoles.Staff + "," + ApplicationRoles.TechnicalStaff)]
     public void MutationsUseTheRequiredSingleRole(string methodName, string expectedRole)
     {
         var method = typeof(RouteRevisionsController).GetMethod(methodName, BindingFlags.Instance | BindingFlags.Public)!;

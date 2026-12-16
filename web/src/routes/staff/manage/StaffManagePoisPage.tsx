@@ -4,12 +4,13 @@ import { useQuery } from '@tanstack/react-query'
 import { Archive, FileText, Maximize2, MapPinOff, Pencil, Plus, RotateCcw, Send, Trash2, Volume2, X } from 'lucide-react'
 import { FilterBar, LoadErrorPanel, PageHeader, SearchField } from '../../../components/ui/ConsolePrimitives'
 import { ActiveFilters, FilterPopover } from '../../../components/ui/FilterPopover'
+import { TypedNameDeleteDialog } from '../../../components/ui/TypedNameDeleteDialog'
 import { ConfirmationDialog } from '../../../components/ui/ConfirmationDialog'
 import { cardClass, buttonClass, inputClass } from '../../../components/ui/ui-classes'
 import { formatDateTime } from '../../../components/ui/date-time'
 import { AdminPage, SkeletonRows } from '../../../features/administration/AdminUi'
 import { ToneBadge } from '../../../features/technical/TechnicalUi'
-import { useDiscardPoiProposal, useMapVersions, usePoiProposals, useReactivatePoiProposal, useRetirePoiProposal } from '../../../features/technical/technical-hooks'
+import { useDeletePoiProposal, useMapVersions, usePoiProposals, useReactivatePoiProposal, useRetirePoiProposal } from '../../../features/technical/technical-hooks'
 import { errorText } from '../../../features/technical/technical-format'
 import { technicalApi, type MapVersionItem, type PoiProposal } from '../../../features/technical/api/technical'
 import { mapCheckLabel, narrationStatus, routeUseLine, VERIFICATION } from '../../../features/technical/poi-labels'
@@ -314,28 +315,29 @@ function PoiCard({ proposal, n, style, onClose }: { proposal: PoiProposal; n: nu
         </dl>
         <div className="flex flex-wrap items-center gap-2 border-t border-[#f1f5f9] pt-3 empty:hidden">
           {plainLink && <Link to={href(null)} className={buttonClass('secondary', 'sm')}><FileText size={14} aria-hidden="true" />Xem đề xuất</Link>}
-          {/* The server decides (ADR-0062): discard while no route revision uses it, retire once one does. */}
+          {/* The server decides (ADR-0102): delete while no route, retired ones included, stops at it; else only retire. */}
           {proposal.canRetire && <RetirePoi proposal={proposal} />}
           {proposal.canReactivate && <ReactivatePoi proposal={proposal} />}
           {/* Removing the point for good is the riskiest action here, so it comes last. */}
-          {proposal.canDiscard && <DiscardPoi proposal={proposal} />}
+          {proposal.canDelete && <DeletePoi proposal={proposal} />}
         </div>
+        {!proposal.canDelete && Boolean(proposal.deleteBlockedBy?.length) && <p className="text-xs text-[#64748b]">Đã dùng trong tuyến {proposal.deleteBlockedBy!.join(', ')}, chỉ ngừng sử dụng được.</p>}
       </div>
     </section>
   )
 }
 
-/** Removes a never-passed POI from the list after a confirmation; a refusal stays in the dialog. */
-function DiscardPoi({ proposal }: { proposal: PoiProposal }) {
+/** ADR-0102: deletes a POI no route uses, for good, after its name is typed; a refusal stays in the dialog. */
+function DeletePoi({ proposal }: { proposal: PoiProposal }) {
   const [open, setOpen] = useState(false)
-  const discard = useDiscardPoiProposal()
-  const close = () => { setOpen(false); discard.reset() }
+  const remove = useDeletePoiProposal()
+  const close = () => { setOpen(false); remove.reset() }
   return <>
-    <button type="button" onClick={() => setOpen(true)} className={buttonClass('danger', 'sm')}><Trash2 size={14} aria-hidden="true" />Xóa điểm</button>
-    <ConfirmationDialog open={open} tone="danger" withReason={false} title={`Xóa ${proposal.revision.name}?`} confirmLabel="Xóa điểm" busyLabel="Đang xóa…"
-      busy={discard.isPending} error={discard.error ? errorText(discard.error) : null} onCancel={close}
-      onConfirm={() => discard.mutate(proposal, { onSuccess: () => setOpen(false) })}
-      description="Điểm sẽ không còn trong danh sách và hàng chờ kiểm chứng, không thể sửa hay gửi lại. Lịch sử chỉnh sửa và kiểm chứng vẫn được lưu. Chưa có tuyến nào dùng điểm này, kể cả tuyến đã ngưng dùng." />
+    <button type="button" onClick={() => setOpen(true)} className={buttonClass('danger', 'sm')}><Trash2 size={14} aria-hidden="true" />Xóa POI</button>
+    {open && <TypedNameDeleteDialog name={proposal.revision.name} title={`Xóa ${proposal.revision.name}?`} confirmLabel="Xóa POI"
+      busy={remove.isPending} error={remove.error ? errorText(remove.error) : null} onCancel={close}
+      onConfirm={() => remove.mutate(proposal, { onSuccess: () => setOpen(false) })}
+      description="Chưa có tuyến nào dùng điểm này, kể cả tuyến đã ngừng sử dụng. POI, các lần kiểm tra bằng robot, kết quả kiểm chứng và thuyết minh của nó sẽ bị xóa hẳn, không khôi phục được." />}
   </>
 }
 

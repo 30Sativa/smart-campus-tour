@@ -23,6 +23,8 @@ export function scheduleFitLabel(route: Pick<VersionedRoute, 'scheduleFit' | 'ex
 /** A revision's state as words and colour: not submitted, submitted and not run, passed, failed. */
 export function revisionTone(submitted: boolean, status: string) {
   if (!submitted) return { label: 'Chưa gửi kiểm chứng', chip: 'border-[#dbe6f4] bg-[#f6f9fd] text-[#5d7085]' }
+  // ADR-0102: Technical returned the revision; it waits for Staff to save a new one.
+  if (status === 'RETURNED') return { label: 'Bị trả lại · chờ Staff', chip: 'border-[#f5c8c2] bg-[#fff1ef] text-[#b23e31]' }
   if (status === 'PASS') return { label: 'Chạy thử đạt', chip: 'border-[#cde9dc] bg-[#effbf5] text-[#1f7a55]' }
   if (status === 'FAIL') return { label: 'Chạy thử không đạt', chip: 'border-[#f5c8c2] bg-[#fff1ef] text-[#b23e31]' }
   // ADR-0065: a voting route whose PASS runs have not driven every leg yet; it cannot take a Tour.
@@ -37,6 +39,7 @@ export function revisionTone(submitted: boolean, status: string) {
 export function staffRouteStatus(route: { isSubmitted: boolean; verificationStatus: string }) {
   const { chip } = revisionTone(route.isSubmitted, route.verificationStatus)
   if (!route.isSubmitted) return { label: 'Chưa gửi chạy thử', chip }
+  if (route.verificationStatus === 'RETURNED') return { label: 'Bị trả lại', chip }
   if (route.verificationStatus === 'FAIL') return { label: 'Chạy thử không đạt', chip }
   if (route.verificationStatus === 'LEGS_INCOMPLETE') return { label: 'Chạy thử chưa đủ chặng', chip }
   if (route.verificationStatus !== 'PASS') return { label: 'Chờ chạy thử', chip }
@@ -336,4 +339,11 @@ export const tourRobotText = {
   notReadyOption: ' (chưa sẵn sàng)',
   noneReady: 'Chưa có robot nào sẵn sàng cho tuyến này.',
   askTechnical: (mapLabel: string | null) => `Nhờ Kỹ thuật gán và kiểm tra robot trên bản đồ ${mapLabel ?? 'của tuyến'}.`,
+}
+
+/** ADR-0102: why a route cannot be deleted, from the Tour names the server sent. */
+export function routeDeleteBlockedText(route: Pick<VersionedRoute, 'deleteBlockedBy' | 'deleteBlockedMore'>) {
+  const names = route.deleteBlockedBy ?? []
+  const more = route.deleteBlockedMore ?? 0
+  return `Đã dùng trong Tour ${names.join(', ')}${more > 0 ? ` và ${more} Tour khác` : ''}, chỉ ngừng sử dụng được.`
 }

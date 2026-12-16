@@ -49,17 +49,21 @@ internal static class PoiProposalReadModelLoader
         var narrations = await proposalRepository.ListCurrentNarrationsAsync([proposal.Id], cancellationToken);
         var usedInRoute = (await proposalRepository.ListProposalsUsedInRoutesAsync([proposal.Id], cancellationToken))
             .Contains(proposal.Id);
+        var routes = (await proposalRepository.ListRoutesUsingProposalsAsync([proposal.Id], cancellationToken))
+            .Select(use => use.RouteName).ToArray();
         return ToProposalView(proposal, view, PoiProposalRules.HasPass(results), usedInRoute, PoiNarrationRules.Summary(narrations),
-            await RetiredByNameAsync(proposalRepository, proposal, cancellationToken));
+            await RetiredByNameAsync(proposalRepository, proposal, cancellationToken), routes);
     }
 
     public static async Task<string?> RetiredByNameAsync(IPoiProposalRepository repository, PoiProposal proposal, CancellationToken ct) =>
         proposal is { RetiredAt: not null, RetiredByUserId: { } userId } ? await repository.FindUserFullNameAsync(userId, ct) : null;
 
     public static PoiProposalView ToProposalView(PoiProposal proposal, PoiRevisionView revision, bool hasPass, bool usedInRoute,
-        PoiNarrationSummary narration, string? retiredByName) => new(proposal.Id, proposal.CurrentRevision,
+        PoiNarrationSummary narration, string? retiredByName, IReadOnlyList<string>? routeNames = null) => new(proposal.Id, proposal.CurrentRevision,
         Convert.ToBase64String(proposal.RowVersion), proposal.CreatedAt, proposal.UpdatedAt, revision, proposal.SourcePoiId,
         PoiProposalRules.CanDiscard(proposal, usedInRoute), proposal.DiscardedAt, narration,
         PoiProposalRules.CanRetire(proposal, hasPass, usedInRoute), proposal.RetiredAt, PoiProposalRules.CanReactivate(proposal),
-        proposal is { RetiredAt: { } at, RetiredByUserId: { } by } ? new ActorStamp(by, retiredByName ?? "", at) : null);
+        proposal is { RetiredAt: { } at, RetiredByUserId: { } by } ? new ActorStamp(by, retiredByName ?? "", at) : null,
+        // ADR-0102: the route names are the delete rule; usedInRoute (the same table) is checked too in case they were not read.
+        CanDelete: !usedInRoute && (routeNames?.Count ?? 0) == 0, DeleteBlockedBy: routeNames ?? Array.Empty<string>());
 }

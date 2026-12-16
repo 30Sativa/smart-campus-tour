@@ -207,6 +207,8 @@ public sealed class PoiDiscardTests
             nameof(IPoiProposalRepository.ListCurrentNarrationsAsync) => Task.FromResult<IReadOnlyList<PoiNarrationRevision>>([]),
             nameof(IPoiProposalRepository.ListProposalsUsedInRoutesAsync) => Task.FromResult<IReadOnlySet<Guid>>(
                 usedInRoute ? new HashSet<Guid> { ProposalId } : new HashSet<Guid>()),
+            nameof(IPoiProposalRepository.ListRoutesUsingProposalsAsync) => Task.FromResult<IReadOnlyList<PoiRouteUse>>(
+                usedInRoute ? new[] { new PoiRouteUse(ProposalId, Guid.NewGuid(), "Tuyến") } : Array.Empty<PoiRouteUse>()),
             _ => throw new NotImplementedException(method.Name)
         }, args => audits.Add((AuditLog)args[0]!));
         var verifications = Proxy<IPoiVerificationRepository>(method => method.Name switch
