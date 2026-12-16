@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useState, type FormEvent, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import { roleLabel } from '../../auth/roles'
 import { MIN_PASSWORD_LENGTH, passwordProblems } from './password-rules'
@@ -18,13 +18,30 @@ function FieldError({ id, text }: { id: string; text?: string }) {
   return text ? <p id={id} role="alert" className="mt-1 text-xs text-[#b23e31]">{text}</p> : null
 }
 
-function Card({ title, note, children }: { title: string; note: string; children: React.ReactNode }) {
+/** One card on "Hồ sơ của tôi": the account cards and every role's own cards share it. */
+export function ProfileSection({ title, note, action, children }: { title: string; note?: string; action?: ReactNode; children: ReactNode }) {
   return (
     <section className={`${panelClass} flex flex-col p-5`} aria-label={title}>
-      <h2 className="text-[15px] font-bold text-[#0f172a]">{title}</h2>
-      <p className="mt-0.5 mb-4 text-[12.5px] text-[#64748b]">{note}</p>
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <h2 className="text-[15px] font-bold text-[#0f172a]">{title}</h2>
+          {note && <p className="mt-0.5 text-[12.5px] text-[#64748b]">{note}</p>}
+        </div>
+        {action}
+      </div>
       {children}
     </section>
+  )
+}
+
+/** Label and value pairs in a profile card, two to a row. */
+export function ProfileFacts({ items }: { items: Array<{ label: string; value: ReactNode }> }) {
+  return (
+    <dl className="grid gap-x-4 gap-y-2 text-[13px] sm:grid-cols-2">
+      {items.map(({ label, value }) => (
+        <div key={label} className="min-w-0"><dt className="text-[#64748b]">{label}</dt><dd className="font-semibold text-[#0f172a] [overflow-wrap:anywhere]">{value}</dd></div>
+      ))}
+    </dl>
   )
 }
 
@@ -35,12 +52,12 @@ function ProfileCard() {
   const [localError, setLocalError] = useState<string>()
   const failure = update.isError ? readAccountError(update.error, 'Không lưu được họ tên. Vui lòng thử lại.') : null
 
-  if (profile.isPending) return <Card title="Thông tin cá nhân" note="Đang tải…"><div className="ui-bone h-24 rounded-xl" /></Card>
+  if (profile.isPending) return <ProfileSection title="Thông tin cá nhân" note="Đang tải…"><div className="ui-bone h-24 rounded-xl" /></ProfileSection>
   if (profile.isError || !profile.data) {
     return (
-      <Card title="Thông tin cá nhân" note="Không tải được hồ sơ.">
+      <ProfileSection title="Thông tin cá nhân" note="Không tải được hồ sơ.">
         <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void profile.refetch()}>Thử lại</button>
-      </Card>
+      </ProfileSection>
     )
   }
 
@@ -65,7 +82,7 @@ function ProfileCard() {
   const nameError = localError ?? failure?.fields.fullName
 
   return (
-    <Card title="Thông tin cá nhân" note="Bạn tự sửa họ tên và ảnh đại diện. Tên đăng nhập, vai trò và trạng thái do Admin quản lý.">
+    <ProfileSection title="Thông tin cá nhân" note="Bạn tự sửa họ tên và ảnh đại diện. Tên đăng nhập, vai trò và trạng thái do Admin quản lý.">
       <AvatarField name={data.fullName || data.username} avatarUrl={data.avatarUrl} />
       <form onSubmit={submit} noValidate className="mt-4 flex flex-1 flex-col space-y-4">
         {failure && !failure.fields.fullName &&<p role="alert" className="rounded-xl bg-[#fff4f2] px-3 py-2 text-xs text-[#9d3428]">{failure.message}</p>}
@@ -83,12 +100,12 @@ function ProfileCard() {
           />
           <FieldError id="profile-full-name-error" text={nameError} />
         </div>
-        <dl className="grid gap-x-4 gap-y-2 text-[13px] sm:grid-cols-2">
-          <div><dt className="text-[#64748b]">Tên đăng nhập</dt><dd className="font-mono font-semibold text-[#0f172a]">{data.username}</dd></div>
-          <div><dt className="text-[#64748b]">Vai trò</dt><dd className="font-semibold text-[#0f172a]">{roleLabel(data.role)}</dd></div>
-          <div><dt className="text-[#64748b]">Trạng thái</dt><dd className="font-semibold text-[#0f172a]">{data.isActive ? 'Đang hoạt động' : 'Đã vô hiệu hóa'}</dd></div>
-          <div><dt className="text-[#64748b]">Ngày tạo</dt><dd className="text-[#334155]">{formatDate(data.createdAt)}</dd></div>
-        </dl>
+        <ProfileFacts items={[
+          { label: 'Tên đăng nhập', value: <span className="font-mono">{data.username}</span> },
+          { label: 'Vai trò', value: roleLabel(data.role) },
+          { label: 'Trạng thái', value: data.isActive ? 'Đang hoạt động' : 'Đã vô hiệu hóa' },
+          { label: 'Ngày tạo', value: formatDate(data.createdAt) },
+        ]} />
         <div className="mt-auto flex gap-2">
           <button type="submit" disabled={!dirty || update.isPending} className={buttonClass('primary', 'md')}>
             {update.isPending ? 'Đang lưu…' : 'Lưu thay đổi'}
@@ -96,7 +113,7 @@ function ProfileCard() {
           {dirty && <button type="button" className={buttonClass('secondary', 'md')} onClick={() => { setDraft(null); setLocalError(undefined); update.reset() }}>Hủy</button>}
         </div>
       </form>
-    </Card>
+    </ProfileSection>
   )
 }
 
@@ -135,7 +152,7 @@ function PasswordCard() {
   }
 
   return (
-    <Card title="Đổi mật khẩu" note={`Cần mật khẩu hiện tại. Mật khẩu mới dài ${MIN_PASSWORD_LENGTH} đến 128 ký tự. Sau khi đổi, mọi thiết bị phải đăng nhập lại.`}>
+    <ProfileSection title="Đổi mật khẩu" note={`Cần mật khẩu hiện tại. Mật khẩu mới dài ${MIN_PASSWORD_LENGTH} đến 128 ký tự. Sau khi đổi, mọi thiết bị phải đăng nhập lại.`}>
       <form onSubmit={submit} noValidate className="flex flex-1 flex-col space-y-4">
         {failure && !Object.keys(failure.fields).length &&<p role="alert" className="rounded-xl bg-[#fff4f2] px-3 py-2 text-xs text-[#9d3428]">{failure.message}</p>}
         {([
@@ -164,7 +181,7 @@ function PasswordCard() {
           </button>
         </div>
       </form>
-    </Card>
+    </ProfileSection>
   )
 }
 

@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Bell, CheckCheck, ChevronRight } from 'lucide-react'
 import { Link, useLocation } from 'react-router'
 import { buttonClass } from './ui-classes'
+import type { BellNoticeState } from './read-notices'
 
 export type BellTone = 'danger' | 'warn' | 'info' | 'ok' | 'muted'
 
@@ -15,6 +16,9 @@ const HEADLINE: Record<BellTone, string> = { danger: 'text-[#b91c1c]', warn: 'te
  * panel under it. Each area decides what goes in the panel and when a notice
  * counts as read; this only draws it, and closes it on a click outside, on
  * Escape (focus goes back to the bell) and on moving to another page.
+ *
+ * Notices (news that can be read) all follow `useBellNotices` and are drawn
+ * by `BellNoticeSection`; open work (never "read") is a `BellSection` of rows.
  *
  * Port of Lucian #074: the panel unfolds out of the bell itself and the bell
  * swings while its number pops whenever the count goes up. The element's tabs,
@@ -220,4 +224,39 @@ export function BellFooter({ to, children }: { to: string; children: ReactNode }
 /** A note under the list, smaller than a row. */
 export function BellNote({ children }: { children: ReactNode }) {
   return <p className="border-t border-[#f1f2f4] px-4 py-2.5 text-xs text-[#6b7280]">{children}</p>
+}
+
+/** The notices part of a bell, the same in every area: the list, mark read and clear read, or why there is no list. */
+export function BellNoticeSection({ title, bell, loading, error, errorText = 'Không đọc được thông báo. Bảng này sẽ tự thử lại.', emptyText }: {
+  title: string
+  bell: BellNoticeState
+  /** Nothing has answered yet. */
+  loading: boolean
+  /** Nothing could be read, so an empty list is not news. */
+  error: boolean
+  errorText?: string
+  emptyText: string
+}) {
+  const { notices, unread, read, isNew, markRead, clear } = bell
+  return (
+    <BellSection title={title} action={<BellNoticeActions unread={unread.length} read={read.length}
+      onMarkRead={() => markRead(unread.map((notice) => notice.id))} onClearRead={() => clear(read.map((notice) => notice.id))} />}>
+      {notices.length > 0 ? (
+        <BellList>
+          {notices.map((notice) => (
+            <BellRow key={notice.id} tone={notice.tone} title={notice.title} subject={notice.subject} detail={notice.detail} time={notice.time}
+              to={notice.to} linkLabel={notice.toLabel} unread={isNew(notice.id)} onOpen={() => markRead([notice.id])} />
+          ))}
+        </BellList>
+      ) : error ? (
+        <BellMessage kind="error">{errorText}</BellMessage>
+      ) : loading ? (
+        <BellMessage kind="loading">Đang tải...</BellMessage>
+      ) : bell.total > 0 ? (
+        <BellMessage kind="clear">Đã xóa hết thông báo đã đọc.</BellMessage>
+      ) : (
+        <BellMessage kind="empty">{emptyText}</BellMessage>
+      )}
+    </BellSection>
+  )
 }

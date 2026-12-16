@@ -1,13 +1,11 @@
-import type { ReactNode } from 'react'
-import { Check, ChevronRight, LogOut, Minus } from 'lucide-react'
+import { Check, ChevronRight, Minus } from 'lucide-react'
 import { Link } from 'react-router'
 import { useAuthStore } from '../../stores/auth-store'
-import { useLogout } from '../../auth/use-logout'
-import { isStaffRole, roleLabel } from '../../auth/roles'
-import { PageHeader, panelClass } from '../../components/ui/ConsolePrimitives'
+import { isStaffRole } from '../../auth/roles'
 import { buttonClass } from '../../components/ui/ui-classes'
 import { StaffPage } from '../../features/staff/StaffUi'
-import { AccountSettings } from '../../features/account/AccountSettings'
+import { AccountProfile } from '../../features/account/AccountProfile'
+import { ProfileSection } from '../../features/account/AccountSettings'
 import { campusDay, campusTime } from '../../features/administration/tours/tour-calendar'
 import { formatCountdown } from '../../features/staff/formatters'
 import { useNow } from '../../features/staff/use-now'
@@ -23,37 +21,14 @@ const CAN = [
 ]
 const ADMIN_ONLY = ['Tài khoản, vai trò và nhật ký hệ thống (Admin)', 'Bản đồ, robot và kiểm chứng tuyến (Kỹ thuật)']
 
-function initialsOf(name: string) {
-  const parts = name.split(/[\s._-]+/).filter(Boolean)
-  return (parts.length > 1 ? parts.slice(-2).map((part) => part[0]).join('') : name.slice(0, 2)).toUpperCase()
-}
-
-function Card({ title, note, action, children }: { title: string; note?: string; action?: ReactNode; children: ReactNode }) {
-  return (
-    <section className={`${panelClass} flex flex-col`} aria-label={title}>
-      <div className="flex flex-wrap items-start justify-between gap-3 px-5 pt-5">
-        <div className="min-w-0 flex-1">
-          <h2 className="text-[15px] font-bold text-[#0f172a]">{title}</h2>
-          {note && <p className="mt-0.5 text-[12.5px] text-[#64748b]">{note}</p>}
-        </div>
-        {action}
-      </div>
-      <div className="flex flex-1 flex-col px-5 pt-4 pb-5">{children}</div>
-    </section>
-  )
-}
-
 /**
- * The signed-in operator's own page: who the account is, what the role may
- * do, and today's shift at a glance. Name and password are self-service
- * (AccountSettings); role and status stay with Admin.
+ * The operator's "Hồ sơ của tôi": the account page every role shares
+ * (`AccountProfile`), plus today's shift and what the Staff role may do.
  */
 export default function StaffProfilePage() {
   const user = useAuthStore((state) => state.user)
-  const logout = useLogout()
   const tours = useDayTours(campusDay(new Date()))
   const now = useNow(30_000)
-  const name = user?.username || 'Nhân viên vận hành'
 
   const today = tours.data?.data ?? []
   const running = today.find((tour) => tour.state === 'RUNNING')
@@ -62,57 +37,10 @@ export default function StaffProfilePage() {
 
   return (
     <StaffPage>
-      <PageHeader
-        eyebrow="Tài khoản"
-        title="Hồ sơ của tôi"
-        description="Tài khoản vận hành, quyền của vai trò và ca hôm nay."
-        action={
-          <button type="button" onClick={() => void logout()} className={buttonClass('danger', 'sm')}>
-            <LogOut size={14} aria-hidden="true" />
-            Đăng xuất
-          </button>
-        }
-      />
-
-      <section className={`${panelClass} relative flex flex-wrap items-center gap-x-6 gap-y-4 p-5 before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-[#2563eb]`} aria-label="Thông tin chính">
-        <span aria-hidden="true" className="grid size-[68px] shrink-0 place-items-center rounded-full bg-[linear-gradient(135deg,#2d719e,#2563eb)] text-[20px] font-bold text-white shadow-[0_0_0_5px_#eff6ff]">
-          {initialsOf(name)}
-        </span>
-        <div className="min-w-0 flex-1">
-          <h2 className="truncate text-[20px] font-bold tracking-tight text-[#0f172a]">{name}</h2>
-          <p className="mt-0.5 text-[13.5px] text-[#64748b]">{roleLabel(user?.role)}</p>
-          <div className="mt-2.5 flex flex-wrap gap-1.5">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#ecfdf3] px-2.5 py-0.5 text-xs font-bold text-[#15803d]">
-              <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
-              Đang đăng nhập
-            </span>
-          </div>
-        </div>
-        <dl className="flex flex-wrap gap-2.5">
-          <div className="min-w-[132px] rounded-xl border border-[#eef0f3] px-3.5 py-2.5">
-            <dt className="text-[11.5px] font-medium text-[#94a3b8]">Đang chạy</dt>
-            <dd className="mt-0.5 flex min-h-7 items-center text-lg font-bold text-[#0f172a]">
-              {running ? (
-                <span className="block max-w-48 truncate text-sm">{running.name}</span>
-              ) : (
-                <span className="text-sm font-semibold text-[#94a3b8]">Không có</span>
-              )}
-            </dd>
-          </div>
-          <div className="min-w-[132px] rounded-xl border border-[#eef0f3] px-3.5 py-2.5">
-            <dt className="text-[11.5px] font-medium text-[#94a3b8]">Hôm nay</dt>
-            <dd className="mt-0.5 flex min-h-7 items-center text-lg font-bold text-[#0f172a]">
-              {tours.data ? today.length : '–'}
-              <span className="ml-1.5 text-xs font-medium text-[#64748b]">Tour · {finished} đã xong</span>
-            </dd>
-          </div>
-        </dl>
-      </section>
-
-      <div className="mt-3 grid gap-3 lg:grid-cols-2">
-        <Card
+      <AccountProfile description="Xem tài khoản vận hành, sửa họ tên, ảnh đại diện, đổi mật khẩu, xem ca hôm nay và quyền của vai trò.">
+        <ProfileSection
           title="Ca hôm nay"
-          note="Tour đang chạy và Tour kế tiếp hôm nay của cả đội."
+          note={`Tour đang chạy và Tour kế tiếp hôm nay của cả đội.${tours.data ? ` Hôm nay ${today.length} Tour, ${finished} đã xong.` : ''}`}
           action={<Link to="/staff" className={buttonClass('secondary', 'sm')}>Tổng quan<ChevronRight size={14} aria-hidden="true" /></Link>}
         >
           {tours.isPending ? (
@@ -146,10 +74,10 @@ export default function StaffProfilePage() {
           ) : (
             <p className="flex min-h-20 flex-1 items-center justify-center rounded-xl bg-[#f8fafc] px-4 py-3 text-center text-sm text-[#64748b]">Không còn Tour nào đang chạy hoặc sắp tới hôm nay.</p>
           )}
-        </Card>
+        </ProfileSection>
 
         {isStaffRole(user?.role) && (
-          <Card title="Quyền của vai trò Staff" note="Bắt đầu và đi tiếp chỉ dành cho người vận hành được giao cho từng Tour.">
+          <ProfileSection title="Quyền của vai trò Staff" note="Bắt đầu và đi tiếp chỉ dành cho người vận hành được giao cho từng Tour.">
             <div className="grid gap-x-5 gap-y-3 sm:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
               <div>
                 <h3 className="mb-2 text-xs font-semibold text-[#15803d]">Được làm</h3>
@@ -168,11 +96,9 @@ export default function StaffProfilePage() {
                 </ul>
               </div>
             </div>
-          </Card>
+          </ProfileSection>
         )}
-      </div>
-
-      <AccountSettings className="mt-3 lg:grid-cols-2" />
+      </AccountProfile>
     </StaffPage>
   )
 }

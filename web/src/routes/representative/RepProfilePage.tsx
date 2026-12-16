@@ -1,41 +1,65 @@
-import { Info } from 'lucide-react'
-import { Link, useSearchParams } from 'react-router'
-import { AccountSettings } from '../../features/account/AccountSettings'
-import { useAuthStore } from '../../stores/auth-store'
+import { ChevronRight } from 'lucide-react'
+import { Link } from 'react-router'
+import { AccountProfile } from '../../features/account/AccountProfile'
+import { ProfileFacts, ProfileSection } from '../../features/account/AccountSettings'
 import { useRepRegistration, useRepRegistrations } from '../../features/representative/representative-hooks'
-import { EmptyState, ErrorState, InfoList, PageSkeleton, Panel, RepPage, RepPageHeader, RepSection } from '../../features/representative/components/RepUi'
 import { RegistrationCard } from '../../features/representative/components/RegistrationCard'
+import { RepPage } from '../../features/representative/components/RepUi'
 import { readRepError } from '../../features/representative/rep-format'
-import { repButton } from '../../features/representative/rep-classes'
+import { buttonClass } from '../../components/ui/ui-classes'
 
-function initialsOf(name: string) {
-  const parts = name.replace(/^(cô|thầy)\s+/i, '').split(/[\s._-]+/).filter(Boolean)
-  return (parts.length > 1 ? parts.slice(-2).map(part => part[0]).join('') : name.slice(0, 2)).toUpperCase()
-}
-
+/**
+ * The Representative's "Hồ sơ của tôi": the same account page as every role,
+ * plus what only a Representative has: the contact details of their latest
+ * registration (each registration carries its own) and their recent registrations.
+ */
 export default function RepProfilePage() {
-  const [params] = useSearchParams()
-  const tab = params.get('tab') === 'security' ? 'security' : params.get('tab') === 'account' ? 'account' : 'contact'
-  const user = useAuthStore(state => state.user)
   const recent = useRepRegistrations({ size: 5, sort: '-submittedAt' })
   const latest = recent.data?.data[0]
   const contact = useRepRegistration(latest?.id)
-  if (recent.isPending) return <PageSkeleton />
-  if (recent.isError) return <RepPage><ErrorState title="Không tải được hồ sơ" message={readRepError(recent.error).message} onRetry={() => void recent.refetch()} /></RepPage>
-  const username = user?.username ?? ''
-  const contactName = contact.data?.contactName || null
-  const school = latest?.schoolName || null
-  const email = contact.data?.contactEmail || null
-  const displayName = contactName ?? (username || 'Đại diện trường')
   const items = recent.data?.data ?? []
-  return <RepPage>
-    <RepPageHeader title="Hồ sơ của tôi" description="Xem tài khoản và thông tin liên hệ từ đăng ký gần nhất." />
-    <div className="rep-profile-layout"><aside className="rep-profile-identity"><span className="rep-profile-avatar" aria-hidden="true">{initialsOf(displayName)}</span><div><h2>{displayName}</h2><p className="rep-muted">Đại diện trường</p>{school && <p>{school}</p>}</div></aside>
-    <div className="rep-profile-settings"><nav className="rep-detail-tabs" aria-label="Hồ sơ tài khoản">{[{ id: 'contact', label: 'Thông tin liên hệ' }, { id: 'account', label: 'Tài khoản' }, { id: 'security', label: 'Bảo mật' }].map(item => <Link key={item.id} to={`?tab=${item.id}`} aria-current={tab === item.id ? 'page' : undefined}>{item.label}</Link>)}</nav><div key={tab} className="rep-stack rep-tab-enter">
-      {tab === 'contact' && <Panel title="Thông tin đại diện">{latest ? contact.isError ? <ErrorState title="Chưa tải được thông tin liên hệ" message={readRepError(contact.error).message} onRetry={() => void contact.refetch()} /> : <><InfoList items={[{ label: 'Họ tên người liên hệ', value: contact.isPending ? 'Đang tải…' : contactName ?? 'Chưa có thông tin' }, { label: 'Trường / đơn vị', value: school ?? 'Chưa có thông tin' }, { label: 'Email liên hệ', value: contact.isPending ? 'Đang tải…' : email ?? 'Chưa có thông tin' }]} /><p className="rep-profile-note"><Info size={16} aria-hidden="true" /><span>Theo đăng ký gần nhất ({latest.tourName}). Mỗi đăng ký mang thông tin liên hệ riêng; cập nhật khi gửi hoặc sửa đăng ký.</span></p></> : <p className="rep-hint">Thông tin liên hệ sẽ hiện sau khi bạn gửi đăng ký đầu tiên.</p>}</Panel>}
-      {tab === 'account' && <Panel title="Tài khoản"><InfoList items={[{ label: 'Tên đăng nhập', value: username || 'Chưa có thông tin' }, { label: 'Vai trò', value: 'Đại diện trường' }]} /><p className="rep-profile-note"><Info size={16} aria-hidden="true" /><span>Tài khoản do Admin cấp. Bạn tự đổi họ tên và mật khẩu; đổi tên đăng nhập, liên hệ Admin.</span></p></Panel>}
-      {tab !== 'contact' && <AccountSettings section={tab === 'security' ? 'security' : 'profile'} />}
-    </div></div></div>
-    <RepSection title="Đăng ký gần đây" action={<Link to="/dai-dien/dang-ky" className="rep-text-link">Đăng ký của tôi</Link>}>{items.length ? <div className="rep-reg-list">{items.map(r => <RegistrationCard key={r.id} registration={r} />)}</div> : <EmptyState variant="empty" title="Bạn chưa có đăng ký nào." action={<Link to="/dai-dien/buoi" className={repButton('primary')}>Xem buổi tham quan</Link>} />}</RepSection>
-  </RepPage>
+  const loading = recent.isPending || (Boolean(latest) && contact.isPending)
+  const failure = recent.isError ? recent.error : contact.isError ? contact.error : null
+
+  return (
+    <RepPage>
+      <AccountProfile description="Xem tài khoản, sửa họ tên, ảnh đại diện, đổi mật khẩu và xem thông tin liên hệ theo đăng ký gần nhất.">
+        <ProfileSection title="Thông tin liên hệ"
+          note={latest ? `Theo đăng ký gần nhất (${latest.tourName}). Mỗi đăng ký mang thông tin liên hệ riêng; cập nhật khi gửi hoặc sửa đăng ký.` : undefined}>
+          {loading ? (
+            <div className="ui-bone h-16 rounded-xl" />
+          ) : failure ? (
+            <div className="flex flex-wrap items-center gap-3">
+              <p role="alert" className="text-sm text-[#b23e31]">Chưa tải được thông tin liên hệ. {readRepError(failure).message}</p>
+              <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void (recent.isError ? recent.refetch() : contact.refetch())}>Thử lại</button>
+            </div>
+          ) : latest ? (
+            <ProfileFacts items={[
+              { label: 'Họ tên người liên hệ', value: contact.data?.contactName || '-' },
+              { label: 'Trường / đơn vị', value: latest.schoolName || '-' },
+              { label: 'Email liên hệ', value: contact.data?.contactEmail || '-' },
+            ]} />
+          ) : (
+            <p className="text-sm text-[#64748b]">Thông tin liên hệ sẽ hiện sau khi bạn gửi đăng ký đầu tiên.</p>
+          )}
+        </ProfileSection>
+
+        <ProfileSection title="Đăng ký gần đây" note="Năm đăng ký gửi gần nhất."
+          action={<Link to="/dai-dien/dang-ky" className={buttonClass('secondary', 'sm')}>Đăng ký của tôi<ChevronRight size={14} aria-hidden="true" /></Link>}>
+          {recent.isPending ? (
+            <div className="ui-bone h-16 rounded-xl" />
+          ) : recent.isError ? (
+            <p className="text-sm text-[#b23e31]">Chưa tải được danh sách đăng ký.</p>
+          ) : items.length ? (
+            <div className="rep-reg-list">{items.map((registration) => <RegistrationCard key={registration.id} registration={registration} />)}</div>
+          ) : (
+            <div className="flex flex-wrap items-center gap-3">
+              <p className="text-sm text-[#64748b]">Bạn chưa có đăng ký nào.</p>
+              <Link to="/dai-dien/buoi" className={buttonClass('primary', 'sm')}>Xem buổi tham quan</Link>
+            </div>
+          )}
+        </ProfileSection>
+      </AccountProfile>
+    </RepPage>
+  )
 }
