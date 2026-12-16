@@ -1,6 +1,6 @@
 import { ApiError } from '../../../api/client'
 import { CloudinaryUploadError, megabytes, uploadToCloudinary } from '../../../api/cloudinary-upload'
-import { technicalApi, type MapModelLandmark } from '../api/technical'
+import { technicalApi } from '../api/technical'
 import { errorText } from '../technical-format'
 
 /**
@@ -73,61 +73,6 @@ export function mapModelErrorText(error: unknown) {
   return error instanceof Error && error.message ? error.message : 'Không lưu được mô hình 3D. Vui lòng thử lại.'
 }
 
-export const MIN_LANDMARKS = 3
-export const MAX_LANDMARKS = 12
-const MIN_SPREAD = 0.1
-const MIN_SCALE = 0.5
-const MAX_SCALE = 2
-
 export type MapModelFit = { theta: number; scale: number; x0: number; y0: number; medianResidualMeters: number | null; maxResidualMeters: number | null }
 
 export const IDENTITY_FIT: MapModelFit = { theta: 0, scale: 1, x0: 0, y0: 0, medianResidualMeters: null, maxResidualMeters: null }
-
-/**
- * The same least-squares similarity the server computes (`MapModelFit.Solve`), so the page can show the fit and its
- * residuals before saving: `plan = s·R(θ)·(mapX, mapY) + (x0, y0)`, where the model point (x, z) is plan (x, −z).
- */
-export function solveMapModelFit(landmarks: MapModelLandmark[]): { fit: MapModelFit } | { problem: string } {
-  if (landmarks.length < MIN_LANDMARKS || landmarks.length > MAX_LANDMARKS) return { problem: `Cần từ ${MIN_LANDMARKS} đến ${MAX_LANDMARKS} cặp điểm mốc.` }
-  if (landmarks.some(l => ![l.mapX, l.mapY, l.modelX, l.modelZ].every(v => Number.isFinite(v) && Math.abs(v) <= 10_000)))
-    return { problem: 'Tọa độ điểm mốc phải là số trong khoảng ±10000 m.' }
-  const p = landmarks.map(l => [l.mapX, l.mapY] as const)
-  const q = landmarks.map(l => [l.modelX, -l.modelZ] as const)
-  if (spread(p) < MIN_SPREAD || spread(q) < MIN_SPREAD) return { problem: 'Các điểm mốc gần như thẳng hàng. Chọn ít nhất ba điểm không cùng một đường, cách xa nhau.' }
-  const mean = (points: (readonly [number, number])[]) => [points.reduce((sum, v) => sum + v[0], 0) / points.length, points.reduce((sum, v) => sum + v[1], 0) / points.length] as const
-  const [pxm, pym] = mean(p)
-  const [qxm, qym] = mean(q)
-  let a = 0, b = 0, norm = 0
-  p.forEach(([x, y], i) => {
-    const [px, py, qx, qy] = [x - pxm, y - pym, q[i][0] - qxm, q[i][1] - qym]
-    a += px * qx + py * qy
-    b += px * qy - py * qx
-    norm += px * px + py * py
-  })
-  const theta = Math.atan2(b, a)
-  const scale = Math.hypot(a, b) / norm
-  if (!(scale >= MIN_SCALE && scale <= MAX_SCALE))
-    return { problem: `Tỉ lệ khớp ${scale.toFixed(3)} không nằm trong khoảng ${MIN_SCALE} đến ${MAX_SCALE}. Kiểm tra lại các cặp điểm, mô hình phải dùng đơn vị mét.` }
-  const [c, s] = [scale * Math.cos(theta), scale * Math.sin(theta)]
-  const x0 = qxm - (c * pxm - s * pym)
-  const y0 = qym - (s * pxm + c * pym)
-  const residuals = p.map(([x, y], i) => Math.hypot(c * x - s * y + x0 - q[i][0], s * x + c * y + y0 - q[i][1])).sort((l, r) => l - r)
-  const middle = residuals.length >> 1
-  const median = residuals.length % 2 ? residuals[middle] : (residuals[middle - 1] + residuals[middle]) / 2
-  return { fit: { theta, scale, x0, y0, medianResidualMeters: median, maxResidualMeters: residuals[residuals.length - 1] } }
-}
-
-function spread(points: (readonly [number, number])[]) {
-  const n = points.length
-  const mx = points.reduce((sum, v) => sum + v[0], 0) / n
-  const my = points.reduce((sum, v) => sum + v[1], 0) / n
-  let sxx = 0, syy = 0, sxy = 0
-  for (const [x, y] of points) {
-    sxx += (x - mx) ** 2
-    syy += (y - my) ** 2
-    sxy += (x - mx) * (y - my)
-  }
-  ;[sxx, syy, sxy] = [sxx / n, syy / n, sxy / n]
-  const min = (sxx + syy) / 2 - Math.sqrt(((sxx - syy) / 2) ** 2 + sxy ** 2)
-  return Math.sqrt(Math.max(0, min))
-}
