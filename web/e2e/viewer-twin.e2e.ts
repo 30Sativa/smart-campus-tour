@@ -539,6 +539,8 @@ test('keyboard: the view controls and every stop are reachable without a mouse',
   await page.keyboard.press('Tab')
   await expect(twin.getByRole('button', { name: 'Từ trên cao' })).toBeFocused()
   await page.keyboard.press('Tab')
+  await expect(twin.getByRole('button', { name: 'Ẩn tên điểm dừng' })).toBeFocused()
+  await page.keyboard.press('Tab')
   await expect(twin.getByRole('button', { name: 'Tắt bản đồ 3D' })).toBeFocused()
 
   // The 3D stops are pointer targets; the list under the scene opens the same card.
