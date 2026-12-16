@@ -76,4 +76,13 @@ public interface IMapVersionRepository
     Task<MapVersionReplacementInfo?> ReplaceUncheckedVersionForRobotAsync(
         Guid robotId, Guid oldMapVersionId, MapVersion newVersion, Guid actorUserId, DateTimeOffset now, CancellationToken cancellationToken) =>
         Task.FromResult<MapVersionReplacementInfo?>(null);
+
+    /// <summary>
+    /// ADR-0101: the robot that scanned <paramref name="newVersion"/> takes it when it is active, holds no map, is in no Tour
+    /// and no other robot holds the area: assignment, dispatch off, Nav off, LoadMap queued (unless another primary command
+    /// is open) and audit, inside the active transaction. Returns the robot code, or null when nothing was assigned.
+    /// </summary>
+    Task<string?> AssignScannedVersionToFreeRobotAsync(
+        Guid robotId, MapVersion newVersion, Guid actorUserId, DateTimeOffset now, CancellationToken cancellationToken) =>
+        Task.FromResult<string?>(null);
 }

@@ -344,9 +344,12 @@ function ScanResult({ session, scanned, onAssign, onDeployCheck, onRescan }: { s
               {completed && <>
                 <h2 className="text-[17px] leading-snug font-bold text-[#0f172a]">{mappingText.done(session.areaName, session.resultVersionNumber)}</h2>
                 <p className="text-[13.5px] leading-relaxed text-[#475569]">
-                  {autoReassigned && session.replacedVersionNumber != null
-                    ? `v${session.resultVersionNumber} đã thay v${session.replacedVersionNumber} (chưa kiểm). ${session.reassignedRobotCode || session.robotCode} đang nạp v${session.resultVersionNumber}.`
-                    : mappingText.doneNext}
+                  {!autoReassigned
+                    ? mappingText.doneNext
+                    : session.replacedVersionNumber != null
+                      ? `v${session.resultVersionNumber} đã thay v${session.replacedVersionNumber} (chưa kiểm). ${session.reassignedRobotCode || session.robotCode} đang nạp v${session.resultVersionNumber}.`
+                      // ADR-0101: nothing was replaced, the scanning robot simply took its own scan.
+                      : `Đã gán v${session.resultVersionNumber} cho ${session.reassignedRobotCode || session.robotCode}, robot đang nạp bản đồ. Kiểm tra triển khai trước khi dùng.`}
                 </p>
               </>}
               {session.state === 'CANCELLED' && <>

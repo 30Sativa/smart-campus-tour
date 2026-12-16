@@ -10,7 +10,7 @@ import { areaLabel, duplicateAreaNames, mapShortLabel } from './poi-labels'
 import { CardTag, RadioCards, WizardPane, type RadioCard } from './TechnicalDialogParts'
 import { connectionStatusLabel, errorText, isStaleRobotMapAssignment, mapCheckStatus, mapSourceKind, robotMapReloadedText, robotMapReviewText, versionOrigin } from './technical-format'
 import { onlineRobotsFirst } from './robot-order'
-import { mapBlockedLine } from './robot-readiness'
+import { mapBlockedLine, robotOfflineWarning } from './robot-readiness'
 import { useAssignRobotMap, useClearRobotMap, useMapAreas, useMapVersions, usePhysicalRobots, useRefetchRobotMapData, useRobotAffectedTours } from './technical-hooks'
 
 export const ASSIGNMENT_POLICY_NOTE =
@@ -170,7 +170,10 @@ export function RobotMapAssignmentModal({
       ? 'Chọn robot để gán phiên bản bản đồ đã chọn.'
       : `${stepNote ? `${stepNote} ` : ''}Chọn khu vực và phiên bản bản đồ robot sẽ dùng.`
 
-  const pickableRobots = useMemo(() => onlineRobotsFirst(allRobots.filter(item => !item.deactivatedAt)), [allRobots])
+  // A robot that is not connected is left out of the picker, so it cannot be chosen by mistake; the count says so.
+  const activeRobots = useMemo(() => allRobots.filter(item => !item.deactivatedAt), [allRobots])
+  const pickableRobots = useMemo(() => onlineRobotsFirst(activeRobots.filter(item => !robotOfflineWarning(item))), [activeRobots])
+  const hiddenOffline = activeRobots.length - pickableRobots.length
   // The search field and the scroll box only appear once the list is long enough to need them; a three-robot fleet
   // keeps the plain card list it had.
   const searchableRobots = pickableRobots.length > 6
@@ -254,11 +257,12 @@ export function RobotMapAssignmentModal({
               </div>
               {searchableRobots && <SearchField className="mb-2" value={robotSearch} onChange={setRobotSearch} label="Tìm robot" placeholder="Tìm theo tên hoặc mã robot" />}
               {robotsQuery.isPending && !allRobots.length ? <p role="status" className="text-[13px] text-[#64748b]">Đang tải danh sách robot…</p>
-                : !pickableRobots.length ? <p role="status" className="text-[13px] text-[#64748b]">Chưa có robot đang sử dụng để gán bản đồ.</p>
+                : !pickableRobots.length ? <p role="status" className="text-[13px] text-[#64748b]">{hiddenOffline ? 'Chưa có robot nào đang kết nối để gán bản đồ.' : 'Chưa có robot đang sử dụng để gán bản đồ.'}</p>
                 : !robotCards.length ? <p role="status" className="text-[13px] text-[#64748b]">Không có robot nào khớp với từ khóa.</p>
                 : <div className={cappedRobots ? 'max-h-[232px] overflow-y-auto overscroll-contain rounded-2xl bg-[#f8fafc] p-1 shadow-[inset_0_0_0_1px_#e2e8f0]' : ''}>
                   <RadioCards labelledBy="robot-map-robot" options={robotCards} value={pickedRobotId || null} onChange={value => { setReloaded(false); setPickedRobotId(value) }} />
                 </div>}
+              {hiddenOffline > 0 && <p className="mt-1.5 text-xs text-[#64748b]">Đã ẩn {hiddenOffline} robot chưa kết nối.</p>}
             </div>
           )}
           {fixedMapVersionId ? <div className="grid gap-3 sm:grid-cols-2">

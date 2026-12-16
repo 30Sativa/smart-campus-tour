@@ -3,7 +3,7 @@
 import { useId, useState, type KeyboardEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { robotOfflineWarning } from './robot-readiness'
-import { Ban, Bot, Box, ChevronDown, ChevronUp, Download, Eye, Radar, Trash2, Upload, X } from 'lucide-react'
+import { Ban, Bot, Box, ChevronDown, ChevronUp, Download, Eye, Radar, Trash2, Unlink, Upload, X } from 'lucide-react'
 import { Pagination, SearchField } from '../../components/ui/ConsolePrimitives'
 import { buttonClass } from '../../components/ui/ui-classes'
 import { useOverlay } from '../../components/ui/use-overlay'
@@ -406,7 +406,7 @@ function OlderVersions({ areaName, versions, label, onOpen }: { areaName: string
  * next step, and "..." for everything else (detail, download, rescan, upload, stop using). Older versions fold under
  * the name. Filters describe the latest version, while older versions stay available as history.
  */
-function MapAreaRow({ area, areaInfo, shown, title, label, filtered, active, robotsByCode, onOpen, onRescan, onUpload, onAssignMap, onDeployCheck, onViewRobot, onRetireArea, onDeleteArea }: {
+function MapAreaRow({ area, areaInfo, shown, title, label, filtered, active, robotsByCode, onOpen, onRescan, onUpload, onAssignMap, onDeployCheck, onViewRobot, onUnassignRobot, onRetireArea, onDeleteArea }: {
   area: AreaRow
   areaInfo: AreaInfo
   shown: MapVersionItem[]
@@ -433,6 +433,8 @@ function MapAreaRow({ area, areaInfo, shown, title, label, filtered, active, rob
   const retireAreaBlocked = assigned ? mapText.areaHeldByRobot(assigned.robot.robotCode) : null
   const isLatest = primary === area.latest
   const next = stage.next
+  // The robot holding this area, so it can be freed for another map without leaving the page.
+  const assignedPhysical = assigned ? robotsByCode?.get(assigned.robot.robotCode) : undefined
   const robotPageUrl = assigned ? `/technical/robots?robot=${encodeURIComponent(assigned.robot.robotCode)}` : '/technical/robots'
   return (
     <li aria-label={`${map.areaName} ${map.areaKey}`} aria-current={active ? 'true' : undefined}
@@ -472,6 +474,7 @@ function MapAreaRow({ area, areaInfo, shown, title, label, filtered, active, rob
             ...(onRescan ? [{ label: mappingText.rescanTitle, hint: rescanBlocked ?? 'robot', disabled: Boolean(rescanBlocked), title: rescanBlocked ?? undefined, icon: Radar, onSelect: () => onRescan(areaOption, map.versionNumber) }] : []),
             { label: 'Tải lên phiên bản đã sửa', hint: '.zip', icon: Upload, onSelect: () => onUpload(areaOption) },
             'separator',
+            ...(onUnassignRobot && assignedPhysical ? [{ label: 'Gỡ robot khỏi bản đồ', hint: assignedPhysical.robotCode, icon: Unlink, onSelect: () => onUnassignRobot(assignedPhysical) }] : []),
             ...(onRetireArea ? [{ label: 'Ngừng cả khu vực', hint: assigned ? assigned.robot.robotCode : 'mọi phiên bản', disabled: Boolean(retireAreaBlocked), title: retireAreaBlocked ?? undefined, icon: Ban, onSelect: () => onRetireArea(areaInfo.option, title) }] : []),
             ...(onDeleteArea && areaInfo.option.canDelete ? [{ label: 'Xóa khu vực', icon: Trash2, onSelect: () => onDeleteArea(areaInfo.option, title) }] : []),
             { label: mapText.openRobotsPage, icon: Bot, onSelect: () => navigate(robotPageUrl) },

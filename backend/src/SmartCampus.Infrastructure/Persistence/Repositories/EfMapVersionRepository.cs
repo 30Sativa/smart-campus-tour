@@ -291,21 +291,49 @@ public sealed class EfMapVersionRepository(ApplicationDbContext dbContext) : IMa
             newVersion, actorUserId, now, cancellationToken);
     }
 
-    private async Task<MapVersionReplacementInfo?> ReplaceCoreAsync(
-        Guid robotId, Guid oldVersionId, int oldVersionNumber, MapVersion newVersion,
-        Guid actorUserId, DateTimeOffset now, CancellationToken cancellationToken)
+    public async Task<string?> AssignScannedVersionToFreeRobotAsync(
+        Guid robotId, MapVersion newVersion, Guid actorUserId, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        var alreadyChecked = await HasPassedDeploymentCheckAsync(oldVersionId, cancellationToken);
-        if (alreadyChecked)
-            return null;
-
         await LockRobotDeploymentStateAsync(robotId, cancellationToken);
         var robot = await dbContext.Robots
             .FromSqlInterpolated($"SELECT * FROM dbo.Robots WITH (UPDLOCK, HOLDLOCK) WHERE Id = {robotId}")
             .SingleOrDefaultAsync(cancellationToken);
-        if (robot is null || robot.DeactivatedAt != null || robot.CurrentTourId != null)
+        if (robot is null || robot.SourceType != "PHYSICAL" || robot.DeactivatedAt != null || robot.CurrentTourId != null
+            || robot.AssignedMapVersionId != null)
+            return null;
+        // One robot per area (UX_Robots_AssignedArea): a robot already holding this area keeps it.
+        if (await dbContext.Robots.AnyAsync(other => other.Id != robotId && other.AssignedAreaKey == newVersion.AreaKey, cancellationToken))
             return null;
 
+        var loadCommand = await AssignAndQueueLoadMapAsync(robot, newVersion, actorUserId, now, cancellationToken);
+        dbContext.AuditLogs.Add(new AuditLog
+        {
+            ActorUserId = actorUserId,
+            RobotId = robot.Id,
+            Action = SmartCampus.Application.Features.Mapping.Commands.UploadScannedMapPackageCommandHandler.AutoAssignAuditAction,
+            EntityType = "Robot",
+            EntityId = robot.Id.ToString("D"),
+            ResultCode = "SUCCESS",
+            OccurredAt = now,
+            DataJson = System.Text.Json.JsonSerializer.Serialize(new
+            {
+                robotCode = robot.RobotCode,
+                newMapVersionId = newVersion.Id,
+                toVersion = newVersion.VersionNumber,
+                areaKey = newVersion.AreaKey,
+                loadCommandId = loadCommand?.Id
+            })
+        });
+        return robot.RobotCode;
+    }
+
+    /// <summary>
+    /// Switches the locked <paramref name="robot"/> to <paramref name="newVersion"/>: dispatch and Nav off, open LoadMaps
+    /// superseded, and LoadMap(vN) queued unless another primary command is open (the mapping lifecycle queues it later).
+    /// </summary>
+    private async Task<RobotCommand?> AssignAndQueueLoadMapAsync(
+        Robot robot, MapVersion newVersion, Guid actorUserId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
         robot.AssignedMapVersionId = newVersion.Id;
         robot.AssignedAreaKey = newVersion.AreaKey;
         robot.MapAssignedAt = now;
@@ -338,6 +366,25 @@ public sealed class EfMapVersionRepository(ApplicationDbContext dbContext) : IMa
                 robot.Id, newVersion.Id, newVersion.MapKey, newVersion.FrameId, newVersion.PackageSha256, now, actorUserId);
             dbContext.RobotCommands.Add(loadCommand);
         }
+        return loadCommand;
+    }
+
+    private async Task<MapVersionReplacementInfo?> ReplaceCoreAsync(
+        Guid robotId, Guid oldVersionId, int oldVersionNumber, MapVersion newVersion,
+        Guid actorUserId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var alreadyChecked = await HasPassedDeploymentCheckAsync(oldVersionId, cancellationToken);
+        if (alreadyChecked)
+            return null;
+
+        await LockRobotDeploymentStateAsync(robotId, cancellationToken);
+        var robot = await dbContext.Robots
+            .FromSqlInterpolated($"SELECT * FROM dbo.Robots WITH (UPDLOCK, HOLDLOCK) WHERE Id = {robotId}")
+            .SingleOrDefaultAsync(cancellationToken);
+        if (robot is null || robot.DeactivatedAt != null || robot.CurrentTourId != null)
+            return null;
+
+        var loadCommand = await AssignAndQueueLoadMapAsync(robot, newVersion, actorUserId, now, cancellationToken);
 
         await SetMapVersionRetirementAsync(
             oldVersionId, now, actorUserId, UncheckedMapVersionReplacer.RetireReason(newVersion.VersionNumber), cancellationToken);

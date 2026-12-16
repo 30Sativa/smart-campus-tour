@@ -107,7 +107,7 @@ export const AUDIT_ACTION_GROUPS: { label: string; actions: Record<string, strin
     MAPPING_SESSION_COMPLETED: 'Quét bản đồ xong', MAPPING_SESSION_CANCELLED: 'Hủy quét bản đồ', MAPPING_SESSION_FAILED: 'Quét bản đồ lỗi',
     PHYSICAL_ROBOT_REGISTERED: 'Đăng ký robot', PHYSICAL_ROBOT_RENAMED: 'Đổi tên robot', ROBOT_DEACTIVATED: 'Ngừng dùng robot', ROBOT_ACTIVATED: 'Mở lại robot',
     ROBOT_HOST_CHANGED: 'Đổi máy điều khiển của robot',
-    ROBOT_MAP_ASSIGNED: 'Gán bản đồ cho robot', ROBOT_MAP_CLEARED: 'Gỡ bản đồ khỏi robot', ROBOT_MAP_RELOAD_REQUESTED: 'Yêu cầu robot nạp lại bản đồ',
+    ROBOT_MAP_ASSIGNED: 'Gán bản đồ cho robot', ROBOT_MAP_ASSIGNED_AFTER_SCAN: 'Robot nhận bản quét mới', ROBOT_MAP_CLEARED: 'Gỡ bản đồ khỏi robot', ROBOT_MAP_RELOAD_REQUESTED: 'Yêu cầu robot nạp lại bản đồ',
     ROBOT_CREDENTIAL_ISSUED: 'Cấp khóa robot', ROBOT_CREDENTIAL_ROTATED: 'Cấp lại khóa robot', ROBOT_CREDENTIAL_REVOKED: 'Thu hồi khóa robot',
     ROBOT_NAV_START_REQUESTED: 'Yêu cầu bật dẫn đường robot', ROBOT_NAV_STOP_REQUESTED: 'Yêu cầu tắt dẫn đường robot',
     ROBOT_INITIAL_POSE_SET: 'Đặt vị trí ban đầu cho robot',

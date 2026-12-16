@@ -45,6 +45,8 @@ public sealed class UploadScannedMapPackageCommandHandler(IMappingSessionReposit
     : IRequestHandler<UploadScannedMapPackageCommand, UploadScannedMapPackageResult>
 {
     public const string NotSavingCode = "MAPPING_SESSION_NOT_SAVING";
+    /// <summary>ADR-0101: the robot that scanned took its own new version because nothing else held the area.</summary>
+    public const string AutoAssignAuditAction = "ROBOT_MAP_ASSIGNED_AFTER_SCAN";
 
     public async Task<UploadScannedMapPackageResult> Handle(UploadScannedMapPackageCommand command, CancellationToken ct)
     {
@@ -100,17 +102,27 @@ public sealed class UploadScannedMapPackageCommandHandler(IMappingSessionReposit
             maps, area, version, session.StartedByUserId, now, ct,
             preferredRobotId: session.ReassignRobotAfterSave ? robot.Id : null,
             preferredOldMapVersionId: session.ReassignRobotAfterSave ? session.ReplacedMapVersionId : null);
+        var takenByRobotCode = replacement?.RobotCode;
+        // ADR-0101: nothing replaced, so the area uses its newest scan at once when the scanning robot is free and no robot
+        // holds the area. The flag makes the session view name the robot and lets the lifecycle queue LoadMap after
+        // StopMapping closes, exactly as for a rescan.
+        if (replacement is null
+            && await maps.AssignScannedVersionToFreeRobotAsync(robot.Id, version, session.StartedByUserId, now, ct) is { } assignedCode)
+        {
+            session.ReassignRobotAfterSave = true;
+            takenByRobotCode = assignedCode;
+        }
         session.Complete(version.Id, now);
         previews.Remove(session.Id);
         sessions.AddAuditLog(new AuditLog
         {
             RobotId = robot.Id, EntityType = "MappingSession", EntityId = session.Id.ToString("D"), Action = "MAPPING_SESSION_COMPLETED",
             ResultCode = "SUCCESS", OccurredAt = now,
-            DataJson = JsonSerializer.Serialize(new { session.AreaKey, mapVersionId = version.Id, version.VersionNumber, robot.RobotCode, replacement })
+            DataJson = JsonSerializer.Serialize(new { session.AreaKey, mapVersionId = version.Id, version.VersionNumber, robot.RobotCode, replacement, assignedRobotCode = takenByRobotCode })
         });
         events.Completed(session.Id, version.Id);
         events.SessionUpdated(session.Id, session.State);
         return new(new(version.Id, Convert.ToHexStringLower(version.PackageSha256), version.AreaKey, version.VersionNumber,
-            replacement?.ReplacedVersionNumber, replacement?.RobotCode));
+            replacement?.ReplacedVersionNumber, takenByRobotCode));
     }
 }

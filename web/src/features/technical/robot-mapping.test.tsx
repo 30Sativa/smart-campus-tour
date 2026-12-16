@@ -450,7 +450,19 @@ describe('ADR-0092 robot mapping on the web', () => {
       expect(secondDialog.getByLabelText('Phiên bản bản đồ')).toHaveValue('v1')
     })
 
-    it('lists every active robot: the ones that can scan with "online N giây trước", the others greyed with the reason beside the name', async () => {
+    it('hides robots that are not connected from the "Gán robot" picker and says how many', async () => {
+      mapVersions = [mapScanUnchecked, mapA]
+      robots = [live(connected), live({ ...connected, id: 'robot-3', robotCode: 'amr_03', displayName: 'Robot 3', connectionStatus: 'DISCONNECTED' })]
+      renderAt('/technical/maps')
+      const row = within(await screen.findByRole('listitem', { name: /Tầng 6 thử/ }))
+      fireEvent.click(row.getAllByRole('button', { name: 'Gán robot' })[0])
+      const dialog = within(await screen.findByRole('dialog', { name: 'Gán bản đồ cho robot' }))
+      expect(await dialog.findByRole('radio', { name: /amr_05/ })).toBeInTheDocument()
+      expect(dialog.queryByRole('radio', { name: /amr_03/ })).not.toBeInTheDocument()
+      expect(dialog.getByText('Đã ẩn 1 robot chưa kết nối.')).toBeInTheDocument()
+    })
+
+    it('lists every connected robot: the ones that can scan with "online N giây trước", the others greyed with the reason beside the name; robots not connected are hidden', async () => {
       const offlineSince = polled(120_000)
       robots = [
         live(connected),
@@ -466,8 +478,6 @@ describe('ADR-0092 robot mapping on the web', () => {
       expect(robotRow(panel, /amr_05/)).toHaveTextContent(/online [2-3] giây trước/)
       const greyed: Array<[RegExp, string]> = [
         [/amr_02/, 'chưa cấp khóa'],
-        [/amr_07/, 'MiniPC chưa kết nối bằng khóa hiện tại. Chạy robot fleet setup trên MiniPC.'],
-        [/amr_03/, `mất kết nối từ ${formatTime(offlineSince)}`],
         [/amr_06/, 'đang gán bản đồ Sảnh A · v1'],
         [/amr_08/, 'đang trong Tour'],
         [/amr_09/, 'đang quét'],
@@ -478,54 +488,51 @@ describe('ADR-0092 robot mapping on the web', () => {
         expect(robotRow(panel, code)).not.toHaveTextContent('online')
       }
       expect(within(robotRow(panel, /amr_06/)).getByRole('button', { name: 'Bỏ gán amr_06' })).toBeInTheDocument()
+      expect(panel.queryByRole('radio', { name: /amr_07/ })).not.toBeInTheDocument()
+      expect(panel.queryByRole('radio', { name: /amr_03/ })).not.toBeInTheDocument()
+      expect(panel.getByText('Đã ẩn 2 robot chưa kết nối.')).toBeInTheDocument()
     })
 
     it('lists every reason a robot cannot scan, joined with " · " in order, with Bỏ gán right after the map', async () => {
-      const offlineSince = polled(120_000)
       robots = [
         live(connected),
-        { ...live(assigned), credentialStatus: 'NOT_ISSUED', lastPollAt: offlineSince, currentTourId: 'tour-1', currentTourName: 'Tour 1', currentTourState: 'RUNNING' },
+        { ...live(assigned), credentialStatus: 'NOT_ISSUED', currentTourId: 'tour-1', currentTourName: 'Tour 1', currentTourState: 'RUNNING' },
       ]
       const panel = await openScan()
       expect(await panel.findByRole('radio', { name: /amr_06/ })).toBeDisabled()
       const row = robotRow(panel, /amr_06/)
-      expect(row).toHaveTextContent(`chưa cấp khóa · mất kết nối từ ${formatTime(offlineSince)} · đang gán bản đồ Sảnh A · v1${mappingText.unassign} · đang trong Tour`)
+      expect(row).toHaveTextContent(`chưa cấp khóa · đang gán bản đồ Sảnh A · v1${mappingText.unassign} · đang trong Tour`)
       expect(within(row).getByRole('button', { name: 'Bỏ gán amr_06' })).toBeInTheDocument()
     })
 
-    it('reads the robots again every 5 s while the popup is open, so a robot back online lights up by itself', async () => {
+    it('reads the robots again every 5 s while the popup is open, so a robot back online appears by itself', async () => {
       vi.useFakeTimers({ shouldAdvanceTime: true })
       try {
         robots = [{ ...live(connected), lastPollAt: polled(120_000) }]
         const panel = await openRescan()
-        expect(await panel.findByRole('radio', { name: /amr_05/ })).toBeDisabled()
+        expect(await panel.findByText('Đã ẩn 1 robot chưa kết nối.')).toBeInTheDocument()
+        expect(panel.queryByRole('radio', { name: /amr_05/ })).not.toBeInTheDocument()
         const before = robotReads()
         robots = [live(connected)]
         act(() => { vi.advanceTimersByTime(5_100) })
         await waitFor(() => expect(robotReads()).toBeGreaterThan(before))
         await waitFor(() => expect(panel.getByRole('radio', { name: /amr_05/ })).toBeEnabled())
+        expect(panel.queryByText(/robot chưa kết nối\./)).not.toBeInTheDocument()
         expect(robotRow(panel, /amr_05/)).toHaveTextContent(/online \d+ giây trước/)
       } finally {
         vi.useRealTimers()
       }
     })
 
-    it('after Bỏ gán on an offline robot, shows the remaining reason at once with "Robot sẽ nhận lệnh bỏ gán khi kết nối lại"', async () => {
-      const offlineSince = polled(120_000)
-      robots = [{ ...live(assigned), lastPollAt: offlineSince }]
+    it('hides an offline robot that holds a map, so neither it nor its Bỏ gán can be picked by mistake', async () => {
+      robots = [{ ...live(assigned), lastPollAt: polled(120_000) }]
       const panel = await openRescan()
-      expect(await panel.findByRole('radio', { name: /amr_06/ })).toBeDisabled()
-      expect(robotRow(panel, /amr_06/)).toHaveTextContent(`mất kết nối từ ${formatTime(offlineSince)} · đang gán bản đồ Sảnh A · v1`)
-      fireEvent.click(await panel.findByRole('button', { name: 'Bỏ gán amr_06' }))
-      const confirm = within(await screen.findByRole('dialog', { name: 'Bỏ gán Sảnh A · v1 khỏi amr_06?' }))
-      fireEvent.click(confirm.getByRole('button', { name: mappingText.unassign }))
-      await waitFor(() => expect(robotRow(panel, /amr_06/)).toHaveTextContent(mappingText.unassignPending))
-      expect(robotRow(panel, /amr_06/)).toHaveTextContent(`mất kết nối từ ${formatTime(offlineSince)}`)
-      expect(robotRow(panel, /amr_06/)).not.toHaveTextContent('đang gán bản đồ')
-      expect(panel.getByRole('radio', { name: /amr_06/ })).toBeDisabled()
+      expect(await panel.findByText('Đã ẩn 1 robot chưa kết nối.')).toBeInTheDocument()
+      expect(panel.queryByRole('radio', { name: /amr_06/ })).not.toBeInTheDocument()
+      expect(panel.queryByRole('button', { name: 'Bỏ gán amr_06' })).not.toBeInTheDocument()
     })
 
-    it('greys a robot once its last poll is older than 30 s, saying since when, re-reading the clock every second', async () => {
+    it('hides a robot once its last poll is older than 30 s, re-reading the clock every second', async () => {
       vi.useFakeTimers({ shouldAdvanceTime: true })
       try {
         const lastPollAt = polled(5_000)
@@ -536,8 +543,8 @@ describe('ADR-0092 robot mapping on the web', () => {
         expect(panel.getByRole('button', { name: mappingText.start })).toBeEnabled()
 
         act(() => { vi.advanceTimersByTime(27_000) })
-        await waitFor(() => expect(robotRow(panel, /amr_05/)).toHaveTextContent(`mất kết nối từ ${formatTime(lastPollAt)}`))
-        expect(panel.getByRole('radio', { name: /amr_05/ })).toBeDisabled()
+        await waitFor(() => expect(panel.queryByRole('radio', { name: /amr_05/ })).not.toBeInTheDocument())
+        expect(panel.getByText('Đã ẩn 1 robot chưa kết nối.')).toBeInTheDocument()
         expect(panel.getByRole('button', { name: mappingText.start })).toBeDisabled()
       } finally {
         vi.useRealTimers()
@@ -994,6 +1001,17 @@ describe('ADR-0092 robot mapping on the web', () => {
       expect(screen.queryByRole('dialog', { name: 'Xem phiên bản v2' })).not.toBeInTheDocument()
       expect(await screen.findByRole('dialog', { name: 'Kiểm tra triển khai · amr_05' })).toBeInTheDocument()
       expect(screen.getByTestId('location')).toHaveTextContent('/technical/maps/scans/scan-1')
+    })
+
+    it('when the scanning robot took its own new scan (nothing replaced), says so and leads to its deployment check', async () => {
+      current = session({ state: 'COMPLETED', endedAt: new Date().toISOString(), resultMapVersionId: 'map-new', resultVersionNumber: 1, robotMapRunning: false,
+        reassignRobotAfterSave: true, reassignedRobotCode: 'amr_05', replacedVersionNumber: null })
+      renderAt('/technical/maps/scans/scan-1')
+      const result = within(await screen.findByRole('region', { name: 'Kết quả phiên quét' }))
+      expect(result.getByText('Đã gán v1 cho amr_05, robot đang nạp bản đồ. Kiểm tra triển khai trước khi dùng.')).toBeInTheDocument()
+      expect(result.queryByRole('button', { name: 'Gán robot' })).not.toBeInTheDocument()
+      fireEvent.click(result.getByRole('button', { name: 'Kiểm tra triển khai' }))
+      expect(await screen.findByRole('dialog', { name: 'Kiểm tra triển khai · amr_05' })).toBeInTheDocument()
     })
 
     it('Hủy asks first, with a reason, then sends the cancel', async () => {
