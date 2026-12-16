@@ -39,7 +39,7 @@ test('maps: latest-area counts, separate robot readiness, empty areas and respon
   await page.getByRole('button', { name: '1 phiên bản cũ', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Xem chi tiết Campus Hồ Chí Minh · v2' })).toBeVisible()
   await page.getByRole('button', { name: 'Chưa có bản đồ: 1' }).click()
-  const empty = page.getByRole('region', { name: 'Khu vực chưa có bản đồ' })
+  const empty = page.getByRole('list', { name: 'Các khu vực chưa có bản đồ' })
   await expect(empty.getByText('Khu vực mới')).toBeVisible()
   await empty.getByRole('button', { name: 'Nhập bản đồ', exact: true }).click()
   await expect(page.getByRole('dialog')).toBeVisible()
