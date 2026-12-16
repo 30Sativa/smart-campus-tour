@@ -82,7 +82,7 @@ export function TourForm({ initial, currentCoverUrl = null, currentRoute, fixedS
     <fieldset disabled={busy} className={`${panelClass} space-y-4 p-4`}>
       <legend className="sr-only">Thông tin Tour</legend>
       {(clientError || error) && <Notice tone="danger">{clientError || error}</Notice>}
-      <label className="block text-sm">Tên Tour<input required maxLength={150} className={inputClass} value={name} onChange={e => setName(e.target.value)} placeholder="Ví dụ: Tham quan từ xa · Sáng thứ Bảy" /></label>
+      <label className="block text-sm">Tên Tour<input required maxLength={150} className={inputClass} value={name} onChange={e => setName(e.target.value)} placeholder="Ví dụ: Tham quan khu học tập buổi sáng" /></label>
       {/* A Tour on a route revision keeps its time, route and robot; showing locked inputs read as if they could change. */}
       {fixedStops ? <dl className="grid gap-3 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-3 text-sm sm:grid-cols-2">
         <div><dt className="text-xs text-[#64748b]">Thời gian dự kiến</dt><dd className="font-medium text-[#0f172a]">{formatSlot(initial?.scheduledStartAt)}</dd></div>
@@ -91,7 +91,7 @@ export function TourForm({ initial, currentCoverUrl = null, currentRoute, fixedS
       </dl>
         : <label className="block text-sm">Thời gian dự kiến<input required type="datetime-local" disabled={scheduleLocked} className={inputClass} value={schedule} onChange={e => setSchedule(e.target.value)} />
         <span className="mt-1 block text-xs text-[#64748b]">Giờ theo máy đang dùng. Tới giờ robot không tự chạy; Staff bắt đầu thủ công.</span></label>}
-      <label className="block text-sm">Mô tả<textarea maxLength={1000} rows={3} className={inputClass} value={description} onChange={e => setDescription(e.target.value)} placeholder="Nội dung ngắn đại diện trường sẽ thấy khi đăng ký." /></label>
+      <label className="block text-sm">Mô tả<textarea maxLength={1000} rows={3} className={inputClass} value={description} onChange={e => setDescription(e.target.value)} placeholder="Ví dụ: Đi qua thư viện, phòng lab và sảnh chính" /></label>
       {!fixedStops && <label className="block text-sm">Tuyến<select title="" required aria-label="Tuyến" disabled={scheduleLocked} className={inputClass} value={routeId} onChange={e => setRouteId(e.target.value)}>
         <option value="">— Chọn tuyến khả dụng —</option>
         {options.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}

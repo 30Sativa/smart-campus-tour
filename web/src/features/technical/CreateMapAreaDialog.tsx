@@ -23,7 +23,7 @@ export function CreateMapAreaDialog({ onImport, onScan, onClose }: {
       <div>
         <label className={labelClass} htmlFor="new-area-name">Tên khu vực</label>
         <input id="new-area-name" className={`${inputClass} mt-1`} maxLength={150} required value={name}
-          placeholder="Ví dụ: Phòng Cô Hương" onChange={event => setName(event.target.value)} />
+          placeholder="Ví dụ: Phòng thực hành A" onChange={event => setName(event.target.value)} />
         {duplicateName && <p role="alert" className="mt-1 text-xs text-[#b23e31]">Đã có khu vực tên {duplicateName.displayName} ({duplicateName.areaKey}). Chọn khu vực chưa có bản đồ ở danh sách bên dưới hoặc dùng tên khác.</p>}
         {duplicateKey && <p role="alert" className="mt-1 text-xs text-[#b23e31]">Mã {duplicateKey.areaKey} đã thuộc khu vực {duplicateKey.displayName}. Dùng tên khác.</p>}
         {areas.isPending && <p role="status" className="mt-1 text-xs text-[#5b6b7f]">Đang tải danh sách khu vực…</p>}

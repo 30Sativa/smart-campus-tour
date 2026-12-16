@@ -220,9 +220,9 @@ export function CreateTourForm({ busy, error, onSubmit }: CreateTourFormProps) {
         </button>)}
       </div>
       <p className="tour-create-kind-help">{quick ? QUICK_TOUR_RULES.summary : 'Tạo trước giờ bắt đầu ít nhất 72 giờ. Đăng ký đóng trước 48 giờ; Staff duyệt đơn trước 24 giờ.'}</p>
-      <label className="tour-create-field">Tên Tour<input required maxLength={150} className="tour-create-input" value={name} onChange={e => setName(e.target.value)} placeholder="Ví dụ: Tham quan từ xa · Sáng thứ Bảy" /></label>
-      {quick && <label className="tour-create-field">Lý do tạo gấp<textarea required maxLength={500} rows={2} className="tour-create-input" value={quickReason} onChange={e => setQuickReason(e.target.value)} placeholder="Ví dụ: Buổi trình diễn với đoàn khách của nhà trường." /></label>}
-      <label className="tour-create-field">Mô tả<textarea maxLength={1000} rows={3} className="tour-create-input" value={description} onChange={e => setDescription(e.target.value)} placeholder="Nội dung ngắn đại diện trường sẽ thấy khi đăng ký." /></label>
+      <label className="tour-create-field">Tên Tour<input required maxLength={150} className="tour-create-input" value={name} onChange={e => setName(e.target.value)} placeholder="Ví dụ: Tham quan khu học tập buổi sáng" /></label>
+      {quick && <label className="tour-create-field">Lý do tạo gấp<textarea required maxLength={500} rows={2} className="tour-create-input" value={quickReason} onChange={e => setQuickReason(e.target.value)} placeholder="Ví dụ: Đoàn khách đăng ký sát ngày" /></label>}
+      <label className="tour-create-field">Mô tả<textarea maxLength={1000} rows={3} className="tour-create-input" value={description} onChange={e => setDescription(e.target.value)} placeholder="Ví dụ: Đi qua thư viện, phòng lab và sảnh chính" /></label>
       </section>
       <section className="tour-create-section" aria-labelledby="create-tour-route-title">
       <div className="tour-create-section-heading"><RouteIcon size={18} aria-hidden="true" /><h2 id="create-tour-route-title">Tuyến &amp; vận hành</h2></div>
