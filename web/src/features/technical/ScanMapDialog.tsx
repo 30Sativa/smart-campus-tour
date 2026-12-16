@@ -75,6 +75,7 @@ export function ScanMapDialog({ area, fixedArea, fixedAreaVersionNumber, initial
         .filter(item => item.map.status !== 'RETIRED' && item.map.areaKey === existingArea.areaKey)
         .sort((a, b) => b.map.versionNumber - a.map.versionNumber)
     : []
+  const isFirstScanOfArea = isRescan && fixedAreaVersionNumber == null && (existingArea?.versionCount === 0 || (!maps.isPending && activeAreaVersions.length === 0))
   const assignedVersion = activeAreaVersions.find(item =>
     (item.assignedRobots && item.assignedRobots.length > 0) || Boolean(item.runningRobot),
   )
@@ -145,7 +146,7 @@ export function ScanMapDialog({ area, fixedArea, fixedAreaVersionNumber, initial
       <Modal
         open
         size="lg"
-        title={isRescan ? mappingText.rescanTitle : mappingText.scanTitle}
+        title={isRescan && !isFirstScanOfArea ? mappingText.rescanTitle : mappingText.scanTitle}
         description={isRescan ? resolvedAreaName : mappingText.scanDescription}
         onClose={onClose}
       >

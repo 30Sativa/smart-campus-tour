@@ -26,6 +26,7 @@ import { EmptyState } from '../../components/ui/EmptyState'
 
 type Actions = {
   onRescan?: (area: MapAreaOption, versionNumber: number) => void
+  onScanArea?: (area: MapAreaOption) => void
   onUpload: (area: MapAreaOption) => void
   onRetire: (item: MapVersionItem) => void
   /** In-place popups reusing Robot page components (no navigation). */
@@ -488,16 +489,16 @@ function MapAreaRow({ area, areaInfo, shown, title, label, filtered, active, rob
 }
 
 /**
- * ADR-0097: an area with no version yet (a scan that never saved, say). It says so, and offers the upload and, while
- * nothing refers to it, the delete right on the row; otherwise the one line naming what keeps it.
+ * ADR-0097: an area with no version yet (a scan that never saved, say). It says so, and offers scanning with a robot
+ * (BR-48: no file-based v1 here) and, while nothing refers to it, delete right on the row; otherwise what keeps it.
  */
-function EmptyAreaRow({ area, title, onUpload, onDeleteArea }: { area: MapAreaOption; title: string } & Pick<Actions, 'onUpload' | 'onDeleteArea'>) {
+function EmptyAreaRow({ area, title, onScanArea, onDeleteArea }: { area: MapAreaOption; title: string } & Pick<Actions, 'onScanArea' | 'onDeleteArea'>) {
   return (
     <li aria-label={`${area.displayName} ${area.areaKey}`}
       className="grid grid-cols-1 items-start gap-x-4 gap-y-2 px-[18px] py-3.5 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_170px_32px]">
       <div className="min-w-0">
         <p className="truncate text-sm font-bold text-[#0f172a]">{title}</p>
-        <p className="mt-0.5 text-xs text-[#5b6b7f]">Chưa có phiên bản nào</p>
+        <p className="mt-0.5 text-xs text-[#5b6b7f]">Chưa có bản đồ. Quét bằng robot để tạo phiên bản 1.</p>
       </div>
       <div className="flex min-w-0 flex-col items-start gap-1">
         <span className="text-xs text-[#5b6b7f] xl:hidden">Bản đồ</span>
@@ -505,7 +506,11 @@ function EmptyAreaRow({ area, title, onUpload, onDeleteArea }: { area: MapAreaOp
       </div>
       <div className="min-w-0 text-[13px] text-[#334155]">Chưa gán robot</div>
       <div className="flex flex-wrap items-center gap-2 xl:col-span-2">
-        <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => onUpload(area)}>{mappingText.uploadVersionTitle}</button>
+        {onScanArea && (
+          <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => onScanArea(area)}>
+            {mappingText.scanWithRobot}
+          </button>
+        )}
         {onDeleteArea && (area.canDelete
           ? <button type="button" className={buttonClass('danger', 'sm')} aria-label={`Xóa khu vực ${title}`} onClick={() => onDeleteArea(area, title)}><Trash2 size={14} aria-hidden="true" />Xóa</button>
           : <span className="text-xs text-[#64748b]">{areaDeleteBlockedText(area.deleteBlockedBy)}</span>)}
@@ -532,8 +537,9 @@ function NextAction({ next, onUpload, onAssignMap, onDeployCheck, onViewRobot }:
 /**
  * The areas, one row each. Filters and figures refer to the latest version; history remains accessible.
  */
-export function MapVersionTable({ items, robots, initialMapVersionId, filter, onClearFilter, onRescan, onUpload, onRetire, onAssignMap, onDeployCheck, onViewRobot, onUnassignRobot, onRetireArea, onDeleteArea, onModel, onViewModel }: {
+export function MapVersionTable({ items, emptyAreas: emptyAreasProp, robots, initialMapVersionId, filter, onClearFilter, onRescan, onScanArea, onUpload, onRetire, onAssignMap, onDeployCheck, onViewRobot, onUnassignRobot, onRetireArea, onDeleteArea, onModel, onViewModel }: {
   items: MapVersionItem[]
+  emptyAreas?: MapAreaOption[]
   robots?: PhysicalRobotOption[]
   /** `?map=<version>` (the dashboard's "bản đồ chưa có robot" link): that version's detail opens first. */
   initialMapVersionId?: string | null
@@ -561,8 +567,8 @@ export function MapVersionTable({ items, robots, initialMapVersionId, filter, on
   }
   // ADR-0097: an area with no version at all has no row of versions; it is listed after them, without a map.
   const listedAreas = new Set(areas.map(area => area.latest.map.areaKey))
-  const emptyAreas = filter ? [] : (areaOptions.data ?? []).filter(area => area.versionCount === 0 && !listedAreas.has(area.areaKey) &&
-    (area.displayName.toLowerCase().includes(term) || area.areaKey.toLowerCase().includes(term)))
+  const emptyAreas = filter ? [] : (emptyAreasProp ?? (areaOptions.data ?? []).filter(area => area.versionCount === 0))
+    .filter(area => !listedAreas.has(area.areaKey) && (area.displayName.toLowerCase().includes(term) || area.areaKey.toLowerCase().includes(term)))
   const viewedIndex = viewedArea ? rows.findIndex(area => area === viewedArea) : -1
   // J / K in the panel: the area above or below in the filtered list, its newest version the filter counts. The page
   // follows so the accent bar stays on screen.
@@ -593,7 +599,7 @@ export function MapVersionTable({ items, robots, initialMapVersionId, filter, on
             )
           })}
           {paged.page === paged.pageCount || rows.length === 0 ? emptyAreas.map(area =>
-            <EmptyAreaRow key={area.areaKey} area={area} title={areaLabel(area.displayName, area.areaKey, duplicates)} onUpload={onUpload} onDeleteArea={onDeleteArea} />) : null}
+            <EmptyAreaRow key={area.areaKey} area={area} title={areaLabel(area.displayName, area.areaKey, duplicates)} onScanArea={onScanArea} onDeleteArea={onDeleteArea} />) : null}
         </ul>
         <Pagination page={paged.page} pageCount={paged.pageCount} total={paged.total} pageSize={paged.pageSize} onPage={paged.setPage} label="Phân trang danh sách bản đồ" />
       </>}

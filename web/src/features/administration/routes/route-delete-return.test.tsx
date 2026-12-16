@@ -97,4 +97,137 @@ describe('Technical route test page (ADR-0102)', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Chờ chạy thử/ }))
     expect(list.queryByText('Tuyến bị trả')).not.toBeInTheDocument()
   })
+
+  it('hides Chạy thử tuyến and Trả lại Staff on an older revision and opens the latest revision from its link', async () => {
+    useAuthStore.getState().setAuth('test-token', { userId: 'tech', username: 'tech', role: 'TechnicalStaff' })
+    const history = [
+      { revisionId: 'rev-1', revisionNumber: 1, isSubmitted: true, verificationStatus: 'NOT_TESTED', createdAt: '2026-11-01T02:00:00Z' },
+      { revisionId: 'rev-2', revisionNumber: 2, isSubmitted: true, verificationStatus: 'NOT_TESTED', createdAt: '2026-11-02T02:00:00Z' },
+    ]
+    const rev1 = route({ revisionId: 'rev-1', revisionNumber: 1, verificationStatus: 'NOT_TESTED', revisionHistory: history })
+    const rev2 = route({ revisionId: 'rev-2', revisionNumber: 2, verificationStatus: 'NOT_TESTED', revisionHistory: history })
+    vi.stubGlobal('fetch', vi.fn(async (input: string) => {
+      const url = new URL(input, 'https://api.example.test')
+      if (url.pathname === '/api/technical/route-verifications/queue') return ok([rev1])
+      if (url.pathname === '/api/routes') return json({ success: true, data: [rev2], pagination: { page: 1, pageSize: 100, totalItems: 1, totalPages: 1 } })
+      if (url.pathname === '/api/routes/route-1/revisions') {
+        return ok(url.searchParams.get('revisionId') === 'rev-1' ? rev1 : rev2)
+      }
+      if (url.pathname.match(/^\/api\/technical\/route-revisions\/[^/]+\/test-runs$/)) {
+        return ok({
+          routeRevisionId: url.pathname.split('/')[4],
+          canStart: true,
+          blockerCode: null,
+          blockerMessage: null,
+          unverifiedPois: [],
+          readyRobotId: 'robot-1',
+          readyRobotCode: 'amr-01',
+          readyRobotDisplayName: 'AMR 01',
+          mapAreaName: 'Thư viện',
+          mapVersionNumber: 1,
+          runs: [],
+        })
+      }
+      if (url.pathname.endsWith('/leg-evidence')) return ok({ routeRevisionId: url.pathname.split('/')[4], legs: [] })
+      return ok([])
+    }))
+
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter initialEntries={['/technical/route-tests?route=rev-1']}>
+          <TechnicalRouteTestsPage />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+
+    expect(await screen.findByText(/Đang xem phiên bản 1 \(cũ\)/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Chạy thử tuyến' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Trả lại Staff' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('link', { name: 'Mở phiên bản mới nhất' }))
+    expect(await screen.findByRole('button', { name: 'Chạy thử tuyến' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Trả lại Staff' })).toBeInTheDocument()
+  })
+
+  it('opens the latest revision by default when opening a route from the Technical list', async () => {
+    useAuthStore.getState().setAuth('test-token', { userId: 'tech', username: 'tech', role: 'TechnicalStaff' })
+    const history = [
+      { revisionId: 'rev-1', revisionNumber: 1, isSubmitted: true, verificationStatus: 'NOT_TESTED', createdAt: '2026-11-01T02:00:00Z' },
+      { revisionId: 'rev-2', revisionNumber: 2, isSubmitted: true, verificationStatus: 'NOT_TESTED', createdAt: '2026-11-02T02:00:00Z' },
+    ]
+    const rev1 = route({ revisionId: 'rev-1', revisionNumber: 1, verificationStatus: 'NOT_TESTED', revisionHistory: history })
+    const rev2 = route({ revisionId: 'rev-2', revisionNumber: 2, verificationStatus: 'NOT_TESTED', revisionHistory: history })
+    vi.stubGlobal('fetch', vi.fn(async (input: string) => {
+      const url = new URL(input, 'https://api.example.test')
+      if (url.pathname === '/api/technical/route-verifications/queue') return ok([rev1])
+      if (url.pathname === '/api/routes') return json({ success: true, data: [rev2], pagination: { page: 1, pageSize: 100, totalItems: 1, totalPages: 1 } })
+      if (url.pathname === '/api/routes/route-1/revisions') {
+        return ok(url.searchParams.get('revisionId') === 'rev-1' ? rev1 : rev2)
+      }
+      if (url.pathname.match(/^\/api\/technical\/route-revisions\/[^/]+\/test-runs$/)) {
+        return ok({
+          routeRevisionId: url.pathname.split('/')[4],
+          canStart: true,
+          blockerCode: null,
+          blockerMessage: null,
+          unverifiedPois: [],
+          readyRobotId: 'robot-1',
+          readyRobotCode: 'amr-01',
+          readyRobotDisplayName: 'AMR 01',
+          mapAreaName: 'Thư viện',
+          mapVersionNumber: 1,
+          runs: [],
+        })
+      }
+      if (url.pathname.endsWith('/leg-evidence')) return ok({ routeRevisionId: url.pathname.split('/')[4], legs: [] })
+      return ok([])
+    }))
+
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter initialEntries={['/technical/route-tests']}>
+          <TechnicalRouteTestsPage />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+
+    fireEvent.click(await screen.findByRole('button', { name: /^Chờ chạy thử:/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Chạy thử Tuyến Thư viện' }))
+    const view = await screen.findByRole('region', { name: 'Kết quả Tuyến Thư viện' })
+    expect(within(view).getByText('Phiên bản 2')).toBeInTheDocument()
+    expect(within(view).queryByText(/Đang xem phiên bản 1 \(cũ\)/)).not.toBeInTheDocument()
+  })
+
+  it('shows the old-revision notice with a working link to the latest revision on the Staff route detail page', async () => {
+    const history = [
+      { revisionId: 'rev-1', revisionNumber: 1, isSubmitted: true, verificationStatus: 'PASS', createdAt: '2026-11-01T02:00:00Z' },
+      { revisionId: 'rev-2', revisionNumber: 2, isSubmitted: true, verificationStatus: 'PASS', createdAt: '2026-11-02T02:00:00Z' },
+    ]
+    const rev1 = route({ revisionId: 'rev-1', revisionNumber: 1, revisionHistory: history })
+    const rev2 = route({ revisionId: 'rev-2', revisionNumber: 2, revisionHistory: history })
+    vi.stubGlobal('fetch', vi.fn(async (input: string) => {
+      const url = new URL(input, 'https://api.example.test')
+      if (url.pathname === '/api/routes/route-1/revisions') {
+        return ok(url.searchParams.get('revisionId') === 'rev-1' ? rev1 : rev2)
+      }
+      return ok([])
+    }))
+
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={['/staff/manage/routes/route-1?revisionId=rev-1']}>
+          <Routes>
+            <Route path="/staff/manage/routes/:routeId" element={<StaffManageRouteDetailsPage />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+
+    expect(await screen.findByText(/Đang xem phiên bản 1 \(cũ\)/)).toBeInTheDocument()
+    const link = screen.getByRole('link', { name: 'Mở phiên bản mới nhất' })
+    expect(link).toHaveAttribute('href', '/staff/manage/routes/route-1')
+    fireEvent.click(link)
+    expect(await screen.findByText(/Phiên bản 2 .* \(đang xem\)/)).toBeInTheDocument()
+    expect(screen.queryByText(/Đang xem phiên bản 1 \(cũ\)/)).not.toBeInTheDocument()
+  })
 })

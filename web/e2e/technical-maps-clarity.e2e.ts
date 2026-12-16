@@ -17,7 +17,7 @@ test('maps: latest-area counts, separate robot readiness, empty areas and respon
     { method: 'GET', path: '/api/maps/versions', reply: { json: ok([mapVersion, newest]) } },
     { method: 'GET', path: '/api/technical/map-areas', reply: { json: ok([
       { areaKey: 'campus-hcm', displayName: 'Campus Hồ Chí Minh', activeVersionCount: 2 },
-      { areaKey: 'new-area', displayName: 'Khu vực mới', activeVersionCount: 0 },
+      { areaKey: 'new-area', displayName: 'Khu vực mới', activeVersionCount: 0, versionCount: 0, canDelete: true, deleteBlockedBy: [] },
     ]) } },
     ...technicalHandlers(),
   ])
@@ -40,9 +40,15 @@ test('maps: latest-area counts, separate robot readiness, empty areas and respon
   await expect(page.getByRole('button', { name: 'Xem chi tiết Campus Hồ Chí Minh · v2' })).toBeVisible()
   await page.getByRole('button', { name: 'Chưa có bản đồ: 1' }).click()
   const empty = page.getByRole('region', { name: 'Khu vực chưa có bản đồ' })
+  await expect(empty).toContainText('Chưa có bản đồ. Quét bằng robot để tạo phiên bản 1.')
   await expect(empty.getByText('Khu vực mới')).toBeVisible()
-  await empty.getByRole('button', { name: 'Nhập bản đồ', exact: true }).click()
-  await expect(page.getByRole('dialog')).toBeVisible()
+  await expect(empty.getByRole('button', { name: 'Quét bằng robot', exact: true })).toBeVisible()
+  await expect(empty.getByRole('button', { name: 'Xóa khu vực Khu vực mới' })).toBeVisible()
+  await expect(empty.getByRole('button', { name: /Nhập bản đồ|Tải phiên bản mới|Quét lại/ })).toHaveCount(0)
+  await empty.getByRole('button', { name: 'Quét bằng robot', exact: true }).click()
+  const scanDialog = page.getByRole('dialog', { name: 'Quét bằng robot' })
+  await expect(scanDialog).toBeVisible()
+  await expect(scanDialog.getByLabel('Khu vực')).toHaveValue('Khu vực mới')
   await page.getByRole('button', { name: 'Quay lại', exact: true }).click()
   await page.getByRole('button', { name: 'Có bản đồ: 1', exact: true }).click()
   await page.setViewportSize({ width: 375, height: 900 })

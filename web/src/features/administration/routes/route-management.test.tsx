@@ -430,7 +430,7 @@ describe('Staff versioned Route workflow', () => {
       currentRoute = { ...route, stops: [oldStop('poi-rev-pass-old', 'p-pass', 'Old entrance', 9.8), route.stops[1]],
         revisionHistory: [...route.revisionHistory, { ...route.revisionHistory[0], revisionId: 'route-rev-2', revisionNumber: 2 }] } as typeof route
       renderAt('/staff/manage/routes/route-1?revisionId=route-rev-1')
-      expect(await screen.findByText(/chỉ xem được/)).toBeInTheDocument()
+      expect(await screen.findByText(/Đang xem phiên bản 1 \(cũ\)/)).toBeInTheDocument()
       expect(screen.queryByText(/Có POI trong tuyến vừa được cập nhật/)).not.toBeInTheDocument()
     })
 
@@ -1210,7 +1210,8 @@ describe('Staff versioned Route workflow', () => {
     currentRoute = historical
     renderAt('/staff/manage/routes/route-1?revisionId=route-rev-1')
     expect(await screen.findByRole('heading', { name: 'Library tour' })).toBeInTheDocument()
-    expect(screen.getByText(/^Đây là phiên bản 1 \(\d\d\/\d\d \d\d:\d\d\), chỉ xem được\.$/)).toBeInTheDocument()
+    expect(screen.getByText(/Đang xem phiên bản 1 \(cũ\)/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Mở phiên bản mới nhất' })).toHaveAttribute('href', '/staff/manage/routes/route-1')
     expect(screen.queryByRole('button', { name: 'Gửi chạy thử' })).not.toBeInTheDocument()
   })
 })

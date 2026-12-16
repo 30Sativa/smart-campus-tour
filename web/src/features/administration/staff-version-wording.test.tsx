@@ -111,6 +111,7 @@ describe('Route screens: no version on the catalog card, Phiên bản {n} (date)
   it('an older saved copy is named by its number and date', async () => {
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => new Response(JSON.stringify({ success: true, data: String(input).includes('/api/maps/versions') ? [] : { ...route, revisionId: 'rev-1', revisionNumber: 6, verificationStatus: 'FAIL', effectiveTestRunId: null } }), { status: 200 })))
     show('/staff/manage/routes/route-1?revisionId=rev-1')
-    expect(await screen.findByText('Đây là phiên bản 6 (01/11 09:05), chỉ xem được.')).toBeInTheDocument()
+    expect(await screen.findByText(/Đang xem phiên bản 6 \(cũ\)/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Mở phiên bản mới nhất' })).toHaveAttribute('href', '/staff/manage/routes/route-1')
   })
 })

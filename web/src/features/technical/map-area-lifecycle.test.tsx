@@ -118,11 +118,19 @@ describe('Map area retire and delete', () => {
     expect(await within(within(tang6).getByRole('region', { name: 'Thao tác với khu vực' })).findByText(sentence)).toBeInTheDocument()
   })
 
-  it('lists an area with no version as "Chưa có bản đồ" and deletes it from its row', async () => {
+  it('lists an area with no version once in the unified list as "Chưa có bản đồ", offers only Quét bằng robot and Xóa, and deletes it from its row', async () => {
     areas = [...areas, { areaKey: 'chua-co', displayName: 'Khu chưa có bản đồ', activeVersionCount: 0, versionCount: 0, canDelete: true, deleteBlockedBy: [] }]
     renderPage()
-    const row = await screen.findByRole('listitem', { name: 'Khu chưa có bản đồ chua-co' })
+    const rows = await screen.findAllByRole('listitem', { name: 'Khu chưa có bản đồ chua-co' })
+    expect(rows).toHaveLength(1)
+    const row = rows[0]
+    expect(screen.queryByRole('region', { name: 'Khu vực chưa có bản đồ' })).not.toBeInTheDocument()
     expect(within(row).getByText('Chưa có bản đồ')).toBeInTheDocument()
+    expect(within(row).getByText('Chưa có bản đồ. Quét bằng robot để tạo phiên bản 1.')).toBeInTheDocument()
+    expect(within(row).getAllByRole('button')).toHaveLength(2)
+    expect(within(row).getByRole('button', { name: 'Quét bằng robot' })).toBeInTheDocument()
+    expect(within(row).getByRole('button', { name: 'Xóa khu vực Khu chưa có bản đồ' })).toBeInTheDocument()
+    expect(within(row).queryByRole('button', { name: /Nhập bản đồ|Tải phiên bản mới|Quét lại/ })).not.toBeInTheDocument()
     fireEvent.click(within(row).getByRole('button', { name: 'Xóa khu vực Khu chưa có bản đồ' }))
     const dialog = await screen.findByRole('dialog', { name: 'Xóa khu vực Khu chưa có bản đồ?' })
     fireEvent.change(within(dialog).getByLabelText(/Gõ mã khu vực/), { target: { value: 'chua-co' } })
