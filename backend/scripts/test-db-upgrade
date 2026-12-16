@@ -937,7 +937,7 @@ check_only > "$scratch/v125-check.log" 2>&1 || { cat "$scratch/v125-check.log" >
     HAS_PERMS_BY_NAME(N'dbo.TourOperatorPresence',N'OBJECT',N'INSERT'),
     HAS_PERMS_BY_NAME(N'dbo.TourOperatorPresence',N'OBJECT',N'UPDATE',N'LastSeenAt',N'COLUMN'),
     COALESCE(HAS_PERMS_BY_NAME(N'dbo.TourOperatorPresence',N'OBJECT',N'UPDATE'),0),
-    COALESCE(HAS_PERMS_BY_NAME(N'dbo.TourOperatorPresence',N'OBJECT',N'DELETE'),0)); REVERT;") == 11110 ]] || fail 'Runtime Operator presence grants are not column-limited.'
+    COALESCE(HAS_PERMS_BY_NAME(N'dbo.TourOperatorPresence',N'OBJECT',N'DELETE'),0)); REVERT;") == 11100 ]] || fail 'Runtime Operator presence grants are not column-limited.'
 query "REVOKE UPDATE (LastSeenAt) ON OBJECT::dbo.TourOperatorPresence FROM campus_tour_app;" >/dev/null
 if check_only > "$scratch/v126-grants.log" 2>&1; then fail 'Read-only gate accepted missing presence UPDATE.'; fi
 upgrade > "$scratch/v126-regrant.log" 2>&1 || { cat "$scratch/v126-regrant.log" >&2; fail 'Presence regrant failed.'; }
@@ -1329,7 +1329,7 @@ UPDATE dbo.Robots SET BridgeCommit=NULL, BridgeBuild=NULL, BridgeSeenAt=NULL WHE
     COALESCE(HAS_PERMS_BY_NAME(N'dbo.Robots',N'OBJECT',N'UPDATE',N'BridgeSeenAt',N'COLUMN'),0),
     COALESCE(HAS_PERMS_BY_NAME(N'dbo.Robots',N'OBJECT',N'UPDATE',N'LastInitialPoseAt',N'COLUMN'),0),
     COALESCE(HAS_PERMS_BY_NAME(N'dbo.Robots',N'OBJECT',N'UPDATE'),0),
-    COALESCE(HAS_PERMS_BY_NAME(N'dbo.Robots',N'OBJECT',N'DELETE'),0)); REVERT;") == 11100 ]] ||
+    COALESCE(HAS_PERMS_BY_NAME(N'dbo.Robots',N'OBJECT',N'DELETE'),0)); REVERT;") == 111100 ]] ||
   fail 'Runtime v1.33 Robots bridge version grants are not least-privilege.'
 query "REVOKE UPDATE (BridgeCommit) ON OBJECT::dbo.Robots FROM campus_tour_app;" >/dev/null
 if check_only > "$scratch/v133-grants.log" 2>&1; then fail 'Read-only gate accepted missing Robots UPDATE (BridgeCommit).'; fi
