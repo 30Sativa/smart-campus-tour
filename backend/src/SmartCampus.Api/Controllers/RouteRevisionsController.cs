@@ -64,6 +64,26 @@ public sealed class RouteRevisionsController(ISender sender) : ControllerBase
         Ok(new BaseResponse<RouteAvailabilityResult> { Success = true, Message = "Route activated for new Tours.",
             Data = await sender.Send(new SetVersionedRouteAvailabilityCommand(User.GetRequiredUserId(), routeId, true, request), ct) });
 
+    /// <summary>
+    /// ADR-0102: deletes a route for good while no Tour (any state) uses it or one of its revisions; 409 ROUTE_HAS_TOURS
+    /// otherwise, naming up to three Tours in <c>errors.blockers</c>. Staff own routes; Technical Staff may delete too.
+    /// </summary>
+    [HttpDelete("technical/routes/{routeId:guid}")]
+    [Authorize(Roles = ApplicationRoles.Staff + "," + ApplicationRoles.TechnicalStaff)]
+    public async Task<IActionResult> Delete(Guid routeId, CancellationToken ct) =>
+        Ok(new BaseResponse<DeleteVersionedRouteResult> { Success = true, Message = "Route deleted.",
+            Data = await sender.Send(new DeleteVersionedRouteCommand(User.GetRequiredUserId(), routeId), ct) });
+
+    /// <summary>
+    /// ADR-0102: Technical Staff return the current submitted revision, still waiting for its test run, to Staff with a
+    /// reason of at least 10 characters. 409 ROUTE_ALREADY_PASSED, ROUTE_TEST_RUN_OPEN, ROUTE_RETURNED or ROUTE_NOT_SUBMITTED.
+    /// </summary>
+    [HttpPost("technical/route-revisions/{revisionId:guid}/return")]
+    [Authorize(Roles = ApplicationRoles.TechnicalStaff)]
+    public async Task<IActionResult> Return(Guid revisionId, [FromBody] ReturnRouteRevisionRequest request, CancellationToken ct) =>
+        Ok(new BaseResponse<RouteRevisionView> { Success = true, Message = "Route revision returned to Staff.",
+            Data = await sender.Send(new ReturnRouteRevisionCommand(User.GetRequiredUserId(), revisionId, request), ct) });
+
     [HttpGet("routes/{routeId:guid}/revisions")]
     [Authorize(Roles = ApplicationRoles.Staff + "," + ApplicationRoles.TechnicalStaff)]
     public async Task<IActionResult> History(Guid routeId, [FromQuery] Guid? revisionId, [FromQuery] bool includeHistory = true, CancellationToken ct = default) =>

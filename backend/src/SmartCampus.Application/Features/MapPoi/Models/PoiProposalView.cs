@@ -12,4 +12,8 @@ public sealed record PoiProposalView(Guid Id, int CurrentRevision, string RowVer
     bool CanDiscard = false, DateTimeOffset? DiscardedAt = null, PoiNarrationSummary? Narration = null,
     bool CanRetire = false, DateTimeOffset? RetiredAt = null, bool CanReactivate = false,
     // ADR-0062: who retired the POI, while it is retired.
-    ActorStamp? RetiredBy = null);
+    ActorStamp? RetiredBy = null,
+    // ADR-0102: deleted for good only while no route (retired ones included) stops at it; otherwise the routes, and it can
+    // only be retired.
+    bool CanDelete = false,
+    IReadOnlyList<string>? DeleteBlockedBy = null);

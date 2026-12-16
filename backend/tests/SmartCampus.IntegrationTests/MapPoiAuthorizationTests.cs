@@ -24,6 +24,7 @@ public sealed class MapPoiAuthorizationTests
     [InlineData(typeof(PoiProposalsController), nameof(PoiProposalsController.CreateProposal), ApplicationRoles.Staff)]
     [InlineData(typeof(PoiProposalsController), nameof(PoiProposalsController.ReviseProposal), ApplicationRoles.Staff)]
     [InlineData(typeof(PoiProposalsController), nameof(PoiProposalsController.SubmitProposal), ApplicationRoles.Staff)]
+    [InlineData(typeof(PoiProposalsController), nameof(PoiProposalsController.DeleteProposal), ApplicationRoles.Staff)]
     public void MutationsHaveServerEnforcedSingleRolePolicy(Type controllerType, string methodName, string allowedRole)
     {
         var method = controllerType.GetMethod(methodName, BindingFlags.Instance | BindingFlags.Public)!;

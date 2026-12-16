@@ -67,6 +67,9 @@ internal static class TourTarget
         if (await revisions.GetSubmissionsAsync(revision.Id, ct) is not { Count: > 0 })
             throw new ConflictException("Phiên bản tuyến chưa được gửi kiểm chứng.", "ROUTE_NOT_SUBMITTED");
         var view = await RouteRevisionMapper.Load(revisions, revision.RouteId, revision.Id, false, ct);
+        // ADR-0102: a revision returned to Staff takes no Tour, whatever its runs say.
+        if (view.VerificationStatus == RouteRevisionReturns.Returned)
+            throw new ConflictException(RouteRevisionReturns.ReturnedMessage, RouteRevisionReturns.ReturnedCode);
         var run = view.VerificationStatus == "PASS" ? view.TestRuns.SingleOrDefault(item => item.Id == view.EffectiveTestRunId) : null;
         if (run is null)
             throw new ConflictException(RouteTestPassRequiredMessage(view), "ROUTE_TEST_PASS_REQUIRED");

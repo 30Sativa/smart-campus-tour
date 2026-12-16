@@ -29,4 +29,12 @@ public sealed record RouteRevisionView(Guid RouteId, Guid RevisionId, int Revisi
     ActorStamp? DeactivatedBy = null,
     // Area display name and map version number so Tour creation can name the blocked map without an extra map fetch.
     string? MapAreaName = null,
-    int? MapVersionNumber = null);
+    int? MapVersionNumber = null,
+    // ADR-0102: Technical Staff returned this revision to Staff (VerificationStatus RETURNED): why, when and who.
+    string? ReturnReason = null,
+    ActorStamp? ReturnedBy = null,
+    // ADR-0102: the route can be deleted only while no Tour (any state) uses it; otherwise up to three Tour names and how
+    // many more, and it can only be retired.
+    bool CanDelete = false,
+    IReadOnlyList<string>? DeleteBlockedBy = null,
+    int DeleteBlockedMore = 0);
