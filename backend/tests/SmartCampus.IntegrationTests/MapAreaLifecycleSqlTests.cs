@@ -23,6 +23,33 @@ public sealed class MapAreaLifecycleSqlTests
     private const string First = "amr_first";
 
     [SchemaV11Fact]
+    public async Task ConcurrentFirstVersionImports_OnlyOneRequestCanCreateV1()
+    {
+        await using var h = await Harness.Create();
+        async Task<(MapVersionView? Result, ConflictException? Error)> Import(string marker)
+        {
+            var bytes = MapPackageStamp.ExtractAndStrip(MapPackage("first-import", marker)).CleanPackageBytes;
+            try
+            {
+                return (await h.Send(new CreateMapVersionCommand(h.TechnicalId,
+                    new("first-import", "Nhập lần đầu", Guid.NewGuid(), bytes, false, true))), null);
+            }
+            catch (ConflictException error) { return (null, error); }
+        }
+
+        var attempts = await Task.WhenAll(Import("external-a"), Import("external-b"));
+
+        Assert.Single(attempts, attempt => attempt.Result is not null);
+        Assert.Equal(CreateMapVersionCommandHandler.AreaAlreadyHasVersionsCode, Assert.Single(attempts, attempt => attempt.Error is not null).Error!.Code);
+        await using var db = h.Context();
+        Assert.Equal(1, await db.MapAreas.CountAsync(area => area.AreaKey == "first-import"));
+        var created = await db.MapVersions.AsNoTracking().SingleAsync(map => map.AreaKey == "first-import");
+        Assert.Equal(1, created.VersionNumber);
+        Assert.Equal(MapVersionSources.Upload, created.Source);
+        Assert.Equal(0, await db.MapVersions.CountAsync(map => map.AreaKey == "first-import" && map.VersionNumber != 1));
+    }
+
+    [SchemaV11Fact]
     public async Task Delete_AnEmptyArea_RemovesTheArea_ItsVersions_AndItsFinishedScanSession()
     {
         await using var h = await Harness.Create();

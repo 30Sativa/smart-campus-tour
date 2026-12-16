@@ -85,6 +85,14 @@ describe('Technical POI page, map first', () => {
     ])
   })
 
+  it('selects maps through the dropdown and returns to the previous map', async () => {
+    renderPage()
+    await chooseMap('map-v1')
+    expect(await list().findByText('Kho sách')).toBeInTheDocument()
+    await chooseMap('map-v2')
+    expect(await list().findByText('Cửa hội trường')).toBeInTheDocument()
+  })
+
   it('picks a POI from its pin, switching the filter to its status, and grows the pin of a hovered row', async () => {
     renderPage()
     await chooseMap('map-v1')

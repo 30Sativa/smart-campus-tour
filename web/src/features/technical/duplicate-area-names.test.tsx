@@ -78,26 +78,24 @@ describe('shared area names on Technical screens', () => {
   })
   afterEach(() => { vi.unstubAllGlobals(); useAuthStore.getState().logout() })
 
-  it('refuses a new area whose name another area has while it is typed, then accepts a new name', async () => {
+  it('refuses a new area name/key collision before offering its import and scan paths', async () => {
     stubApi()
     renderPage(<TechnicalMapsPage />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Quét bằng robot' }))
-    const panel = within(screen.getByRole('dialog', { name: 'Quét bằng robot' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Tạo khu vực mới' }))
+    const panel = within(screen.getByRole('dialog', { name: 'Tạo khu vực mới' }))
     await waitFor(() => expect(panel.queryByText('Đang tải danh sách khu vực…')).not.toBeInTheDocument())
-    // Rule C1: typing the exact name of an existing area selects it in the combobox for rescan.
-    fireEvent.change(panel.getByLabelText('Khu vực'), { target: { value: 'Betea' } })
-    expect(panel.getByText('Khu vực có sẵn (quét lại).')).toBeInTheDocument()
+    fireEvent.change(panel.getByLabelText('Tên khu vực'), { target: { value: 'Betea' } })
+    expect(panel.getByRole('alert')).toHaveTextContent('Đã có khu vực tên Betea')
     expect(panel.getByLabelText('Mã khu vực')).toHaveValue('betea')
 
     // A different display name that collides on the auto-generated key still raises the alert.
-    fireEvent.change(panel.getByLabelText('Khu vực'), { target: { value: 'Betea!' } })
+    fireEvent.change(panel.getByLabelText('Tên khu vực'), { target: { value: 'Betea!' } })
     expect(panel.getByRole('alert')).toHaveTextContent('Mã betea đã thuộc khu vực Betea.')
-    expect(panel.getByLabelText('Khu vực')).toHaveAttribute('aria-invalid', 'true')
-    expect(panel.getByRole('button', { name: 'Bắt đầu' })).toBeDisabled()
+    expect(panel.getByRole('button', { name: 'Quét bằng robot' })).toBeDisabled()
 
-    fireEvent.change(panel.getByLabelText('Khu vực'), { target: { value: 'Betea tầng 2' } })
+    fireEvent.change(panel.getByLabelText('Tên khu vực'), { target: { value: 'Betea tầng 2' } })
     expect(panel.queryByRole('alert')).not.toBeInTheDocument()
-    expect(panel.getByLabelText('Khu vực')).toHaveAttribute('aria-invalid', 'false')
+    expect(panel.getByRole('button', { name: 'Quét bằng robot' })).toBeEnabled()
   })
 
   it('names the area key in the robot map line when the area name is shared, and not otherwise', async () => {

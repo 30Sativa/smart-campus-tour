@@ -100,7 +100,7 @@ export default function AdminRobotCredentialsPage() {
         {selectedRobot && credential.data && <p className="text-sm" role="status">{selectedRobot}: {credential.data.status === 'ACTIVE' ? `Đang hoạt động · …${credential.data.hint ?? '????'}` : credential.data.status === 'REVOKED' ? 'Đã thu hồi' : 'Chưa cấp'}</p>}
         {credential.isError && <p role="alert" className="text-sm text-[#b23e31]">{errorText(credential.error)}</p>}
         {credential.data?.status === 'ACTIVE' && <div className="flex flex-wrap items-end gap-3">
-          <div className="min-w-64 flex-1"><label className={labelClass} htmlFor="admin-revoke-reason">Lý do thu hồi (bắt buộc)</label><input id="admin-revoke-reason" className={`${inputClass} mt-1`} maxLength={500} value={reason} onChange={event => setReason(event.target.value)} /></div>
+          <div className="min-w-64 flex-1"><label className={labelClass} htmlFor="admin-revoke-reason">Lý do thu hồi (bắt buộc)</label><input id="admin-revoke-reason" className={`${inputClass} mt-1`} maxLength={500} placeholder="Ví dụ: Thay MiniPC mới" value={reason} onChange={event => setReason(event.target.value)} /></div>
           <button type="button" className={buttonClass('danger')} disabled={revoke.isPending || !reason.trim()} onClick={() => setConfirmingRevoke(true)}>Thu hồi khóa</button>
         </div>}
         {revoke.isPending && <p role="status" className="text-sm">Đang thu hồi…</p>}

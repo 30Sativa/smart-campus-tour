@@ -75,6 +75,7 @@ export function EditAccountDialog({ account, onClose, onSaved }: { account: Acco
           <input
             id="edit-account-full-name"
             value={fullName}
+            placeholder="Ví dụ: Nguyễn Văn A"
             maxLength={150}
             onChange={(event) => { update.reset(); setLocalError(undefined); setFullName(event.target.value) }}
             aria-invalid={Boolean(localError)}

@@ -417,7 +417,7 @@ export function DeploymentCheckForm({ robot, map, onDone, onCancel }: { robot: P
       {failing && <div>
         <label className={labelClass} htmlFor="deploy-check-fail-reason">{deploymentFormText.failReason}</label>
         <textarea id="deploy-check-fail-reason" rows={2} className={`${inputClass} mt-1`} required autoFocus maxLength={1000} value={failReason}
-          onChange={event => { setFailReason(event.target.value); changed() }} placeholder="Robot lệch bao nhiêu, ở đâu, so với chấm trên bản đồ…" />
+          onChange={event => { setFailReason(event.target.value); changed() }} placeholder="Ví dụ: Robot dừng lệch khoảng 30 cm so với chấm" />
       </div>}
       <div>
         <label className={labelClass} htmlFor="deploy-check-note">{deploymentFormText.note}</label>

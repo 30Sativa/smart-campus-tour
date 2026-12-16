@@ -53,7 +53,7 @@ export function RobotCredentialPanel({ robotCode, step, runningTour, onClose }: 
       </>}
     </div>}
   </Modal>
-  {confirming && <ConfirmationDialog open tone="danger" withReason={confirming === 'revoke'} requireReason reasonLabel="Lý do thu hồi" reasonPlaceholder="Ghi lại vì sao cần thu hồi khóa…"
+  {confirming && <ConfirmationDialog open tone="danger" withReason={confirming === 'revoke'} requireReason reasonLabel="Lý do thu hồi" reasonPlaceholder="Ví dụ: Thay MiniPC mới"
     title={confirming === 'revoke' ? `Thu hồi khóa của ${robotCode}?` : `Cấp lại khóa của ${robotCode}?`}
     description={confirming === 'revoke'
       ? `${credentialText.revokeWarning}${runningTour ? ` ${runningTourText.revokeWarning(runningTour.name)}` : ''}`

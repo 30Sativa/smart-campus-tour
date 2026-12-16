@@ -164,7 +164,7 @@ export function TourReadyPanel({ detail }: { detail: TourDetails }) {
         </>}
         busy={markReady.isPending} error={markReady.isError ? refusalText(markReady.error) : null}
         onCancel={() => { if (!markReady.isPending) setDialog(null) }} onConfirm={() => void confirmReady()} />
-      <ConfirmationDialog open={dialog === 'reopen'} title="Mở lại Tour?" confirmLabel="Mở lại" requireReason reasonLabel="Lý do mở lại" busyLabel="Đang mở lại…"
+      <ConfirmationDialog open={dialog === 'reopen'} title="Mở lại Tour?" confirmLabel="Mở lại" requireReason reasonLabel="Lý do mở lại" reasonPlaceholder="Ví dụ: Cần đổi tuyến tham quan" busyLabel="Đang mở lại…"
         description="Tour quay lại trạng thái nhận đăng ký để sửa đăng ký hoặc cấu hình. Giữ chỗ robot, đăng ký và lời mời không đổi. Lý do được ghi vào nhật ký Tour."
         busy={reopen.isPending} error={reopen.isError ? refusalText(reopen.error) : null}
         onCancel={() => { if (!reopen.isPending) setDialog(null) }} onConfirm={reason => void confirmReopen(reason)} />

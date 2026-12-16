@@ -150,8 +150,9 @@ test('technical: assigning a robot from the POI check opens the robot setup with
   await expect(page).toHaveURL(new RegExp(`/technical/robots\\?robot=robot-1&map=${MAP_ID}&returnTo=%2Ftechnical%2Fpois%3Fpoi%3D[^&]+$`))
   await expect(page.getByRole('note', { name: 'Quay lại' })).toContainText('Quay lại POI')
   const assignment = page.getByRole('dialog', { name: 'Bản đồ của AMR-01' })
-  // The version list is radio cards now; the POI's map version is the chosen one.
-  await expect(assignment.getByRole('radio', { name: /^Phiên bản 2/ })).toHaveAttribute('aria-checked', 'true')
+  // The version list is a select now; the POI's map version is the chosen one, and it reads as its version number.
+  await expect(assignment.getByRole('combobox', { name: 'Phiên bản bản đồ' })).toHaveValue(MAP_ID)
+  await expect(assignment.getByRole('option', { name: /^Phiên bản 2/ })).toHaveAttribute('value', MAP_ID)
   await capturePage(page, 'technical', 'assign-from-poi-check', { title: 'Robot', technical: true })
 
   // W4: once the linked dialogs close, a reload must not reopen the map step.
@@ -327,4 +328,28 @@ test('technical: the robot list keeps each name on one line and the readiness ch
   await expect(row).toBeVisible()
   await expect(row.getByText('Chưa thiết lập', { exact: true })).toBeVisible()
   await capturePage(page, 'technical', 'robots-list', { title: 'Robot', technical: true })
+})
+
+
+test('technical: map status tiles filter areas and POI map versions use a compact dropdown', async ({ page }) => {
+  await mockApi(page, 'TechnicalStaff', technicalHandlers())
+  await page.setViewportSize({ width: 1366, height: 850 })
+  await page.goto('/technical/maps')
+  const status = page.getByRole('group', { name: 'Tình trạng bản đồ' })
+  await expect(status).toBeVisible()
+  await expect(status.getByRole('button')).toHaveCount(4)
+  const ready = status.getByRole('button', { name: /^Có robot sẵn sàng:/ })
+  await ready.click()
+  await expect(ready).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('list', { name: 'Các khu vực', exact: true })).toContainText('Campus Hồ Chí Minh')
+  await page.screenshot({ path: 'e2e-results/technical-map-status-tiles.png' })
+  await page.goto('/technical/pois')
+  const maps = page.getByRole('combobox', { name: 'Bản đồ có POI' })
+  await expect(maps).toBeVisible()
+  await expect(maps.getByRole('option').first()).toContainText('v2')
+  await page.screenshot({ path: 'e2e-results/technical-poi-map-dropdown.png' })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(maps).toBeInViewport()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  await page.screenshot({ path: 'e2e-results/technical-poi-map-dropdown-phone.png' })
 })

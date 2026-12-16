@@ -548,13 +548,14 @@ export const technicalApi = {
     return apiClient<Envelope<MapVersion>>(`/api/technical/map-versions/${mapVersionId}/edited-package`, { method: 'POST', formData }).then(response => response.data!)
   },
   getMapPackage: (id: string) => apiClient<Blob>(`/api/maps/versions/${id}/package`, { responseType: 'blob' }),
-  uploadMap: (input: { areaKey: string; areaName: string; requestId: string; package: File; confirmDimensionMismatch?: boolean }) => {
+  uploadMap: (input: { areaKey: string; areaName: string; requestId: string; package: File; confirmDimensionMismatch?: boolean; createFirstVersion?: boolean }) => {
     const formData = new FormData()
     formData.set('areaKey', input.areaKey)
     formData.set('areaName', input.areaName)
     formData.set('requestId', input.requestId)
     formData.set('package', input.package)
     if (input.confirmDimensionMismatch) formData.set('confirmDimensionMismatch', 'true')
+    if (input.createFirstVersion) formData.set('createFirstVersion', 'true')
     return apiClient<Envelope<MapVersion>>('/api/technical/map-versions', { method: 'POST', formData })
       .then(response => response.data!)
   },
