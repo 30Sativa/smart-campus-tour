@@ -12,7 +12,7 @@ import { useMapRaster } from '../administration/pois/map/use-map-raster'
 import { DetailFact, TechPanelHead, ToneBadge, techPanelClass } from './TechnicalUi'
 import type { MapAreaOption, MapRunningRobot, MapVersionItem, PhysicalRobotOption } from './api/technical'
 import { useDuplicateAreaNames, useMapAreas, useMapLabel } from './technical-hooks'
-import { mapCheckStatus, mapSourceKind, mapSourceLabel, mapText, mappingText, versionOrigin } from './technical-format'
+import { areaDeleteBlockedText, mapCheckStatus, mapSourceKind, mapSourceLabel, mapText, mappingText, versionOrigin } from './technical-format'
 import { MapPackageDownloadButton } from './MapPackageDownloadButton'
 import { useMapPackageDownload } from './use-map-package-download'
 import { MapAreaMenu } from './MapAreaMenu'
@@ -354,7 +354,7 @@ function AreaActions({ info, title, assignedRobotLabel, onClose, onRetireArea, o
           {onRetireArea && <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => { onClose(); onRetireArea(info.option, title) }}>Ngừng sử dụng khu vực</button>}
           {onDeleteArea && info.loaded && (info.option.canDelete
             ? <button type="button" className={buttonClass('danger', 'sm')} onClick={() => { onClose(); onDeleteArea(info.option, title) }}>Xóa khu vực</button>
-            : <span className="text-xs text-[#64748b]">Khu vực đã có dữ liệu, chỉ ngừng sử dụng được</span>)}
+            : <span className="text-xs text-[#64748b]">{areaDeleteBlockedText(info.option.deleteBlockedBy)}</span>)}
         </div>}
     </section>
   )
@@ -476,9 +476,39 @@ function MapAreaRow({ area, areaInfo, shown, title, label, filtered, active, rob
             'separator',
             ...(onUnassignRobot && assignedPhysical ? [{ label: 'Gỡ robot khỏi bản đồ', hint: assignedPhysical.robotCode, icon: Unlink, onSelect: () => onUnassignRobot(assignedPhysical) }] : []),
             ...(onRetireArea ? [{ label: 'Ngừng cả khu vực', hint: assigned ? assigned.robot.robotCode : 'mọi phiên bản', disabled: Boolean(retireAreaBlocked), title: retireAreaBlocked ?? undefined, icon: Ban, onSelect: () => onRetireArea(areaInfo.option, title) }] : []),
-            ...(onDeleteArea && areaInfo.option.canDelete ? [{ label: 'Xóa khu vực', icon: Trash2, onSelect: () => onDeleteArea(areaInfo.option, title) }] : []),
+            // ADR-0097: offered only while nothing refers to the area; otherwise it says exactly what does.
+            ...(onDeleteArea && areaInfo.loaded ? [areaInfo.option.canDelete
+              ? { label: 'Xóa khu vực', icon: Trash2, onSelect: () => onDeleteArea(areaInfo.option, title) }
+              : { label: 'Xóa khu vực', icon: Trash2, disabled: true, note: areaDeleteBlockedText(areaInfo.option.deleteBlockedBy), onSelect: () => undefined }] : []),
             { label: mapText.openRobotsPage, icon: Bot, onSelect: () => navigate(robotPageUrl) },
           ]} />
+      </div>
+    </li>
+  )
+}
+
+/**
+ * ADR-0097: an area with no version yet (a scan that never saved, say). It says so, and offers the upload and, while
+ * nothing refers to it, the delete right on the row; otherwise the one line naming what keeps it.
+ */
+function EmptyAreaRow({ area, title, onUpload, onDeleteArea }: { area: MapAreaOption; title: string } & Pick<Actions, 'onUpload' | 'onDeleteArea'>) {
+  return (
+    <li aria-label={`${area.displayName} ${area.areaKey}`}
+      className="grid grid-cols-1 items-start gap-x-4 gap-y-2 px-[18px] py-3.5 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_170px_32px]">
+      <div className="min-w-0">
+        <p className="truncate text-sm font-bold text-[#0f172a]">{title}</p>
+        <p className="mt-0.5 text-xs text-[#5b6b7f]">Chưa có phiên bản nào</p>
+      </div>
+      <div className="flex min-w-0 flex-col items-start gap-1">
+        <span className="text-xs text-[#5b6b7f] xl:hidden">Bản đồ</span>
+        <ToneBadge tone="muted">Chưa có bản đồ</ToneBadge>
+      </div>
+      <div className="min-w-0 text-[13px] text-[#334155]">Chưa gán robot</div>
+      <div className="flex flex-wrap items-center gap-2 xl:col-span-2">
+        <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => onUpload(area)}>{mappingText.uploadVersionTitle}</button>
+        {onDeleteArea && (area.canDelete
+          ? <button type="button" className={buttonClass('danger', 'sm')} aria-label={`Xóa khu vực ${title}`} onClick={() => onDeleteArea(area, title)}><Trash2 size={14} aria-hidden="true" />Xóa</button>
+          : <span className="text-xs text-[#64748b]">{areaDeleteBlockedText(area.deleteBlockedBy)}</span>)}
       </div>
     </li>
   )
@@ -529,6 +559,10 @@ export function MapVersionTable({ items, robots, initialMapVersionId, filter, on
     const option = areaOptions.data?.find(area => area.areaKey === map.areaKey)
     return { option: option ?? { areaKey: map.areaKey, displayName: map.areaName }, loaded: Boolean(option) }
   }
+  // ADR-0097: an area with no version at all has no row of versions; it is listed after them, without a map.
+  const listedAreas = new Set(areas.map(area => area.latest.map.areaKey))
+  const emptyAreas = filter ? [] : (areaOptions.data ?? []).filter(area => area.versionCount === 0 && !listedAreas.has(area.areaKey) &&
+    (area.displayName.toLowerCase().includes(term) || area.areaKey.toLowerCase().includes(term)))
   const viewedIndex = viewedArea ? rows.findIndex(area => area === viewedArea) : -1
   // J / K in the panel: the area above or below in the filtered list, its newest version the filter counts. The page
   // follows so the accent bar stays on screen.
@@ -541,9 +575,9 @@ export function MapVersionTable({ items, robots, initialMapVersionId, filter, on
 
   return (
     <section className={techPanelClass} aria-label="Danh sách bản đồ theo khu vực">
-      <TechPanelHead title="Danh sách khu vực" description={`${rows.length} khu vực · mỗi dòng là phiên bản mới nhất`}
+      <TechPanelHead title="Danh sách khu vực" description={`${rows.length + emptyAreas.length} khu vực · mỗi dòng là phiên bản mới nhất`}
         action={<SearchField value={search} onChange={setSearch} label="Tìm khu vực" placeholder="Tìm theo khu vực" className="w-full sm:w-56" />} />
-      {rows.length === 0 ? <EmptyState variant="noMatch" title="Không có khu vực nào phù hợp" onClear={() => { setSearch(''); onClearFilter?.() }} /> : <>
+      {rows.length + emptyAreas.length === 0 ? <EmptyState variant="noMatch" title="Không có khu vực nào phù hợp" onClear={() => { setSearch(''); onClearFilter?.() }} /> : <>
         <div aria-hidden="true" className="hidden grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_170px_32px] gap-x-4 border-b border-[#f1f5f9] bg-[#fafcfe] px-[18px] py-2 text-[11.5px] font-semibold tracking-wide text-[#5b6b7f] uppercase xl:grid">
           <span>Khu vực / phiên bản</span><span>Bản đồ</span><span>Robot</span><span>Việc tiếp theo</span><span />
         </div>
@@ -558,6 +592,8 @@ export function MapVersionTable({ items, robots, initialMapVersionId, filter, on
                 onRescan={onRescan} onUpload={onUpload} onRetire={onRetire} onAssignMap={onAssignMap} onDeployCheck={onDeployCheck} onViewRobot={onViewRobot} onUnassignRobot={onUnassignRobot} onRetireArea={onRetireArea} onDeleteArea={onDeleteArea} />
             )
           })}
+          {paged.page === paged.pageCount || rows.length === 0 ? emptyAreas.map(area =>
+            <EmptyAreaRow key={area.areaKey} area={area} title={areaLabel(area.displayName, area.areaKey, duplicates)} onUpload={onUpload} onDeleteArea={onDeleteArea} />) : null}
         </ul>
         <Pagination page={paged.page} pageCount={paged.pageCount} total={paged.total} pageSize={paged.pageSize} onPage={paged.setPage} label="Phân trang danh sách bản đồ" />
       </>}

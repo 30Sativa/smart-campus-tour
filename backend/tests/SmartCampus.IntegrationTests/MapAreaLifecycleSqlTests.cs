@@ -82,6 +82,38 @@ public sealed class MapAreaLifecycleSqlTests
     }
 
     [SchemaV11Fact]
+    public async Task Delete_AnAreaWithNoVersion_IsListedWithoutAMap_AndDeleted()
+    {
+        await using var h = await Harness.Create();
+        await h.InsertEmptyArea("chua-co", "Khu chưa có bản đồ");
+
+        var listed = Assert.Single(await h.Send(new ListMapAreasQuery()), area => area.AreaKey == "chua-co");
+        Assert.Equal((0, 0, true), (listed.VersionCount, listed.ActiveVersionCount, listed.CanDelete));
+        Assert.Empty(listed.DeleteBlockedBy!);
+
+        var deleted = await h.Send(new DeleteMapAreaCommand(h.TechnicalId, "chua-co"));
+
+        Assert.Equal(("chua-co", 0), (deleted.AreaKey, deleted.DeletedVersionCount));
+        await using var db = h.Context();
+        Assert.False(await db.MapAreas.AnyAsync(area => area.AreaKey == "chua-co"));
+        Assert.True(await db.AuditLogs.AnyAsync(entry => entry.Action == "MAP_AREA_DELETED" && entry.EntityId == "chua-co"));
+    }
+
+    [SchemaV11Fact]
+    public async Task Delete_AnAreaWhoseVersionWasNeverAssignedCheckedOrUsed_IsDeleted()
+    {
+        await using var h = await Harness.Create();
+        var v1 = await h.Upload("moi", "Khu mới", "new-1");
+        Assert.True(Assert.Single(await h.Send(new ListMapAreasQuery()), area => area.AreaKey == "moi").CanDelete);
+
+        var deleted = await h.Send(new DeleteMapAreaCommand(h.TechnicalId, "moi"));
+
+        Assert.Equal(1, deleted.DeletedVersionCount);
+        await using var db = h.Context();
+        Assert.False(await db.MapVersions.AnyAsync(map => map.Id == v1.Id));
+    }
+
+    [SchemaV11Fact]
     public async Task Delete_AnAreaWithAPoi_Returns409AreaHasData_AndDeletesNothing()
     {
         await using var h = await Harness.Create();
@@ -94,6 +126,11 @@ public sealed class MapAreaLifecycleSqlTests
         Assert.Contains(error.Blockers!, blocker => blocker.Code == "POI" && blocker.Message.EndsWith(": 1", StringComparison.Ordinal));
         Assert.Contains(error.Blockers!, blocker => blocker.Code == "DEPLOYMENT_CHECK");
         Assert.Contains(error.Blockers!, blocker => blocker.Code == "MAP_ASSIGNMENT");
+        // The area list names the same things, so the row says what keeps the area.
+        var listed = Assert.Single(await h.Send(new ListMapAreasQuery()), area => area.AreaKey == "pilot");
+        Assert.False(listed.CanDelete);
+        Assert.Contains(new MapAreaDeleteBlocker("POI", 1), listed.DeleteBlockedBy!);
+        Assert.Equal(error.Blockers!.Select(blocker => blocker.Code), listed.DeleteBlockedBy!.Select(blocker => blocker.Code));
         await using var db = h.Context();
         Assert.True(await db.MapAreas.AnyAsync(area => area.AreaKey == "pilot"));
         Assert.Equal(2, await db.MapVersions.CountAsync(map => map.AreaKey == "pilot"));
@@ -278,6 +315,12 @@ public sealed class MapAreaLifecycleSqlTests
             var robot = await db.Robots.AsNoTracking().SingleAsync(item => item.RobotCode == code);
             return await Send(new ChangePhysicalRobotMapAssignmentCommand(robot.Id, technicalId, Guid.NewGuid(), Convert.ToBase64String(robot.RowVersion), mapVersionId));
         }
+
+        /// <summary>An area with no map version yet, as a scan that never saved leaves one.</summary>
+        public Task InsertEmptyArea(string areaKey, string displayName) => database.ExecuteAsync($"""
+            INSERT dbo.MapAreas(AreaKey, DisplayName, CreatedByUserId, CreatedAt)
+            VALUES (N'{areaKey}', N'{displayName}', '{technicalId:D}', SYSUTCDATETIME());
+            """);
 
         /// <summary>A finished scan exactly as the schema keeps one: the session and its two commands point at each other.</summary>
         public async Task<(Guid SessionId, Guid StartId, Guid StopId)> InsertCompletedScanSession(string areaKey, Guid resultMapVersionId)

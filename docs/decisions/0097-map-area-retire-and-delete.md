@@ -53,3 +53,11 @@
 - Robot command history of a deleted area's scans is gone; its audit row records how many commands were deleted.
 - Web: the area detail (and the row's "..." menu) offers "Ngừng sử dụng khu vực" (one confirmation) and "Xóa khu vực"
   (type the exact area key); the "Ngừng sử dụng" tab lists areas, counts areas, and offers "Khôi phục" per area.
+
+## Cập nhật 16/12/2026 (BR-50, QA B10)
+
+- `GET /api/technical/map-areas` trả thêm `versionCount` (mọi phiên bản, kể cả đã ngừng) và `deleteBlockedBy`
+  (`[{ code, count }]`, cùng loại và số đếm với `errors.blockers` của 409 `AREA_HAS_DATA`). Luật xóa không đổi.
+- Web: menu "…" của hàng khu vực có "Xóa khu vực" khi `canDelete`; không thì mục đó mờ kèm dòng "Đã có <số lần gán
+  robot/POI/tuyến/Tour/...>, chỉ ngừng sử dụng được", cùng câu trong phần thao tác ở chi tiết khu. Khu chưa có phiên bản nào
+  được liệt kê cuối danh sách với nhãn "Chưa có bản đồ", nút tải lên và nút Xóa ngay trên hàng.

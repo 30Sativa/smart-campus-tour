@@ -908,3 +908,21 @@ export function bridgeVersionLine(bridge: BridgeVersionView | null | undefined):
   if (bridge.status === 'UNVERIFIABLE') return { text, warning: null, note: 'Không so được với bản server cần.' }
   return { text, warning: null, note: null }
 }
+
+/** ADR-0097: one kind of row that keeps an area, as a person reads it. */
+const areaBlockerText = ({ code, count }: { code: string; count: number }) => {
+  switch (code) {
+    case 'MAP_ASSIGNMENT': return `${count} lần gán robot`
+    case 'DEPLOYMENT_CHECK': return `${count} lần kiểm tra triển khai`
+    case 'POI': return `${count} POI`
+    case 'ROUTE': return `${count} tuyến`
+    case 'TOUR': return `${count} Tour`
+    case 'MAPPING_SESSION': return `${count} phiên quét đang chạy`
+    case 'OTHER_AREA': return `${count} phiên bản ở khu khác dựa trên khu này`
+    default: return `${count} dữ liệu khác`
+  }
+}
+
+/** Why an area cannot be deleted, naming exactly what the server counted; the old sentence when an older server sends none. */
+export const areaDeleteBlockedText = (blockers?: { code: string; count: number }[] | null) =>
+  blockers?.length ? `Đã có ${blockers.map(areaBlockerText).join(', ')}, chỉ ngừng sử dụng được.` : 'Khu vực đã có dữ liệu, chỉ ngừng sử dụng được.'
