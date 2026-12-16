@@ -108,40 +108,40 @@ describe('Active vs retired areas on Technical POI page', () => {
   it('lists only active areas by default, shows empty-area message, and shows retired areas read-only under "Đã ngừng"', async () => {
     render(<QueryClientProvider client={makeClient()}><MemoryRouter><TechnicalPoisPage /></MemoryRouter></QueryClientProvider>)
 
-    const tabs = within(await screen.findByRole('tablist', { name: 'Bản đồ có POI' }))
-    await waitFor(() => expect(tabs.getByRole('tab', { name: /^Phòng Cô Hương · v1/ })).toBeInTheDocument())
-    expect(tabs.getByRole('tab', { name: /^Khu mới · v1/ })).toBeInTheDocument()
-    expect(tabs.queryByRole('tab', { name: /^Khu cũ · v1/ })).not.toBeInTheDocument()
+    const maps = within(await screen.findByRole('combobox', { name: 'Bản đồ có POI' }))
+    await waitFor(() => expect(maps.getByRole('option', { name: /^Phòng Cô Hương · v1/ })).toBeInTheDocument())
+    expect(maps.getByRole('option', { name: /^Khu mới · v1/ })).toBeInTheDocument()
+    expect(maps.queryByRole('option', { name: /^Khu cũ · v1/ })).not.toBeInTheDocument()
 
-    // Active area with 0 POIs still has a tab and displays the Staff hint.
-    fireEvent.click(tabs.getByRole('tab', { name: /^Khu mới · v1/ }))
+    // Active area with 0 POIs is still on the list and displays the Staff hint.
+    fireEvent.change(screen.getByRole('combobox', { name: 'Bản đồ có POI' }), { target: { value: 'map-empty' } })
     expect(await screen.findByText('Chưa có POI, Staff tạo ở trang Staff')).toBeInTheDocument()
 
     // Retired area appears under "Đã ngừng" in read-only mode (no robot check controls).
     fireEvent.click(screen.getByRole('button', { name: 'Đã ngừng (1)' }))
-    const retiredTabs = within(await screen.findByRole('tablist', { name: 'Bản đồ có POI' }))
-    expect(retiredTabs.getByRole('tab', { name: /^Khu cũ · v1/ })).toBeInTheDocument()
-    expect(retiredTabs.queryByRole('tab', { name: /^Phòng Cô Hương · v1/ })).not.toBeInTheDocument()
+    const retiredMaps = within(await screen.findByRole('combobox', { name: 'Bản đồ có POI' }))
+    expect(retiredMaps.getByRole('option', { name: /^Khu cũ · v1/ })).toBeInTheDocument()
+    expect(retiredMaps.queryByRole('option', { name: /^Phòng Cô Hương · v1/ })).not.toBeInTheDocument()
     expect(screen.getByText('Khu vực đã ngừng sử dụng — chỉ đọc, không kiểm chứng POI.')).toBeInTheDocument()
     expect(within(screen.getByRole('region', { name: 'Danh sách kiểm chứng POI' })).getByText('Cửa khu cũ')).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Kiểm chứng bằng robot' })).not.toBeInTheDocument()
   })
 
-  it('hides an area tab when retired and restores it when reopened', async () => {
+  it('drops an area from the map list when retired and restores it when reopened', async () => {
     const client = makeClient()
     render(<QueryClientProvider client={client}><MemoryRouter><TechnicalPoisPage /></MemoryRouter></QueryClientProvider>)
 
-    await screen.findByRole('tab', { name: /^Phòng Cô Hương · v1/ })
+    await screen.findByRole('option', { name: /^Phòng Cô Hương · v1/ })
 
     // Retire Phòng Cô Hương
     mapsState = mapsState.map(m => m.areaKey === 'co-huong' ? { ...m, status: 'RETIRED' } : m)
     await act(async () => { await client.invalidateQueries({ queryKey: ['technical', 'maps'] }) })
-    await waitFor(() => expect(screen.queryByRole('tab', { name: /^Phòng Cô Hương · v1/ })).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByRole('option', { name: /^Phòng Cô Hương · v1/ })).not.toBeInTheDocument())
 
     // Restore Phòng Cô Hương
     mapsState = mapsState.map(m => m.areaKey === 'co-huong' ? { ...m, status: 'ACTIVE' } : m)
     await act(async () => { await client.invalidateQueries({ queryKey: ['technical', 'maps'] }) })
-    expect(await screen.findByRole('tab', { name: /^Phòng Cô Hương · v1/ })).toBeInTheDocument()
+    expect(await screen.findByRole('option', { name: /^Phòng Cô Hương · v1/ })).toBeInTheDocument()
   })
 })
 
@@ -149,9 +149,9 @@ describe('Active vs retired areas on Technical Route Tests page', () => {
   it('hides retired areas by default (table, counts, rerun queue) and shows them read-only under "Đã ngừng"', async () => {
     render(<QueryClientProvider client={makeClient()}><MemoryRouter><TechnicalRouteTestsPage /></MemoryRouter></QueryClientProvider>)
 
-    const tabs = within(await screen.findByRole('tablist', { name: 'Khu vực có tuyến' }))
-    await waitFor(() => expect(tabs.getByRole('tab', { name: /^Phòng Cô Hương/ })).toBeInTheDocument())
-    expect(tabs.queryByRole('tab', { name: /^Khu cũ/ })).not.toBeInTheDocument()
+    const areas = within(await screen.findByRole('combobox', { name: 'Khu vực' }))
+    await waitFor(() => expect(areas.getByRole('option', { name: /^Phòng Cô Hương/ })).toBeInTheDocument())
+    expect(areas.queryByRole('option', { name: /^Khu cũ/ })).not.toBeInTheDocument()
     expect(screen.getByText('Tuyến Cô Hương đạt')).toBeInTheDocument()
     expect(screen.queryByText('Tuyến khu cũ đạt')).not.toBeInTheDocument()
     expect(screen.queryByText('Tuyến cũ cần chạy lại')).not.toBeInTheDocument()
@@ -171,20 +171,36 @@ describe('Active vs retired areas on Technical Route Tests page', () => {
     expect(screen.queryByRole('button', { name: 'Chạy thử tuyến' })).not.toBeInTheDocument()
   })
 
-  it('hides an area tab when retired and restores it when reopened', async () => {
+  // The areas used to be a tab strip that wrapped once a campus had a dozen of them; one list says the same in a line.
+  it('narrows the routes to the area picked from the list, which carries each area\'s waiting count', async () => {
+    render(<QueryClientProvider client={makeClient()}><MemoryRouter><TechnicalRouteTestsPage /></MemoryRouter></QueryClientProvider>)
+
+    const areas = await screen.findByRole('combobox', { name: 'Khu vực' })
+    await waitFor(() => expect(within(areas).getByRole('option', { name: 'Phòng Cô Hương (1 chờ chạy thử)' })).toBeInTheDocument())
+    expect(within(areas).getByRole('option', { name: 'Tất cả khu (1 chờ chạy thử)' })).toBeInTheDocument()
+    // An area with nothing waiting carries no count at all.
+    expect(within(areas).getByRole('option', { name: 'Khu mới' })).toBeInTheDocument()
+    expect(screen.getByText('Tuyến Cô Hương đạt')).toBeInTheDocument()
+
+    fireEvent.change(areas, { target: { value: 'khu-moi' } })
+    await waitFor(() => expect(screen.queryByText('Tuyến Cô Hương đạt')).not.toBeInTheDocument())
+    expect(screen.getByRole('button', { name: /Chờ chạy thử: 0/ })).toBeInTheDocument()
+  })
+
+  it('hides an area option when retired and restores it when reopened', async () => {
     const client = makeClient()
     render(<QueryClientProvider client={client}><MemoryRouter><TechnicalRouteTestsPage /></MemoryRouter></QueryClientProvider>)
 
-    await screen.findByRole('tab', { name: /^Phòng Cô Hương/ })
+    await screen.findByRole('option', { name: /^Phòng Cô Hương/ })
 
     // Retire Phòng Cô Hương
     mapsState = mapsState.map(m => m.areaKey === 'co-huong' ? { ...m, status: 'RETIRED' } : m)
     await act(async () => { await client.invalidateQueries({ queryKey: ['technical', 'maps'] }) })
-    await waitFor(() => expect(screen.queryByRole('tab', { name: /^Phòng Cô Hương/ })).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByRole('option', { name: /^Phòng Cô Hương/ })).not.toBeInTheDocument())
 
     // Restore Phòng Cô Hương
     mapsState = mapsState.map(m => m.areaKey === 'co-huong' ? { ...m, status: 'ACTIVE' } : m)
     await act(async () => { await client.invalidateQueries({ queryKey: ['technical', 'maps'] }) })
-    expect(await screen.findByRole('tab', { name: /^Phòng Cô Hương/ })).toBeInTheDocument()
+    expect(await screen.findByRole('option', { name: /^Phòng Cô Hương/ })).toBeInTheDocument()
   })
 })

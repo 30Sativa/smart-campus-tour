@@ -1,7 +1,6 @@
-import type { ReactNode } from 'react'
-import { CheckCircle2, School, XCircle } from 'lucide-react'
+import { useId, type ReactNode } from 'react'
+import { Check, CheckCircle2, LogOut, MapPin, School, XCircle } from 'lucide-react'
 import type { StudentSession, StudentTourSnapshot } from '../student-types'
-import { Confetti } from './Confetti'
 import { TwinRoomLayout, type TwinRoomStage } from './TwinRoomLayout'
 
 interface StudentEndScreenProps {
@@ -20,53 +19,59 @@ interface StudentEndScreenProps {
 }
 
 export function StudentEndScreen({ session, snapshot, onLeave, name, meta, neverStarted = false, journey, stage }: StudentEndScreenProps) {
+  const stopsTitle = useId()
   const isCancelled = snapshot.tourState === 'Cancelled' || snapshot.step === 'ended_cancelled'
   const calledOff = isCancelled && neverStarted
-
   const stops = [...snapshot.pois].sort((a, b) => a.order - b.order)
+  const hasProgress = stops.some(poi => poi.progress)
+  const visited = hasProgress ? stops.filter(poi => poi.progress === 'VISITED').length : stops.length
+  const showStops = !calledOff && stops.length > 0 && (!isCancelled || hasProgress)
+  const tourMeta = meta ?? [
+    snapshot.schoolName,
+    session?.groupCode && `Đoàn ${session.groupCode}`,
+    session?.studentClass && `Lớp ${session.studentClass}`,
+  ].filter(Boolean).join(' · ')
+  const heading = calledOff ? 'Buổi tham quan đã bị hủy' : isCancelled ? 'Buổi tham quan đã kết thúc sớm' : 'Hoàn thành chuyến tham quan!'
 
   const content = <>
-    <span className="st-end__icon" aria-hidden="true">
-      {isCancelled ? <XCircle size={30} /> : <CheckCircle2 size={30} />}
-    </span>
-    <h2 className="st-x-display">{calledOff ? 'Buổi tham quan đã bị hủy' : isCancelled ? 'Buổi tham quan đã kết thúc sớm' : 'Hoàn thành chuyến tham quan!'}</h2>
-    <p className="st-pill-status" role="status">{calledOff ? 'Buổi tham quan không diễn ra' : isCancelled ? 'Buổi tham quan đã dừng' : 'Buổi tham quan đã xong'}</p>
-    {calledOff
-      ? <p className="st-x-lead">Buổi tham quan đã bị hủy trước khi bắt đầu. Liên hệ đại diện đoàn nếu cần biết thêm.</p>
-      : <p className="st-x-lead">
-        Cảm ơn {name ?? session?.studentName ?? 'bạn'} đã đồng hành cùng Robot AMR.{' '}
-        {isCancelled
-          ? 'Buổi tham quan được nhân viên vận hành kết thúc sớm. Hình ảnh trực tiếp và trợ lý AI đã dừng hoạt động.'
-          : 'Robot đã hoàn thành chặng đường và về tới vị trí kết thúc an toàn. Hy vọng bạn đã có trải nghiệm thú vị về khuôn viên!'}
-      </p>}
-    <p className="st-x-meta"><School size={16} /><span>{meta ?? `${snapshot.schoolName}, Đoàn ${session?.groupCode ?? ''}`}</span></p>
-
-    {!isCancelled && stops.length > 0 && (
-      <>
-        <div className="st-x-stats">
-          <div><b>{stops.length}</b><span>điểm dừng đã xem</span></div>
-          {session?.studentClass && <div><b>{session.studentClass}</b><span>lớp tham gia</span></div>}
-        </div>
-        <h4 className="st-x-sec">Các điểm tham quan trong lộ trình</h4>
+    <header className="st-end__summary">
+      <div className="st-end__intro">
+        <span className="st-end__icon" aria-hidden="true">
+          {isCancelled ? <XCircle size={26} /> : <CheckCircle2 size={26} />}
+        </span>
+        <h2 className="st-end__title">{heading}</h2>
+        {calledOff
+          ? <p>Buổi tham quan đã bị hủy trước khi bắt đầu. Liên hệ đại diện đoàn nếu cần biết thêm.</p>
+          : <p>Cảm ơn {name ?? session?.studentName ?? 'bạn'} đã đồng hành cùng Robot AMR.{isCancelled && ' Nhân viên vận hành đã kết thúc buổi tham quan sớm.'}</p>}
+        {tourMeta && <p className="st-end__meta"><School size={16} aria-hidden="true" /><span>{tourMeta}</span></p>}
+        {onLeave && <button type="button" onClick={onLeave} className="st-btn st-end__leave">
+          <LogOut size={16} aria-hidden="true" />Rời phòng tham quan
+        </button>}
+      </div>
+      {showStops && <div className="st-end__count">
+        <MapPin size={21} aria-hidden="true" />
+        <div><strong>{visited}<small> / {stops.length}</small></strong><p>Điểm dừng đã ghé</p></div>
+      </div>}
+    </header>
+    {(showStops || (!calledOff && journey)) && <div className={`st-end__details${showStops && journey ? ' st-end__details--with-map' : ''}`}>
+      {showStops && <section className="st-end__stops" aria-labelledby={stopsTitle}>
+        <h3 id={stopsTitle}>Điểm dừng trong tour</h3>
         <ol className="st-x-recap">
-          {stops.map((poi, index) => (
-            <li key={poi.id} style={{ ['--i' as string]: index }}>
-              {poi.imageUrl ? <img src={poi.imageUrl} alt="" loading="lazy" /> : <span className="st-x-preview__n" aria-hidden="true">{poi.order}</span>}
-              <span className="st-x-recap__tick" aria-label="Đã tham quan">✓</span>
-              <span className="st-x-preview__cap"><b>{String(poi.order).padStart(2, '0')}</b>{poi.title}</span>
+          {stops.map(poi => {
+            const seen = !hasProgress || poi.progress === 'VISITED'
+            return <li key={poi.id}>
+              <span className="st-end__stop-number" aria-hidden="true">{String(poi.order).padStart(2, '0')}</span>
+              {poi.imageUrl && <img src={poi.imageUrl} alt="" loading="lazy" />}
+              <span className="st-end__stop-name">{poi.title}</span>
+              {seen
+                ? <span className="st-end__stop-status is-visited"><Check size={15} aria-hidden="true" /><span>Đã ghé</span></span>
+                : <span className="st-end__stop-status">{poi.progress === 'SKIPPED' ? 'Đã bỏ qua' : 'Chưa ghé'}</span>}
             </li>
-          ))}
+          })}
         </ol>
-      </>
-    )}
-
-    {!calledOff && journey}
-
-    {onLeave && (
-      <button type="button" onClick={onLeave} className="st-btn">
-        <span>Rời phòng tham quan</span>
-      </button>
-    )}
+      </section>}
+      {!calledOff && journey && <div className="st-end__map">{journey}</div>}
+    </div>}
   </>
 
   // A Tour called off before it started has no journey to open.
@@ -78,7 +83,6 @@ export function StudentEndScreen({ session, snapshot, onLeave, name, meta, never
 
   return (
     <div className={isCancelled ? 'st-ctn st-x-end is-cancelled' : 'st-ctn st-x-end'}>
-      {!isCancelled && <Confetti />}
       {content}
     </div>
   )

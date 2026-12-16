@@ -1,23 +1,24 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
-import { ChevronLeft, CircleCheck, CircleX, Clock3, LoaderCircle } from 'lucide-react'
-import { PageHeader, PanelHead, SearchField, Segmented, StatTile, panelClass } from '../../components/ui/ConsolePrimitives'
+import { ArrowRight, ChevronLeft, CircleCheck, CircleX, Clock3, LoaderCircle, MapPin, Route as RouteIcon, type LucideIcon } from 'lucide-react'
+import { PageHeader, PanelHead, SearchField, Segmented, panelClass } from '../../components/ui/ConsolePrimitives'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { buttonClass, rowClass, tdClass, thClass } from '../../components/ui/ui-classes'
 import { RERUN_NEEDED, RESULT_KEPT, appliedFail, appliedRun, failedCheckNames, legCoverageText, legText, missingLegsText, resultSource, revisionLabel, revisionTone, routeChangeText, routeChanges, runOnPath, runResultTag, runRuleNote, sharedResultLine } from '../../features/administration/routes/route-messages'
 import { campusShortStamp } from '../../features/administration/tours/tour-calendar'
 import type { RouteTestRun, VersionedRoute } from '../../features/administration/routes/versioned-api'
+import { AreaSelect, type AreaOption } from '../../features/technical/AreaSelect'
 import { classifyMapAreas } from '../../features/technical/map-area-visibility'
-import { PoiMapTabs, type PoiMapTab } from '../../features/technical/PoiMapTabs'
 import { areaLabel } from '../../features/technical/poi-labels'
 import { RouteRerunSection } from '../../features/technical/RouteRerunSection'
 import { RouteRobotTestPanel } from '../../features/technical/RouteRobotTestPanel'
 import { EvidencePhotoList } from '../../features/technical/EvidencePhotos'
-import { FilterStrip, SlidingSwitch, TechnicalPage, ToneBadge } from '../../features/technical/TechnicalUi'
+import { SlidingSwitch, TechnicalPage, ToneBadge } from '../../features/technical/TechnicalUi'
 import { errorText } from '../../features/technical/technical-format'
 import { formatDateTime, formatMinutesSeconds } from '../../components/ui/date-time'
 import { useAllMapVersions, useDuplicateAreaNames, useMapShortLabel, usePreviousRevision, useRouteLegEvidence, useRouteRevision, useRouteTestParticipants, useRouteTestQueue, useSubmittedRoutes } from '../../features/technical/technical-hooks'
 import { Notice } from '../../components/ui/Notice'
+import { usePageTitle } from '../../components/ui/use-page-title'
 
 type RouteFilter = 'pending' | 'passed' | 'failed'
 type RouteRow = { route: VersionedRoute; filter: RouteFilter }
@@ -26,6 +27,30 @@ const filterText: Record<RouteFilter, { title: string; empty: string }> = {
   pending: { title: 'Tuyến chờ chạy thử', empty: 'Chưa có tuyến chờ chạy thử' },
   passed: { title: 'Tuyến đã đạt', empty: 'Chưa có tuyến chạy thử đạt' },
   failed: { title: 'Tuyến không đạt', empty: 'Chưa có tuyến chạy thử không đạt' },
+}
+
+const routeFilters: { id: RouteFilter; label: string; icon: LucideIcon; tint: string }[] = [
+  { id: 'pending', label: 'Chờ chạy thử', icon: Clock3, tint: 'bg-amber-50 text-amber-800' },
+  { id: 'passed', label: 'Đã đạt', icon: CircleCheck, tint: 'bg-emerald-50 text-emerald-800' },
+  { id: 'failed', label: 'Không đạt', icon: CircleX, tint: 'bg-rose-50 text-rose-800' },
+]
+
+function RouteFilterTile({ label, value, hint, icon: Icon, tint, pressed, dot, onClick }: {
+  label: string; value: string | number; hint?: string; icon: LucideIcon; tint: string
+  pressed: boolean; dot?: boolean; onClick: () => void
+}) {
+  return (
+    <button type="button" aria-label={`${label}: ${value}`} aria-pressed={pressed} onClick={onClick}
+      className={`relative grid min-w-0 grid-cols-[auto_minmax(0,1fr)] content-center items-center gap-x-2 gap-y-1 rounded-xl border px-2.5 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700 sm:gap-x-3 sm:gap-y-0.5 sm:px-3.5 sm:py-2.5 ${pressed ? 'border-[#518aab] bg-[#f2f9fd] ring-1 ring-inset ring-[#518aab]' : 'border-[#dbe5ee] bg-white hover:border-[#83b0cb] hover:bg-[#f8fbfd]'}`}>
+      <span className={`grid size-6 place-items-center rounded-md sm:row-span-2 sm:size-8 sm:rounded-lg ${tint}`}><Icon size={15} aria-hidden="true" /></span>
+      <span className={`contents sm:flex sm:min-w-0 sm:flex-wrap sm:items-baseline sm:gap-x-2 ${dot ? 'sm:pr-4' : ''}`}>
+        <span className={`text-lg leading-none font-bold tabular-nums text-[#122a40] sm:text-[22px] ${dot ? 'max-sm:pr-2' : ''}`}>{value}</span>
+        <span className="col-span-2 text-xs leading-tight font-semibold text-[#233c54] sm:text-sm">{label}</span>
+      </span>
+      {dot && <span data-testid="stat-dot" aria-hidden="true" className="absolute top-2 right-2 size-1.5 rounded-full bg-[#d14343] sm:top-3 sm:right-3 sm:size-2" />}
+      {hint && <span className="hidden truncate text-xs text-[#516477] sm:col-start-2 sm:block" title={hint}>{hint}</span>}
+    </button>
+  )
 }
 
 function toRows(queue: VersionedRoute[], routes: VersionedRoute[]): RouteRow[] {
@@ -41,7 +66,7 @@ function toRows(queue: VersionedRoute[], routes: VersionedRoute[]): RouteRow[] {
 }
 
 /** A table cell that is a plain block of a card below md. */
-const cellClass = `${tdClass} max-md:block max-md:p-0`
+const cellClass = `${tdClass} @max-[790px]:block @max-[790px]:p-0`
 
 /** Search folds case and Vietnamese marks, so "thu vien" finds "Thư viện". */
 const fold = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').replace(/[đĐ]/g, 'd').toLowerCase()
@@ -139,9 +164,9 @@ export default function TechnicalRouteTestsPage() {
     () => areaScope === 'active' ? [...visibility.activeAreaKeys] : [...visibility.retiredAreaKeys],
     [areaScope, visibility],
   )
-  const areaTabs = useMemo<PoiMapTab[]>(() => {
+  const areaOptions = useMemo<AreaOption[]>(() => {
     if (!areaKeysInScope.length) return []
-    const tabs: PoiMapTab[] = areaKeysInScope.map(areaKey => {
+    const areas: AreaOption[] = areaKeysInScope.map(areaKey => {
       const meta = visibility.areaMeta(areaKey)
       const label = meta ? areaLabel(meta.areaName, areaKey, duplicates) : areaKey
       const pending = areaScope === 'active'
@@ -151,10 +176,10 @@ export default function TechnicalRouteTestsPage() {
     }).sort((a, b) => a.label.localeCompare(b.label, 'vi'))
     return [
       { id: 'all', label: 'Tất cả khu', pending: areaScope === 'active' ? scopeRows.filter(row => row.filter === 'pending' && row.route.isActive !== false).length : 0 },
-      ...tabs,
+      ...areas,
     ]
   }, [areaKeysInScope, visibility, duplicates, areaScope, scopeRows])
-  const effectiveArea = areaTabs.some(tab => tab.id === selectedArea) ? selectedArea : 'all'
+  const effectiveArea = areaOptions.some(area => area.id === selectedArea) ? selectedArea : 'all'
   const rows = useMemo(
     () => effectiveArea === 'all' ? scopeRows : scopeRows.filter(row => visibility.areaKeyOf(row.route.mapVersionId, row.route.mapKey) === effectiveArea),
     [effectiveArea, scopeRows, visibility],
@@ -173,25 +198,17 @@ export default function TechnicalRouteTestsPage() {
 
   return (
     <TechnicalPage>
-      <PageHeader eyebrow="Chuẩn bị" title="Chạy thử tuyến" description="Robot tự chạy hết các điểm của đúng phiên bản Staff đã gửi, theo thứ tự mặc định, một lần. Hệ thống đo độ lệch khi tới từng điểm. Tuyến đạt thì Staff dùng được để tạo Tour." />
-
       {viewing ? <RouteResultView key={viewing.revisionId} route={viewing} readOnly={viewingRetired} onBack={() => setViewing(null)} /> : <>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        {areaTabs.length > 0 ? <PoiMapTabs tabs={areaTabs} value={effectiveArea} onChange={setSelectedArea} label="Khu vực có tuyến" panelId="route-area-panel" /> : <span />}
-        <SlidingSwitch label="Lọc khu vực theo tình trạng sử dụng" value={areaScope} onChange={next => { setAreaScope(next); setSelectedArea('all') }}
-          options={[{ value: 'active', label: 'Đang dùng' }, { value: 'retired', label: retiredAreaCount > 0 ? `Đã ngừng (${retiredAreaCount})` : 'Đã ngừng' }]} />
-      </div>
-      {areaScope === 'retired' && (
-        <Notice role="status" tone="info" className="mb-3">Khu vực đã ngừng sử dụng — chỉ đọc, không chạy thử tuyến.</Notice>
-      )}
-      <div id="route-area-panel">
+      <PageHeader eyebrow="Chuẩn bị" title="Chạy thử tuyến" description="Chọn một tuyến để chạy thử bằng robot hoặc xem kết quả đã ghi." />
+      <div className="space-y-4">
       {!queue.isPending && !queue.error && (
-        <div className="mb-3">
-          <FilterStrip label="Lọc tuyến theo kết quả chạy thử" selected={filter} columns="sm:grid-cols-3">
-            <StatTile icon={Clock3} label="Chờ chạy thử" value={count('pending')} hint={hints.pending} tone="warn" dot={needsRun} onClick={() => setFilter('pending')} pressed={filter === 'pending'} />
-            <StatTile icon={CircleCheck} label="Đã đạt" value={recordedCount('passed')} hint={routes.isSuccess ? hints.passed : undefined} onClick={() => setFilter('passed')} pressed={filter === 'passed'} />
-            <StatTile icon={CircleX} label="Không đạt" value={recordedCount('failed')} hint={routes.isSuccess ? hints.failed : undefined} tone="danger" onClick={() => setFilter('failed')} pressed={filter === 'failed'} />
-          </FilterStrip>
+        <div>
+          <section aria-label="Lọc tuyến theo kết quả chạy thử" className="grid grid-cols-3 gap-2 sm:gap-3">
+            {routeFilters.map(({ id, ...tile }) => <RouteFilterTile key={id} {...tile}
+              value={id === 'pending' ? count(id) : recordedCount(id)}
+              hint={id === 'pending' || routes.isSuccess ? hints[id] : undefined}
+              dot={id === 'pending' && needsRun} pressed={filter === id} onClick={() => setFilter(id)} />)}
+          </section>
           {/* Đã đạt and Không đạt count the catalog, so its failure is shown under the figures whatever the filter. */}
           {routes.isError && <div role="alert" className="mt-2 flex flex-wrap items-center gap-2 rounded-2xl border border-[#f5c8c2] bg-[#fff4f2] p-3 text-[13px] text-[#b23e31]"><p>Chưa tải được số tuyến đã đạt và không đạt.</p><button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void routes.refetch()}>Tải lại</button></div>}
         </div>
@@ -199,38 +216,51 @@ export default function TechnicalRouteTestsPage() {
 
       {areaScope === 'active' && <RouteRerunSection onOpen={setViewing} />}
 
-      <section className={panelClass} aria-label="Danh sách kiểm chứng tuyến">
-        <PanelHead title={filterText[filter].title} description={queue.isSuccess ? `${visible.length} tuyến${needle ? ` khớp "${search.trim()}"` : ''}` : undefined}
-          action={<SearchField className="w-full sm:w-64" value={search} onChange={setSearch} label="Tìm tuyến hoặc bản đồ" placeholder="Tìm tuyến hoặc bản đồ" />} />
+      <section className={`${panelClass} @container`} aria-label="Danh sách kiểm chứng tuyến">
+        <PanelHead title={filterText[filter].title}
+          description={queue.isSuccess ? `${visible.length} tuyến${needle ? ` khớp "${search.trim()}"` : ''}` : undefined} />
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-[#e6eef4] px-4 py-3">
+          {areaOptions.length > 0 && <AreaSelect id="route-area" label="Khu vực" pendingLabel="chờ chạy thử" areas={areaOptions} value={effectiveArea} onChange={setSelectedArea} />}
+          <SlidingSwitch label="Lọc khu vực theo tình trạng sử dụng" value={areaScope} onChange={next => { setAreaScope(next); setSelectedArea('all') }}
+            options={[{ value: 'active', label: 'Đang dùng' }, { value: 'retired', label: retiredAreaCount > 0 ? `Đã ngừng (${retiredAreaCount})` : 'Đã ngừng' }]} />
+          <SearchField className="w-full sm:ml-auto sm:w-64" value={search} onChange={setSearch} label="Tìm tuyến hoặc bản đồ" placeholder="Tìm tuyến hoặc bản đồ" />
+          {areaScope === 'retired' && <Notice role="status" tone="info" className="w-full">Khu vực đã ngừng sử dụng — chỉ đọc, không chạy thử tuyến.</Notice>}
+        </div>
         {queue.isPending ? <p className="flex items-center justify-center gap-2 px-4 py-10 text-[13px] font-semibold text-[#64748b]" aria-busy="true"><LoaderCircle size={16} className="animate-spin text-[#2d719e] motion-reduce:animate-none" aria-hidden="true" />Đang tải…</p> : queue.error ? <div role="alert" className="space-y-2 p-4 text-[13px] text-[#b23e31]"><p>{errorText(queue.error)}</p><button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void queue.refetch()}>Tải lại danh sách chờ</button></div> : <>
           <div className="relative overflow-x-auto">
-            {/* Below md each row becomes a card: the route and its action first, then its state, need and newest run. */}
-            <table className="w-full text-left max-md:block md:min-w-[860px]">
-              <thead className="border-b border-[#e2e8f0] max-md:hidden"><tr><th className={`${thClass} w-[170px]`}>Trạng thái</th><th className={thClass}>Tuyến</th><th className={thClass}>Để tuyến đạt</th><th className={`${thClass} w-[150px]`}>Lần chạy gần nhất</th><th className={`${thClass} w-[130px]`}><span className="sr-only">Thao tác</span></th></tr></thead>
-              <tbody className="divide-y divide-[#eef1f4] max-md:block">
+            <table className="w-full text-left @max-[790px]:block">
+              <thead className="border-b border-[#e2e8f0] @max-[790px]:hidden"><tr><th className={thClass}>Tuyến</th><th className={thClass}>Trạng thái</th><th className={thClass}>Kiểm chứng</th><th className={thClass}>Lần chạy gần nhất</th><th className={thClass}><span className="sr-only">Thao tác</span></th></tr></thead>
+              <tbody className="divide-y divide-[#eef1f4] @max-[790px]:block">
                 {visible.map(({ route, filter: rowFilter }) => {
                   const shared = sharedResultLine(route)
                   const retired = route.isActive === false
                   const last = latestRunOnPath(route)
-                  return <tr key={route.revisionId} className={`${rowClass} align-top max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:gap-x-3 max-md:gap-y-1.5 max-md:px-3.5 max-md:py-3${retired ? ' opacity-60' : ''}`}>
-                  <td className={`${cellClass} max-md:order-2 max-md:col-span-2`}><ToneBadge tone={rowFilter === 'passed' ? 'ok' : rowFilter === 'failed' ? 'danger' : 'muted'}>{revisionTone(true, route.verificationStatus).label}</ToneBadge></td>
-                  <td className={`${cellClass} max-md:order-1`}>
-                    <p className="flex flex-wrap items-center gap-1.5"><span className="text-[14px] font-semibold text-[#0f172a]">{route.name}</span>{retired && <> <ToneBadge tone="muted">Đã ngừng sử dụng</ToneBadge></>}</p>
-                    <p className="mt-0.5 text-[11.5px] text-[#64748b]">Phiên bản {route.revisionNumber} · {mapLabelOf(route.mapVersionId) ?? route.mapKey} · {route.viewerChoosesNextStop ? 'Viewer bầu chọn' : 'cố định'} {route.stops.length} điểm · dừng {formatMinutesSeconds(route.dwellDurationSeconds)}</p>
-                    {shared && <p className="mt-0.5 max-w-md text-[11.5px] text-[#8a5a06]">{shared}</p>}
+                  return <tr key={route.revisionId} className={`${rowClass} align-top @max-[790px]:grid @max-[790px]:grid-cols-[minmax(0,1fr)_auto] @max-[790px]:gap-x-3 @max-[790px]:gap-y-2 @max-[790px]:px-4 @max-[790px]:py-4`}>
+                  <td className={`${cellClass} @max-[790px]:col-span-2`}>
+                    <div className="flex items-start gap-2.5">
+                      <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-xl bg-[#eaf4fa] text-[#2d719e]"><RouteIcon size={17} aria-hidden="true" /></span>
+                      <div className="min-w-0">
+                        <p className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-sm font-semibold break-words text-[#0f172a]">{route.name}</span>
+                          {retired && <ToneBadge tone="muted">Đã ngừng sử dụng</ToneBadge>}
+                        </p>
+                        <p className="mt-0.5 text-[11.5px] text-[#64748b]">Phiên bản {route.revisionNumber} · {mapLabelOf(route.mapVersionId) ?? route.mapKey} · {route.viewerChoosesNextStop ? 'Viewer bầu chọn' : 'cố định'} {route.stops.length} điểm · dừng {formatMinutesSeconds(route.dwellDurationSeconds)}</p>
+                        {shared && <p className="mt-0.5 max-w-md text-[11.5px] text-[#8a5a06]">{shared}</p>}
+                      </div>
+                    </div>
                   </td>
-                  <td className={`${cellClass} max-md:order-3 max-md:col-span-2`}><RouteNeed route={route} filter={rowFilter} hasRun={Boolean(last)} /></td>
-                  <td className={`${cellClass} text-[13px] text-[#0f172a] max-md:order-4 max-md:col-span-2 max-md:text-[12px]`}><span className="text-[#64748b] md:hidden">Lần chạy gần nhất: </span>{last ? <>{campusShortStamp(last.checkedAt)}<small className="block text-[11.5px] text-[#64748b] max-md:ml-1 max-md:inline">{last.checkedByName ?? last.participatingStaffName ?? last.robotCode}</small></> : <span className="text-[#64748b]">Chưa có</span>}</td>
-                  <td className={`${cellClass} text-right max-md:order-1 max-md:self-start`}>{rowFilter === 'pending' && areaScope === 'active'
-                    ? <button type="button" className={buttonClass(retired ? 'secondary' : 'primary', 'sm')} aria-label={`Chạy thử ${route.name}`} onClick={() => setViewing(route)}>Chạy thử</button>
-                    : <button type="button" className={buttonClass('secondary', 'sm')} aria-label={`Xem kết quả ${route.name}`} onClick={() => setViewing(route)}>Xem kết quả</button>}</td>
+                  <td className={cellClass}><ToneBadge tone={rowFilter === 'passed' ? 'ok' : rowFilter === 'failed' ? 'danger' : 'muted'}>{revisionTone(true, route.verificationStatus).label}</ToneBadge></td>
+                  <td className={`${cellClass} @max-[790px]:order-3 @max-[790px]:col-span-2`}><RouteNeed route={route} filter={rowFilter} hasRun={Boolean(last)} /></td>
+                  <td className={`${cellClass} text-[13px] text-[#0f172a] @max-[790px]:order-4 @max-[790px]:col-span-2 @max-[790px]:text-xs`}><span className="hidden text-[#64748b] @max-[790px]:inline">Lần chạy gần nhất: </span>{last ? <>{campusShortStamp(last.checkedAt)}<small className="block text-[11.5px] text-[#64748b] @max-[790px]:ml-1 @max-[790px]:inline">{last.checkedByName ?? last.participatingStaffName ?? last.robotCode}</small></> : <span className="text-[#64748b]">Chưa có</span>}</td>
+                  <td className={`${cellClass} text-right`}>{rowFilter === 'pending' && areaScope === 'active'
+                    ? <button type="button" className={buttonClass(retired ? 'secondary' : 'primary', 'sm')} aria-label={`Chạy thử ${route.name}`} onClick={() => setViewing(route)}>Chạy thử<ArrowRight size={14} aria-hidden="true" /></button>
+                    : <button type="button" className={buttonClass('secondary', 'sm')} aria-label={`Xem kết quả ${route.name}`} onClick={() => setViewing(route)}>Xem kết quả<ArrowRight size={14} aria-hidden="true" /></button>}</td>
                 </tr>
                 })}
-                {!visible.length && <tr className="max-md:block"><td colSpan={5} className="max-md:block"><EmptyState variant="empty" title={needle && inFilter.length ? `Không có tuyến khớp "${search.trim()}"` : filterText[filter].empty} /></td></tr>}
+                {!visible.length && <tr className="@max-[790px]:block"><td colSpan={5} className="@max-[790px]:block"><EmptyState variant="empty" title={needle && inFilter.length ? `Không có tuyến khớp "${search.trim()}"` : filterText[filter].empty} /></td></tr>}
               </tbody>
             </table>
           </div>
-          <p className="flex flex-wrap justify-between gap-x-4 gap-y-1 border-t border-[#eef1f4] px-3.5 py-2 text-[11.5px] text-[#64748b]"><span>Tuyến đang dùng xếp trước, tuyến đã ngừng sử dụng xếp cuối.</span><span>Kết quả do robot đo khi chạy thử; bản ghi tay trước đây chỉ để xem.</span></p>
         </>}
       </section>
 
@@ -253,6 +283,7 @@ type ResultPane = 'runs' | 'run' | 'stops'
  * Below xl the columns become tabs, so a phone shows one at a time instead of one long column.
  */
 function RouteResultView({ route, readOnly = false, onBack }: { route: VersionedRoute; readOnly?: boolean; onBack: () => void }) {
+  usePageTitle('Chạy thử tuyến')
   const detail = useRouteRevision(route.routeId, route.revisionId)
   const mapLabelOf = useMapShortLabel()
   const participants = useRouteTestParticipants()
@@ -285,14 +316,26 @@ function RouteResultView({ route, readOnly = false, onBack }: { route: Versioned
 
   return (
     <section ref={top} aria-label={`Kết quả ${route.name}`} className="scroll-mt-4">
-      <div className="min-w-0">
+      <header className="min-w-0">
         <button type="button" className={`${buttonClass('ghost', 'sm')} -ml-2`} onClick={onBack}><ChevronLeft size={15} aria-hidden="true" />Danh sách tuyến</button>
-        <h2 className="mt-1 text-[20px] font-bold text-[#0f172a]">{route.name}</h2>
-        <p className="text-[13px] text-[#64748b]">Phiên bản {route.revisionNumber} · bản đồ {mapLabelOf(route.mapVersionId) ?? route.mapKey}</p>
-        <RouteChangeSummary route={route} />
-      </div>
+        <div className="mt-1 flex items-start gap-3">
+          <span className="mt-0.5 grid size-11 shrink-0 place-items-center rounded-xl bg-[#e5f1f9] text-[#2d719e]"><RouteIcon size={22} aria-hidden="true" /></span>
+          <div className="min-w-0">
+            <h1 className="text-2xl leading-tight font-bold tracking-tight break-words text-[#0f172a] sm:text-[28px]">{viewed.name}</h1>
+            <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-[#516477]">
+              <span>Phiên bản {viewed.revisionNumber}</span>
+              <span className="inline-flex items-center gap-1"><MapPin size={13} aria-hidden="true" />{mapLabelOf(viewed.mapVersionId) ?? viewed.mapKey}</span>
+            </p>
+            <RouteChangeSummary route={route} />
+          </div>
+        </div>
+      </header>
 
       {passed && <PassedVerdict route={viewed} source={source} />}
+
+      {readOnly && <Notice role="status" tone="info" className="mt-3">Khu vực đã ngừng sử dụng, chỉ có thể xem kết quả.</Notice>}
+      {/* A fixed route's legs are exactly the journey below, so its table would say the same thing twice. */}
+      <RouteRobotTestPanel route={viewed} showLegEvidence={!passed || voting} readOnly={readOnly} />
 
       <dl className={`mt-3 grid overflow-hidden rounded-2xl border border-[#e2e8f0] bg-white shadow-xs sm:grid-cols-2 ${(passed ? Boolean(coverage) : voting) ? 'xl:grid-cols-4' : 'xl:grid-cols-3'}`}>
         {passed ? <>
@@ -325,11 +368,6 @@ function RouteResultView({ route, readOnly = false, onBack }: { route: Versioned
           </SummaryCell>}
         </>}
       </dl>
-
-      {/* The detail read is fresh after a run; the row this view was opened from is not. */}
-      {readOnly && <Notice role="status" tone="info" className="mt-3">Khu vực đã ngừng sử dụng — chỉ đọc, không chạy thử tuyến.</Notice>}
-      {/* A fixed route's legs are exactly the journey below, so its table would say the same thing twice. */}
-      <RouteRobotTestPanel route={viewed} showLegEvidence={!passed || voting} readOnly={readOnly} />
 
       {passed && <PassedJourney route={viewed} />}
 
@@ -407,12 +445,11 @@ function RouteResultView({ route, readOnly = false, onBack }: { route: Versioned
 function PassedVerdict({ route, source }: { route: VersionedRoute; source?: { revisionNumber: number; createdAt: string } }) {
   const retired = route.isActive === false
   return (
-    <div className="mt-3 flex items-start gap-3 rounded-2xl border border-[#e2e8f0] bg-white p-4 shadow-xs">
-      <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-xl border border-[#cde9dc] bg-[#effbf5]"><CircleCheck size={20} className="text-[#1f7a55]" /></span>
+    <div className="mt-4 flex items-start gap-3 rounded-2xl border border-[#b9dfca] bg-[#eef9f2] p-4 sm:p-5">
+      <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#d6efdf]"><CircleCheck size={21} className="text-[#17613e]" /></span>
       <div className="min-w-0">
         <p className="flex flex-wrap items-center gap-2">
-          <span className="text-[15px] font-semibold text-[#0f172a]">Tuyến đã chạy thử đạt</span>
-          <ToneBadge tone="ok">Đạt</ToneBadge>
+          <span className="text-base font-bold text-[#145538]">Tuyến đã chạy thử đạt</span>
           {retired && <ToneBadge tone="muted">Đã ngừng sử dụng</ToneBadge>}
         </p>
         <p className="mt-1 text-[13px] text-[#475569]">{retired ? 'Staff đã ngừng dùng tuyến này. ' : 'Staff tạo Tour được từ phiên bản này. '}Sửa đường đi thì phải chạy thử lại.</p>

@@ -148,6 +148,31 @@ html.dark .st .st-brand__mark { filter: brightness(0) invert(1); }
 .st .st-ai__sugg > span { flex: none; color: var(--st-secondary); font-size: var(--st-font-xs); }
 .st .st-ai__sugg button { flex: none; min-height: 44px; padding: 8px 14px; border: 1px solid var(--st-field-line); border-radius: 999px; color: var(--st-secondary); font-size: var(--st-font-xs); text-align: left; }
 .st .st-ai__sugg button:hover:not(:disabled) { background: var(--st-sunk); color: var(--st-ink); }
+
+.st .st-ai--compact { min-width: 0; }
+.st .st-ai--compact .st-ai__head { flex: none; gap: 8px; padding-bottom: 8px; }
+.st .st-ai--compact .st-ai__logo { width: 30px; height: 30px; }
+.st .st-ai--compact .st-ai__chips { margin-top: 3px; }
+.st .st-ai--compact .st-ai__private, .st .st-ai--compact .st-ai__context { padding: 1px 6px; }
+.st .st-ai--compact .st-ai__msgs { min-height: 0; gap: 10px; padding: 10px 2px; overscroll-behavior-y: contain; scrollbar-width: thin; }
+.st .st-ai--compact .st-msg__body { max-width: 92%; }
+.st .st-ai--compact .st-msg__avatar { width: 24px; height: 24px; }
+.st .st-ai--compact .st-bubble { padding: 8px 12px; line-height: 1.55; }
+.st .st-ai--compact .st-ai__suggestions { flex: none; border-top: 1px solid var(--st-line); }
+.st .st-ai__suggestions-toggle { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 4px; color: var(--st-secondary); font-size: var(--st-font-xs); font-weight: 600; }
+.st .st-ai__suggestions-toggle:hover, .st .st-ai__suggestions-toggle[aria-expanded='true'] { color: var(--st-primary); }
+.st .st-ai__suggestions-toggle[aria-expanded='true'] svg { transform: rotate(180deg); }
+.st .st-ai--compact .st-ai__sugg { display: grid; gap: 4px; max-height: min(128px, 20dvh); padding: 2px 2px 8px; overflow: auto; scrollbar-width: thin; border: 0; }
+.st .st-ai--compact .st-ai__sugg button { min-width: 0; min-height: 40px; padding: 6px 10px; border-radius: 8px; background: var(--st-sunk); white-space: normal; overflow-wrap: anywhere; }
+.st .st-ai--compact .st-ai__sugg button:hover:not(:disabled) { background: var(--st-selected); }
+.st .st-ai--compact .u452--compact { flex: none; padding-top: 8px; }
+.st .st-ai--compact .u452-box { display: flex; align-items: flex-end; gap: 8px; padding: 4px; border: 1px solid var(--st-field-line); border-radius: 12px; background: var(--st-paper); box-shadow: none; }
+.st .st-ai--compact .u452-box:focus-within { border-color: var(--st-primary); box-shadow: 0 0 0 1px var(--st-primary); }
+.st .st-ai--compact .u452-ta { flex: 1; align-self: center; min-width: 0; padding: 0 0 0 7px; color: var(--st-ink); }
+.st .st-ai--compact .u452-ta::placeholder { color: var(--st-muted); }
+.st .st-ai--compact .u452-bar { flex: none; margin: 0; }
+.st .st-ai--compact .u452-send { width: auto; min-width: 54px; height: 44px; padding: 0 12px; border-radius: 8px; background: var(--st-primary); color: var(--st-primary-ink); font-size: var(--st-font-xs); font-weight: 650; }
+.st .st-ai--compact .u452-send:disabled { background: var(--st-sunk); color: var(--st-muted); }
 .st .st-ai__input { display: flex; align-items: center; gap: 8px; padding-top: 16px; border-top: 1px solid var(--st-line); }
 .st .st-ai__input input { flex: 1; min-width: 0; height: 44px; padding: 0 12px; border: 1px solid var(--st-field-line); border-radius: var(--st-radius); background: var(--st-paper); color: var(--st-ink); font-size: var(--st-font-sm); }
 .st .st-ai__input input::placeholder { color: var(--st-muted); }
@@ -172,9 +197,10 @@ html.dark .st .st-brand__mark { filter: brightness(0) invert(1); }
 .st .st-legend__current { background: var(--st-primary); border: 1px solid var(--st-green); }
 .st .st-legend__next { background: var(--st-selected); border: 1px solid var(--st-field-line); }
 .st .st-legend__robot { background: var(--st-paper); border: 2px solid var(--st-green); }
-.st .st-legend__route { border-top: 2px dashed var(--st-green); }
-/* ADR-0099: the scanned map draws its route in fixed blue over the map's own grey, whatever the page theme. */
-.st .st-scan .st-legend__route { width: 16px; height: 0; border-radius: 0; border-top: 2px dashed #2563eb; }
+.st .st-legend i.st-legend__route { width: 18px; height: 3px; background: #2563eb; }
+.st-scan__flow { animation: st-scan-flow 900ms linear infinite; }
+@keyframes st-scan-flow { from { stroke-dashoffset: var(--st-scan-flow-offset); } to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { .st-scan__flow { animation: none; } }
 .st .st-map__stale { display: inline-flex; align-items: center; gap: 4px; color: var(--st-warning); }
 .st .st-mono { display: inline-flex; align-items: center; gap: 8px; font-size: var(--st-font-xs); }
 @media (max-width: 959px) { .st .st-portal { max-width: 145px; } }

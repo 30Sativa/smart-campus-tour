@@ -158,9 +158,9 @@ function TourConsole({ tourId }: { tourId: string }) {
               <p className="mt-0.5 text-[12.5px] leading-5 text-muted">Khi Tour không thể hoặc không nên đi tiếp.</p>
               <div className="mt-3"><EndEarlyAction detail={detail} /></div>
             </section>}
-            <p className="-mt-1 flex gap-2 px-0.5 text-[12.5px] leading-5 text-[#b23e31]">
+            {summary.state !== 'COMPLETED' && <p className="-mt-1 flex gap-2 px-0.5 text-[12.5px] leading-5 text-[#b23e31]">
               <TriangleAlert size={15} className="mt-0.5 shrink-0" aria-hidden="true" />Trang web không phải nút dừng khẩn cấp. Khi nguy hiểm, bấm nút dừng khẩn cấp trên robot.
-            </p>
+            </p>}
           </div>
           {/* The stops: the list says which stop is next; the map is a tab of the side card. */}
           <section aria-label="Tuyến của Tour" className={`${panelClass} min-w-0 lg:col-start-1`}>

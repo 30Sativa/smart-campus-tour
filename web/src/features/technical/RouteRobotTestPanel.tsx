@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
+import { Activity, Bot, CircleCheck, CircleX, Clock3, Map, Play, RotateCcw, Route as RouteIcon } from 'lucide-react'
 import { ConfirmationDialog } from '../../components/ui/ConfirmationDialog'
-import { PanelHead, panelClass } from '../../components/ui/ConsolePrimitives'
 import { formatDateTime } from '../../components/ui/date-time'
 import { buttonClass } from '../../components/ui/ui-classes'
 import type { VersionedRoute } from '../administration/routes/versioned-api'
@@ -23,8 +23,9 @@ import {
 type PanelRoute = Pick<VersionedRoute, 'revisionId' | 'name' | 'mapVersionId' | 'mapKey' | 'startX' | 'startY' | 'stops' | 'verificationStatus'>
 type Blocker = { code: string | null; message: string | null; pois: Array<Pick<RouteUnverifiedPoi, 'name'> & { proposalId?: string }> }
 
-const subheading = 'text-[13.5px] font-semibold text-[#0f172a]'
+const subheading = 'text-sm font-semibold text-[#0f172a]'
 const smallTh = 'px-3 py-2 font-medium'
+const surface = 'min-w-0 rounded-2xl border border-[#dce7ef] bg-white'
 
 /**
  * The robot route test of one revision: the robot drives the route's default order once and the server measures each
@@ -69,47 +70,58 @@ export function RouteRobotTestPanel({ route, showLegEvidence = true, readOnly = 
   // A passed revision with nothing driven yet has nothing to show here.
   if (data && !showStart && !runs.length && !evidenceLegs.length) return null
 
+  const preparation = data && showStart && (
+    <section className={`space-y-3 p-4 ${surface}`} aria-label="Chuẩn bị chạy thử">
+      <div className="flex items-center gap-2.5">
+        <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#eaf4fa] text-[#2d719e]"><Bot size={18} aria-hidden="true" /></span>
+        <div className="min-w-0">
+          <h3 className={subheading}>{latest ? 'Chuẩn bị chạy lại' : 'Chuẩn bị chạy thử'}</h3>
+          <p className="mt-0.5 text-xs text-[#516477]">{blocker ? 'Cần xử lý điều kiện bên dưới' : 'Đủ điều kiện chạy thử'}</p>
+        </div>
+      </div>
+      {data.readyRobotCode && <dl className="rounded-xl bg-[#f2f7fa] px-3 py-2.5">
+        <dt className="text-xs text-[#516477]">{blocker ? 'Robot được chọn' : 'Robot sẵn sàng'}</dt>
+        <dd className="mt-0.5 text-sm font-semibold break-words text-[#0f172a]">{data.readyRobotDisplayName ? `${data.readyRobotDisplayName} (${data.readyRobotCode})` : data.readyRobotCode}</dd>
+      </dl>}
+      {!latest && <p className="text-[13px] leading-relaxed text-[#516477]">Robot đi qua {route.stops.length} điểm theo thứ tự của tuyến rồi về điểm xuất phát. Hệ thống đo độ lệch khi robot tới từng điểm.</p>}
+      {blocker && <BlockerNotice blocker={blocker} data={data} route={route} />}
+      {start.isError && !refused && <p role="alert" className="rounded-lg bg-[#fff1ef] px-3 py-2 text-[13px] font-semibold text-[#b23e31]">{errorText(start.error)}</p>}
+      <button type="button" className={`${buttonClass('primary')} w-full`} disabled={Boolean(blocker) || start.isPending} onClick={() => start.mutate()}>
+        {latest ? <RotateCcw size={15} aria-hidden="true" /> : <Play size={15} aria-hidden="true" />}
+        {start.isPending ? 'Đang gửi lệnh…' : startLabel}
+      </button>
+    </section>
+  )
+
   return (
-    <section className={`${panelClass} mt-3`} aria-label="Chạy thử bằng robot">
-      <PanelHead title="Chạy thử bằng robot" description="Robot đi hết các điểm theo thứ tự mặc định của tuyến một lần. Hệ thống đo độ lệch khi tới từng điểm; lệch quá ngưỡng là không đạt." />
-      <div className="space-y-4 px-4 py-3">
-        {view.isPending && <p role="status" className="text-[13px] text-[#64748b]">Đang tải lần chạy thử…</p>}
-        {view.isError && <div role="alert" className="space-y-2 rounded-lg bg-[#fff1ef] px-3 py-2 text-[13px] text-[#b23e31]">
+    <section className="mt-4 space-y-3" aria-label="Chạy thử bằng robot">
+      {view.isPending && <p role="status" className={`p-4 text-[13px] text-[#64748b] ${surface}`}>Đang tải lần chạy thử…</p>}
+      {view.isError && <div role="alert" className="space-y-2 rounded-xl bg-[#fff1ef] px-3 py-2 text-[13px] text-[#b23e31]">
           <p>{errorText(view.error)}</p>
           <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void view.refetch()}>Thử lại</button>
-        </div>}
+      </div>}
 
-        {data && showStart && <div className="space-y-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="min-w-0 text-[13px] text-[#475569]">
-              {data.readyRobotCode
-                ? <>Robot sẵn sàng: <span className="font-semibold text-[#0f172a]">{data.readyRobotDisplayName ? `${data.readyRobotDisplayName} (${data.readyRobotCode})` : data.readyRobotCode}</span></>
-                : mapLabelOf(data) ? <>Bản đồ: <span className="font-medium text-[#0f172a]">{mapLabelOf(data)}</span></> : null}
-            </p>
-            <button type="button" className={`${buttonClass('primary')} max-sm:w-full`} disabled={Boolean(blocker) || start.isPending} onClick={() => start.mutate()}>
-              {start.isPending ? 'Đang gửi lệnh…' : startLabel}
-            </button>
+      {data && <div className={`grid items-start gap-3 ${latest || showStart ? 'lg:grid-cols-[minmax(0,1fr)_minmax(300px,0.62fr)]' : ''}`}>
+        {(latest || showStart) && <div className="min-w-0 space-y-3">
+          {latest
+            ? <RunBlock run={latest} action={preparation} cancelBusy={cancel.isPending} onCancel={readOnly ? undefined : () => { cancel.reset(); setCancelling(latest) }} />
+            : preparation}
+          {!readOnly && running && cancel.isError && !cancelling && <p role="alert" className="text-xs font-semibold text-[#b23e31]">{errorText(cancel.error)}</p>}
+        </div>}
+        <section aria-label="Vị trí robot trên bản đồ" className={`overflow-hidden lg:order-first ${surface}`}>
+          <div className="flex items-center gap-2.5 border-b border-[#e6eef4] px-4 py-3.5">
+            <Map size={17} className="shrink-0 text-[#2d719e]" aria-hidden="true" />
+            <div className="min-w-0">
+              <h2 className={subheading}>Bản đồ tuyến</h2>
+              {mapLabelOf(data) && <p className="mt-0.5 text-xs text-[#516477]">{mapLabelOf(data)}</p>}
+            </div>
           </div>
-          {blocker && <BlockerNotice blocker={blocker} data={data} route={route} />}
-          {start.isError && !refused && <p role="alert" className="rounded-lg bg-[#fff1ef] px-3 py-2 text-[13px] font-semibold text-[#b23e31]">{errorText(start.error)}</p>}
-        </div>}
+          <div className="p-3 sm:p-4"><RouteTestMap route={route} run={latest} robotCode={latest?.robotCode ?? data.readyRobotCode} running={running} /></div>
+        </section>
+      </div>}
 
-        {/* The map and the run read the same thing side by side: where the robot is, and which point it is on. */}
-        {data && <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(320px,420px)]">
-          <section aria-label="Vị trí robot trên bản đồ" className="space-y-2.5 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-3.5">
-            <h3 className={subheading}>Vị trí robot trên bản đồ</h3>
-            <RouteTestMap route={route} run={latest} robotCode={latest?.robotCode ?? data.readyRobotCode} running={running} />
-          </section>
-          <div className="space-y-3">
-            {latest && <RunBlock run={latest} cancelBusy={cancel.isPending} onCancel={readOnly ? undefined : () => { cancel.reset(); setCancelling(latest) }} />}
-            {!readOnly && running && cancel.isError && !cancelling && <p role="alert" className="text-xs font-semibold text-[#b23e31]">{errorText(cancel.error)}</p>}
-          </div>
-        </div>}
-
-        {/* Five columns do not read in the narrow column beside the map, so the history keeps the full width. */}
-        {runs.length > 0 && <RunHistory runs={runs} />}
-        {showLegEvidence && evidenceLegs.length > 0 && <LegEvidence legs={evidenceLegs} />}
-      </div>
+      {runs.length > 0 && <RunHistory runs={runs} />}
+      {showLegEvidence && evidenceLegs.length > 0 && <LegEvidence legs={evidenceLegs} />}
 
       {!readOnly && cancelling && <ConfirmationDialog
         open
@@ -162,22 +174,43 @@ function NoReadyRobotHelp({ mapVersionId, returnTo }: { mapVersionId: string; re
 }
 
 /** The newest run: one summary line, the point sequence with each leg's state, and Hủy while the robot is on it. */
-function RunBlock({ run, cancelBusy, onCancel }: { run: RouteRobotTestRunView; cancelBusy: boolean; onCancel?: () => void }) {
+function RunBlock({ run, action, cancelBusy, onCancel }: { run: RouteRobotTestRunView; action?: ReactNode; cancelBusy: boolean; onCancel?: () => void }) {
   const open = isOpenRouteTestRun(run.status)
-  const summaryTone = run.status === 'Passed' ? 'text-[#166534]' : run.status === 'Failed' || run.status === 'TimedOut' ? 'text-[#b23e31]' : open ? 'text-[#1d4ed8]' : 'text-[#475569]'
+  const passed = run.status === 'Passed'
+  const failed = run.status === 'Failed' || run.status === 'TimedOut'
+  const Icon = open ? Activity : passed ? CircleCheck : failed ? CircleX : Clock3
+  const theme = open ? 'bg-[#eaf4fd] text-[#20577d]' : passed ? 'bg-[#eaf7ef] text-[#14603c]' : failed ? 'bg-[#fff0ee] text-[#a53228]' : 'bg-[#eef2f6] text-[#475569]'
+  const badge = runStatusBadge(run.status)
+  const scored = run.legs.filter(leg => !leg.isApproach)
+  const arrived = scored.filter(leg => leg.status === 'Arrived').length
+  const largest = open ? null : largestDeviation(run)
   return (
-    <section aria-label="Lần chạy" className="space-y-3 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-3.5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className={subheading}>Lần chạy</h3>
-        <span className="text-xs text-[#64748b]">
-          Robot <span className="font-mono font-medium text-[#334155]">{run.robotCode}</span> · {formatDateTime(run.startedAt)}{run.startedByName ? ` · ${run.startedByName}` : ''}
-        </span>
+    <section aria-label="Lần chạy" className={`overflow-hidden ${surface}`}>
+      <div className={`space-y-2.5 px-4 py-4 ${theme}`}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="flex min-w-0 items-center gap-2 text-base font-bold"><Icon size={19} aria-hidden="true" />{open ? 'Tiến độ chạy thử' : 'Kết quả lần chạy'}</h2>
+          <ToneBadge tone={badge.tone}>{badge.label}</ToneBadge>
+        </div>
+        <p role="status" className="text-[13.5px] font-semibold">{runSummaryText(run)}</p>
+        <p className="text-xs">Robot <span className="font-mono font-semibold">{run.robotCode}</span> · {formatDateTime(run.startedAt)}{run.startedByName ? ` · ${run.startedByName}` : ''}</p>
+        {open && scored.length > 0 && <div className="space-y-1.5 pt-1">
+          <p className="text-xs font-semibold">{arrived}/{scored.length} chặng đạt</p>
+          <div role="progressbar" aria-label="Số chặng đạt" aria-valuenow={arrived} aria-valuemax={scored.length} aria-valuemin={0}
+            className="h-2 overflow-hidden rounded-full bg-[#cfdfed]">
+            <div className="h-full rounded-full bg-[#2d719e] transition-[width] motion-reduce:transition-none" style={{ width: `${arrived / scored.length * 100}%` }} />
+          </div>
+        </div>}
+        {open && onCancel && <div className="flex justify-end"><button type="button" className={buttonClass('danger', 'sm')} disabled={cancelBusy} onClick={onCancel}>Hủy</button></div>}
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p role="status" className={`min-w-0 text-[13.5px] font-semibold ${summaryTone}`}>{runSummaryText(run)}</p>
-        {open && onCancel && <button type="button" className={buttonClass('danger', 'sm')} disabled={cancelBusy} onClick={onCancel}>Hủy</button>}
+      {!open && <dl className="grid grid-cols-2 divide-x divide-[#e6eef4] border-b border-[#e6eef4]">
+        <div className="min-w-0 px-4 py-3"><dt className="text-xs text-[#516477]">Chặng đạt</dt><dd className="mt-0.5 font-bold tabular-nums text-[#122a40]">{arrived}/{scored.length}</dd></div>
+        <div className="min-w-0 px-4 py-3"><dt className="text-xs text-[#516477]">Lệch lớn nhất</dt><dd className="mt-0.5 font-bold tabular-nums text-[#122a40]">{largest == null ? 'Chưa đo' : `${formatMeters(largest)} m`}</dd></div>
+      </dl>}
+      <div className="space-y-2 px-4 py-3">
+        <h3 className="flex items-center gap-2 text-sm font-semibold text-[#0f172a]"><RouteIcon size={15} className="text-[#2d719e]" aria-hidden="true" />Các điểm theo thứ tự chạy</h3>
+        <PointSequence run={run} />
       </div>
-      <PointSequence run={run} />
+      {action && <div className="border-t border-[#e6eef4] bg-[#f8fbfd] p-3">{action}</div>}
     </section>
   )
 }
@@ -210,9 +243,9 @@ function PointSequence({ run }: { run: RouteRobotTestRunView }) {
       {scored.map((leg, index) => {
         const home = leg.toNode === 'S'
         const current = leg.status === 'Running'
-        return <li key={leg.legIndex} className={item} aria-current={current ? 'step' : undefined}>
+        return <li key={leg.legIndex} className={`${item}${current ? ' rounded-lg bg-[#eff7fd]' : ''}`} aria-current={current ? 'step' : undefined}>
           {index < scored.length - 1 && rail}
-          <span aria-hidden="true" className={`${marker} ${home ? 'bg-[#eef2f6] text-[#475569]' : 'border border-[#a8cde6] bg-white text-[#285c7d]'}${current ? ' ring-2 ring-[#2563eb] ring-offset-1' : ''}`}>{home ? 'S' : numbers[index]}</span>
+          <span aria-hidden="true" className={`${marker} ${current ? 'bg-[#2563eb] text-white' : leg.status === 'Arrived' ? 'bg-[#ddf3e7] text-[#14603c]' : home ? 'bg-[#eef2f6] text-[#475569]' : 'border border-[#c5d8e7] bg-white text-[#285c7d]'}`}>{home ? 'S' : numbers[index]}</span>
           <span className={`min-w-0 flex-1 ${home ? 'text-[#475569]' : 'font-medium text-[#0f172a]'}`}>{routeNodeName(leg.toNode, leg.toName)}</span>
           <LegBadge leg={leg} run={run} />
         </li>
@@ -224,7 +257,7 @@ function PointSequence({ run }: { run: RouteRobotTestRunView }) {
 /** A leg's state; a failure carries the server's reason, which may be long, so it wraps instead of sitting in a chip. */
 function LegBadge({ leg, run }: { leg: RouteRobotTestRunView['legs'][number]; run: RouteRobotTestRunView }) {
   const state = legStateText(leg, run)
-  return <span className="max-sm:basis-full max-sm:pl-9">
+  return <span className={leg.status === 'Failed' ? 'max-sm:basis-full max-sm:pl-9' : 'shrink-0'}>
     {leg.status === 'Failed' ? <span className="text-[12px] font-semibold text-[#b23e31]">{state.label}</span> : <ToneBadge tone={state.tone}>{state.label}</ToneBadge>}
   </span>
 }

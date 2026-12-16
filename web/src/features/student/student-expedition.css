@@ -36,25 +36,85 @@
 .st .st-x-check .st-chip-btn { width: 100%; margin-top: 4px; white-space: nowrap; }
 .st .st-x-check.is-ok .st-x-check__ic { color: var(--st-success); }
 .st .st-x-sec { font-size: var(--st-font-sm); font-weight: 600; color: var(--st-ink); }
-.st .st-x-preview, .st .st-x-recap { display: grid; gap: 0; background: var(--st-paper); border: 1px solid var(--st-line); border-radius: var(--st-card-radius); box-shadow: var(--st-shadow); padding: 8px 24px; }
-.st .st-x-preview li, .st .st-x-recap li { display: flex; align-items: center; gap: 16px; min-height: 68px; padding-block: 12px; border-bottom: 1px solid var(--st-line); min-width: 0; }
-.st .st-x-preview li:last-child, .st .st-x-recap li:last-child { border-bottom: 0; }
-.st .st-x-preview img, .st .st-x-recap img { width: 52px; height: 40px; object-fit: cover; border-radius: var(--st-radius); }
+.st .st-x-preview { display: grid; gap: 0; background: var(--st-paper); border: 1px solid var(--st-line); border-radius: var(--st-card-radius); box-shadow: var(--st-shadow); padding: 8px 24px; }
+.st .st-x-preview li { display: flex; align-items: center; gap: 16px; min-height: 68px; padding-block: 12px; border-bottom: 1px solid var(--st-line); min-width: 0; }
+.st .st-x-preview li:last-child { border-bottom: 0; }
+.st .st-x-preview img { width: 52px; height: 40px; object-fit: cover; border-radius: var(--st-radius); }
 .st .st-x-preview__n { display: none; }
 .st .st-x-preview__cap { display: flex; align-items: baseline; gap: 16px; color: var(--st-ink); font-size: var(--st-font-sm); }
 .st .st-x-preview__cap b { font-weight: 500; color: var(--st-secondary); font-variant-numeric: tabular-nums; }
-.st .st-x-end { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 20px; padding-block: 40px; }
-.st .st-end__icon { color: var(--st-success); }
-.st .st-x-end.is-cancelled .st-end__icon { color: var(--st-warning); }
-.st .st-x-display { font-size: var(--st-font-title); max-width: 32ch; }
-.st .st-x-lead { max-width: 65ch; color: var(--st-secondary); font-size: var(--st-font-md); line-height: 1.8; }
-.st .st-x-stats { display: flex; gap: 24px; width: 100%; padding-block: 24px; border-block: 1px solid var(--st-line); }
-.st .st-x-stats > div { display: flex; flex-direction: column; gap: 4px; }
-.st .st-x-stats b { font-size: var(--st-font-xl); font-weight: 600; font-variant-numeric: tabular-nums; }
-.st .st-x-stats span { color: var(--st-secondary); font-size: var(--st-font-sm); }
-.st .st-x-recap { width: 100%; }
-.st .st-x-recap__tick { color: var(--st-success); }
-.st .st-x-confetti { position: fixed; inset: 0; z-index: 90; pointer-events: none; }
+.st .st-x-end { --end-gap: clamp(16px, 2.5vw, 26px); display: grid; align-content: start; gap: var(--end-gap); }
+.st .st-x-end.st-ctn { max-width: 1152px; padding-block: clamp(20px, 4vw, 52px); }
+.st .st-end__summary {
+  display: flex; align-items: flex-end; justify-content: space-between; gap: var(--end-gap);
+  min-width: 0; padding: clamp(22px, 4vw, 44px); border-radius: 24px; overflow: hidden;
+  color: #f4fbff; background: #12344d;
+  background-image: linear-gradient(90deg, #112e44 8%, rgb(17 46 68 / .96) 43%, rgb(17 46 68 / .55) 100%), url('/images/tours/campus-morning.webp');
+  background-size: cover; background-position: center;
+}
+.st .is-cancelled .st-end__summary { color: var(--st-ink); border: 1px solid var(--st-line); background: var(--st-paper); }
+.st .st-end__intro { display: grid; justify-items: start; gap: 12px; min-width: 0; }
+.st .st-end__icon {
+  display: grid; place-items: center; width: 44px; height: 44px;
+  border-radius: 13px; background: #d8f7eb; color: #17664e;
+}
+.st .is-cancelled .st-end__icon { background: var(--st-warning-bg); color: var(--st-warning); }
+.st .st-end__title { color: inherit; font-size: clamp(26px, 3.6vw, 44px); font-weight: 700; line-height: 1.14; letter-spacing: -.036em; text-wrap: balance; }
+.st .st-end__intro > p { max-width: 54ch; color: #d6e6f1; line-height: 1.65; font-size: var(--st-font-sm); overflow-wrap: anywhere; }
+.st .is-cancelled .st-end__intro > p { color: var(--st-secondary); }
+.st .st-end__intro > .st-end__meta { display: flex; align-items: flex-start; gap: 8px; font-size: var(--st-font-xs); }
+.st .st-end__meta svg { flex: none; margin-top: 2px; }
+.st .st-end__leave { margin-top: 6px; box-shadow: none; }
+.st .st-x-end:not(.is-cancelled) .st-end__leave { color: #143c57; background: #f4fbff; border-color: #f4fbff; }
+.st .st-x-end:not(.is-cancelled) .st-end__summary :focus-visible { outline-color: #a5e9fa; }
+.st .st-end__count {
+  display: flex; flex: none; align-items: center; gap: 14px; padding: 15px 18px;
+  border: 1px solid rgb(223 244 255 / .35); border-radius: 16px; background: rgb(9 35 53 / .88); color: #dcfff3;
+}
+.st .is-cancelled .st-end__count { border-color: var(--st-line); background: var(--st-sunk); color: var(--st-ink); }
+.st .st-end__count strong { display: block; font-size: 32px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.st .st-end__count small { font-size: 17px; font-weight: 500; }
+.st .st-end__count p { margin-top: 5px; font-size: var(--st-font-xs); }
+.st .st-end__details { display: grid; align-items: start; gap: var(--end-gap); min-width: 0; }
+.st .st-end__details--with-map { grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); }
+.st .st-end__stops, .st .st-end__journey-card { min-width: 0; border: 1px solid var(--st-line); border-radius: 20px; background: var(--st-paper); box-shadow: var(--st-shadow); }
+.st .st-end__stops > h3 { padding: 18px 20px 14px; border-bottom: 1px solid var(--st-line); font-weight: 700; font-size: var(--st-font-md); }
+.st .st-x-recap { padding: 4px 20px; }
+.st .st-x-recap li { display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 58px; padding-block: 10px; }
+.st .st-x-recap li + li { border-top: 1px solid var(--st-line); }
+.st .st-x-recap img { flex: none; width: 42px; height: 36px; object-fit: cover; border-radius: 8px; }
+.st .st-end__stop-number {
+  display: grid; place-items: center; flex: none; width: 31px; height: 31px; border-radius: 9px;
+  background: var(--st-primary-soft); color: var(--st-primary-soft-ink); font-size: var(--st-font-xs); font-weight: 600; font-variant-numeric: tabular-nums;
+}
+.st .st-end__stop-name { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: var(--st-font-sm); font-weight: 600; }
+.st .st-end__stop-status { display: inline-flex; gap: 4px; align-items: center; color: var(--st-secondary); font-size: var(--st-font-xs); white-space: nowrap; }
+.st .st-end__stop-status.is-visited { color: var(--st-success); }
+.st .st-end__map { display: grid; gap: 12px; min-width: 0; }
+.st .st-end__map .st-vt-slow { margin: 0; }
+.st .st-end__journey-card { display: grid; justify-items: start; gap: 10px; padding: 22px; }
+.st .st-end__journey-icon { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 13px; background: var(--st-primary-soft); color: var(--st-primary-soft-ink); }
+.st .st-end__journey-card h3 { font-weight: 700; font-size: var(--st-font-lg); }
+.st .st-end__journey-card p { color: var(--st-secondary); font-size: var(--st-font-sm); }
+.st .st-end__journey-card .st-btn { margin-top: 6px; }
+.st .st-route2d.st-end__journey-card > :last-child { width: 100%; min-width: 0; }
+.st .st-tw__body.st-x-end { display: block; }
+.st .st-tw__body .st-end__summary { align-items: stretch; flex-direction: column; border-radius: 16px; padding: 16px; background-image: none; }
+.st .st-tw__body .st-end__title { font-size: var(--st-font-xl); }
+.st .st-tw__body .st-end__count { padding: 10px 14px; }
+.st .st-tw__body .st-end__details { margin-top: 16px; }
+@media (max-width: 719px) {
+  .st .st-end__details--with-map { grid-template-columns: minmax(0, 1fr); }
+  .st .st-end__details--with-map .st-end__map { order: -1; }
+  .st .st-end__summary { align-items: stretch; flex-direction: column; background-position: 68% center; }
+  .st .st-end__count { align-self: start; }
+  .st .st-end__count strong { font-size: 26px; }
+}
+@media (max-width: 379px) {
+  .st .st-x-recap { padding-inline: 12px; }
+  .st .st-x-recap li { gap: 8px; }
+  .st .st-x-recap img { display: none; }
+}
 .st .st-x-player { display: flex; align-items: center; gap: 12px; padding-block: 12px; margin-block: 4px 12px; border-block: 1px solid var(--st-line); }
 .st .st-x-player__state { font-size: var(--st-font-xs); color: var(--st-secondary); margin-left: auto; }
 .st .st-x-wave { display: none; }
@@ -73,7 +133,5 @@
   /* The tag already says the Tour has not started; the first stop gets the room. */
   .st .st-x-wait .st-x-rail__meta { display: none; }
   .st .st-x-wait .st-x-rail { grid-template-areas: 'count then then' 'stops stops stops'; }
-  .st .st-x-preview, .st .st-x-recap { padding-inline: 20px; }
-  .st .st-x-display { font-size: var(--st-font-xl); }
-  .st .st-x-end { padding-block: 28px; }
+  .st .st-x-preview { padding-inline: 20px; }
 }

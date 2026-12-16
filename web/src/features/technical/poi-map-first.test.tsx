@@ -32,6 +32,9 @@ const response = (data: unknown) => new Response(JSON.stringify({ success: true,
 const renderPage = () =>
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><TechnicalPoisPage /></MemoryRouter></QueryClientProvider>)
 const list = () => within(screen.getByRole('region', { name: 'Danh sách kiểm chứng POI' }))
+/** The map the page is on. It appears once the map versions have loaded, so every test waits on it. */
+const mapSelect = () => screen.findByRole('combobox', { name: 'Bản đồ có POI' })
+const chooseMap = async (id: string) => fireEvent.change(await mapSelect(), { target: { value: id } })
 const stage = () => within(screen.getByRole('region', { name: 'Bản đồ POI' }))
 
 beforeEach(() => {
@@ -59,17 +62,18 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllGlobals(); useAuthStore.getState().logout() })
 
 describe('Technical POI page, map first', () => {
-  it('gives each map version a tab with its waiting count and shows only that map’s POIs', async () => {
+  it('lists every map version with its waiting count and shows only that map’s POIs', async () => {
     renderPage()
-    const tabs = within(await screen.findByRole('tablist', { name: 'Bản đồ có POI' }))
-    await waitFor(() => expect(tabs.getAllByRole('tab')).toHaveLength(2))
-    expect(tabs.getByRole('tab', { name: 'Hall · v1, 1 chờ kiểm chứng' })).toHaveAttribute('aria-selected', 'true')
+    const maps = await mapSelect()
+    await waitFor(() => expect(within(maps).getAllByRole('option')).toHaveLength(2))
+    expect(within(maps).getByRole('option', { name: 'Hall · v1 (1 chờ kiểm chứng)' })).toBeInTheDocument()
+    expect(maps).toHaveValue('map-v2')
     expect(await list().findByText('Cửa hội trường')).toBeInTheDocument()
     expect(list().queryByText('Cổng thư viện')).not.toBeInTheDocument()
-    expect(screen.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', 'poi-map-tab-map-v2')
 
-    fireEvent.click(tabs.getByRole('tab', { name: 'Library · v1, 3 chờ kiểm chứng' }))
-    expect(tabs.getByRole('tab', { name: /^Library · v1/ })).toHaveAttribute('aria-selected', 'true')
+    fireEvent.change(maps, { target: { value: 'map-v1' } })
+    expect(within(maps).getByRole('option', { name: 'Library · v1 (3 chờ kiểm chứng)' })).toBeInTheDocument()
+    expect(maps).toHaveValue('map-v1')
     expect(await list().findByText('Kho sách')).toBeInTheDocument()
     expect(list().queryByText('Cửa hội trường')).not.toBeInTheDocument()
     // The figures count this map only: 3 waiting, 1 passed.
@@ -81,18 +85,9 @@ describe('Technical POI page, map first', () => {
     ])
   })
 
-  it('moves between maps with the arrow keys', async () => {
-    renderPage()
-    const tab = await screen.findByRole('tab', { name: /^Hall · v1/ })
-    fireEvent.keyDown(tab, { key: 'ArrowRight' })
-    expect(screen.getByRole('tab', { name: /^Library · v1/ })).toHaveAttribute('aria-selected', 'true')
-    fireEvent.keyDown(tab, { key: 'Home' })
-    expect(screen.getByRole('tab', { name: /^Hall · v1/ })).toHaveAttribute('aria-selected', 'true')
-  })
-
   it('picks a POI from its pin, switching the filter to its status, and grows the pin of a hovered row', async () => {
     renderPage()
-    fireEvent.click(await screen.findByRole('tab', { name: /^Library · v1/ }))
+    await chooseMap('map-v1')
     const passedPin = await stage().findByRole('button', { name: '4. Sảnh đã đạt, Đã đạt' })
     fireEvent.click(passedPin)
     expect(screen.getByRole('button', { name: 'Đã đạt: 1' })).toHaveAttribute('aria-pressed', 'true')
@@ -113,7 +108,7 @@ describe('Technical POI page, map first', () => {
 
   it('suggests the nearest waiting POI on the same map, and the way back from a recorded result', async () => {
     renderPage()
-    fireEvent.click(await screen.findByRole('tab', { name: /^Library · v1/ }))
+    await chooseMap('map-v1')
     fireEvent.click(await list().findByRole('button', { name: /^Cổng thư viện/ }))
     const detail = within(screen.getByRole('region', { name: 'Chi tiết POI' }))
     // Quầy mượn is 3 m away, Kho sách much further.
@@ -146,7 +141,7 @@ describe('Technical POI page, map first', () => {
     checkRuns = { canStart: true, blockerCode: null, blockerMessage: null, readyRobotId: 'robot-1', readyRobotCode: 'amr-01', readyRobotDisplayName: null,
       runs: Array.from({ length: 12 }, (_, index) => run({ id: `run-${index}`, status: 'Arrived', arrivedX: 2, arrivedY: 2 })) }
     renderPage()
-    fireEvent.click(await screen.findByRole('tab', { name: /^Library · v1/ }))
+    await chooseMap('map-v1')
     fireEvent.click(await list().findByRole('button', { name: /^Cổng thư viện/ }))
     const history = await screen.findByRole('region', { name: 'Lịch sử các lần chạy' })
 
@@ -173,7 +168,7 @@ describe('Technical POI page, map first', () => {
       diagnostics = report({})
       renderPage()
       const robot = await screen.findByRole('img', { name: 'Robot amr-01, vị trí hiện tại' })
-      expect(robot).toHaveAttribute('opacity', '1')
+      expect(within(robot).getByTestId('robot-mark')).toHaveAttribute('opacity', '1')
       // Facing +y on a map whose image y grows downwards points up on screen.
       const turn = robot.querySelector('g[transform^="rotate"]')?.getAttribute('transform')
       expect(Number(turn?.match(/rotate\((.+)\)/)?.[1])).toBeCloseTo(-90)
@@ -185,7 +180,7 @@ describe('Technical POI page, map first', () => {
       diagnostics = report({ telemetryFresh: false })
       renderPage()
       const robot = await screen.findByRole('img', { name: /^Robot amr-01, vị trí cuối lúc / })
-      expect(robot).toHaveAttribute('opacity', '0.5')
+      expect(within(robot).getByTestId('robot-mark')).toHaveAttribute('opacity', '0.45')
     })
 
     it('draws nothing for a pose taken on another map', async () => {

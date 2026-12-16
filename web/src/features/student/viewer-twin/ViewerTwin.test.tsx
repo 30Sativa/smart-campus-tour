@@ -96,17 +96,25 @@ describe('ViewerTwin (ADR-0091)', () => {
     expect(scene?.countdown?.fraction).toBeGreaterThan(0.4)
   })
 
-  it('follows the robot while no ballot is open', async () => {
+  it('follows behind the robot and pauses the camera while the viewer drags', async () => {
     show({ ballot: null })
     await screen.findByTestId('scene')
     expect(scene?.follow?.id).toBe('tour-robot')
+    expect(scene?.follow?.rear).toEqual({ paused: false })
     expect(scene?.stopVotes).toBeNull()
+    expect(scene?.trails).toBeUndefined()
+    expect(screen.queryByRole('button', { name: 'Hiện vệt đường đi' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Theo robot' })).toHaveAttribute('aria-pressed', 'true')
     expect(scene?.overhead).toBe(false)
+    act(() => scene?.onCameraInteraction?.(true))
+    expect(scene?.follow?.rear).toEqual({ paused: true })
+    act(() => scene?.onCameraInteraction?.(false))
+    expect(scene?.follow?.rear).toEqual({ paused: false })
   })
 
   it('draws the robot way to the stop it drives to, brighter while it is followed (ADR-0091 update)', async () => {
-    show({ ballot: null, leadPoiId: 'c', currentPoiId: null })
+    const plan = { ...position, plannedPath: [{ x: 0.5, y: 0 }, { x: 4, y: 1 }] }
+    show({ ballot: null, leadPoiId: 'c', currentPoiId: null, robot: { position: plan, samplePose: () => plan.pose } })
     await screen.findByTestId('scene')
     expect(scene?.lead).toMatchObject({ points: [{ x: 0.5, y: 0 }, { x: 4, y: 1 }], emphasis: true, faded: false,
       transform: sceneConfig.transform, groundY: sceneConfig.groundY })
@@ -149,6 +157,7 @@ describe('ViewerTwin (ADR-0091)', () => {
     // From above it still follows the robot.
     expect(scene?.overhead).toBe(true)
     expect(scene?.follow?.id).toBe('tour-robot')
+    expect(scene?.follow?.rear).toBeUndefined()
     expect(scene?.focus?.position).toEqual(scene?.follow?.point)
     fireEvent.click(within(views).getByRole('button', { name: 'Theo robot' }))
     expect(scene?.overhead).toBe(false)
@@ -237,7 +246,7 @@ describe('ViewerTwin (ADR-0091)', () => {
     expect(screen.getByText('Hướng camera đang quay')).toBeInTheDocument()
   })
 
-  it('flies to the decided stop, draws the next leg, then goes back to the robot after 3 s (ADR-0065)', async () => {
+  it('flies to the decided stop and goes back to the robot after 3 s as it waits for a Nav2 plan', async () => {
     const view = show()
     await screen.findByTestId('scene')
     expect(screen.queryByText('Hướng camera đang quay')).not.toBeInTheDocument()
@@ -246,7 +255,8 @@ describe('ViewerTwin (ADR-0091)', () => {
       view.update({ ballot: decided })
       expect(scene?.focus?.position).toEqual([workshop[0], sceneConfig.groundY ?? 0, workshop[2]])
       expect(scene?.follow).toBeNull()
-      expect(scene?.route?.legs).toEqual([{ from: pois[0].mapPose, to: pois[2].mapPose, kind: 'next' }])
+      expect(scene?.route?.legs).toBeUndefined()
+      expect(scene?.lead).toBeNull()
       const shot = scene?.focus?.id
       act(() => vi.advanceTimersByTime(DECISION_SHOT_MS - 1))
       expect(scene?.focus?.id).toBe(shot)

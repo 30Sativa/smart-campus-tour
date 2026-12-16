@@ -16,13 +16,11 @@ async function expectMarked(marker: Locator, target: Locator, shape: 'bar' | 'pi
   await expect(marker).toHaveCSS('opacity', '1')
 }
 
-test('technical: the map tab thumb sits on the chosen map, and a pin picks its POI and its filter', async ({ page }) => {
+test('technical: the map list opens on the map being checked, and a pin picks its POI and its filter', async ({ page }) => {
   await mockApi(page, 'TechnicalStaff', technicalHandlers())
   await page.goto('/technical/pois')
   await expect(page.getByRole('heading', { level: 1, name: 'POI' })).toBeVisible()
-  const tab = page.getByRole('tab', { name: /^Campus Hồ Chí Minh/ })
-  await expect(tab).toHaveAttribute('aria-selected', 'true')
-  await expectMarked(page.locator('.poi-tabs-thumb'), tab, 'pill')
+  await expect(page.getByRole('combobox', { name: 'Bản đồ có POI' }).locator('option:checked')).toHaveText(/^Campus Hồ Chí Minh/)
 
   // The passed POI is numbered after the two that still wait, on the map and in the list alike.
   const pin = page.getByRole('button', { name: '3. Sảnh chính, Đã đạt' })
