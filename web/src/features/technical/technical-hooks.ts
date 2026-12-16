@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { notify, type ToastInput } from '../../components/ui/toast-store'
 import { versionedRoutesApi } from '../administration/routes/versioned-api'
@@ -474,6 +474,11 @@ export function useSetRobotNav() {
     },
     onError: () => refresh(),
   })
+}
+
+export function useRefreshPhysicalRobots() {
+  const client = useQueryClient()
+  return useCallback(() => client.invalidateQueries({ queryKey: keys.physicalRobots }), [client])
 }
 
 export function useSetRobotInitialPose() {

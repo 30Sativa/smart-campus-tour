@@ -640,6 +640,10 @@ class ConfigWatch:
     def accept(self):
         self.seen, self.pending = fleet_config_stamp(self.p), None
 
+    def postpone(self):
+        """The bridge is busy: a change stays noticed, but settles again from the moment the bridge is free."""
+        self.pending = None
+
     def changed(self):
         """The new stamp once a change has settled, else None."""
         now, cur = time.monotonic(), fleet_config_stamp(self.p)
@@ -1239,6 +1243,28 @@ def fleet_service(p, env):
             note('NTP check passed')
         return ok
 
+    def bridge_busy():
+        """True while a restart would lose what the bridge is doing: a command whose result is not delivered yet
+        (nav-transition.lock), or a map scan, whose session only the running bridge knows (ADR-0092)."""
+        tinfo = lock_info('nav-transition')
+        if tinfo is not None:                    # {} = held, contents not written yet
+            max_sec = float(os.environ.get('SCT_NAV_TRANSITION_MAX_SEC', '90.0'))
+            tpath = os.path.join(STATE_DIR, 'nav-transition.lock')
+            expires_at = tinfo.get('expiresAt')
+            if expires_at is None:
+                try:
+                    expires_at = os.path.getmtime(tpath) + max_sec
+                except OSError:
+                    expires_at = 0.0
+            if time.time() <= float(expires_at):
+                return True
+            note('WARNING: nav-transition.lock expired; removing stale lock')
+            try:
+                os.unlink(tpath)
+            except OSError:
+                pass
+        return (lock_info('workflow') or {}).get('workflow') == 'map'
+
     def on_signal(signum, _frame):
         stop.set()
     signal.signal(signal.SIGTERM, on_signal)
@@ -1254,30 +1280,11 @@ def fleet_service(p, env):
                 except Refused as exc:
                     want, why = False, f'commands refused: {exc}'
             mode = 'commands' if want else 'telemetry'
-            if child is not None and child.poll() is None and mode != st['mode']:
-                tinfo = lock_info('nav-transition')
-                defer = False
-                if tinfo is not None:            # {} = held, contents not written yet
-                    max_sec = float(os.environ.get('SCT_NAV_TRANSITION_MAX_SEC', '90.0'))
-                    tpath = os.path.join(STATE_DIR, 'nav-transition.lock')
-                    expires_at = tinfo.get('expiresAt')
-                    if expires_at is None:
-                        try:
-                            expires_at = os.path.getmtime(tpath) + max_sec
-                        except OSError:
-                            expires_at = 0.0
-                    if time.time() > float(expires_at):
-                        note('WARNING: nav-transition.lock expired; removing stale lock')
-                        try:
-                            os.unlink(tpath)
-                        except OSError:
-                            pass
-                    else:
-                        defer = True
-                if not defer:
-                    stop_child(child, f'mode {st["mode"]} -> {mode} ({why})')
-                    child.wait()
-                    child, next_start, backoff = None, 0.0, bmin
+            busy = child is not None and child.poll() is None and bridge_busy()
+            if child is not None and child.poll() is None and mode != st['mode'] and not busy:
+                stop_child(child, f'mode {st["mode"]} -> {mode} ({why})')
+                child.wait()
+                child, next_start, backoff = None, 0.0, bmin
             if child is not None and child.poll() is not None:
                 code = child.returncode
                 ran = time.monotonic() - child_t0
@@ -1291,7 +1298,9 @@ def fleet_service(p, env):
                 note(f'fleet_bridge exited with {code} after {ran:.0f} s; restart in {backoff:.0f} s')
                 child = None
                 save()
-            if watch.changed():
+            if busy:
+                watch.postpone()
+            elif watch.changed():
                 at = dt.datetime.now().isoformat(timespec='seconds')
                 if child is not None and child.poll() is None:
                     try:

@@ -271,7 +271,7 @@ class CommandExecutor:
                  mapping_active: Callable[[], bool] | None = None,
                  run_async: Callable[[Callable[[], None]], None] | None = None,
                  nav_controller: Callable[[NavControlCommand], tuple[str, str | None, dict[str, object] | None]] | None = None,
-                 nav_transition_acquire: Callable[[NavControlCommand], None] | None = None,
+                 nav_transition_acquire: Callable[[NavControlCommand | MappingCommand | LoadMapCommand], None] | None = None,
                  nav_transition_release: Callable[[], None] | None = None,
                  arrived_pose_provider: Callable[[], dict[str, object] | None] | None = None,
                  map_version_id: str | None = None,
@@ -376,6 +376,12 @@ class CommandExecutor:
     def _mapping_busy(self) -> bool:
         return self._mapping_command is not None or self._mapping_active()
 
+    def _hold_bridge(self, command: NavControlCommand | MappingCommand | LoadMapCommand) -> None:
+        """No supervisor restart until the TERMINAL is acknowledged: a restarted bridge knows nothing of the command."""
+        if self._nav_transition_acquire is not None:
+            self._nav_transition_acquire(command)
+            self._nav_transition_ids.add(command.command_id)
+
     def _handle_nav_control(self, command: NavControlCommand, stream_id: str) -> None:
         if (self._active is not None or self._mapping_busy() or self._nav_command is not None
                 or len(self._results) >= self._max_results):
@@ -385,9 +391,7 @@ class CommandExecutor:
             self._add(build_result(command.command_id, None, stream_id, self._now(), 'REJECTED', None,
                                    'NAV_CONTROL_UNSUPPORTED'))
             return
-        if self._nav_transition_acquire is not None:
-            self._nav_transition_acquire(command)
-            self._nav_transition_ids.add(command.command_id)
+        self._hold_bridge(command)
         self._add(build_result(command.command_id, None, stream_id, self._now(), 'ACCEPTED'))
         self._nav_command = command
         nav_controller = self._nav_controller
@@ -416,6 +420,7 @@ class CommandExecutor:
             self._add(build_result(command.command_id, None, stream_id, self._now(), 'REJECTED', None,
                                    'MAPPING_UNSUPPORTED'))
             return
+        self._hold_bridge(command)
         self._add(build_result(command.command_id, None, stream_id, self._now(), 'ACCEPTED'))
         self._mapping_command = command
         mapper = self._mapper
@@ -442,6 +447,7 @@ class CommandExecutor:
         if self._map_loader is None:
             self._add(build_result(command.command_id, None, stream_id, self._now(), 'REJECTED', None, 'LOAD_MAP_UNSUPPORTED'))
             return
+        self._hold_bridge(command)
         self._add(build_result(command.command_id, None, stream_id, self._now(), 'ACCEPTED'))
         outcome, reason, payload = self._map_loader(command)
         if outcome == 'ARRIVED' and isinstance(payload, dict):

@@ -35,6 +35,8 @@ export const runningTourLine = (robot: PhysicalRobotOption) =>
 // Where the key and map dialogs sit in the setup dialog, said at their top so the setup keeps its place.
 export const SETUP_STEP = { identity: 'Bước 2/5', map: 'Bước 4/5' } as const
 export const SETUP_REFRESH_MS = 5000
+/** The robot's dot after an initial pose was sent from the deployment check. */
+export const POSE_WAIT_REFRESH_MS = 1000
 
 /** The assigned map's ZIP and its SHA256, lowercase as the robot reports it. */
 const packageOf = (map: MapVersionItem['map'] | undefined) =>

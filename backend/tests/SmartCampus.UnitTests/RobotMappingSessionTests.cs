@@ -310,6 +310,28 @@ public sealed class RobotMappingSessionTests
         Assert.Single(world.Sessions.Commands, c => c.Kind == RobotCommandKinds.StopMapping);
     }
 
+    // 16/12 (testhalA): the save wrote ReassignRobotAfterSave, which the runtime login may only insert, so the upload answered 500.
+    [Fact]
+    public async Task ScannedPackage_TakenByTheFreeRobot_LoadsIt_WithoutWritingTheInsertOnlyFlag()
+    {
+        var world = new World();
+        await world.ScanUntilSavingAsync();
+        world.Maps.TakeScannedVersion = version =>
+        {
+            world.Robot.AssignedMapVersionId = version.Id;
+            return world.Robot.RobotCode;
+        };
+
+        var result = await world.UploadHandler().Handle(new(world.Robot.RobotCode, world.Session.Id, ValidPackage()), CancellationToken.None);
+
+        Assert.Equal((null, world.Robot.RobotCode), (result.Version!.ReplacedVersionNumber, result.Version.ReassignedRobotCode));
+        Assert.False(world.Session.ReassignRobotAfterSave);
+        Assert.Equal(world.Robot.RobotCode, MappingSessionView.From(world.Session, world.Sessions.Commands).ReassignedRobotCode);
+        await world.RobotAnswersAsync(RobotCommandKinds.StopMapping, RobotCommandStates.Arrived, null, result.Version.Sha256);
+        var load = Assert.Single(world.Sessions.Commands, c => c.IsOpen);
+        Assert.Equal((RobotCommandKinds.LoadMap, (Guid?)world.Session.ResultMapVersionId), (load.Kind, load.MapVersionId));
+    }
+
     [Fact]
     public async Task StopMappingResult_WithAnotherChecksum_IsAConflict()
     {
@@ -562,6 +584,53 @@ public sealed class RobotMappingSessionTests
         Assert.Null((await poll.Handle(new("AMR-01", Guid.NewGuid()), CancellationToken.None)).Command);
     }
 
+    // 16/12 (amr_02): the bridge restarted right after it got StartMapping; the robot stayed ROBOT_COMMAND_OPEN for 10 minutes,
+    // also after the scan was cancelled.
+    [Theory]
+    [InlineData(true, MappingSessionStates.Cancelled, MappingEndReasons.CancelledByStaff)]
+    [InlineData(false, MappingSessionStates.Failed, MappingEndReasons.StreamChanged)]
+    public async Task Poll_FromARestartedBridge_ClosesAnUnansweredStart_AndFreesTheRobotAfterADiscard(bool cancelled, string state, string reason)
+    {
+        var world = new World();
+        var view = await world.StartAsync();
+        var poll = world.PollHandler(openLoadMap: null);
+        var start = (await poll.Handle(new("AMR-01", Guid.NewGuid()), CancellationToken.None)).Command!;
+        if (cancelled)
+            await new CancelMappingSessionCommandHandler(world.Sessions, world.Lifecycle, world.Clock)
+                .Handle(new(world.Actor, view.Id, null), CancellationToken.None);
+
+        var restarted = Guid.NewGuid();
+        world.Clock.Now = T0.Add(MappingSessionLifecycle.StartAnswerGrace);
+        Assert.Null((await poll.Handle(new("AMR-01", restarted), CancellationToken.None)).Command);
+        Assert.Equal(RobotCommandStates.Delivered, start.State); // an ACCEPTED may still be on its way
+
+        world.Clock.Now = T0.Add(MappingSessionLifecycle.StartAnswerGrace).AddSeconds(1);
+        Assert.Null((await poll.Handle(new("AMR-01", restarted), CancellationToken.None)).Command);
+        Assert.Equal((RobotCommandStates.Failed, MappingEndReasons.StreamChanged), (start.State, start.ReasonCode));
+        Assert.Equal((state, reason), (world.Session.State, world.Session.EndReason));
+
+        var discard = await poll.Handle(new("AMR-01", restarted), CancellationToken.None);
+        Assert.Equal(RobotCommandKinds.StopMapping, discard.Command!.Kind);
+        Assert.True(discard.Mapping!.Discard);
+        await world.RobotAnswersAsync(RobotCommandKinds.StopMapping, RobotCommandStates.Cancelled, "DISCARDED");
+        Assert.DoesNotContain(world.Sessions.Commands, c => c.IsOpen);
+    }
+
+    [Fact]
+    public async Task Poll_FromAnotherStream_LeavesAnAcceptedStartAlone()
+    {
+        var world = new World();
+        await world.StartAsync();
+        var poll = world.PollHandler(openLoadMap: null);
+        var start = (await poll.Handle(new("AMR-01", Guid.NewGuid()), CancellationToken.None)).Command!;
+        start.Accept(T0.AddSeconds(1));
+        world.Clock.Now = T0.AddMinutes(2);
+
+        Assert.Null((await poll.Handle(new("AMR-01", Guid.NewGuid()), CancellationToken.None)).Command);
+
+        Assert.Equal((RobotCommandStates.Accepted, MappingSessionStates.Running), (start.State, world.Session.State));
+    }
+
     [Fact]
     public async Task Poll_NeverDeliversALoadMap_WhileTheRobotIsMapping()
     {
@@ -804,6 +873,7 @@ public sealed class RobotMappingSessionTests
     {
         public readonly List<MapArea> Areas = [new() { AreaKey = "tang-6", DisplayName = "Tầng 6" }, new() { AreaKey = "tang-5", DisplayName = "Tầng 5" }];
         public readonly List<MapVersion> Versions = [];
+        public Func<MapVersion, string?> TakeScannedVersion = _ => null;
         public readonly IMapVersionRepository Proxy;
 
         public FakeMaps()
@@ -834,7 +904,7 @@ public sealed class RobotMappingSessionTests
             nameof(IMapVersionRepository.HasPassedDeploymentCheckAsync) => Task.FromResult(false),
             nameof(IMapVersionRepository.TryReplaceUncheckedAssignedInAreaAsync) => Task.FromResult<MapVersionReplacementInfo?>(null),
             nameof(IMapVersionRepository.ReplaceUncheckedVersionForRobotAsync) => Task.FromResult<MapVersionReplacementInfo?>(null),
-            nameof(IMapVersionRepository.AssignScannedVersionToFreeRobotAsync) => Task.FromResult<string?>(null),
+            nameof(IMapVersionRepository.AssignScannedVersionToFreeRobotAsync) => Task.FromResult(TakeScannedVersion((MapVersion)args[1]!)),
             _ => throw new NotSupportedException(method.Name)
         };
 

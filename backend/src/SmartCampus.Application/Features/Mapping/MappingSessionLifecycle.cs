@@ -18,6 +18,16 @@ public sealed class MappingSessionLifecycle(IMappingSessionRepository sessions, 
 {
     public const string ResultSessionMismatchCode = "RESULT_CONFLICT";
     public static readonly TimeSpan UnloadWaitTimeout = TimeSpan.FromSeconds(60);
+    /// <summary>A running bridge sends ACCEPTED before its next poll, so this leaves room for a retried result only.</summary>
+    public static readonly TimeSpan StartAnswerGrace = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    /// The bridge that received StartMapping is gone without a word: another stream polls and nothing was accepted. Waiting
+    /// for LegResultTimeout would only keep the robot "busy" with a command no bridge knows.
+    /// </summary>
+    public static bool StartLost(RobotCommand command, Guid pollingStream, DateTimeOffset now) =>
+        command.Kind == RobotCommandKinds.StartMapping && command.State == RobotCommandStates.Delivered &&
+        command.DeliveredStreamId != pollingStream && now > command.DeliveredAt + StartAnswerGrace;
 
     /// <summary>
     /// "robot map" is up once StartMapping ARRIVED, until a StopMapping of the session got a terminal answer from the robot
@@ -131,6 +141,19 @@ public sealed class MappingSessionLifecycle(IMappingSessionRepository sessions, 
     }
 
     /// <summary>
+    /// Closes a <see cref="StartLost"/> start: its session fails with it unless it already ended. The lost bridge may have
+    /// started "robot map" before it stopped, so the robot always gets a discard StopMapping (a no-op when none runs).
+    /// </summary>
+    public async Task OnStartLostAsync(RobotCommand start, DateTimeOffset now, CancellationToken ct)
+    {
+        start.Finish(RobotCommandStates.Failed, now, MappingEndReasons.StreamChanged);
+        await AfterCommandClosedAsync(start, MappingEndReasons.StreamChanged, now, ct);
+        await sessions.FlushAsync(ct);
+        if (start.MappingSessionId is { } sessionId && (await sessions.LockOpenPrimaryCommandsAsync(start.RobotId, ct)).All(c => !c.IsOpen))
+            sessions.Add(RobotCommand.StopMapping(start.RobotId, sessionId, now, null));
+    }
+
+    /// <summary>
     /// After the robot reported on a mapping command (its state already moved). <paramref name="packageSha256"/> is the
     /// StopMapping payload, checked against the version received for the session.
     /// </summary>
@@ -174,12 +197,14 @@ public sealed class MappingSessionLifecycle(IMappingSessionRepository sessions, 
             events.SessionUpdated(session.Id, session.State);
             return;
         }
-        if (session.State == MappingSessionStates.Completed && session.ReassignRobotAfterSave && session.ResultMapVersionId is not null)
+        await sessions.FlushAsync(ct);
+        // The robot moved to its new version: planned at the start (Rule A1) or taken at the save (ADR-0101).
+        if (session.State == MappingSessionStates.Completed && session.ResultMapVersionId is { } resultId
+            && await sessions.ReadAsync(session.Id, ct) is var read
+            && (session.ReassignRobotAfterSave || read?.Robot?.AssignedMapVersionId == resultId))
         {
-            await sessions.FlushAsync(ct);
             if ((await sessions.LockOpenPrimaryCommandsAsync(session.RobotId, ct)).All(c => !c.IsOpen))
             {
-                var read = await sessions.ReadAsync(session.Id, ct);
                 if (read?.ResultMapVersion is { } resultVersion && read.Robot?.AssignedMapVersionId == resultVersion.Id)
                     sessions.Add(RobotCommand.LoadMap(session.RobotId, resultVersion.Id, resultVersion.MapKey,
                         resultVersion.FrameId, resultVersion.PackageSha256, now, session.StartedByUserId));
@@ -188,7 +213,6 @@ public sealed class MappingSessionLifecycle(IMappingSessionRepository sessions, 
             return;
         }
         // Closed while the robot worked (Hủy during start, ROBOT_LOST...): stop a "robot map" that came up anyway.
-        await sessions.FlushAsync(ct);
         await EnsureDiscardAsync(session, null, now, ct);
         events.SessionUpdated(session.Id, session.State);
     }

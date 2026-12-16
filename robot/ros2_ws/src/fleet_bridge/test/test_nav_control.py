@@ -14,9 +14,21 @@ from pathlib import Path
 from unittest import mock
 
 from fleet_bridge.command_worker import CommandWorkerConfig, FleetCommandWorker
-from fleet_bridge.commands import CommandExecutor, StartNavCommand, StopNavCommand
+from fleet_bridge.commands import (
+    CommandExecutor,
+    LoadMapCommand,
+    StartMappingCommand,
+    StartNavCommand,
+    StopMappingCommand,
+    StopNavCommand,
+)
 from fleet_bridge.http_client import HttpResponse
-from fleet_bridge.nav_control import NavActivity, NavLifecycleController, RobotScriptNavLauncher
+from fleet_bridge.nav_control import (
+    MAP_COMMAND_WORK_SEC,
+    NavActivity,
+    NavLifecycleController,
+    RobotScriptNavLauncher,
+)
 
 
 class _FakeLauncher:
@@ -369,6 +381,41 @@ class TransitionLockIntegrationTests(unittest.TestCase):
         self.assertEqual(posted[1]['outcome'], 'ARRIVED')
         self.assertEqual(posted[1]['payload'], {'navActive': True})
         self.assertEqual(launcher.transition_unlocks, 1)
+
+
+class MapCommandHoldsTheBridgeTests(unittest.TestCase):
+    """A bridge restarted during a scan start, a scan save or a map load loses the command (16/12, amr_02)."""
+
+    def _executor(self, launcher, **kwargs):
+        ctrl = NavLifecycleController(launcher, lifecycle_active=lambda: True)
+        return CommandExecutor('map-1', 'map', None, run_async=lambda fn: fn(),
+                               nav_transition_acquire=ctrl.acquire_transition_lock,
+                               nav_transition_release=launcher.release_transition_lock, **kwargs)
+
+    def _commands(self):
+        return (StartMappingCommand(str(uuid.uuid4()), str(uuid.uuid4()), 'phong-127'),
+                StopMappingCommand(str(uuid.uuid4()), str(uuid.uuid4()), 'phong-127', False),
+                LoadMapCommand(str(uuid.uuid4()), None, '', '', ''))
+
+    def test_lock_is_held_until_the_terminal_result_is_acknowledged(self):
+        for command in self._commands():
+            with self.subTest(type(command).__name__):
+                launcher = _FakeLauncher()
+                executor = self._executor(launcher, mapper=lambda _c: ('ARRIVED', None, None),
+                                          map_loader=lambda _c: ('ARRIVED', None, None))
+                executor.handle(command, str(uuid.uuid4()))
+                self.assertEqual((launcher.transition_locks, launcher.transition_work_sec), (1, MAP_COMMAND_WORK_SEC))
+                executor.acknowledge(executor.next_result())       # ACCEPTED
+                self.assertEqual(launcher.transition_unlocks, 0)
+                executor.acknowledge(executor.next_result())       # TERMINAL
+                self.assertEqual(launcher.transition_unlocks, 1)
+
+    def test_a_refused_command_holds_nothing(self):
+        for command in self._commands():
+            with self.subTest(type(command).__name__):
+                launcher = _FakeLauncher()
+                self._executor(launcher).handle(command, str(uuid.uuid4()))
+                self.assertEqual(launcher.transition_locks, 0)
 
 
 if __name__ == '__main__':

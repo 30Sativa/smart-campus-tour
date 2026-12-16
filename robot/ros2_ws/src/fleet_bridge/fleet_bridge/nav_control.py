@@ -16,11 +16,13 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Protocol
 
-from .commands import NavControlCommand, StartNavCommand
+from .commands import LoadMapCommand, MappingCommand, NavControlCommand, StartNavCommand, StopNavCommand
 
 Result = tuple[str, 'str | None', 'dict[str, object]']
 
 DEFAULT_NAV_START_TIMEOUT_SEC = 240.0
+# LoadMap, StartMapping and StopMapping: nav stop, robot map start or save, and the transfer, with room to spare.
+MAP_COMMAND_WORK_SEC = 180.0
 # Lifecycle nodes that make navActive true. Neither needs a pose: planner_server (and bt_navigator after it) stays in
 # on_activate until map -> base exists, i.e. until somebody sets the initial pose, so they cannot be waited for here.
 # controller_server activates first in the navigation group, after every node of that group was configured.
@@ -244,13 +246,14 @@ class NavLifecycleController:
         self._log = on_log or (lambda message: None)
         self._info = on_info or self._log
 
-    def work_sec(self, command: NavControlCommand) -> float:
-        """How long the command may wait for Nav2: the backend's timeout, or this bridge's when it sent none."""
-        if not isinstance(command, StartNavCommand):
-            return 0.0
-        return command.start_timeout_sec or self._nav_start_timeout_sec
+    def work_sec(self, command: NavControlCommand | MappingCommand | LoadMapCommand) -> float:
+        """How long the command may work; for StartNav the backend's Nav2 wait, or this bridge's when it sent none."""
+        if isinstance(command, StartNavCommand):
+            return command.start_timeout_sec or self._nav_start_timeout_sec
+        return 0.0 if isinstance(command, StopNavCommand) else MAP_COMMAND_WORK_SEC
 
-    def acquire_transition_lock(self, command: NavControlCommand) -> None:
+    def acquire_transition_lock(self, command: NavControlCommand | MappingCommand | LoadMapCommand) -> None:
+        """Keep the supervisor from restarting this bridge until the command's result is delivered."""
         self._launcher.acquire_transition_lock(self.work_sec(command))
 
     def execute(self, command: NavControlCommand) -> Result:
