@@ -2,9 +2,9 @@
 
 - **Status:** Implemented 16/12/2026 at the owner's request (prompt "route-poi-delete-and-return"), pending owner acceptance
 - **Date:** 2026-12-16
-- **Updates:** [ADR-0051](0051-poi-discard.md) / [ADR-0062](0062-poi-retirement.md) (the web "Xóa POI" now deletes for
+- **Updates:** [ADR-0051](0051-staff-discard-never-passed-poi.md) / [ADR-0062](0062-poi-discard-in-no-route-and-retirement.md) (the web "Xóa POI" now deletes for
   good instead of hiding; the discard endpoint stays for old clients), [ADR-0098](0098-route-test-by-real-robot-run.md)
-  (a returned revision is not run), [ADR-0034](0034-versioned-tour-scheduling.md) (a returned revision takes no Tour).
+  (a returned revision is not run), [ADR-0034](0034-tour-from-tested-route-revision.md) (a returned revision takes no Tour).
   Schema v1.39.
 
 ## Context
