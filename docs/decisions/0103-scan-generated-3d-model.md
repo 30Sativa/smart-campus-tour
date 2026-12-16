@@ -1,0 +1,64 @@
+# ADR-0103: Technical Staff build a 3D model from the scan, in the browser
+
+- **Status:** Proposed and implemented 16/12/2026 at the request of team member Thanh ("làm phương án A đi, tường cao
+  1,2 m"). **Pending the repository owner's acceptance.**
+- **Date:** 2026-12-16
+- **Related / updates:** Extends [ADR-0100](0100-uploaded-3d-map-models.md) (one optional `.glb` per map version on
+  Cloudinary). It removes the "generate from the PGM" item from ADR-0100's rejected alternatives: that is now one more way
+  to make the `.glb`. Uses the decoded scan of [ADR-0099](0099-viewer-2d-map-from-robot-scan.md).
+
+## Context
+
+Under ADR-0100 a map version gets a 3D Twin only after someone builds a `.glb` by hand in a 3D tool. A newly scanned
+area therefore has no 3D until that work is done, often never. The scan itself already holds the walls: every occupied
+cell of the occupancy grid (0.05 m) is where the lidar hit something.
+
+## Decision
+
+1. The "Mô hình 3D" popup of a map version on the Technical Map Management page gains **"Tạo từ bản quét"**. It builds a
+   `.glb` from that version's own scan, in the browser, with a fixed algorithm (no AI, no server work):
+   - occupied cells of the decoded raster (pixel value 0) are walls; free and unknown cells are not;
+   - a morphological closing of radius 1 cell joins 1-cell gaps in a wall, ORed with the original so no wall is lost;
+   - 8-connected wall clusters smaller than 6 cells are dropped as lidar noise;
+   - wall cells are merged greedily into rectangles, each extruded to a box **1.2 m** high (top and four sides, no
+     bottom), plus one floor quad over the bounding box of the seen (free or occupied) cells;
+   - the scene is exported with three.js `GLTFExporter` as binary glTF, named `{mapKey}-tu-ban-quet.glb`.
+2. The model is built in the scan's own frame (map point (x, y) at glTF (x, height, −y), origin and yaw of the YAML),
+   so it is saved with `fitMethod: IDENTITY`. The popup selects `IDENTITY` and opens the preview on the scan.
+3. Saving is the ADR-0100 flow unchanged: the same `.glb` checks, the signed Cloudinary upload, the same endpoint. The
+   server cannot tell a built model from a picked file.
+4. The popup offers "Tải về .glb" for a built model, so Technical Staff can finish it in a 3D tool (doors, glass,
+   furniture) and upload it back as a picked file.
+5. Wall height is fixed at 1.2 m: high enough to read as walls, low enough that a Viewer's camera above the robot still
+   sees over them. It is not a setting.
+
+## Rejected alternatives
+
+- **Build the walls at display time from the PGM** instead of saving a `.glb`. Every Viewer phone would redo the work,
+  and the 3D could not be edited or replaced; the stored `.glb` reuses the whole ADR-0100 path.
+- **Build on the server or the robot.** Needs a new endpoint and a 3D library in the backend; the browser already has
+  three.js and the decoded scan.
+- **Ask an AI model to build it.** Not reproducible, costs a key and a request per build, and would invent geometry the
+  lidar never saw.
+- **A Web Worker.** Not needed at today's sizes (see notes); can be added if larger scans appear.
+
+## Consequences
+
+- Any scanned area can get a basic 3D Twin in about a second, with no 3D tool.
+- The model has only walls and floor: no doors, glass, furniture or materials. Glass and open doorways are wherever
+  the lidar saw them; clutter scanned as obstacles (tables, people) becomes wall.
+- No API, schema, robot or `docs/architecture.md` change.
+
+## Implementation notes (16/12/2026)
+
+- Code: `web/src/features/technical/map-model/scan-model.ts` (loaded on demand) and `MapModelDialog.tsx`.
+- A scan with no wall left after cleaning is refused ("Bản quét không có tường nào…"); one needing more than 60 000
+  boxes is refused as too noisy, which keeps the file inside the 4 MB budget.
+- Measured on the maps in `robot/robot_maps/` (Node, one core):
+
+  | Map | Size (cells) | Boxes | Build | `.glb` |
+  |---|---|---|---|---|
+  | campus_map | 1024×726 | 2 893 | 235 ms | 0.60 MB |
+  | map2 | 1419×1949 | 5 440 | 383 ms | 1.12 MB |
+  | map4 | 2008×1705 | 5 685 | 590 ms | 1.17 MB |
+  | map3 | 3299×1624 | 12 765 | 857 ms | 2.63 MB |

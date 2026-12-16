@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { Box, Plus, Trash2, Upload } from 'lucide-react'
+import { Box, Download, Plus, Trash2, Upload, WandSparkles } from 'lucide-react'
 import { Modal } from '../../../components/ui/Drawer'
 import { buttonClass, inputClass, labelClass } from '../../../components/ui/ui-classes'
 import { formatDateTime } from '../../../components/ui/date-time'
@@ -12,13 +12,14 @@ import {
   uploadMapModel, type MapModelFit, type UploadedMapModel,
 } from './map-model-file'
 import type { PreviewSource } from './MapModelPreview'
+import type { ScanModelStats } from './scan-model'
 
 const MapModelPreview = lazy(() => import('./MapModelPreview'))
 
 /** Where the model to save comes from: this version's own, another version's, or a file just picked. */
 type Source =
   | { kind: 'model'; model: MapVersionModel; versionNumber: number | null }
-  | { kind: 'file'; file: File; bytes: ArrayBuffer; problem: string | null }
+  | { kind: 'file'; file: File; bytes: ArrayBuffer; problem: string | null; generated?: ScanModelStats }
 
 type LandmarkRow = { id: number; mapX: string; mapY: string; modelX: string; modelZ: string }
 const LANDMARK_FIELDS = [
@@ -34,6 +35,7 @@ const rowsOf = (landmarks: MapModelLandmark[] | null | undefined) => landmarks?.
   ? landmarks.map(l => ({ id: nextRowId++, mapX: String(l.mapX), mapY: String(l.mapY), modelX: String(l.modelX), modelZ: String(l.modelZ) }))
   : Array.from({ length: MIN_LANDMARKS }, emptyRow)
 
+const countText = (value: number) => value.toLocaleString('vi-VN')
 const sizeText = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MB`
 const metres = (value: number | null) => value === null ? 'không có' : `${value.toFixed(2)} m`
 const degrees = (radians: number) => `${(radians * 180 / Math.PI).toFixed(1)}°`
@@ -70,17 +72,44 @@ export function MapModelDialog({ item, versions, onClose }: { item: MapVersionIt
   const [progress, setProgress] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [confirmRemove, setConfirmRemove] = useState(false)
+  // ADR-0103: "Tạo từ bản quét" waits for this version's scan, then builds the model from it.
+  const [generating, setGenerating] = useState(false)
   // The file is uploaded once; a save refused after it does not upload it again.
   const uploaded = useRef<{ file: File; result: UploadedMapModel } | null>(null)
   const requestIds = useRef(new Map<string, string>())
   const abort = useRef<AbortController | null>(null)
   useEffect(() => () => abort.current?.abort(), [])
-  const scan = useMapRaster(preview ? map.id : null)
+  const scan = useMapRaster(preview || generating ? map.id : null)
+  const scanMap = scan.map
+  const scanError = scan.error
+  // A scan that did not load ends the build; its message shows until the next try.
+  const scanFailed = generating && !!scanError
+  const building = generating && !scanFailed
+
+  useEffect(() => {
+    if (!generating || scanError) return
+    const pixels = scanMap?.pixels
+    if (!scanMap || !pixels) return
+    let live = true
+    import('./scan-model').then(async ({ SCAN_MODEL_WALL_HEIGHT_M, buildScanModel, exportScanModelGlb }) => {
+      const { scene, stats } = buildScanModel({ ...scanMap, pixels }, { wallHeight: SCAN_MODEL_WALL_HEIGHT_M, closeCells: 1, minClusterCells: 6 })
+      const bytes = await exportScanModelGlb(scene)
+      if (!live) return
+      const file = new File([bytes], `${map.mapKey}-tu-ban-quet.glb`, { type: 'model/gltf-binary' })
+      setSource({ kind: 'file', file, bytes, problem: glbProblem(file.name, bytes), generated: stats })
+      // Built on the scan's own frame: IDENTITY, no landmarks (ADR-0100 decision 4).
+      setMethod('IDENTITY')
+      setPreview(true)
+    }).catch(cause => { if (live) setError(cause instanceof Error && cause.message ? cause.message : 'Không dựng được mô hình 3D từ bản quét.') })
+      .finally(() => { if (live) setGenerating(false) })
+    return () => { live = false }
+  }, [generating, scanMap, scanError, map.mapKey])
 
   const result = landmarkFit(method, rows)
   const fit = 'fit' in result ? result.fit : null
-  const busy = progress !== null || save.isPending
+  const busy = progress !== null || save.isPending || building
   const fileProblem = source?.kind === 'file' ? source.problem : null
+  const shownError = error ?? (scanFailed ? scanError : null)
   const previewSource = useMemo<PreviewSource | null>(() => !source ? null
     : source.kind === 'file' ? (source.problem ? null : { bytes: source.bytes })
       : { url: source.model.url }, [source])
@@ -88,13 +117,29 @@ export function MapModelDialog({ item, versions, onClose }: { item: MapVersionIt
   const pickFile = async (file: File | null | undefined) => {
     if (!file) return
     setError(null)
+    setGenerating(false)
     save.reset()
     const bytes = await file.arrayBuffer()
     setSource({ kind: 'file', file, bytes, problem: glbProblem(file.name, bytes) })
   }
+  const generate = () => {
+    setError(null)
+    save.reset()
+    if (scanError) scan.retry()
+    setGenerating(true)
+  }
+  const download = (file: File) => {
+    const url = URL.createObjectURL(file)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = file.name
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(url), 0)
+  }
   const reuse = (version: MapVersionItem) => {
     const model = version.model!
     setError(null)
+    setGenerating(false)
     save.reset()
     setSource({ kind: 'model', model, versionNumber: version.map.versionNumber })
     setMethod(model.fitMethod)
@@ -136,7 +181,7 @@ export function MapModelDialog({ item, versions, onClose }: { item: MapVersionIt
     <Modal open size="lg" title="Mô hình 3D" description={`${map.areaName} · phiên bản ${map.versionNumber}`} onClose={onClose}>
       <form className="grid gap-4 pt-1" onSubmit={submit}>
         <p className="text-[13px] text-[#475569]">
-          Một tệp .glb (glTF 2.0), đơn vị mét, trục Y hướng lên, sàn ở điểm thấp nhất, không trỏ ra tệp ngoài. Tối đa 10 MB; trên 4 MB bản đồ 3D sẽ chậm trên điện thoại.
+          Tạo mô hình từ bản quét của phiên bản này, hoặc chọn một tệp .glb (glTF 2.0), đơn vị mét, trục Y hướng lên, sàn ở điểm thấp nhất, không trỏ ra tệp ngoài. Tối đa 10 MB; trên 4 MB bản đồ 3D sẽ chậm trên điện thoại.
         </p>
 
         <section aria-label="Tệp mô hình" className="grid gap-2">
@@ -145,8 +190,12 @@ export function MapModelDialog({ item, versions, onClose }: { item: MapVersionIt
             <p className="text-xs text-[#5b6b7f]">{sizeText(source.model.sizeBytes)} · tải lên {formatDateTime(source.model.uploadedAt)}</p>
           </div>}
           {source?.kind === 'file' && <div className="rounded-xl border border-[#e2e8f0] px-3.5 py-2.5 text-[13px]">
-            <p className="break-all font-semibold text-[#0f172a]">{source.file.name}</p>
-            <p className="text-xs text-[#5b6b7f]">{sizeText(source.file.size)}</p>
+            <p className="break-all font-semibold text-[#0f172a]">{source.generated ? 'Mô hình tạo từ bản quét' : source.file.name}</p>
+            <p className="text-xs text-[#5b6b7f]">
+              {sizeText(source.file.size)}
+              {source.generated && ` · tường cao 1,2 m · ${countText(source.generated.boxes)} khối tường · bỏ ${countText(source.generated.droppedCells)} ô nhiễu`}
+            </p>
+            {source.generated && <p className="mt-1 text-xs text-[#5b6b7f]">Chỉ có tường và sàn theo bản quét, không có cửa kính hay đồ đạc. Tải về để dựng tiếp trong công cụ 3D nếu cần.</p>}
             {source.problem && <p role="alert" className="mt-1 text-xs text-[#b23e31]">{source.problem}</p>}
             {!source.problem && source.file.size > MAP_MODEL_BUDGET_BYTES && <p className="mt-1 text-xs text-amber-800">Tệp lớn hơn 4 MB: vẫn lưu được nhưng bản đồ 3D sẽ tải chậm trên điện thoại.</p>}
           </div>}
@@ -156,6 +205,12 @@ export function MapModelDialog({ item, versions, onClose }: { item: MapVersionIt
               <input type="file" className="sr-only" accept={MAP_MODEL_ACCEPT} disabled={busy} aria-label="Tệp mô hình .glb"
                 onChange={event => { void pickFile(event.target.files?.[0]); event.target.value = '' }} />
             </label>
+            <button type="button" className={buttonClass('secondary', 'sm')} disabled={busy} onClick={generate}>
+              <WandSparkles size={14} aria-hidden="true" />{building ? 'Đang tạo từ bản quét…' : 'Tạo từ bản quét'}
+            </button>
+            {source?.kind === 'file' && source.generated && <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => download(source.file)}>
+              <Download size={14} aria-hidden="true" />Tải về .glb
+            </button>}
             {reusable && <button type="button" className={buttonClass('secondary', 'sm')} disabled={busy} onClick={() => reuse(reusable)}>
               Dùng lại mô hình của phiên bản {reusable.map.versionNumber}
             </button>}
@@ -221,7 +276,7 @@ export function MapModelDialog({ item, versions, onClose }: { item: MapVersionIt
         </section>
 
         {progress !== null && <p role="status" className="text-[13px] text-[#334155]">Đang tải mô hình lên: {progress}%</p>}
-        {error && <p role="alert" className="rounded-lg bg-[#fff4f2] px-3 py-2 text-[13px] font-semibold text-[#b23e31]">{error}</p>}
+        {shownError && <p role="alert" className="rounded-lg bg-[#fff4f2] px-3 py-2 text-[13px] font-semibold text-[#b23e31]">{shownError}</p>}
 
         <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[#f1f5f9] pt-3.5">
           {current && !confirmRemove && <button type="button" className={`${buttonClass('danger')} sm:mr-auto`} disabled={busy || remove.isPending}

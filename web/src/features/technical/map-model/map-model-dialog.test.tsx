@@ -22,7 +22,18 @@ vi.mock('./MapModelPreview', () => ({
   default: ({ source, fit, showScan }: { source: { url?: string }; fit: { x0: number }; showScan: boolean }) =>
     <div data-testid="model-preview" data-url={source.url} data-x0={fit.x0} data-scan={String(showScan)} />,
 }))
-vi.mock('../../administration/pois/map/use-map-raster', () => ({ useMapRaster: () => ({ map: null, error: null, retry: vi.fn() }) }))
+// The decoded scan: '#' wall, '.' free. Kept as one stable object, as the real hook keeps its result between renders.
+const raster = vi.hoisted(() => ({ map: null as unknown, error: null as string | null, retry: () => {} }))
+vi.mock('../../administration/pois/map/use-map-raster', () => ({ useMapRaster: () => raster }))
+function scanOf(rows: string[]) {
+  const height = rows.length, width = rows[0].length
+  const pixels = new Uint8ClampedArray(width * height * 4)
+  rows.forEach((row, r) => [...row].forEach((cell, c) => {
+    const value = cell === '#' ? 0 : 255
+    pixels.set([value, value, value, 255], (r * width + c) * 4)
+  }))
+  return { width, height, resolution: 0.05, origin: [0, 0, 0], pixels }
+}
 
 const mapVersion = (versionNumber: number): MapVersion => ({
   id: `tang-6-${versionNumber}`, areaKey: 'tang-6', areaName: 'Tầng 6', versionNumber, mapKey: `tang-6-v${versionNumber}`,
@@ -82,6 +93,7 @@ describe('Map version 3D model', () => {
     requests = []
     upload.calls = []
     maps = [item(2), item(1)]
+    Object.assign(raster, { map: null, error: null })
     useToastStore.setState({ toasts: [] })
     useAuthStore.getState().setAuth('token', { userId: 'tech-1', username: 'tech', role: 'TechnicalStaff' })
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -122,6 +134,49 @@ describe('Map version 3D model', () => {
     expect(saved.sha256).toMatch(/^[0-9a-f]{64}$/)
     expect(saved.requestId).toMatch(/^[0-9a-f-]{36}$/)
     expect(useToastStore.getState().toasts.map(toast => toast.title)).toContain('Đã lưu mô hình 3D')
+  })
+
+  it('builds a model from the scan, previews it on the scan frame and saves it like a picked file (ADR-0103)', async () => {
+    raster.map = scanOf(['######', '#....#', '#....#', '######'])
+    const { onClose, dialog } = showDialog(item(2))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Tạo từ bản quét' }))
+    expect(await within(dialog).findByText('Mô hình tạo từ bản quét', {}, { timeout: 5000 })).toBeInTheDocument()
+    expect(dialog).toHaveTextContent(/tường cao 1,2 m · \d+ khối tường · bỏ 0 ô nhiễu/)
+    expect(dialog).toHaveTextContent('không có cửa kính hay đồ đạc')
+    expect(within(dialog).getByRole('radio', { name: /Mô hình dựng trùng bản quét/ })).toBeChecked()
+    expect(await within(dialog).findByTestId('model-preview')).toBeInTheDocument()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu mô hình 3D' }))
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    expect(upload.calls).toEqual([{ url: ticket.uploadUrl, fields: ticket.fields, name: 'tang-6-v2-tu-ban-quet.glb' }])
+    expect(bodyOf('/api/technical/map-versions/tang-6-2/model', 'POST')).toMatchObject({ modelUrl: ticket.storedUrl, fitMethod: 'IDENTITY', landmarks: null })
+  })
+
+  it('lets the built model be downloaded to finish in a 3D tool', async () => {
+    raster.map = scanOf(['###', '#.#', '###'])
+    const createObjectURL = vi.fn(() => 'blob:mo-hinh'), revokeObjectURL = vi.fn()
+    const saved = { createObjectURL: URL.createObjectURL, revokeObjectURL: URL.revokeObjectURL }
+    Object.assign(URL, { createObjectURL, revokeObjectURL })
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    const { dialog } = showDialog(item(2))
+    expect(within(dialog).queryByRole('button', { name: 'Tải về .glb' })).not.toBeInTheDocument()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Tạo từ bản quét' }))
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Tải về .glb' }, { timeout: 5000 }))
+    expect((createObjectURL.mock.calls[0] as unknown as [File])[0].name).toBe('tang-6-v2-tu-ban-quet.glb')
+    expect(click).toHaveBeenCalled()
+    click.mockRestore()
+    Object.assign(URL, saved)
+  })
+
+  it('says why no model was built from a scan without walls, or from a scan that did not load', async () => {
+    raster.map = scanOf(['...', '...'])
+    const { dialog } = showDialog(item(2))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Tạo từ bản quét' }))
+    expect(await within(dialog).findByText('Bản quét không có tường nào để dựng mô hình 3D.', {}, { timeout: 5000 })).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'Lưu mô hình 3D' })).toBeDisabled()
+    Object.assign(raster, { map: null, error: 'Không tải được bản quét.' })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Tạo từ bản quét' }))
+    expect(await within(dialog).findByText('Không tải được bản quét.')).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'Tạo từ bản quét' })).toBeEnabled()
   })
 
   it('names what is wrong with a file and does not send it', async () => {
