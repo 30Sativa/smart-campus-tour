@@ -137,3 +137,12 @@ Where the implementation is more precise than the decisions above:
 - **Removing.** Allowed on a retired version; a save is not.
 - **Staff twins.** Decision 8 names Staff twins too. This change wires the Viewer Twin only; the Staff Live Twin still
   draws `map-config.ts` entries and is a follow-up.
+
+## Update 17/12/2026: the page no longer offers a landmark fit
+
+At the request of team member Thanh ("thế tôi thấy ko cần chức năng đó lắm bỏ nó đi"), the Technical "Mô hình 3D"
+popup drops the "Khớp bằng điểm mốc" choice and its pair table. "Tạo từ bản quét" (ADR-0103) and a model built on the
+scan already sit 1:1 on it, so every new or picked model is saved as `IDENTITY`. A model saved earlier as `LANDMARKS`
+keeps its fit: reopening or reusing it previews and saves the stored pairs unchanged, and the read-only 3D view still
+names the fit. Web only: the API, the server-side fit and `MAP_MODEL_LANDMARKS_INVALID` are unchanged, so restoring
+the page choice needs no backend work.
