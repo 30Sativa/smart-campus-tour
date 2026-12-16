@@ -104,6 +104,32 @@ describe('Map area retire and delete', () => {
     expect(useToastStore.getState().toasts[0]?.title).toBe('Đã xóa khu vực Kho')
   })
 
+  it('names exactly what keeps an area, in its detail and under the disabled "Xóa khu vực" of its row menu', async () => {
+    areas = [areas[0], { ...areas[1], deleteBlockedBy: [{ code: 'MAP_ASSIGNMENT', count: 1 }, { code: 'POI', count: 2 }, { code: 'ROUTE', count: 1 }] }]
+    const sentence = 'Đã có 1 lần gán robot, 2 POI, 1 tuyến, chỉ ngừng sử dụng được.'
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Thao tác khác cho Tầng 6 · v2' }))
+    const entry = await screen.findByRole('menuitem', { name: 'Xóa khu vực' })
+    expect(entry).toBeDisabled()
+    expect(screen.getByText(sentence)).toBeInTheDocument()
+    fireEvent.keyDown(entry, { key: 'Escape' })
+
+    const tang6 = await openDetail('Tầng 6 · v2')
+    expect(await within(within(tang6).getByRole('region', { name: 'Thao tác với khu vực' })).findByText(sentence)).toBeInTheDocument()
+  })
+
+  it('lists an area with no version as "Chưa có bản đồ" and deletes it from its row', async () => {
+    areas = [...areas, { areaKey: 'chua-co', displayName: 'Khu chưa có bản đồ', activeVersionCount: 0, versionCount: 0, canDelete: true, deleteBlockedBy: [] }]
+    renderPage()
+    const row = await screen.findByRole('listitem', { name: 'Khu chưa có bản đồ chua-co' })
+    expect(within(row).getByText('Chưa có bản đồ')).toBeInTheDocument()
+    fireEvent.click(within(row).getByRole('button', { name: 'Xóa khu vực Khu chưa có bản đồ' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Xóa khu vực Khu chưa có bản đồ?' })
+    fireEvent.change(within(dialog).getByLabelText(/Gõ mã khu vực/), { target: { value: 'chua-co' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Xóa khu vực' }))
+    await waitFor(() => expect(requests.find(request => request.init?.method === 'DELETE')?.url.pathname).toBe('/api/technical/map-areas/chua-co'))
+  })
+
   // 11/12 (scene S2): the backend takes an optional { reason } (ADR-0097); the dialog asks for it but never requires it.
   it('retires the whole area after one confirmation, with no reason required', async () => {
     renderPage()

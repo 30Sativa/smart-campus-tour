@@ -956,7 +956,7 @@ active version in another area and returning HTTP 200 with `restoredVersion`,
 area, its versions with their packages and its finished scan sessions (with their
 `MAPPING` commands) only when SQL counts find no assignment ever, deployment check, POI,
 route, Tour, running scan or other-area reference, else 409 `AREA_HAS_DATA` with one
-blocker per kind. `GET /api/technical/map-areas` adds `canDelete` from the same counts.
+blocker per kind. `GET /api/technical/map-areas` adds `canDelete`, `versionCount` and `deleteBlockedBy` (`[{ code, count }]`) from the same counts.
 Audits: `MAP_AREA_RETIRED`, `MAP_AREA_RESTORED`, `MAP_AREA_DELETED`.
 
 Under ADR-0041 (schema v1.21), TechnicalStaff retire a map version instead of

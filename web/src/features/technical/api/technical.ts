@@ -68,7 +68,12 @@ export type MapAreaOption = {
   activeVersionCount?: number
   /** Nothing refers to the area yet, so "Xóa khu vực" is offered; the delete itself counts again (ADR-0097). */
   canDelete?: boolean
+  /** Every version, retired ones included; 0 is an area with no map yet. An older server omits it. */
+  versionCount?: number
+  /** What keeps the area from being deleted, one kind per entry with its count; empty when `canDelete`. */
+  deleteBlockedBy?: MapAreaDeleteBlocker[] | null
 }
+export type MapAreaDeleteBlocker = { code: string; count: number }
 export type MapAreaRetirementResult = { areaKey: string; displayName: string; retiredVersionCount: number }
 export type MapAreaRestoreSkippedVersion = {
   mapVersionId: string

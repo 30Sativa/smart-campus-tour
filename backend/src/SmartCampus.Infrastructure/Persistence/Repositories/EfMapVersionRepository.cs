@@ -21,12 +21,17 @@ public sealed class EfMapVersionRepository(ApplicationDbContext dbContext) : IMa
                 area.AreaKey,
                 area.DisplayName,
                 area.MapVersions.Count(version => version.RetiredAt == null),
-                false))
+                false,
+                area.MapVersions.Count(),
+                null))
             .ToArrayAsync(cancellationToken);
         // The same counts "Xóa khu vực" runs again under its locks; here they only decide whether the button shows.
         var references = await MapAreaReferenceQueries.CountAsync(dbContext, areas.Select(area => area.AreaKey).ToArray(), cancellationToken);
-        return areas.Select(area => area with { CanDelete = references.GetValueOrDefault(area.AreaKey, MapAreaReferenceCounts.None).IsEmpty })
-            .ToArray();
+        return areas.Select(area =>
+        {
+            var counts = references.GetValueOrDefault(area.AreaKey, MapAreaReferenceCounts.None);
+            return area with { CanDelete = counts.IsEmpty, DeleteBlockedBy = MapAreaLifecycleCodes.DeleteBlockedBy(counts) };
+        }).ToArray();
     }
 
     public Task LockNewAreaNamesAsync(CancellationToken cancellationToken) =>
