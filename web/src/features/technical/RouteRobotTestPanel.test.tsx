@@ -336,4 +336,25 @@ describe('RouteRobotTestPanel', () => {
     expect(screen.getByRole('button', { name: 'Chạy thử tuyến' })).toBeDisabled()
     expect(screen.queryByRole('button', { name: 'Trả lại Staff' })).not.toBeInTheDocument()
   })
+
+  it('hides Chạy thử tuyến and Trả lại Staff on an older revision and offers a link to the latest revision', async () => {
+    const onOpenLatest = vi.fn()
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter>
+          <RouteRobotTestPanel
+            route={route}
+            olderRevision={{ revisionNumber: 1, latestTo: '/technical/route-tests?routeId=route-1&revisionId=rev-2', onOpenLatest }}
+          />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    expect(await screen.findByText(/Đang xem phiên bản 1 \(cũ\)/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Chạy thử tuyến' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Trả lại Staff' })).not.toBeInTheDocument()
+    const link = screen.getByRole('link', { name: 'Mở phiên bản mới nhất' })
+    expect(link).toHaveAttribute('href', '/technical/route-tests?routeId=route-1&revisionId=rev-2')
+    fireEvent.click(link)
+    expect(onOpenLatest).toHaveBeenCalledTimes(1)
+  })
 })

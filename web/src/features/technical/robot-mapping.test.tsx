@@ -7,7 +7,7 @@ import TechnicalMapsPage from '../../routes/technical/TechnicalMapsPage'
 import TechnicalMappingSessionPage from '../../routes/technical/TechnicalMappingSessionPage'
 import TechnicalDashboardPage from '../../routes/technical/TechnicalDashboardPage'
 import { useAuthStore } from '../../stores/auth-store'
-import type { PhysicalRobotOption, RobotCredentialView } from './api/technical'
+import type { MapAreaOption, PhysicalRobotOption, RobotCredentialView } from './api/technical'
 import type { MappingSessionView } from './api/mapping-sessions'
 import type { TechnicalDashboard } from './api/diagnostics-api'
 import { mapText, mappingStartBlockText, mappingText, setupText } from './technical-format'
@@ -66,7 +66,7 @@ const refused = (status: number, code: string, message: string) => json({ succes
 
 let robots: PhysicalRobotOption[] = []
 let mapVersions: unknown[] = [mapA]
-let mapAreas = [
+let mapAreas: MapAreaOption[] = [
   { areaKey: 'sanh-a', displayName: 'Sảnh A', activeVersionCount: 1 },
   { areaKey: 'tang-6-thu', displayName: 'Tầng 6 thử', activeVersionCount: 2 },
   { areaKey: 'kho-c', displayName: 'Kho C', activeVersionCount: 4 },
@@ -294,17 +294,18 @@ describe('ADR-0092 robot mapping on the web', () => {
       expect(within(row).getAllByRole('button', { name: 'Gán robot' })).toHaveLength(1)
     })
 
-    it('keeps an empty persisted area visible and lets its first scan lock the existing key', async () => {
-      mapAreas = [...mapAreas, { areaKey: 'empty-area', displayName: 'Khu trống', activeVersionCount: 0 }]
+    it('keeps an empty persisted area visible once in the unified list and lets its first scan lock the existing key', async () => {
+      mapAreas = [...mapAreas, { areaKey: 'empty-area', displayName: 'Khu trống', activeVersionCount: 0, versionCount: 0, canDelete: true, deleteBlockedBy: [] }]
       robots = [live(connected)]
       renderAt('/technical/maps')
-      const row = await screen.findByRole('listitem', { name: /Khu trống/ })
-      expect(row).toHaveTextContent('Chưa có bản đồ')
-      // One area list: the empty area closes it and is not listed a second time below.
-      expect(screen.getAllByRole('listitem', { name: /Khu trống/ })).toHaveLength(1)
+      const rows = await screen.findAllByRole('listitem', { name: /Khu trống/ })
+      expect(rows).toHaveLength(1)
+      const row = rows[0]
       expect(screen.queryByRole('region', { name: 'Khu vực chưa có bản đồ' })).not.toBeInTheDocument()
-      fireEvent.click(within(row).getByRole('button', { name: mappingText.scanWithRobot }))
-      const dialog = within(await screen.findByRole('dialog', { name: mappingText.rescanTitle }))
+      expect(row).toHaveTextContent('Chưa có bản đồ')
+      expect(row).toHaveTextContent('Chưa có bản đồ. Quét bằng robot để tạo phiên bản 1.')
+      fireEvent.click(within(row).getByRole('button', { name: 'Quét bằng robot' }))
+      const dialog = within(await screen.findByRole('dialog', { name: mappingText.scanTitle }))
       expect(dialog.getByLabelText('Khu vực')).toHaveValue('Khu trống')
       expect(dialog.getByLabelText('Khu vực')).toHaveAttribute('readonly')
       expect(dialog.getByLabelText('Phiên bản hiện tại của dòng')).toHaveValue('Chưa có bản đồ')
@@ -314,31 +315,16 @@ describe('ADR-0092 robot mapping on the web', () => {
       await waitFor(() => expect(posted.find(item => item.path === '/api/technical/mapping-sessions')?.body).toEqual({ requestId: expect.any(String), robotId: 'robot-5', areaKey: 'empty-area' }))
     })
 
-    it('imports v1 into an existing empty area using its stored key and name', async () => {
-      const emptyArea = { areaKey: 'stored-area-key', displayName: 'Tên đã lưu', activeVersionCount: 0 }
+    it('renders an empty area with only Quét bằng robot and Xóa (no file import, upload or rescan)', async () => {
+      const emptyArea = { areaKey: 'stored-area-key', displayName: 'Tên đã lưu', activeVersionCount: 0, versionCount: 0, canDelete: true, deleteBlockedBy: [] }
       mapAreas = [...mapAreas, emptyArea]
-      const imported = {
-        ...mapScanUnchecked,
-        map: { ...mapScanUnchecked.map, id: 'stored-area-v1', areaKey: emptyArea.areaKey, areaName: emptyArea.displayName, versionNumber: 1, source: 'UPLOAD' },
-      }
-      uploadReply = () => { mapVersions = [mapA, imported]; return ok(imported.map) }
       renderAt('/technical/maps')
       const row = await screen.findByRole('listitem', { name: /Tên đã lưu/ })
-      fireEvent.click(within(row).getByRole('button', { name: 'Nhập bản đồ' }))
-      const dialog = within(await screen.findByRole('dialog', { name: mappingText.importNewMapTitle }))
-      expect(dialog.getByLabelText('Tên khu vực')).toHaveValue(emptyArea.displayName)
-      expect(dialog.getByLabelText('Tên khu vực')).toHaveAttribute('readonly')
-      expect(dialog.getByLabelText('Mã khu vực')).toHaveValue(emptyArea.areaKey)
-      fireEvent.change(dialog.getByLabelText('Gói bản đồ ROS (.zip)'), { target: { files: [new File(['ros'], 'known.zip', { type: 'application/zip' })] } })
-      const importButton = dialog.getByRole('button', { name: mappingText.importExistingMap })
-      await waitFor(() => expect(importButton).toBeEnabled())
-      fireEvent.click(importButton)
-      await waitFor(() => expect(screen.queryByRole('dialog', { name: mappingText.importNewMapTitle })).not.toBeInTheDocument())
-      const body = posted.find(item => item.path === '/api/technical/map-versions')!.body as FormData
-      expect(body.get('areaKey')).toBe(emptyArea.areaKey)
-      expect(body.get('areaName')).toBe(emptyArea.displayName)
-      expect(body.get('createFirstVersion')).toBe('true')
-      expect(await screen.findByRole('listitem', { name: /Tên đã lưu/ })).toHaveTextContent('Phiên bản 1')
+      expect(within(row).getAllByRole('button')).toHaveLength(2)
+      expect(within(row).getByRole('button', { name: 'Quét bằng robot' })).toBeInTheDocument()
+      expect(within(row).getByRole('button', { name: 'Xóa khu vực Tên đã lưu' })).toBeInTheDocument()
+      expect(within(row).queryByRole('button', { name: /Nhập bản đồ|Tải phiên bản mới|Quét lại/ })).not.toBeInTheDocument()
+      expect(screen.queryByRole('region', { name: 'Khu vực chưa có bản đồ' })).not.toBeInTheDocument()
     })
 
     it('shows the filter chips "Tất cả phiên bản" (counting scans too) and "Chưa kiểm"', async () => {

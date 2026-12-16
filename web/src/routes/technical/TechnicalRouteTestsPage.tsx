@@ -22,6 +22,7 @@ import { usePageTitle } from '../../components/ui/use-page-title'
 
 type RouteFilter = 'pending' | 'passed' | 'failed' | 'returned'
 type RouteRow = { route: VersionedRoute; filter: RouteFilter }
+type ViewingRoute = { routeId: string; revisionId: string; seed?: VersionedRoute; openLatest: boolean }
 
 const filterText: Record<RouteFilter, { title: string; empty: string }> = {
   pending: { title: 'Tuyến chờ chạy thử', empty: 'Chưa có tuyến chờ chạy thử' },
@@ -149,22 +150,47 @@ export default function TechnicalRouteTestsPage() {
   const [selectedArea, setSelectedArea] = useState<string>('all')
   const [search, setSearch] = useState('')
   // Holds the route itself: a run moves it between lists, and the open route may not unmount when it does.
-  const [viewing, setViewing] = useState<VersionedRoute | null>(null)
-  // `?route=<revisionId>` is where the robot and POI pages send someone back to: it reopens that route.
   const [searchParams, setSearchParams] = useSearchParams()
+  const [viewing, setViewing] = useState<ViewingRoute | null>(() => {
+    const paramRouteId = searchParams.get('routeId')
+    const paramRevisionId = searchParams.get('revisionId')
+    return paramRouteId && paramRevisionId ? { routeId: paramRouteId, revisionId: paramRevisionId, openLatest: false } : null
+  })
+  // `?route=<revisionId>` is where the robot and POI pages send someone back to: it reopens that revision.
   const [linkedRoute, setLinkedRoute] = useState(() => searchParams.get('route'))
   useEffect(() => {
-    if (searchParams.has('route')) setSearchParams(current => { const next = new URLSearchParams(current); next.delete('route'); return next }, { replace: true })
+    if (searchParams.has('route') || searchParams.has('routeId') || searchParams.has('revisionId')) {
+      setSearchParams(current => {
+        const next = new URLSearchParams(current)
+        next.delete('route')
+        next.delete('routeId')
+        next.delete('revisionId')
+        return next
+      }, { replace: true })
+    }
   }, [searchParams, setSearchParams])
 
   const allRows = useMemo(() => toRows(queue.data ?? [], routes.data?.data ?? []), [queue.data, routes.data])
+  const latestByRouteId = useMemo(() => {
+    const map = new Map<string, VersionedRoute>()
+    for (const item of [...(routes.data?.data ?? []), ...(queue.data ?? [])]) {
+      const existing = map.get(item.routeId)
+      if (!existing || item.revisionNumber > existing.revisionNumber) map.set(item.routeId, item)
+    }
+    return map
+  }, [routes.data, queue.data])
+  const openFromList = (route: VersionedRoute) => {
+    const latest = latestByRouteId.get(route.routeId)
+    const target = latest && latest.revisionNumber > route.revisionNumber ? latest : route
+    setViewing({ routeId: target.routeId, revisionId: target.revisionId, seed: target, openLatest: true })
+  }
   // Opened once both lists are in, then held like any other dialog so a save does not unmount it.
   if (linkedRoute && queue.isSuccess && !routes.isPending) {
     const row = allRows.find(item => item.route.revisionId === linkedRoute)
     setLinkedRoute(null)
     if (row) {
       if (visibility.isRetiredAreaTarget(row.route.mapVersionId, row.route.mapKey)) setAreaScope('retired')
-      setViewing(row.route)
+      setViewing({ routeId: row.route.routeId, revisionId: row.route.revisionId, seed: row.route, openLatest: false })
     }
   }
   const scopeRows = useMemo(
@@ -207,11 +233,21 @@ export default function TechnicalRouteTestsPage() {
   // A route Staff stopped using or a retired area needs no run, so it raises no dot.
   const needsRun = areaScope === 'active' && rows.some(row => row.filter === 'pending' && row.route.isActive !== false)
   const retiredAreaCount = visibility.retiredAreaKeys.size
-  const viewingRetired = Boolean(viewing && visibility.isRetiredAreaTarget(viewing.mapVersionId, viewing.mapKey))
 
   return (
     <TechnicalPage>
-      {viewing ? <RouteResultView key={viewing.revisionId} route={viewing} readOnly={viewingRetired} onBack={() => setViewing(null)} /> : <>
+      {viewing ? (
+        <RouteResultView
+          key={viewing.revisionId}
+          routeId={viewing.routeId}
+          revisionId={viewing.revisionId}
+          seed={viewing.seed}
+          openLatest={viewing.openLatest}
+          isRetiredArea={visibility.isRetiredAreaTarget}
+          onSelectRevision={nextRevisionId => setViewing({ routeId: viewing.routeId, revisionId: nextRevisionId, openLatest: false })}
+          onBack={() => setViewing(null)}
+        />
+      ) : <>
       <PageHeader eyebrow="Chuẩn bị" title="Chạy thử tuyến" description="Chọn một tuyến để chạy thử bằng robot hoặc xem kết quả đã ghi." />
       <div className="space-y-4">
       {!queue.isPending && !queue.error && (
@@ -227,7 +263,7 @@ export default function TechnicalRouteTestsPage() {
         </div>
       )}
 
-      {areaScope === 'active' && <RouteRerunSection onOpen={setViewing} />}
+      {areaScope === 'active' && <RouteRerunSection onOpen={openFromList} />}
 
       <section className={`${panelClass} @container`} aria-label="Danh sách kiểm chứng tuyến">
         <PanelHead title={filterText[filter].title}
@@ -265,8 +301,8 @@ export default function TechnicalRouteTestsPage() {
                   <td className={cellClass}><RouteResult route={route} filter={rowFilter} hasRun={Boolean(last)} /></td>
                   <td className={`${cellClass} text-[13px] text-[#0f172a] @max-[790px]:order-4 @max-[790px]:col-span-2 @max-[790px]:text-xs`}><span className="hidden text-[#64748b] @max-[790px]:inline">Lần chạy gần nhất: </span>{last ? <>{campusShortStamp(last.checkedAt)}<small className="block text-[11.5px] text-[#64748b] @max-[790px]:ml-1 @max-[790px]:inline">{last.checkedByName ?? last.participatingStaffName ?? last.robotCode}</small></> : <span className="text-[#64748b]">Chưa có</span>}</td>
                   <td className={`${cellClass} text-right`}>{rowFilter === 'pending' && areaScope === 'active'
-                    ? <button type="button" className={buttonClass(retired ? 'secondary' : 'primary', 'sm')} aria-label={`Chạy thử ${route.name}`} onClick={() => setViewing(route)}>Chạy thử<ArrowRight size={14} aria-hidden="true" /></button>
-                    : <button type="button" className={buttonClass('secondary', 'sm')} aria-label={`Xem kết quả ${route.name}`} onClick={() => setViewing(route)}>Xem kết quả<ArrowRight size={14} aria-hidden="true" /></button>}</td>
+                    ? <button type="button" className={buttonClass(retired ? 'secondary' : 'primary', 'sm')} aria-label={`Chạy thử ${route.name}`} onClick={() => openFromList(route)}>Chạy thử<ArrowRight size={14} aria-hidden="true" /></button>
+                    : <button type="button" className={buttonClass('secondary', 'sm')} aria-label={`Xem kết quả ${route.name}`} onClick={() => openFromList(route)}>Xem kết quả<ArrowRight size={14} aria-hidden="true" /></button>}</td>
                 </tr>
                 })}
                 {!visible.length && <tr className="@max-[790px]:block"><td colSpan={4} className="@max-[790px]:block"><EmptyState variant="empty" title={needle && inFilter.length ? `Không có tuyến khớp "${search.trim()}"` : filterText[filter].empty} /></td></tr>}
@@ -298,20 +334,62 @@ type ResultPane = 'runs' | 'run' | 'stops'
  * keeps the three columns of runs, the chosen run and the route's stops.
  * Below xl the columns become tabs, so a phone shows one at a time instead of one long column.
  */
-function RouteResultView({ route, readOnly = false, onBack }: { route: VersionedRoute; readOnly?: boolean; onBack: () => void }) {
+function RouteResultView({ routeId, revisionId, seed, openLatest, isRetiredArea, onSelectRevision, onBack }: {
+  routeId: string
+  revisionId: string
+  seed?: VersionedRoute
+  openLatest: boolean
+  isRetiredArea: (mapVersionId: string, mapKey: string) => boolean
+  onSelectRevision: (revisionId: string) => void
+  onBack: () => void
+}) {
   usePageTitle('Chạy thử tuyến')
-  const detail = useRouteRevision(route.routeId, route.revisionId)
+  const detail = useRouteRevision(routeId, revisionId)
   const mapLabelOf = useMapShortLabel()
   const participants = useRouteTestParticipants()
   const [chosenRunId, setChosenRunId] = useState<string | null>(null)
   const [pane, setPane] = useState<ResultPane>('run')
   const top = useRef<HTMLElement>(null)
+  const resolvedLatest = useRef(false)
   // Opened from a row far down the list: start the view at its own top.
   useEffect(() => { top.current?.scrollIntoView?.({ block: 'start' }) }, [])
 
+  useEffect(() => {
+    if (!openLatest || resolvedLatest.current || !detail.data) return
+    resolvedLatest.current = true
+    const latest = detail.data.revisionHistory.reduce<VersionedRoute['revisionHistory'][number] | null>(
+      (best, item) => (!best || item.revisionNumber > best.revisionNumber ? item : best),
+      null,
+    )
+    if (latest && latest.revisionId !== detail.data.revisionId && latest.revisionNumber > detail.data.revisionNumber) {
+      onSelectRevision(latest.revisionId)
+    }
+  }, [openLatest, detail.data, onSelectRevision])
+
+  if (!detail.data && !seed) {
+    return (
+      <section ref={top} className="scroll-mt-4">
+        <button type="button" className={`${buttonClass('ghost', 'sm')} -ml-2`} onClick={onBack}><ChevronLeft size={15} aria-hidden="true" />Danh sách tuyến</button>
+        {detail.isError
+          ? <div role="alert" className="mt-3 space-y-2 rounded-2xl border border-[#f5c8c2] bg-[#fff4f2] p-4 text-[13px] text-[#b23e31]"><p>{errorText(detail.error)}</p><button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void detail.refetch()}>Thử lại</button></div>
+          : <p className="mt-3 flex items-center justify-center gap-2 rounded-2xl border border-[#dce7ef] bg-white px-4 py-10 text-[13px] font-semibold text-[#64748b]" aria-busy="true"><LoaderCircle size={16} className="animate-spin text-[#2d719e] motion-reduce:animate-none" aria-hidden="true" />Đang tải…</p>}
+      </section>
+    )
+  }
+
+  const viewed = detail.data ?? seed!
+  const readOnly = isRetiredArea(viewed.mapVersionId, viewed.mapKey)
+  const latestRevision = viewed.revisionHistory.reduce<VersionedRoute['revisionHistory'][number] | null>(
+    (best, item) => (!best || item.revisionNumber > best.revisionNumber ? item : best),
+    null,
+  )
+  const isOlderRevision = Boolean(
+    latestRevision &&
+    latestRevision.revisionId !== viewed.revisionId &&
+    latestRevision.revisionNumber > viewed.revisionNumber,
+  )
   const runs = [...(detail.data?.testRuns ?? [])].sort((a, b) => b.checkedAt.localeCompare(a.checkedAt))
   const run = runs.find(item => item.id === chosenRunId) ?? runs[0]
-  const viewed = detail.data ?? route
   const voting = Boolean(viewed.viewerChoosesNextStop)
   const stops = [...viewed.stops].sort((a, b) => a.stopOrder - b.stopOrder)
   const source = resultSource(viewed)
@@ -331,7 +409,7 @@ function RouteResultView({ route, readOnly = false, onBack }: { route: Versioned
   </SummaryCell>
 
   return (
-    <section ref={top} aria-label={`Kết quả ${route.name}`} className="scroll-mt-4">
+    <section ref={top} aria-label={`Kết quả ${viewed.name}`} className="scroll-mt-4">
       <header className="min-w-0">
         <button type="button" className={`${buttonClass('ghost', 'sm')} -ml-2`} onClick={onBack}><ChevronLeft size={15} aria-hidden="true" />Danh sách tuyến</button>
         <div className="mt-1 flex items-start gap-3">
@@ -342,7 +420,7 @@ function RouteResultView({ route, readOnly = false, onBack }: { route: Versioned
               <span>Phiên bản {viewed.revisionNumber}</span>
               <span className="inline-flex items-center gap-1"><MapPin size={13} aria-hidden="true" />{mapLabelOf(viewed.mapVersionId) ?? viewed.mapKey}</span>
             </p>
-            <RouteChangeSummary route={route} />
+            <RouteChangeSummary route={viewed} />
           </div>
         </div>
       </header>
@@ -355,7 +433,16 @@ function RouteResultView({ route, readOnly = false, onBack }: { route: Versioned
 
       {readOnly && <Notice role="status" tone="info" className="mt-3">Khu vực đã ngừng sử dụng, chỉ có thể xem kết quả.</Notice>}
       {/* A fixed route's legs are exactly the journey below, so its table would say the same thing twice. */}
-      <RouteRobotTestPanel route={viewed} showLegEvidence={!passed || voting} readOnly={readOnly} />
+      <RouteRobotTestPanel
+        route={viewed}
+        showLegEvidence={!passed || voting}
+        readOnly={readOnly}
+        olderRevision={isOlderRevision && latestRevision && !(openLatest && !detail.data) ? {
+          revisionNumber: viewed.revisionNumber,
+          latestTo: `/technical/route-tests?routeId=${encodeURIComponent(viewed.routeId)}&revisionId=${encodeURIComponent(latestRevision.revisionId)}`,
+          onOpenLatest: () => onSelectRevision(latestRevision.revisionId),
+        } : undefined}
+      />
 
       <dl className={`mt-3 grid overflow-hidden rounded-2xl border border-[#e2e8f0] bg-white shadow-xs sm:grid-cols-2 ${(passed ? Boolean(coverage) : voting) ? 'xl:grid-cols-4' : 'xl:grid-cols-3'}`}>
         {passed ? <>
@@ -425,7 +512,7 @@ function RouteResultView({ route, readOnly = false, onBack }: { route: Versioned
             <ul className="flex flex-wrap gap-1.5">{([['Đi đủ các điểm dừng', run.allStopsReached], ['Dừng an toàn', run.safelyStopped], ['Định vị', run.localizationPassed]] as const).map(([label, passed]) =>
               <li key={label} className="flex items-center gap-1.5 rounded-lg border border-[#eef1f4] px-2.5 py-1.5 text-xs">{passed ? <CircleCheck size={14} className="shrink-0 text-[#1f7a55]" aria-hidden="true" /> : <CircleX size={14} className="shrink-0 text-[#b23e31]" aria-hidden="true" />}{passed ? 'Đạt' : 'Không đạt'}: {label}</li>)}</ul>
             {run.resultCode === 'FAIL' && failedCheckNames(run).length > 0 && <p className="text-xs text-[#b23e31]">Không đạt ở: {failedCheckNames(run).join(', ')}</p>}
-            {run.routeRevisionId !== route.revisionId && <OtherRevisionLine save={saveOf(run)} samePath={runOnPath(viewed, run)} />}
+            {run.routeRevisionId !== viewed.revisionId && <OtherRevisionLine save={saveOf(run)} samePath={runOnPath(viewed, run)} />}
             {run.traversedStopIds?.length ? <RunDrivenOrder route={viewed} run={run} /> : null}
             {run.failureReason && <p><span className="font-medium">Lý do:</span> {run.failureReason}</p>}
             <p className="whitespace-pre-wrap"><span className="font-medium">Bằng chứng:</span> {run.evidenceNote}</p>

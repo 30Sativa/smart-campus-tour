@@ -131,7 +131,6 @@ export default function StaffManageRouteDetailsPage() {
   const end = value.endMode === 'POSE' && value.endX != null && value.endY != null ? { x: value.endX, y: value.endY } : null
   const canSubmit = isCurrentRevision && !value.isSubmitted && !hasUnverifiedPoi && !submitMutation.isPending
   const reload = async () => { submitMutation.reset(); await route.refetch() }
-  const viewedSave = value.revisionHistory.find(revision => revision.revisionId === value.revisionId)
   const status = staffRouteStatus(value)
   return <AdminPage>
     <PageHeader eyebrow="Nội dung tham quan" back={{ to: '/staff/manage/routes', label: 'Danh mục tuyến' }} title={value.name} description={statusLine(value, retiredPoi)} action={<>
@@ -152,7 +151,14 @@ export default function StaffManageRouteDetailsPage() {
       {isCurrentRevision && <div className="mt-4 border-t border-[#f1f5f9] pt-4"><UpdateRouteMapButton route={value} /></div>}
     </section>
     <div className="mb-4 space-y-2">
-      {!isCurrentRevision && <Notice tone="warn">{viewedSave ? `Đây là ${revisionLabel(viewedSave, true)}, chỉ xem được.` : `Đây là phiên bản ${value.revisionNumber}, chỉ xem được.`}</Notice>}
+      {!isCurrentRevision && (
+        <Notice tone="warn">
+          Đang xem phiên bản {value.revisionNumber} (cũ) ·{' '}
+          <Link to={`/staff/manage/routes/${value.routeId}`} className="font-semibold text-[#1d4ed8] underline underline-offset-2 hover:text-[#1e40af]">
+            Mở phiên bản mới nhất
+          </Link>
+        </Notice>
+      )}
       {/* One "Sửa tuyến" button, in the header: the banner and the notice below only say what to do. */}
       <RouteFailBanner route={value} nextStep={isCurrentRevision ? FAIL_NEXT_STEPS : undefined} />
       {isCurrentRevision && <NewerPoiRevisionNotice route={value} />}

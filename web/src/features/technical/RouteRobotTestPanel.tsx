@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { Activity, Bot, CircleCheck, CircleX, Clock3, Map, Play, RotateCcw, Route as RouteIcon, Undo2 } from 'lucide-react'
 import { ConfirmationDialog } from '../../components/ui/ConfirmationDialog'
+import { Notice } from '../../components/ui/Notice'
 import { formatDateTime } from '../../components/ui/date-time'
 import { buttonClass } from '../../components/ui/ui-classes'
 import type { VersionedRoute } from '../administration/routes/versioned-api'
@@ -28,6 +29,12 @@ const subheading = 'text-sm font-semibold text-[#0f172a]'
 const smallTh = 'px-3 py-2 font-medium'
 const surface = 'min-w-0 rounded-2xl border border-[#dce7ef] bg-white'
 
+export type OlderRevisionNotice = {
+  revisionNumber: number
+  latestTo: string
+  onOpenLatest?: () => void
+}
+
 /**
  * The robot route test of one revision: the robot drives the route's default order once and the server measures each
  * arrival. Start (or why not), the run in progress as a point sequence, the runs so far, and how often each leg was
@@ -35,7 +42,12 @@ const surface = 'min-w-0 rounded-2xl border border-[#dce7ef] bg-white'
  * `showLegEvidence` is off where the page already draws those counts itself, as the passed route's journey does.
  * `readOnly` is on for a retired area: the runs stay readable, nothing can be started or cancelled.
  */
-export function RouteRobotTestPanel({ route, showLegEvidence = true, readOnly = false }: { route: PanelRoute; showLegEvidence?: boolean; readOnly?: boolean }) {
+export function RouteRobotTestPanel({ route, showLegEvidence = true, readOnly = false, olderRevision }: {
+  route: PanelRoute
+  showLegEvidence?: boolean
+  readOnly?: boolean
+  olderRevision?: OlderRevisionNotice
+}) {
   const view = useRouteRobotTestRuns(route.revisionId)
   const evidence = useRouteLegEvidence(route.revisionId)
   const start = useStartRouteRobotTestRun(route.revisionId)
@@ -67,13 +79,14 @@ export function RouteRobotTestPanel({ route, showLegEvidence = true, readOnly = 
       : null
   // Only a revision not yet PASS is run; a PASS kept from the old measurement may still be re-run if the server allows it.
   // A run that just passed is the PASS, even before the route lists are read again.
-  const showStart = !readOnly && Boolean(data) && !running && latest?.status !== 'Passed' && (route.verificationStatus !== 'PASS' || Boolean(data?.canStart))
+  // An older revision cannot be run or returned (would 409): hide both buttons upfront.
+  const showStart = !readOnly && !olderRevision && Boolean(data) && !running && latest?.status !== 'Passed' && (route.verificationStatus !== 'PASS' || Boolean(data?.canStart))
   const startLabel = latest ? 'Chạy lại' : 'Chạy thử tuyến'
   // ADR-0102: a revision still waiting for its run can go back to Staff; never one that passed, is returned or is being run.
   const canReturn = showStart && route.verificationStatus !== 'RETURNED' && data?.blockerCode !== 'ROUTE_RETURNED'
 
   // A passed revision with nothing driven yet has nothing to show here.
-  if (data && !showStart && !runs.length && !evidenceLegs.length) return null
+  if (data && !showStart && !olderRevision && !runs.length && !evidenceLegs.length) return null
 
   const preparation = data && showStart && (
     <section className={`space-y-3 p-4 ${surface}`} aria-label="Chuẩn bị chạy thử">
@@ -103,6 +116,22 @@ export function RouteRobotTestPanel({ route, showLegEvidence = true, readOnly = 
 
   return (
     <section className="mt-4 space-y-3" aria-label="Chạy thử bằng robot">
+      {olderRevision && (
+        <Notice tone="warn" role="status">
+          Đang xem phiên bản {olderRevision.revisionNumber} (cũ) ·{' '}
+          <Link
+            to={olderRevision.latestTo}
+            onClick={event => {
+              if (!olderRevision.onOpenLatest) return
+              event.preventDefault()
+              olderRevision.onOpenLatest()
+            }}
+            className="font-semibold text-[#1d4ed8] underline underline-offset-2 hover:text-[#1e40af]"
+          >
+            Mở phiên bản mới nhất
+          </Link>
+        </Notice>
+      )}
       {view.isPending && <p role="status" className={`p-4 text-[13px] text-[#64748b] ${surface}`}>Đang tải lần chạy thử…</p>}
       {view.isError && <Notice tone="danger" action={<button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void view.refetch()}>Thử lại</button>}>
           {errorText(view.error)}
@@ -111,9 +140,9 @@ export function RouteRobotTestPanel({ route, showLegEvidence = true, readOnly = 
       {data && <div className={`grid items-start gap-3 ${latest || showStart ? 'lg:grid-cols-[minmax(0,1fr)_minmax(300px,0.62fr)]' : ''}`}>
         {(latest || showStart) && <div className="min-w-0 space-y-3">
           {latest
-            ? <RunBlock run={latest} action={preparation} cancelBusy={cancel.isPending} onCancel={readOnly ? undefined : () => { cancel.reset(); setCancelling(latest) }} />
+            ? <RunBlock run={latest} action={preparation} cancelBusy={cancel.isPending} onCancel={readOnly || olderRevision ? undefined : () => { cancel.reset(); setCancelling(latest) }} />
             : preparation}
-          {!readOnly && running && cancel.isError && !cancelling && <p role="alert" className="text-xs font-semibold text-[#b23e31]">{errorText(cancel.error)}</p>}
+          {!readOnly && !olderRevision && running && cancel.isError && !cancelling && <p role="alert" className="text-xs font-semibold text-[#b23e31]">{errorText(cancel.error)}</p>}
         </div>}
         <section aria-label="Vị trí robot trên bản đồ" className={`overflow-hidden lg:order-first ${surface}`}>
           <div className="flex items-center gap-2.5 border-b border-[#e6eef4] px-4 py-3.5">
@@ -147,7 +176,7 @@ export function RouteRobotTestPanel({ route, showLegEvidence = true, readOnly = 
         onCancel={() => { setReturning(false); returnToStaff.reset() }}
       />}
 
-      {!readOnly && cancelling && <ConfirmationDialog
+      {!readOnly && !olderRevision && cancelling && <ConfirmationDialog
         open
         tone="danger"
         withReason={false}
