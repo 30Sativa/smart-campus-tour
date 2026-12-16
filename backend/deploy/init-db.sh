@@ -213,7 +213,8 @@ if [[ "$mode" == --check-only ]]; then
            COLUMNPROPERTY(OBJECT_ID(N'dbo.Robots'),N'LastNavErrorAt','ColumnId'),
            COLUMNPROPERTY(OBJECT_ID(N'dbo.Robots'),N'BridgeCommit','ColumnId'),
            COLUMNPROPERTY(OBJECT_ID(N'dbo.Robots'),N'BridgeBuild','ColumnId'),
-           COLUMNPROPERTY(OBJECT_ID(N'dbo.Robots'),N'BridgeSeenAt','ColumnId')))
+           COLUMNPROPERTY(OBJECT_ID(N'dbo.Robots'),N'BridgeSeenAt','ColumnId'),
+           COLUMNPROPERTY(OBJECT_ID(N'dbo.Robots'),N'LastInitialPoseAt','ColumnId')))
        THROW 51005, 'Runtime Robot grants are incomplete or too broad; update runtime grants through the controlled v1.27 upgrade/regrant before API deployment.', 1;
     EXECUTE AS USER=N'smartcampus_api';
     IF HAS_PERMS_BY_NAME(N'dbo.PoiCheckRuns',N'OBJECT',N'SELECT') <> 1

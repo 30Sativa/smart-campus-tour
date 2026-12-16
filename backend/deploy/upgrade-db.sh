@@ -1156,5 +1156,6 @@ apply patches/upgrade-v1.33-to-v1.34-route-robot-test.sql
 apply patches/upgrade-v1.34-to-v1.35-map-area-restore-version.sql
 apply patches/upgrade-v1.35-to-v1.36-maps-flow-initial-pose.sql
 apply patches/upgrade-v1.36-to-v1.37-map-version-models.sql
+apply patches/upgrade-v1.37-to-v1.38-initial-pose-timestamp.sql
 apply_runtime_grants
 exec /bin/bash /deployment/init-db.sh --check-only
