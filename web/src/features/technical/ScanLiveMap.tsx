@@ -11,8 +11,11 @@ import { carryView, centreOn, FOLLOW_ZOOM, knownBounds, movedAway, scaleBarMetre
 
 /** The SVG filter that repaints the robot's grey picture in the page's colours (see ScanPalette). */
 export const SCAN_PALETTE_ID = 'scan-map-palette'
-/** The robot is drawn at least this many screen pixels long, so it can be found on a large map. */
-const ROBOT_MIN_LENGTH = 30
+/**
+ * The robot is drawn at its real footprint (0.8 × 0.56 m), so it can be compared with the corridor it drives in. Only a
+ * very large map shown whole (over ~50 m across the panel) draws it at this floor, in screen pixels, so it is not lost.
+ */
+const ROBOT_MIN_LENGTH = 10
 const toolButton = 'grid size-8.5 place-items-center rounded-lg text-[#475569] transition-colors hover:bg-[#f1f5f9] disabled:cursor-not-allowed disabled:text-[#c2cfda] disabled:hover:bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9] aria-pressed:bg-[#d6e6f2] aria-pressed:text-[#1f5379]'
 
 /** One decoded frame: its object URL, size, the part the robot has seen, and where it sits in the map frame. */
