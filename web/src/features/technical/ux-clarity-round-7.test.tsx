@@ -583,7 +583,7 @@ describe('round 7: the Technical area for someone new', () => {
       maps = [mapItem(), mapItem({ map: { ...betea, id: 'map-betea-2', versionNumber: 2 }, technicalCheckStatus: 'PENDING', canUseForPoiPreparation: false })]
       renderAt('/technical/maps')
       expect(await screen.findByRole('button', { name: 'Chưa kiểm triển khai: 1' })).toBeInTheDocument()
-      expect(screen.getByText('1 bản đồ dùng được nhưng chưa có robot')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Cần gán robot: 0' })).toBeInTheDocument()
     })
   })
 

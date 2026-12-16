@@ -294,9 +294,9 @@ describe('Technical Staff API integration', () => {
     expect(await screen.findByRole('heading', { name: 'Bản đồ', level: 1 })).toBeInTheDocument()
     expect(await screen.findByText('Library')).toBeInTheDocument()
     // One row per area: its one status names the robot that passed, and the hint names the robot holding it.
-    expect(screen.getByRole('region', { name: 'Danh sách bản đồ theo khu vực' })).toHaveTextContent('Khu vực và phiên bản')
+    expect(screen.getByRole('region', { name: 'Danh sách bản đồ theo khu vực' })).toHaveTextContent('Danh sách khu vực')
     expect(screen.getByText('Đang gán: amr-01')).toBeInTheDocument()
-    expect(screen.getByText('Đã kiểm · dùng được cho POI và Tour')).toBeInTheDocument()
+    expect(screen.getByText('Đã kiểm tra')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Dùng được để soạn POI: 1' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Có robot sẵn sàng: 1' })).toBeInTheDocument()
     expect(screen.queryByText('Đủ điều kiện tạo POI')).not.toBeInTheDocument()
@@ -363,7 +363,7 @@ describe('Technical Staff API integration', () => {
   it('filters the areas by the figure in force', async () => {
     renderPage(<TechnicalMapsPage />)
     const figures = within(await screen.findByRole('group', { name: 'Tình trạng bản đồ' }))
-    expect(figures.getByRole('button', { name: /^Tất cả phiên bản:/ })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: /^Có bản đồ:/ })).toHaveAttribute('aria-pressed', 'true')
     fireEvent.click(figures.getByRole('button', { name: 'Có robot sẵn sàng: 1' }))
     expect(figures.getByRole('button', { name: 'Có robot sẵn sàng: 1' })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByText('Library')).toBeInTheDocument()
