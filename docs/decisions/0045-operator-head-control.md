@@ -113,7 +113,8 @@ planetary gearbox to hold the head + Meta Quest 3 (~2 kg, centre of mass ~183 mm
 **Decision.**
 
 1. New robot endpoint `GET /api/fleet/head/v1/pois` (contract `docs/contracts/fleet-head/v1/`): the running Tour's
-   route stops with their frozen presets, otherwise the latest PASS revision of each POI on the robot's assigned map,
+   route stops with their frozen presets, otherwise the latest PASS revision of each POI on the robot's assigned map
+   (since 16/12/2026 plus the revision of the robot's open POI check run on that map, replacing that POI's passed revision),
    plus `autoMotion = FleetHead:Enabled && mode == AUTO`.
 2. `fleet_bridge` (`head_poi_auto`, needs `head_enabled`) watches `navigate_to_pose/_action/status` for any goal
    sender: a goal that starts executing → `ANGLE 0/0`; a goal that succeeds within `head_poi_radius_m` of a POI → that

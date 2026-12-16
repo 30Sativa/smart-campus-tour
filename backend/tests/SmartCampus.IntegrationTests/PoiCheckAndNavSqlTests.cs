@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using SmartCampus.Application;
 using SmartCampus.Application.Common.Abstractions.FleetSync;
 using SmartCampus.Application.Common.Exceptions;
+using SmartCampus.Application.Features.FleetHead.Queries.GetRobotHeadPois;
 using SmartCampus.Application.Features.FleetSync;
 using SmartCampus.Application.Features.MapPoi;
 using SmartCampus.Application.Features.RobotCredentials;
@@ -90,6 +91,55 @@ public sealed class PoiCheckAndNavSqlTests
         var listed = Assert.Single(history.Runs);
         Assert.Equal("Tech", listed.StartedByName);
         Assert.Equal(photo, listed.PhotoRef);
+    }
+
+    /// <summary>
+    /// 16/12/2026: the team checks a POI by driving the robot to it, so the robot's head POIs carry the revision under
+    /// check (before it has passed) while the run is open, and drop it again when the run is cancelled.
+    /// </summary>
+    [SchemaV11Fact]
+    public async Task HeadPois_CarryThePoiUnderCheck_WhileTheRunIsOpen()
+    {
+        await using var h = await Harness.Create();
+        await h.EnableNavAsync();
+
+        var before = await h.Send(new GetRobotHeadPoisQuery(RobotCode));
+        Assert.Equal(RobotHeadPoiSources.Map, before.Source);
+        Assert.Empty(before.Pois); // submitted, not verified yet
+
+        var run = await h.Send(new StartPoiCheckRunCommand(h.RevisionId, h.TechnicalId));
+        var during = await h.Send(new GetRobotHeadPoisQuery(RobotCode));
+        Assert.Equal(RobotHeadPoiSources.Map, during.Source);
+        var poi = Assert.Single(during.Pois);
+        Assert.Equal(("Cổng chính", "FRONT"), (poi.Name, poi.CameraPreset));
+        Assert.Equal((1.0, 2.0), (poi.X, poi.Y));
+
+        await h.Send(new CancelPoiCheckRunCommand(run.Id, h.TechnicalId));
+        Assert.Empty((await h.Send(new GetRobotHeadPoisQuery(RobotCode))).Pois);
+    }
+
+    /// <summary>An arrived run waiting for the on-site answer still turns the head; after a PASS the POI stays as verified.</summary>
+    [SchemaV11Fact]
+    public async Task HeadPois_KeepThePoiUnderCheck_AfterArrival_AndAsVerifiedAfterPass()
+    {
+        await using var h = await Harness.Create();
+        await h.EnableNavAsync();
+
+        var run = await h.Send(new StartPoiCheckRunCommand(h.RevisionId, h.TechnicalId));
+        h.PushHealthyTelemetry();
+        var polled = await h.Send(new PollRobotCommandCommand(RobotCode, h.StreamId));
+        Assert.NotNull(polled.Command);
+        await h.Send(new ReportCommandResultCommand(RobotCode, polled.Command!.Id, null, h.StreamId,
+            CommandResultPhases.Terminal, RobotCommandStates.Arrived, null, h.Now,
+            ArrivedPose: new CommandArrivedPose(1.3, 2.0, 10.0, "map", h.MapVersionId)));
+        Assert.Equal(PoiCheckRunStatuses.Arrived, (await h.Send(new GetPoiCheckRunQuery(run.Id))).Status);
+        Assert.Single((await h.Send(new GetRobotHeadPoisQuery(RobotCode))).Pois);
+
+        var photo = TechnicalEvidencePhotos.StoredUrl(EvidenceCloud, TechnicalEvidencePhotos.PublicIdFor(h.TechnicalId, Guid.NewGuid()));
+        var confirmed = await h.Send(new ConfirmPoiCheckCameraCommand(run.Id, h.TechnicalId, true, "Camera OK", photo));
+        Assert.Equal(PoiCheckRunResults.Pass, confirmed.Result);
+        var verified = Assert.Single((await h.Send(new GetRobotHeadPoisQuery(RobotCode))).Pois);
+        Assert.Equal("Cổng chính", verified.Name);
     }
 
     [SchemaV11Fact]

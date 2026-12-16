@@ -50,12 +50,39 @@ public sealed class EfRobotHeadPoiReader(ApplicationDbContext db) : IRobotHeadPo
                 record.ProposalRevision.CameraPreset
             })
             .ToListAsync(cancellationToken);
-        var pois = passed
+
+        // The POI this robot is being driven to for a POI check run (ADR-0095), until the run has a result: the team
+        // checks a POI by driving the robot to it, so the head turns to that revision's preset on arrival as on a Tour,
+        // before the POI has passed (16/12/2026). It replaces the same POI's older passed revision.
+        var checking = await db.PoiCheckRuns.AsNoTracking()
+            .Where(run => run.PhysicalRobotId == robot.Id && run.MapVersionId == mapVersionId && run.Result == null &&
+                          (run.Status == PoiCheckRunStatuses.Queued || run.Status == PoiCheckRunStatuses.Running ||
+                           run.Status == PoiCheckRunStatuses.Arrived))
+            .OrderByDescending(run => run.StartedAt)
+            .Select(run => new
+            {
+                run.ProposalId,
+                run.PoiRevision.Name,
+                run.PoiRevision.X,
+                run.PoiRevision.Y,
+                run.PoiRevision.Yaw,
+                run.PoiRevision.CameraPreset
+            })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        var views = passed
             .GroupBy(item => item.ProposalId)
             .Select(group => group.MaxBy(item => item.RevisionNumber)!)
-            .OrderBy(item => item.Name, StringComparer.CurrentCulture)
+            .Where(item => checking is null || item.ProposalId != checking.ProposalId)
             .Select(item => new RobotHeadPoiView(item.ProposalId, item.Name, item.X, item.Y, item.Yaw, item.CameraPreset))
-            .ToArray();
+            .ToList();
+        if (checking is not null)
+        {
+            views.Add(new RobotHeadPoiView(checking.ProposalId, checking.Name, checking.X, checking.Y, checking.Yaw,
+                checking.CameraPreset));
+        }
+
+        var pois = views.OrderBy(item => item.Name, StringComparer.CurrentCulture).ToArray();
         return new RobotHeadPoiSet(RobotHeadPoiSources.Map, null, mapVersionId, pois);
     }
 }

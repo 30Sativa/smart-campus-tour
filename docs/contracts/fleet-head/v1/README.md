@@ -73,7 +73,7 @@ Same robot scheme and `FleetHead` rate-limit policy. No body. Response: [`pois-r
 
 | Field | Rule |
 |---|---|
-| `source` | `TOUR`: the stops of the robot's `RUNNING` Tour (presets frozen in the route revision). `MAP`: no running Tour, the latest PASS revision of each POI on the map assigned to the robot. `NONE`: nothing (unknown robot, no map). |
+| `source` | `TOUR`: the stops of the robot's `RUNNING` Tour (presets frozen in the route revision). `MAP`: no running Tour, the latest PASS revision of each POI on the map assigned to the robot, plus the revision of this robot's open POI check run on that map (until the run has a result; it replaces that POI's passed revision, 16/12/2026). `NONE`: nothing (unknown robot, no map). |
 | `tourId`, `mapVersionId` | Informational, nullable. |
 | `mode` | `AUTO` or `MANUAL`: the running Tour's head mode, else `FleetHead:DefaultMode`. |
 | `autoMotion` | `FleetHead:Enabled` and `mode == AUTO`. When false the robot never turns the head by itself. |

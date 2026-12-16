@@ -66,7 +66,7 @@ that POI's preset. This works for any goal sender, so it does not wait for Fleet
 | `source` | `pois` |
 |---|---|
 | `TOUR` | The stops of its `RUNNING` Tour's route revision, in order, with their frozen presets. |
-| `MAP` | No running Tour: the latest PASS revision of every non-discarded POI on `Robots.AssignedMapVersionId`. |
+| `MAP` | No running Tour: the latest PASS revision of every non-discarded POI on `Robots.AssignedMapVersionId`, plus the revision of this robot's open POI check run on that map (`Queued`, `Running` or `Arrived` without a result), which replaces the same POI's passed revision (16/12/2026): the head turns to the preset when the robot is driven to a POI to check it. |
 | `NONE` | Unknown or deactivated robot, or no map assigned: empty. |
 
 `autoMotion` is `FleetHead:Enabled && mode == AUTO`, where `mode` is the running Tour's head mode, or
