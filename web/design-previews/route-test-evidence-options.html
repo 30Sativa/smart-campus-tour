@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chạy thử tuyến · rút gọn cột Kiểm chứng</title>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:'Be Vietnam Pro',system-ui,sans-serif;background:#f8fafc;color:#0f172a;font-size:14px}
+.wrap{max-width:1280px;margin:0 auto;padding:24px}
+.switch{position:sticky;top:0;z-index:5;display:flex;gap:8px;flex-wrap:wrap;padding:12px 0;background:#f8fafc}
+.switch button{border:1px solid #e2e8f0;background:#fff;border-radius:999px;padding:8px 16px;font:600 13px inherit;font-family:inherit;cursor:pointer;color:#334155}
+.switch button[aria-pressed=true]{background:#0f172a;color:#fff;border-color:#0f172a}
+.intro{margin:4px 0 16px;color:#475569;font-size:13px;max-width:900px}
+.intro b{color:#0f172a}
+.opt{display:none}.opt.on{display:block}
+.panel{background:#fff;border:1px solid #e2e8f0;border-radius:16px;box-shadow:0 1px 2px rgba(15,23,42,.05);overflow:hidden}
+.head{padding:14px 18px;border-bottom:1px solid #f1f5f9;display:flex;align-items:center;gap:8px}
+.head h2{margin:0;font-size:15px}.head small{color:#64748b;font-size:12px}
+.tools{display:flex;gap:10px;align-items:center;padding:10px 18px;border-bottom:1px solid #e6eef4;font-size:13px;color:#475569}
+.sel{border:1px solid #e2e8f0;border-radius:12px;padding:6px 10px;font-weight:600;color:#0f172a}
+.seg{display:inline-flex;background:#f1f5f9;border-radius:12px;padding:3px}.seg span{padding:5px 12px;border-radius:9px;font-weight:600}.seg span.on{background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.search{margin-left:auto;border:1px solid #e2e8f0;border-radius:12px;padding:6px 12px;color:#94a3b8;width:240px}
+table{width:100%;border-collapse:collapse}
+th{text-align:left;font-size:12px;font-weight:600;color:#475569;padding:10px 18px;border-bottom:1px solid #e2e8f0}
+td{padding:10px 18px;border-bottom:1px solid #eef1f4;vertical-align:middle}
+tr:last-child td{border-bottom:0}
+.rt{display:flex;gap:10px;align-items:center}
+.ic{width:32px;height:32px;border-radius:10px;background:#eaf4fa;color:#2d719e;display:grid;place-items:center;flex:none;font-size:15px}
+.nm{font-weight:600;font-size:14px}
+.meta{font-size:11.5px;color:#64748b;margin-top:2px}
+.badge{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:600;white-space:nowrap}
+.badge::before{content:'';width:6px;height:6px;border-radius:50%;background:currentColor}
+.ok{background:#e8f6ee;color:#17663f}.muted{background:#f1f5f9;color:#64748b}.bad{background:#fdecea;color:#b23e31}.wait{background:#fff6e0;color:#8a5a06}
+.badge.plain::before{display:none}
+.sub{font-size:12px;color:#64748b;margin-top:3px}
+.sub.red{color:#b23e31}
+.when{font-size:13px}.when small{display:block;font-size:11.5px;color:#64748b}
+.btn{border:1px solid #e2e8f0;background:#fff;border-radius:12px;padding:6px 12px;font:600 13px inherit;font-family:inherit;color:#1d4ed8;white-space:nowrap}
+.btn.pri{background:#2563eb;color:#fff;border-color:#2563eb}
+.right{text-align:right}
+.bar{display:inline-block;width:56px;height:5px;border-radius:9px;background:#e2e8f0;vertical-align:middle;margin-right:6px;overflow:hidden}.bar i{display:block;height:100%;background:#17663f}
+.bar.half i{background:#d38b0b}
+.foot{padding:10px 18px;border-top:1px solid #f1f5f9;font-size:12.5px;color:#475569;background:#fbfdff}
+.foot b{color:#0f172a}
+details.foot summary{cursor:pointer;color:#1d4ed8;font-weight:600;list-style:none}
+details.foot summary::before{content:'ⓘ ';color:#64748b}
+details.foot ul{margin:8px 0 2px;padding-left:18px}details.foot li{margin:3px 0}
+.qm{margin-left:4px;width:20px;height:20px;border-radius:50%;border:1px solid #cbd5e1;color:#64748b;display:inline-grid;place-items:center;font-size:12px;font-weight:700;position:relative;cursor:help}
+.qm .pop{display:none;position:absolute;left:28px;top:-6px;width:340px;background:#0f172a;color:#e2e8f0;border-radius:12px;padding:10px 12px;font-weight:400;font-size:12.5px;line-height:1.5;z-index:3}
+.qm:hover .pop,.qm:focus .pop{display:block}.qm .pop b{color:#fff}
+.group td{background:#f8fafc;font-size:12px;font-weight:600;color:#475569;padding:8px 18px;cursor:pointer}
+.note{margin-top:10px;font-size:12px;color:#64748b}
+.compare{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px;font-size:12.5px}
+.compare div{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:10px 12px}
+.compare h4{margin:0 0 6px;font-size:12px;color:#64748b;font-weight:600}
+.strike{color:#94a3b8;text-decoration:line-through}
+</style>
+</head>
+<body>
+<div class="wrap">
+<div class="switch" role="group" aria-label="Chọn phương án">
+  <button aria-pressed="true" data-o="a">A · Gộp thành một cột Kết quả</button>
+  <button aria-pressed="false" data-o="b">B · Giữ cột, chỉ còn số chặng</button>
+  <button aria-pressed="false" data-o="c">C · Chip ngắn, gom tuyến đã ngừng</button>
+</div>
+
+<!-- ============ A ============ -->
+<section class="opt on" id="a">
+<p class="intro"><b>A · Gộp “Trạng thái” và “Kiểm chứng” thành một cột “Kết quả”.</b> Badge nói kết quả, dòng nhỏ dưới chỉ còn số chặng (nếu có). Bỏ “tạo Tour được” vì tiêu đề bảng đã nói, bỏ “tuyến đã ngừng sử dụng” vì badge cạnh tên đã nói. Dòng mô tả tuyến rút gọn. Hai ô ghi chú cuối trang thu thành một dòng “Khi nào phải chạy lại?” bấm mở ra.</p>
+<div class="panel">
+  <div class="head"><h2>Tuyến đã đạt</h2><small>· 11 tuyến</small></div>
+  <div class="tools">Khu vực <span class="sel">Tất cả khu ▾</span><span class="seg"><span class="on">Đang dùng</span><span>Đã ngừng (10)</span></span><span class="search">Tìm tuyến hoặc bản đồ</span></div>
+  <table>
+    <thead><tr><th>Tuyến</th><th style="width:190px">Kết quả</th><th style="width:170px">Lần chạy gần nhất</th><th></th></tr></thead>
+    <tbody>
+      <tr><td><div class="rt"><span class="ic">⇄</span><div><div class="nm">route 127 _15/12</div><div class="meta">PB 1 · phòng 127 v1 · cố định · 3 điểm · dừng 1:30</div></div></div></td>
+        <td><span class="badge ok">Đạt</span></td><td class="when">15/12 17:47<small>Nguyễn Thế Sơn</small></td><td class="right"><button class="btn">Xem kết quả →</button></td></tr>
+      <tr><td><div class="rt"><span class="ic">⇄</span><div><div class="nm">test 2</div><div class="meta">PB 1 · Betea v1 · bầu chọn · 3 điểm · dừng 2:00</div></div></div></td>
+        <td><span class="badge ok">Đạt</span><div class="sub">4/4 chặng</div></td><td class="when">04/12 16:59<small>Nguyễn Thế Sơn</small></td><td class="right"><button class="btn">Xem kết quả →</button></td></tr>
+      <tr><td><div class="rt"><span class="ic">⇄</span><div><div class="nm">Tuyết chạy thử Beta 10/12</div><div class="meta">PB 1 · Betea v1 · bầu chọn · 5 điểm · dừng 4:25</div></div></div></td>
+        <td><span class="badge ok">Đạt</span><div class="sub">6/6 chặng</div></td><td class="when">10/12 15:30<small>technical</small></td><td class="right"><button class="btn">Xem kết quả →</button></td></tr>
+      <tr><td><div class="rt"><span class="ic">⇄</span><div><div class="nm">route 1 <span class="badge muted" style="margin-left:4px">Đã ngừng</span></div><div class="meta">PB 1 · Betea v1 · bầu chọn · 3 điểm · dừng 3:05</div></div></div></td>
+        <td><span class="badge muted plain">Đạt</span><div class="sub">4/4 chặng</div></td><td class="when">04/12 15:09<small>Nguyễn Thế Sơn</small></td><td class="right"><button class="btn">Xem kết quả →</button></td></tr>
+      <tr><td><div class="rt"><span class="ic">⇄</span><div><div class="nm">route 7h31 16-12 <span class="badge muted" style="margin-left:4px">Đã ngừng</span></div><div class="meta">PB 1 · Phòng trưởng khoa SE v1 · bầu chọn · 3 điểm · dừng 1:30</div></div></div></td>
+        <td><span class="badge muted plain">Đạt</span><div class="sub">4/4 chặng</div></td><td class="when">16/12 19:35<small>technical</small></td><td class="right"><button class="btn">Xem kết quả →</button></td></tr>
+    </tbody>
+  </table>
+  <details class="foot"><summary>Khi nào phải chạy thử lại?</summary><ul>
+    <li><b>Đổi đường đi</b> (điểm dừng, thứ tự, góc camera, điểm đầu/cuối, bản đồ): chạy lại.</li>
+    <li><b>Chỉ đổi tên, mô tả, thời gian dừng, thuyết minh</b>: giữ kết quả.</li></ul></details>
+</div>
+<p class="note">Ở các bộ lọc khác cột Kết quả vẫn một badge + một dòng: <span class="badge wait">Chờ chạy</span> “Còn thiếu 2 chặng” · <span class="badge bad">Không đạt</span> “Lệch 0,6 m ở điểm 3” (cắt 1 dòng, rê chuột xem đủ) · <span class="badge bad">Bị trả lại</span> “Lý do: …”.</p>
+</section>
+
+<!-- ============ B ============ -->
+<section class="opt" id="b">
+<p class="intro"><b>B · Giữ đủ cột như bây giờ, nhưng “Kiểm chứng” chỉ còn thanh chặng + số.</b> Badge “Chạy thử đạt” giữ nguyên ở Trạng thái. Kiểm chứng không lặp chữ “Đã đạt…” nữa: tuyến có chặng thì hiện thanh nhỏ “4/4 chặng”, tuyến cố định hiện “-”. Hai ô ghi chú thu thành một dòng ngắn luôn hiện ở chân bảng.</p>
+<div class="panel">
+  <div class="head"><h2>Tuyến đã đạt</h2><small>· 11 tuyến</small></div>
+  <div class="tools">Khu vực <span class="sel">Tất cả khu ▾</span><span class="seg"><span class="on">Đang dùng</span><span>Đã ngừng (10)</span></span><span class="search">Tìm tuyến hoặc bản đồ</span></div>
+  <table>
+    <thead><tr><th>Tuyến</th><th style="width:150px">Trạng thái</th><th style="width:150px">Kiểm chứng</th><th style="width:160px">Lần chạy gần nhất</th><th></th></tr></thead>
+    <tbody>
+      <tr><td><div class="rt"><span class="ic">⇄</span><div><div class="nm">route 127 _15/12</div><div class="meta">Phiên bản 1 · phòng 127 v1 · cố định 3 điểm · dừng 1 phút 30 giây</div></div></div></td>
+        <td><span class="badge ok">Chạy thử đạt</span></td><td><span class="sub" style="margin:0">-</span></td><td class="when">15/12 17:47<small>Nguyễn Thế Sơn</small></td><td class="right"><button class="btn">Xem kết quả →</button></td></tr>
+      <tr><td><div class="rt"><span class="ic">⇄</span><div><div class="nm">test 2</div><div class="meta">Phiên bản 1 · Betea v1 · bầu chọn 3 điểm · dừng 2 phút</div></div></div></td>
+        <td><span class="badge ok">Chạy thử đạt</span></td><td><span class="bar"><i style="width:100%"></i></span><span style="font-size:12.5px">4/4 chặng</span></td><td class="when">04/12 16:59<small>Nguyễn Thế Sơn</small></td><td class="right"><button class="btn">Xem kết quả →</button></td></tr>
+      <tr><td><div class="rt"><span class="ic">⇄</span><div><div class="nm">Tuyết chạy thử Beta 10/12</div><div class="meta">Phiên bản 1 · Betea v1 · bầu chọn 5 điểm · dừng 4 phút 25 giây</div></div></div></td>
+        <td><span class="badge ok">Chạy thử đạt</span></td><td><span class="bar"><i style="width:100%"></i></span><span style="font-size:12.5px">6/6 chặng</span></td><td class="when">10/12 15:30<small>technical</small></td><td class="right"><button class="btn">Xem kết quả →</button></td></tr>
+      <tr><td><div class="rt"><span class="ic">⇄</span><div><div class="nm">route 1 <span class="badge muted" style="margin-left:4px">Đã ngừng sử dụng</span></div><div class="meta">Phiên bản 1 · Betea v1 · bầu chọn 3 điểm · dừng 3 phút 5 giây</div></div></div></td>
+        <td><span class="badge ok">Chạy thử đạt</span></td><td><span class="bar"><i style="width:100%"></i></span><span style="font-size:12.5px">4/4 chặng</span></td><td class="when">04/12 15:09<small>Nguyễn Thế Sơn</small></td><td class="right"><button class="btn">Xem kết quả →</button></td></tr>
+      <tr><td><div class="rt"><span class="ic">⇄</span><div><div class="nm">route 7h31 16-12 <span class="badge muted" style="margin-left:4px">Đã ngừng sử dụng</span></div><div class="meta">Phiên bản 1 · Phòng trưởng khoa SE v1 · bầu chọn 3 điểm · dừng 1 phút 30 giây</div></div></div></td>
+        <td><span class="badge ok">Chạy thử đạt</span></td><td><span class="bar"><i style="width:100%"></i></span><span style="font-size:12.5px">4/4 chặng</span></td><td class="when">16/12 19:35<small>technical</small></td><td class="right"><button class="btn">Xem kết quả →</button></td></tr>
+    </tbody>
+  </table>
+  <div class="foot">ⓘ <b>Đổi đường đi</b> thì phải chạy thử lại. <b>Chỉ đổi tên, mô tả, thời gian dừng, thuyết minh</b> thì giữ kết quả.</div>
+</div>
+<p class="note">Bộ lọc khác: Chờ chạy → <span class="bar half"><i style="width:50%"></i></span>2/4 chặng · Không đạt → lý do một dòng màu đỏ · Bị trả lại → “Lý do: …”.</p>
+</section>
+
+<!-- ============ C ============ -->
+<section class="opt" id="c">
+<p class="intro"><b>C · Ít chữ nhất: một chip kết quả, gom tuyến đã ngừng xuống nhóm cuối.</b> Cột Kết quả chỉ là chip “✓ Đạt · 4/4”. Tuyến đã ngừng không gắn badge từng hàng mà nằm trong nhóm “Đã ngừng sử dụng (8)” thu gọn ở cuối bảng, hàng mờ hơn. Ghi chú chạy lại thành dấu <b>?</b> cạnh tiêu đề bảng (rê chuột xem).</p>
+<div class="panel">
+  <div class="head"><h2>Tuyến đã đạt</h2><small>· 11 tuyến</small><span class="qm" tabindex="0">?<span class="pop"><b>Đổi đường đi</b> (điểm dừng, thứ tự, góc camera, điểm đầu/cuối, bản đồ) thì phải chạy thử lại.<br><b>Chỉ đổi tên, mô tả, thời gian dừng, thuyết minh</b> thì giữ kết quả.</span></span></div>
+  <div class="tools">Khu vực <span class="sel">Tất cả khu ▾</span><span class="seg"><span class="on">Đang dùng</span><span>Đã ngừng (10)</span></span><span class="search">Tìm tuyến hoặc bản đồ</span></div>
+  <table>
+    <thead><tr><th>Tuyến</th><th style="width:150px">Kết quả</th><th style="width:170px">Lần chạy gần nhất</th><th></th></tr></thead>
+    <tbody>
+      <tr><td><div class="rt"><span class="ic">⇄</span><div><div class="nm">route 127 _15/12</div><div class="meta">PB 1 · phòng 127 v1 · cố định · 3 điểm · dừng 1:30</div></div></div></td>
+        <td><span class="badge ok">✓ Đạt</span></td><td class="when">15/12 17:47<small>Nguyễn Thế Sơn</small></td><td class="right"><button class="btn">Xem kết quả →</button></td></tr>
+      <tr><td><div class="rt"><span class="ic">⇄</span><div><div class="nm">test 2</div><div class="meta">PB 1 · Betea v1 · bầu chọn · 3 điểm · dừng 2:00</div></div></div></td>
+        <td><span class="badge ok">✓ Đạt · 4/4</span></td><td class="when">04/12 16:59<small>Nguyễn Thế Sơn</small></td><td class="right"><button class="btn">Xem kết quả →</button></td></tr>
+      <tr><td><div class="rt"><span class="ic">⇄</span><div><div class="nm">Tuyết chạy thử Beta 10/12</div><div class="meta">PB 1 · Betea v1 · bầu chọn · 5 điểm · dừng 4:25</div></div></div></td>
+        <td><span class="badge ok">✓ Đạt · 6/6</span></td><td class="when">10/12 15:30<small>technical</small></td><td class="right"><button class="btn">Xem kết quả →</button></td></tr>
+      <tr class="group"><td colspan="4">▾ Đã ngừng sử dụng (8) · Staff không tạo Tour từ các tuyến này</td></tr>
+      <tr style="opacity:.7"><td><div class="rt"><span class="ic">⇄</span><div><div class="nm">route 1</div><div class="meta">PB 1 · Betea v1 · bầu chọn · 3 điểm · dừng 3:05</div></div></div></td>
+        <td><span class="badge muted">✓ Đạt · 4/4</span></td><td class="when">04/12 15:09<small>Nguyễn Thế Sơn</small></td><td class="right"><button class="btn">Xem kết quả →</button></td></tr>
+      <tr style="opacity:.7"><td><div class="rt"><span class="ic">⇄</span><div><div class="nm">route 7h31 16-12</div><div class="meta">PB 1 · Phòng trưởng khoa SE v1 · bầu chọn · 3 điểm · dừng 1:30</div></div></div></td>
+        <td><span class="badge muted">✓ Đạt · 4/4</span></td><td class="when">16/12 19:35<small>technical</small></td><td class="right"><button class="btn">Xem kết quả →</button></td></tr>
+    </tbody>
+  </table>
+</div>
+<p class="note">Bộ lọc khác: chip <span class="badge wait">Chờ · 2/4</span> <span class="badge bad">✕ Không đạt</span> (lý do hiện khi rê chuột / trong trang kết quả) <span class="badge bad">Bị trả lại</span>.</p>
+</section>
+
+<div class="compare">
+  <div><h4>Hiện tại, mỗi hàng đã ngừng</h4>Badge “Đã ngừng sử dụng” · “Chạy thử đạt” · <span class="strike">Đã đạt, tuyến đã ngừng sử dụng</span> · <span class="strike">Đã đi 4/4 chặng</span> + 2 ô ghi chú to cuối trang</div>
+  <div><h4>Sau khi rút gọn</h4>Một trạng thái + “4/4 chặng”, ghi chú chạy lại còn 1 dòng (hoặc ẩn sau ?)</div>
+</div>
+</div>
+<script>
+document.querySelectorAll('.switch button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('.switch button').forEach(x=>x.setAttribute('aria-pressed',x===b));
+  document.querySelectorAll('.opt').forEach(o=>o.classList.toggle('on',o.id===b.dataset.o));
+});
+</script>
+</body>
+</html>
