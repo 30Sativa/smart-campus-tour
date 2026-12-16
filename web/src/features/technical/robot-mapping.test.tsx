@@ -300,7 +300,10 @@ describe('ADR-0092 robot mapping on the web', () => {
       renderAt('/technical/maps')
       const row = await screen.findByRole('listitem', { name: /Khu trống/ })
       expect(row).toHaveTextContent('Chưa có bản đồ')
-      fireEvent.click(within(row).getByRole('button', { name: 'Quét lại' }))
+      // One area list: the empty area closes it and is not listed a second time below.
+      expect(screen.getAllByRole('listitem', { name: /Khu trống/ })).toHaveLength(1)
+      expect(screen.queryByRole('region', { name: 'Khu vực chưa có bản đồ' })).not.toBeInTheDocument()
+      fireEvent.click(within(row).getByRole('button', { name: mappingText.scanWithRobot }))
       const dialog = within(await screen.findByRole('dialog', { name: mappingText.rescanTitle }))
       expect(dialog.getByLabelText('Khu vực')).toHaveValue('Khu trống')
       expect(dialog.getByLabelText('Khu vực')).toHaveAttribute('readonly')
