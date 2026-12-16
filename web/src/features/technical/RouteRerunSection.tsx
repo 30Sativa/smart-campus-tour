@@ -5,6 +5,7 @@ import type { VersionedRoute } from '../administration/routes/versioned-api'
 import { classifyMapAreas } from './map-area-visibility'
 import { errorText } from './technical-format'
 import { useAllMapVersions, useRouteRerunQueue } from './technical-hooks'
+import { Notice } from '../../components/ui/Notice'
 
 /** Routes that passed before dwell time was measured. They stay out of scheduling until the robot runs them again. */
 export function RouteRerunSection({ onOpen }: { onOpen: (route: VersionedRoute) => void }) {
@@ -12,7 +13,7 @@ export function RouteRerunSection({ onOpen }: { onOpen: (route: VersionedRoute) 
   const maps = useAllMapVersions()
   const visibility = useMemo(() => classifyMapAreas(maps.data), [maps.data])
   const routes = (queue.data ?? []).filter(route => !visibility.isRetiredAreaTarget(route.mapVersionId, route.mapKey))
-  if (queue.isError) return <div role="alert" className="mb-3 space-y-2 rounded-2xl border border-[#f5c8c2] bg-[#fff4f2] p-4 text-[13px] text-[#b23e31]"><p>{errorText(queue.error)}</p><button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void queue.refetch()}>Tải lại danh sách cần chạy lại</button></div>
+  if (queue.isError) return <Notice tone="danger" className="mb-3" action={<button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void queue.refetch()}>Tải lại danh sách cần chạy lại</button>}>{errorText(queue.error)}</Notice>
   if (!routes.length) return null
   return <section className={`${panelClass} mb-3`} aria-label="Cần chạy lại">
     <PanelHead title="Cần chạy lại" description="Lần chạy đạt của các tuyến này đo theo cách cũ nên chưa xếp lịch được. Mở tuyến và cho robot chạy thử lại, tính cả thời gian dừng." />

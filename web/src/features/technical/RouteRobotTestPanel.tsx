@@ -19,6 +19,7 @@ import {
   isOpenRouteTestRun, useCancelRouteRobotTestRun, useMapVersions, usePhysicalRobots, useReturnRouteToStaff, useRouteLegEvidence, useRouteRobotTestRun,
   useRouteRobotTestRuns, useStartRouteRobotTestRun,
 } from './technical-hooks'
+import { Notice } from '../../components/ui/Notice'
 
 type PanelRoute = Pick<VersionedRoute, 'revisionId' | 'name' | 'mapVersionId' | 'mapKey' | 'startX' | 'startY' | 'stops' | 'verificationStatus'>
 type Blocker = { code: string | null; message: string | null; pois: Array<Pick<RouteUnverifiedPoi, 'name'> & { proposalId?: string }> }
@@ -89,7 +90,7 @@ export function RouteRobotTestPanel({ route, showLegEvidence = true, readOnly = 
       </dl>}
       {!latest && <p className="text-[13px] leading-relaxed text-[#516477]">Robot đi qua {route.stops.length} điểm theo thứ tự của tuyến rồi về điểm xuất phát. Hệ thống đo độ lệch khi robot tới từng điểm.</p>}
       {blocker && <BlockerNotice blocker={blocker} data={data} route={route} />}
-      {start.isError && !refused && <p role="alert" className="rounded-lg bg-[#fff1ef] px-3 py-2 text-[13px] font-semibold text-[#b23e31]">{errorText(start.error)}</p>}
+      {start.isError && !refused && <Notice tone="danger">{errorText(start.error)}</Notice>}
       <button type="button" className={`${buttonClass('primary')} w-full`} disabled={Boolean(blocker) || start.isPending} onClick={() => start.mutate()}>
         {latest ? <RotateCcw size={15} aria-hidden="true" /> : <Play size={15} aria-hidden="true" />}
         {start.isPending ? 'Đang gửi lệnh…' : startLabel}
@@ -103,10 +104,9 @@ export function RouteRobotTestPanel({ route, showLegEvidence = true, readOnly = 
   return (
     <section className="mt-4 space-y-3" aria-label="Chạy thử bằng robot">
       {view.isPending && <p role="status" className={`p-4 text-[13px] text-[#64748b] ${surface}`}>Đang tải lần chạy thử…</p>}
-      {view.isError && <div role="alert" className="space-y-2 rounded-xl bg-[#fff1ef] px-3 py-2 text-[13px] text-[#b23e31]">
-          <p>{errorText(view.error)}</p>
-          <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void view.refetch()}>Thử lại</button>
-      </div>}
+      {view.isError && <Notice tone="danger" action={<button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void view.refetch()}>Thử lại</button>}>
+          {errorText(view.error)}
+      </Notice>}
 
       {data && <div className={`grid items-start gap-3 ${latest || showStart ? 'lg:grid-cols-[minmax(0,1fr)_minmax(300px,0.62fr)]' : ''}`}>
         {(latest || showStart) && <div className="min-w-0 space-y-3">

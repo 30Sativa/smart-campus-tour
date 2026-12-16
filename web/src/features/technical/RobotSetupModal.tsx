@@ -314,10 +314,9 @@ function RobotNameSection({ robot, refreshing, onRefresh }: { robot: PhysicalRob
       <input id={`robot-rename-${robot.id}`} className={inputClass} required maxLength={150} autoFocus disabled={rename.isPending} value={draft} placeholder="Ví dụ: Robot hướng dẫn 1"
         aria-describedby={`robot-rename-hint-${robot.id}`} onChange={event => { setDraft(event.target.value); if (!rename.isPending && !stale) rename.reset() }} />
       <p id={`robot-rename-hint-${robot.id}`} className="text-xs text-[#64748b]">{robotNameHint}</p>
-      {rename.isError && <div role="alert" className="flex flex-wrap items-center gap-2 rounded-lg bg-[#fff1ef] px-3 py-2 text-[13px] font-semibold text-[#b23e31]">
-        <span>{robotRenameErrorText(rename.error)}</span>
-        {stale && <RefreshButton refreshing={refreshing} onClick={() => { rename.reset(); onRefresh() }} label="Tải lại" busyLabel="Đang tải…" />}
-      </div>}
+      {rename.isError && <Notice tone="danger" action={stale && <RefreshButton refreshing={refreshing} onClick={() => { rename.reset(); onRefresh() }} label="Tải lại" busyLabel="Đang tải…" />}>
+        {robotRenameErrorText(rename.error)}
+      </Notice>}
       <div className="flex justify-end gap-2">
         <button type="button" className={buttonClass('secondary', 'sm')} disabled={rename.isPending} onClick={stop}>Hủy</button>
         <button type="submit" className={buttonClass('primary', 'sm')} disabled={rename.isPending || !draft.trim() || draft.trim() === current.trim()}>{rename.isPending ? 'Đang lưu…' : 'Lưu'}</button>

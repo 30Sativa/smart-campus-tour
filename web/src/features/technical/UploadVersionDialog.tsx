@@ -9,6 +9,7 @@ import type { MapAreaOption } from './api/technical'
 import { mappingText, mapUploadFieldErrors } from './technical-format'
 import { useUploadMap } from './technical-hooks'
 import './technical-dialogs.css'
+import { Notice } from '../../components/ui/Notice'
 
 const formatSize = (bytes: number) =>
   bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`
@@ -104,9 +105,9 @@ export function UploadVersionDialog({ area, onClose }: { area: MapAreaOption; on
           </label>
           {errors.package && <p role="alert" className="mt-1 text-xs text-[#b23e31]">{errors.package}</p>}
           {errors.dimensionWarning && (
-            <div role="alert" className="mt-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2.5 text-xs text-amber-900">
+            <Notice tone="warn" className="mt-2">
               <p>{errors.dimensionWarning}</p>
-              <label className="mt-2 flex cursor-pointer items-center gap-2 font-semibold text-amber-950">
+              <label className="mt-2 flex cursor-pointer items-center gap-2 font-semibold">
                 <input
                   type="checkbox"
                   checked={confirmDimensionMismatch}
@@ -115,11 +116,11 @@ export function UploadVersionDialog({ area, onClose }: { area: MapAreaOption; on
                 />
                 <span>Đúng khu vực, vẫn tải lên</span>
               </label>
-            </div>
+            </Notice>
           )}
           <p id="map-package-help" className="mt-1 text-xs text-[#5b6b7f]">{mappingText.zipHint}</p>
         </div>
-        {formError && <p role="alert" className="rounded-lg bg-[#fff4f2] px-3 py-2 text-[13px] font-semibold text-[#b23e31]">{formError}</p>}
+        {formError && <Notice tone="danger">{formError}</Notice>}
         <div className="flex flex-wrap items-center justify-end gap-3 border-t border-[#f1f5f9] pt-3.5">
           {!packageFile && <p className="mr-auto text-xs text-[#5b6b7f]">Chọn tệp bản đồ (.zip).</p>}
           <button type="button" className={buttonClass('secondary')} onClick={onClose}>Quay lại</button>

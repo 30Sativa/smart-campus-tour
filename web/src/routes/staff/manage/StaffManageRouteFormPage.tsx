@@ -392,10 +392,9 @@ export default function StaffManageRouteFormPage() {
               {stops[index].dwellSeconds < MIN_VOTE_DWELL_SECONDS && <p role="alert" className="text-[#b23e18]">Cần dừng ít nhất {MIN_VOTE_DWELL_SECONDS} giây để học sinh kịp bầu.</p>}
               <p id={`dwell-hint-${poi.id}`} className="text-[#64748b]">Nên bằng thời lượng thuyết minh cộng khoảng 20 giây để học sinh bầu.</p>
             </div>}
-            {retired && <div role="alert" className="flex w-full flex-wrap items-center gap-2 rounded-lg bg-[#fbeeec] px-2.5 py-1.5 text-xs text-[#a4473d]">
-              <span className="min-w-0 flex-1">POI này đã ngưng dùng. Bỏ điểm dừng này, hoặc dùng lại POI ở trang POI, rồi lưu tuyến.</span>
-              <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => toggle(poi.id)}>Bỏ điểm dừng</button>
-            </div>}
+            {retired && <Notice tone="danger" className="w-full" action={<button type="button" className={buttonClass('secondary', 'sm')} onClick={() => toggle(poi.id)}>Bỏ điểm dừng</button>}>
+              POI này đã ngưng dùng. Bỏ điểm dừng này, hoặc dùng lại POI ở trang POI, rồi lưu tuyến.
+            </Notice>}
             {newer && <div className="flex w-full flex-wrap items-center gap-2 rounded-lg bg-white/70 px-2.5 py-1.5 text-xs text-[#7d5310]">
               <span className="min-w-0 flex-1">{newerUsable
                 ? `POI này có phiên bản mới đã đạt.${navigationKey(newer) !== navigationKey(poi) ? ' Tuyến sẽ phải chạy thử lại.' : ''}`

@@ -144,7 +144,7 @@ export default function TechnicalPoiFileImportPage() {
             </div>
             {preview.data.robotReadiness && !preview.data.robotReadiness.ready && <Notice role="none" tone="warn">{preview.data.robotReadiness.message ? `${preview.data.robotReadiness.message} ` : ''}Các tệp sẽ vào hàng chờ kiểm chứng, không được ghi Đạt.</Notice>}
             <Notice role="none">Tệp ghi verified: true được lưu là "{verificationMethodLabel.POSE_CAPTURE}", không ghi nhận robot đã tự chạy tới điểm. Tệp verified: false vào hàng chờ kiểm chứng.</Notice>
-            {importFiles.isError && <p role="alert" className="rounded-lg bg-[#fff1ef] px-3 py-2 text-[13px] font-semibold text-[#b23e31]">{errorText(importFiles.error)}</p>}
+            {importFiles.isError && <Notice tone="danger">{errorText(importFiles.error)}</Notice>}
             <div className="flex justify-end"><button type="button" className={buttonClass('primary')} disabled={!canImport} onClick={runImport}>{importFiles.isPending ? 'Đang nhập…' : `Nhập ${preview.data.files.length} điểm`}</button></div>
           </div>
         </section>

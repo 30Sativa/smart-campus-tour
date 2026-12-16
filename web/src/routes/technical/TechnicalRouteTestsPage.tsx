@@ -222,7 +222,7 @@ export default function TechnicalRouteTestsPage() {
               dot={id === 'pending' && needsRun} pressed={filter === id} onClick={() => setFilter(id)} />)}
           </section>
           {/* Đã đạt and Không đạt count the catalog, so its failure is shown under the figures whatever the filter. */}
-          {routes.isError && <div role="alert" className="mt-2 flex flex-wrap items-center gap-2 rounded-2xl border border-[#f5c8c2] bg-[#fff4f2] p-3 text-[13px] text-[#b23e31]"><p>Chưa tải được số tuyến đã đạt và không đạt.</p><button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void routes.refetch()}>Tải lại</button></div>}
+          {routes.isError && <Notice tone="danger" className="mt-2" action={<button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void routes.refetch()}>Tải lại</button>}>Chưa tải được số tuyến đã đạt và không đạt.</Notice>}
         </div>
       )}
 

@@ -13,6 +13,7 @@ import {
 } from './map-model-file'
 import type { PreviewSource } from './MapModelPreview'
 import type { ScanModelStats } from './scan-model'
+import { Notice } from '../../../components/ui/Notice'
 
 const MapModelPreview = lazy(() => import('./MapModelPreview'))
 
@@ -276,7 +277,7 @@ export function MapModelDialog({ item, versions, onClose }: { item: MapVersionIt
         </section>
 
         {progress !== null && <p role="status" className="text-[13px] text-[#334155]">Đang tải mô hình lên: {progress}%</p>}
-        {shownError && <p role="alert" className="rounded-lg bg-[#fff4f2] px-3 py-2 text-[13px] font-semibold text-[#b23e31]">{shownError}</p>}
+        {shownError && <Notice tone="danger">{shownError}</Notice>}
 
         <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[#f1f5f9] pt-3.5">
           {current && !confirmRemove && <button type="button" className={`${buttonClass('danger')} sm:mr-auto`} disabled={busy || remove.isPending}
