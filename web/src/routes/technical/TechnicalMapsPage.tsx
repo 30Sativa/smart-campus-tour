@@ -102,8 +102,6 @@ export default function TechnicalMapsPage() {
   const usableWithoutRobot = latest.filter(mapFilter.assign).length
   const ready = latest.filter(mapFilter.ready).length
   const unchecked = latest.filter(mapFilter.unchecked).length
-  // The areas with no map close the list while it is unfiltered, or are the whole list under "Chưa có bản đồ".
-  const showEmptyAreas = filter === 'all' || filter === 'empty'
   const pick = (next: MapFilter) => { setFilter(next); setTab('active') }
   const pressed = (value: MapFilter) => tab === 'active' && filter === value
 
