@@ -29,7 +29,7 @@ public sealed class DatabaseScaffoldMappingTests
                 "Invitations", "MapAreas", "MapDeploymentChecks", "MappingSessions", "MapVersionModels", "MapVersions", "PoiImportReceipts", "PoiNarrationRequestReceipts",
                 "PoiNarrationRevisions", "PoiProposalRevisions",
                 "PoiCheckRuns", "PoiProposalSubmissions", "PoiProposals", "PoiVerificationRecords", "Pois", "RefreshTokens",
-                "RobotCommands", "RobotLegEvidence", "RobotMapLoads", "Robots", "RouteRobotTestLegs", "RouteRobotTestRuns", "RosterEmailChangeRequests", "RosterRows", "Routes", "RouteRevisions", "RouteRevisionStops",
+                "RobotCommands", "RobotLegEvidence", "RobotMapLoads", "Robots", "RouteRobotTestLegs", "RouteRobotTestRuns", "RosterEmailChangeRequests", "RosterRows", "Routes", "RouteRevisionReturns", "RouteRevisions", "RouteRevisionStops",
                 "RouteRevisionSubmissions", "RouteTestRuns", "RouteStops", "RouteVariants", "TourAllowedBranches",
                 "TourEvents", "TourOperatorPresence", "TourRobotReservations", "TourScheduleBlocks", "TourStopLocks", "TourStopVisits", "TourStopVotes", "Tours", "UserRoles", "Users"
             }.OrderBy(name => name),
