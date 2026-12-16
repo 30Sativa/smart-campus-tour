@@ -296,13 +296,13 @@ export function RobotMapAssignmentModal({
           {fixedMapVersionId ? <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <label className={labelClass} htmlFor="robot-map-fixed-area">Khu vực</label>
-              <input id="robot-map-fixed-area" readOnly value={selected?.map.areaName ?? (maps.isPending ? 'Đang tải…' : '')}
-                className={`${inputClass} mt-1 cursor-default bg-[#f1f5f9] text-[#64748b]`} />
+              <input id="robot-map-fixed-area" disabled value={selected?.map.areaName ?? (maps.isPending ? 'Đang tải…' : '')}
+                className="mt-1 w-full min-h-10 cursor-not-allowed select-none rounded-xl border border-[#e2e8f0] bg-[#f1f5f9] px-3 py-2 text-sm text-[#64748b] opacity-80" />
             </div>
             <div>
               <label className={labelClass} htmlFor="robot-map-fixed-version">Phiên bản bản đồ</label>
-              <input id="robot-map-fixed-version" readOnly value={selected ? `v${selected.map.versionNumber}` : (maps.isPending ? 'Đang tải…' : '')}
-                className={`${inputClass} mt-1 cursor-default bg-[#f1f5f9] text-[#64748b]`} />
+              <input id="robot-map-fixed-version" disabled value={selected ? `v${selected.map.versionNumber}` : (maps.isPending ? 'Đang tải…' : '')}
+                className="mt-1 w-full min-h-10 cursor-not-allowed select-none rounded-xl border border-[#e2e8f0] bg-[#f1f5f9] px-3 py-2 text-sm text-[#64748b] opacity-80" />
             </div>
           </div> : <div className="grid gap-3 sm:grid-cols-2">
             <div>
