@@ -1,5 +1,9 @@
 # CampusTour database snapshots
 
+## v1.38 Initial-pose confirmation timestamp (ADR-0100)
+
+`backend/database/smart-campus-tour-schema-v1.38.sql` and `backend/database/patches/upgrade-v1.37-to-v1.38-initial-pose-timestamp.sql` add nullable `dbo.Robots.LastInitialPoseAt DATETIMEOFFSET(3)`, updated only when the bridge reports a successful `SetInitialPose` result. Existing rows remain NULL. Runtime access is column-limited; `upgrade-db.sh --upgrade-to-v1.38` applies the patch after the v1.37 map-model patch and completes the existing grants. The v1.37 snapshot and patch remain immutable.
+
 ## v1.37 Map version 3D models (ADR-0100)
 
 `backend/database/smart-campus-tour-schema-v1.37.sql` and `backend/database/patches/upgrade-v1.36-to-v1.37-map-version-models.sql` add `dbo.MapVersionModels` (`Id`, `MapVersionId` FK to `dbo.MapVersions`, `ModelUrl` (https), `ModelSha256 BINARY(32)`, `SizeBytes` 1..10485760, `FitMethod` `IDENTITY`/`LANDMARKS`, `Theta`, `Scale > 0`, `X0`, `Y0`, `LandmarksJson` (null for `IDENTITY`, `ISJSON`), `MedianResidualMeters`, `MaxResidualMeters`, `UploadedByUserId` FK, `UploadRequestId`, `UploadedAt`, `RemovedAt`, `RemovedByUserId` FK) with `UQ_MapVersionModels_UploaderRequest (UploadedByUserId, UploadRequestId)` and the filtered unique index `UX_MapVersionModels_ActiveVersion (MapVersionId) WHERE RemovedAt IS NULL` (one active model per version). Data: no existing row changes. The patch is rerunnable (THROW 51370/51371). Runtime grants add `GRANT SELECT, INSERT ON OBJECT::dbo.MapVersionModels`, `GRANT UPDATE (RemovedAt, RemovedByUserId)` and `GRANT DELETE` (an empty area delete removes its versions' model rows) to `campus_tour_app` (checked by `init-db.sh --check-only`). `upgrade-db.sh --upgrade-to-v1.37` applies it to v1.36 and chains it after older patches. The v1.36 snapshot and its patch stay immutable.
