@@ -24,21 +24,21 @@ describe('StudentBallotBox countdown (ADR-0065)', () => {
   it('counts down to closesAt and stops taking votes at zero', () => {
     mount(ballot)
     expect(screen.getByRole('timer')).toHaveTextContent('Còn 0:03 để bầu')
-    expect(screen.getByRole('button', { name: /Phòng B/ })).toBeEnabled()
+    expect(screen.getByRole('button', { name: /^Phòng B/ })).toBeEnabled()
     act(() => { vi.advanceTimersByTime(2_000) })
     expect(screen.getByRole('timer')).toHaveTextContent('Còn 0:01 để bầu')
     act(() => { vi.advanceTimersByTime(1_000) })
     expect(screen.getByRole('timer')).toHaveTextContent('Đã hết giờ bầu, đang chốt kết quả')
-    expect(screen.getByRole('button', { name: /Phòng B/ })).toBeDisabled()
-    expect(screen.getByRole('button', { name: /Phòng C/ })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /^Phòng B/ })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /^Phòng C/ })).toBeDisabled()
   })
 
   it('takes no vote while the fallback video plays, keeping the counts and the own vote', () => {
     mount({ ...ballot, paused: true, myVote: 'sc' })
     expect(screen.getByRole('timer')).toHaveTextContent('Tạm dừng bầu chọn')
     expect(screen.getByText(/Đang phát bản ghi hành trình nên tạm dừng bầu chọn\./)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Phòng B/ })).toBeDisabled()
-    expect(screen.getByRole('button', { name: /Phòng C/ })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /^Phòng B/ })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /^Phòng C/ })).toBeDisabled()
     expect(screen.getByText('Bạn đã bầu Phòng C.')).toBeInTheDocument()
     expect(screen.queryByText(/Bạn đổi được phiếu/)).not.toBeInTheDocument()
   })
@@ -63,48 +63,78 @@ describe('StudentBallotBox over the video in "Xem nhẹ" (ADR-0091 update 2026-1
         locked={[{ stopId: 'sd', name: 'Phòng D', reason: 'Có lớp' }]} /></div>
     </QueryClientProvider>)
 
+  const pill = () => screen.getByRole('button', { expanded: false })
+
   it('shows nothing on the video without a ballot and leaves the locked list to the guide tab', () => {
     const { container, unmount } = onVideo(null)
     expect(container.querySelector('.st-vote')).toBeNull()
     unmount()
     onVideo(ballot)
+    fireEvent.click(pill())
     expect(screen.queryByRole('list', { name: 'Điểm tạm khóa' })).not.toBeInTheDocument()
   })
 
-  it('tells the choices apart by the first sentence of each stop', () => {
-    onVideo(ballot)
-    expect(screen.getByRole('button', { name: /Phòng B/ })).toHaveTextContent('Phòng thí nghiệm robot.')
-    expect(screen.getByRole('button', { name: /Phòng B/ })).not.toHaveTextContent('máy in 3D')
-    expect(screen.getByRole('button', { name: /Phòng C/ })).toHaveTextContent('Thư viện mở cửa cả ngày')
+  it('starts as one small button with the clock, and opens the choices on a tap', () => {
+    const { container } = onVideo(ballot)
+    expect(pill()).toHaveTextContent('Bầu điểm tiếp theo0:03')
+    expect(screen.queryByRole('button', { name: /^Phòng B/ })).not.toBeInTheDocument()
+    fireEvent.click(pill())
+    expect(screen.getByRole('button', { expanded: true })).toBeInTheDocument()
+    expect(screen.getByRole('timer')).toHaveTextContent('Còn 0:03 để bầu')
+    expect(screen.getByRole('button', { name: /^Phòng B/ })).toBeEnabled()
+    expect(container.querySelector('.st-vote__time > span')).toHaveStyle({ width: '100%' })
+    act(() => { vi.advanceTimersByTime(3_000) })
+    expect(screen.getByRole('timer')).toHaveTextContent('Đã hết giờ bầu, đang chốt kết quả')
+    expect(screen.getByRole('button', { name: /^Phòng B/ })).toBeDisabled()
+    expect(screen.getByRole('button', { expanded: true })).toHaveTextContent('Đang chốt')
   })
 
-  it('folds to one line to see the video and opens again with the clock running', () => {
-    const { container } = onVideo(ballot)
-    fireEvent.click(screen.getByRole('button', { name: 'Thu gọn phiếu bầu' }))
-    expect(screen.queryByRole('button', { name: /Phòng B/ })).not.toBeInTheDocument()
-    const unfold = screen.getByRole('button', { name: /Đang bầu điểm tiếp theo/ })
-    expect(unfold).toHaveAttribute('aria-expanded', 'false')
-    expect(unfold).toHaveTextContent('0:03')
-    fireEvent.click(unfold)
-    expect(screen.getByRole('button', { name: /Phòng B/ })).toBeInTheDocument()
-    expect(container.querySelector('.st-vote__time > span')).toHaveStyle({ width: '100%' })
+  it('keeps each choice to its name and votes, its description left to a tooltip', () => {
+    onVideo(ballot)
+    fireEvent.click(pill())
+    const choice = screen.getByRole('button', { name: /^Phòng B/ })
+    expect(choice).toHaveTextContent('Phòng B0 phiếu')
+    expect(choice).toHaveAttribute('title', 'Phòng thí nghiệm robot.')
+  })
+
+  it('names the vote already cast on the closed button', () => {
+    onVideo({ ...ballot, myVote: 'sc' })
+    expect(pill()).toHaveTextContent('Bạn đã bầu Phòng C')
+  })
+
+  it('stays closed and says so while the fallback video pauses the ballot', () => {
+    onVideo({ ...ballot, paused: true })
+    expect(pill()).toHaveTextContent('Tạm dừng bầu chọn')
+    fireEvent.click(pill())
+    expect(screen.getByText(/Đang phát bản ghi hành trình nên tạm dừng bầu chọn\./)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^Phòng B/ })).toBeDisabled()
+  })
+
+  it('shows the decision as one line with no controls', () => {
+    onVideo({ ...ballot, open: false, decision: { stopId: 'sc', name: 'Phòng C', reason: 'NO_VOTES', votes: 0 } })
+    expect(screen.getByRole('status')).toHaveTextContent('Điểm tiếp theo: Phòng CKhông ai bầu, đi theo thứ tự đã đặt')
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
   })
 
   it('offers the 3D map as a link only while votes are taken', () => {
     const open3d = vi.fn()
     const { unmount } = onVideo(ballot, { onOpen3d: open3d })
+    fireEvent.click(pill())
     fireEvent.click(screen.getByRole('button', { name: 'Xem trên bản đồ 3D' }))
     expect(open3d).toHaveBeenCalledOnce()
     unmount()
     onVideo({ ...ballot, paused: true }, { onOpen3d: open3d })
+    fireEvent.click(pill())
     expect(screen.queryByRole('button', { name: 'Xem trên bản đồ 3D' })).not.toBeInTheDocument()
   })
 
   it('speaks of the room on a shared screen', () => {
     const { container } = onVideo({ ...ballot, myVote: 'sc' }, { shared: true })
     expect(container.querySelector('.st-vote')).toHaveClass('is-room')
+    expect(pill()).toHaveTextContent('Phòng đã bầu Phòng C')
+    fireEvent.click(pill())
     expect(screen.getByText('Phòng đã bầu Phòng C.')).toBeInTheDocument()
-    expect(screen.getByText('Phiếu của phòng')).toBeInTheDocument()
+    expect(screen.getByText('Màn hình xem chung có một phiếu cho cả phòng.')).toBeInTheDocument()
   })
 })
 

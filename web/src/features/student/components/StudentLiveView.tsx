@@ -11,7 +11,6 @@ import { journeyProgress, poiMinutes, poiProgress, poiStatusText, stopPosition }
 import { StudentVideoPlayer } from './StudentVideoPlayer'
 import type { QuestSource } from '../../quest-stream/stream-access'
 import { StudentNarrationBar } from './StudentNarrationBar'
-import { StudentMetroFlow } from './StudentMetroFlow'
 import { useStudentStore, type StudentLiveTab } from '../student-store'
 import { useNarrationVoice } from '../use-narration-voice'
 import { StudentPanelTabs, type StudentPanelTab } from './StudentPanelTabs'
@@ -234,10 +233,10 @@ export function StudentLiveView({ snapshot, ai, talk, talkUnread = 0, talkVoteOp
             {player}
             {stageVote && <div className="st-x-vote">{stageVote}</div>}
           </div>
-          {/* One card under the picture: the current stop on the left, the journey and the next stop on the right. */}
+          {/* One card under the picture: the current stop, then the journey on one line with a thin bar of its stops. */}
           <div className={`st-x-now st-tone-${tone}`}>
             {caption}
-            {pois.length > 0 && <JourneyRail pois={pois} snapshot={snapshot} />}
+            {pois.length > 0 && <JourneyRail pois={pois} snapshot={snapshot} onRoute={tabs.some((t) => t.key === 'route') ? () => setTab('route') : undefined} />}
           </div>
           {twin}
         </div>
@@ -619,7 +618,7 @@ function TransitCard({ poi, position, onAskAi }: { poi: PoiDetail; position: str
  * with the server's stop states, then the next stop. The stop being viewed is the caption's title, so the rail does not
  * repeat it. Full stop names and states stay in the stations for assistive technology; the "Lộ trình" tab lists them.
  */
-function JourneyRail({ pois, snapshot, compact = false }: { pois: PoiDetail[]; snapshot: StudentTourSnapshot; compact?: boolean }) {
+function JourneyRail({ pois, snapshot, compact = false, onRoute }: { pois: PoiDetail[]; snapshot: StudentTourSnapshot; compact?: boolean; onRoute?: () => void }) {
   const { states, percent, minutes, position } = journeyProgress(pois, snapshot)
   const returning = snapshot.step === 'returning'
   const { currentPoi, nextPoi } = snapshot
@@ -628,19 +627,47 @@ function JourneyRail({ pois, snapshot, compact = false }: { pois: PoiDetail[]; s
   const voting = pois.some((poi) => poi.progress)
   const then = returning || !currentPoi ? null
     : nextPoi ? nextPoi.title : finishNext ? 'Về điểm kết thúc' : voting ? 'Chưa chốt, theo bầu chọn' : null
+  const thenLine = then && <p className="st-x-rail__then"><ArrowRight size={14} aria-hidden="true" /><small>Kế tiếp</small><b>{then}</b></p>
   return (
-    <section className="st-x-rail" aria-label="Hành trình">
+    <section className={`st-x-rail${compact ? '' : ' st-x-rail--line'}`} aria-label="Hành trình">
       <div className="st-x-rail__row">
         <span className="st-x-rail__count" title="Điểm dừng"><Route size={16} aria-hidden="true" /><b>{position}</b>/{pois.length}</span>
+        {!compact && thenLine}
         <span className="st-x-rail__meta">
           <b role="progressbar" aria-label="Tiến độ hành trình" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>{percent}%</b>
           {minutes ? <span><Clock3 size={13} aria-hidden="true" />còn {minutes} phút</span> : null}
         </span>
+        {!compact && onRoute && <button type="button" className="st-x-rail__route" onClick={onRoute}>
+          <ListOrdered size={14} aria-hidden="true" />Xem lộ trình
+        </button>}
       </div>
       {compact
         ? <span className="st-tw__meter" aria-hidden="true"><i style={{ width: `${percent}%` }} /></span>
-        : <StudentMetroFlow pois={pois} snapshot={snapshot} />}
-      {then && <p className="st-x-rail__then"><ArrowRight size={14} aria-hidden="true" /><small>Kế tiếp</small><b>{then}</b></p>}
+        : <StopBar pois={pois} snapshot={snapshot} />}
+      {compact && thenLine}
     </section>
   )
+}
+
+/** One thin segment per stop and a flag for the finish; each segment's state comes from the stop, not its place on the bar. */
+function StopBar({ pois, snapshot }: { pois: PoiDetail[]; snapshot: StudentTourSnapshot }) {
+  const returning = snapshot.step === 'returning'
+  return <ol className="st-x-rail__stops">
+    {pois.map((poi) => {
+      const progress = poiProgress(poi, snapshot)
+      const state = poi.progress === 'SKIPPED' ? 'skipped'
+        : poi.lockReason && progress !== 'done' ? 'locked'
+          : progress === 'now' || progress === 'done' ? progress
+            : snapshot.nextPoi?.id === poi.id ? 'next' : 'later'
+      const label = state === 'next'
+        ? snapshot.step === 'navigating' ? 'Đang tới' : 'Điểm tiếp theo'
+        : poiStatusText(poi, progress, true)
+      return <li key={poi.id} className={`is-${state}`} title={`${poi.title}: ${label}`} aria-current={state === 'now' ? 'step' : undefined}>
+        <span className="sr-only">{poi.order}. {poi.title}: {label}</span>
+      </li>
+    })}
+    <li className={`st-x-rail__finish ${returning ? 'is-now' : 'is-later'}`} title="Điểm kết thúc" aria-current={returning ? 'step' : undefined}>
+      <span className="sr-only">Điểm kết thúc: {returning ? 'Đang về' : 'Sau tham quan'}</span><Flag size={12} aria-hidden="true" />
+    </li>
+  </ol>
 }
