@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode, type SetStateAction } from 'react'
 import { Maximize, Minus, Plus } from 'lucide-react'
 import { placeView, zoomView, type FittedView } from './fit-view'
 import { screenToImage, type ImagePoint } from './occupancy-grid'
@@ -21,8 +21,9 @@ const zoomButton = 'grid size-8.5 place-items-center rounded-lg text-[#475569] t
 /**
  * A map raster that can be zoomed and dragged, with whatever the page draws on top of it. It opens on `fitted`
  * and follows it until someone zooms or drags. Remount it with a `key` when the raster changes.
+ * A page that must keep the view across rasters (a live scan) holds it itself with `view` and `onViewChange`.
  */
-export function ZoomableMap({ map, fitted, className, role, label, reveal, children, overlay, disablePan }: {
+export function ZoomableMap({ map, fitted, className, role, label, reveal, children, overlay, disablePan, view: heldView, onViewChange, tools, fitLabel = 'Về khung ban đầu', imageStyle }: {
   map: { width: number; height: number; imageUrl: string }
   fitted: FittedView
   /** Sizes the map, e.g. its height. */
@@ -37,8 +38,30 @@ export function ZoomableMap({ map, fitted, className, role, label, reveal, child
   children: (view: FittedView) => ReactNode
   /** HTML laid over the map, e.g. a card beside a marker; `place` follows the zoom and drag. */
   overlay?: (place: (point: ImagePoint) => MapPlacement) => ReactNode
+  /** The zoomed or dragged view held by the page (null: `fitted`); with it the map never keeps its own and `reveal` is ignored. */
+  view?: FittedView | null
+  /** Every zoom, drag or reset, with the new view (null after the reset button). */
+  onViewChange?: (view: FittedView | null) => void
+  /** More buttons under the zoom buttons. */
+  tools?: ReactNode
+  /** The reset button's name. */
+  fitLabel?: string
+  /** Styles the raster, e.g. a colour filter. */
+  imageStyle?: CSSProperties
 }) {
-  const [moved, setMoved] = useState<FittedView | null>(null)
+  const held = heldView !== undefined
+  const [ownMoved, setOwnMoved] = useState<FittedView | null>(null)
+  const moved = held ? heldView : ownMoved
+  // Wheel and pinch run between renders, so a held view is read from the last render, not from a stale closure.
+  const latest = useRef({ moved, onViewChange, held })
+  useLayoutEffect(() => { latest.current = { moved, onViewChange, held } })
+  const setMoved = useCallback((next: SetStateAction<FittedView | null>) => {
+    const current = latest.current
+    if (!current.held) return setOwnMoved(next)
+    const value = typeof next === 'function' ? next(current.moved) : next
+    latest.current = { ...current, moved: value }
+    current.onViewChange?.(value)
+  }, [])
   const [revealed, setRevealed] = useState(reveal)
   const drag = useRef<PanDrag | null>(null)
   // Every finger on the map, so a second one turns a drag into a pinch.
@@ -48,10 +71,10 @@ export function ZoomableMap({ map, fitted, className, role, label, reveal, child
   const [box, setBox] = useState({ width: 0, height: 0 })
   const view = moved ?? fitted
 
-  if (reveal?.u !== revealed?.u || reveal?.v !== revealed?.v) {
+  if (!held && (reveal?.u !== revealed?.u || reveal?.v !== revealed?.v)) {
     setRevealed(reveal)
     const outOfSight = reveal && (reveal.u < view.x || reveal.u > view.x + view.width || reveal.v < view.y || reveal.v > view.y + view.height)
-    if (moved && reveal && outOfSight) setMoved(placeView(map, { ...moved, x: reveal.u - moved.width / 2, y: reveal.v - moved.height / 2 }))
+    if (moved && reveal && outOfSight) setOwnMoved(placeView(map, { ...moved, x: reveal.u - moved.width / 2, y: reveal.v - moved.height / 2 }))
   }
 
   // Wheel zoom needs a non-passive listener to stop the page from scrolling.
@@ -66,7 +89,7 @@ export function ZoomableMap({ map, fitted, className, role, label, reveal, child
     }
     svg.addEventListener('wheel', onWheel, { passive: false })
     return () => svg.removeEventListener('wheel', onWheel)
-  }, [map, fitted])
+  }, [map, fitted, setMoved])
 
   // The overlay needs the box in pixels; only a page that draws one pays for the observer.
   const hasOverlay = Boolean(overlay)
@@ -137,14 +160,15 @@ export function ZoomableMap({ map, fitted, className, role, label, reveal, child
         className={`block w-full rounded-xl bg-[#eef2f6] select-none ${disablePan ? 'cursor-crosshair' : 'cursor-grab active:cursor-grabbing'} ${className}`} style={{ touchAction: moved || disablePan ? 'none' : 'pan-x pan-y' }}
         onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={finishPan} onPointerCancel={finishPan} onLostPointerCapture={finishPan}
       >
-        <image href={map.imageUrl} x={0} y={0} width={map.width} height={map.height} style={{ imageRendering: 'pixelated' }} opacity={0.9} />
+        <image href={map.imageUrl} x={0} y={0} width={map.width} height={map.height} style={{ imageRendering: 'pixelated', ...imageStyle }} opacity={0.9} />
         {children(drawn)}
       </svg>
       {overlay?.(place)}
       <div className="absolute top-2 right-2 flex flex-col gap-0.5 rounded-xl border border-[#e2e8f0] bg-white p-1 shadow-xs">
         <button type="button" aria-label="Phóng to" title="Phóng to" disabled={!canStep(STEP)} onClick={() => step(STEP)} className={zoomButton}><Plus size={16} aria-hidden="true" /></button>
         <button type="button" aria-label="Thu nhỏ" title="Thu nhỏ" disabled={!canStep(1 / STEP)} onClick={() => step(1 / STEP)} className={zoomButton}><Minus size={16} aria-hidden="true" /></button>
-        <button type="button" aria-label="Về khung ban đầu" title="Về khung ban đầu" disabled={!moved} onClick={() => setMoved(null)} className={zoomButton}><Maximize size={16} aria-hidden="true" /></button>
+        <button type="button" aria-label={fitLabel} title={fitLabel} disabled={!moved} onClick={() => setMoved(null)} className={zoomButton}><Maximize size={16} aria-hidden="true" /></button>
+        {tools}
       </div>
     </div>
   )
