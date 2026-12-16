@@ -25,6 +25,7 @@ public sealed record RouteRobotTestPreconditionResult(
 /// preview on the route page (without locks):
 /// <list type="number">
 /// <item>the revision was submitted (<see cref="NotSubmittedCode"/>);</item>
+/// <item>it was not returned to Staff (<see cref="RouteRevisionReturns.ReturnedCode"/>, ADR-0102);</item>
 /// <item>it is not already PASS (<see cref="AlreadyPassedCode"/>); a last result FAIL or none may run;</item>
 /// <item>every POI it pins is "Đã kiểm" (<see cref="PoiNotVerifiedCode"/>, <see cref="RoutePoiStatus"/>);</item>
 /// <item>one active robot is ready on the route's map by RobotMapReadiness.EvaluateForRoute, has loaded it, runs Nav2, is not
@@ -53,6 +54,9 @@ public static class RouteRobotTestPreconditions
 
         if (await revisions.GetSubmissionsAsync(revision.Id, ct) is not { Count: > 0 })
             return Blocked(NotSubmittedCode, "Phiên bản tuyến chưa được gửi kiểm tra nên chưa chạy thử được.");
+        // ADR-0102: a revision Technical Staff returned to Staff waits for a new revision; it is not run.
+        if ((await revisions.ListReturnsAsync(revision.RouteId, ct)).Any(item => item.RouteRevisionId == revision.Id))
+            return Blocked(RouteRevisionReturns.ReturnedCode, RouteRevisionReturns.ReturnedMessage);
 
         var routeRuns = await revisions.GetTestRunsForRouteAsync(revision.RouteId, ct);
         var path = RouteNavigationConfigurationFactory.FromRevision(revision, stops);

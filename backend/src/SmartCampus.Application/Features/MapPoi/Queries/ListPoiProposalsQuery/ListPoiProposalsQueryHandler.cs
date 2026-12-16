@@ -26,6 +26,8 @@ public sealed class ListPoiProposalsQueryHandler(IPoiProposalRepository proposal
         var passedProposals = verifications.Where(record => record.ResultCode == "PASS")
             .Select(record => record.ProposalRevision.ProposalId).ToHashSet();
         var usedInRoutes = await proposalRepository.ListProposalsUsedInRoutesAsync(proposalIds, ct);
+        var routesByProposal = (await proposalRepository.ListRoutesUsingProposalsAsync(proposalIds, ct))
+            .ToLookup(use => use.ProposalId, use => use.RouteName);
         var result = new List<PoiProposalView>(proposals.Count);
         foreach (var proposal in proposals)
         {
@@ -37,7 +39,8 @@ public sealed class ListPoiProposalsQueryHandler(IPoiProposalRepository proposal
             // Retired POIs are few, so their retirer's name is read one at a time.
             result.Add(PoiProposalReadModelLoader.ToProposalView(proposal, view, passedProposals.Contains(proposal.Id),
                 usedInRoutes.Contains(proposal.Id), PoiNarrationRules.Summary(narrationsByProposal[proposal.Id]),
-                await PoiProposalReadModelLoader.RetiredByNameAsync(proposalRepository, proposal, ct)));
+                await PoiProposalReadModelLoader.RetiredByNameAsync(proposalRepository, proposal, ct),
+                routesByProposal[proposal.Id].ToArray()));
         }
         return result;
     }

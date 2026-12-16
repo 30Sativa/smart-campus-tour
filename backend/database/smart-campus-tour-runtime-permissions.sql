@@ -103,6 +103,12 @@ GRANT DELETE ON OBJECT::dbo.RobotCommands TO campus_tour_app;
 GRANT SELECT, INSERT ON OBJECT::dbo.MapVersionModels TO campus_tour_app;
 GRANT UPDATE (RemovedAt, RemovedByUserId) ON OBJECT::dbo.MapVersionModels TO campus_tour_app;
 GRANT DELETE ON OBJECT::dbo.MapVersionModels TO campus_tour_app;
+-- v1.39 (ADR-0102): a returned route revision is insert-only. Deleting a route with no Tour or a POI in no route goes
+-- only through the two owner-chained procedures, which check the rule again; the runtime role gets no DELETE on the
+-- route and POI tables, whose DENY UPDATE/DELETE stays.
+GRANT SELECT, INSERT ON OBJECT::dbo.RouteRevisionReturns TO campus_tour_app;
+GRANT EXECUTE ON OBJECT::dbo.DeleteVersionedRoute TO campus_tour_app;
+GRANT EXECUTE ON OBJECT::dbo.DeletePoiProposal TO campus_tour_app;
 -- v1.25 (ADR-0065): Viewers vote for the next POI. A stop visit, vote and lock keep their Tour, stop, voter, locker,
 -- times and reasons from INSERT; runtime closes a ballot and records its choice, changes a vote's choice (NULL when a
 -- lock clears it) and stamps an unlock. Nothing is deleted. RouteRevisions.ViewerChoosesNextStop and

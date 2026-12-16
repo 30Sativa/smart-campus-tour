@@ -53,10 +53,25 @@ public interface IRouteRevisionRepository
     Task<MapDeploymentCheck?> FindDeploymentAsync(Guid id, CancellationToken ct);
     Task<IReadOnlyList<RouteRevision>> ListSubmittedPendingAsync(CancellationToken ct);
     Task<string?> GetRobotCodeAsync(Guid robotId, CancellationToken ct);
+    /// <summary>ADR-0102: the returns of the route's revisions, with who returned each; at most one per revision.</summary>
+    Task<IReadOnlyList<RouteRevisionReturn>> ListReturnsAsync(Guid routeId, CancellationToken ct);
+    /// <summary>
+    /// ADR-0102: the names of every Tour, in any state, on the route or on one of its revisions, newest scheduled first.
+    /// Empty means the route can be deleted.
+    /// </summary>
+    Task<IReadOnlyList<string>> ListRouteTourNamesAsync(Guid routeId, CancellationToken ct);
+    /// <summary>ADR-0102: what a delete of the route removes, counted before it.</summary>
+    Task<RouteDeletionCounts> CountRouteDeletionAsync(Guid routeId, CancellationToken ct);
+    /// <summary>
+    /// ADR-0102: deletes the route and everything under it in the caller's transaction (dbo.DeleteVersionedRoute, which
+    /// refuses with ROUTE_HAS_TOURS if a Tour appeared since the caller checked).
+    /// </summary>
+    Task DeleteRouteAsync(Guid routeId, CancellationToken ct);
     void Add(Route route);
     void Add(RouteRevision revision);
     void Add(RouteRevisionStop stop);
     void Add(RouteRevisionSubmission submission);
     void Add(RouteTestRun run);
+    void Add(RouteRevisionReturn returned);
     void AddAudit(AuditLog audit);
 }

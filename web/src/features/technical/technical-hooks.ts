@@ -342,6 +342,12 @@ export const useDiscardPoiProposal = () => useTechnicalMutation(technicalApi.dis
   detail: 'Lịch sử chỉnh sửa và kiểm chứng của điểm này vẫn được lưu.',
 }), poiDetailKeys)
 
+/** ADR-0102: Staff delete a POI no route uses, for good, with its checks and narration. */
+export const useDeletePoiProposal = () => useTechnicalMutation(technicalApi.deletePoiProposal, keys.poiProposals, input => ({
+  title: `Đã xóa ${input.revision.name}`,
+  detail: 'Đã xóa POI cùng lịch sử kiểm tra và thuyết minh của nó.',
+}), poiDetailKeys)
+
 export const useRetirePoiProposal = () => useTechnicalMutation(technicalApi.retirePoiProposal, keys.poiProposals, input => ({
   title: `Đã ngưng dùng ${input.revision.name}`,
   detail: 'Tuyến và Tour đã lưu không đổi. Tuyến mới không chọn được điểm này.',
@@ -715,5 +721,18 @@ export function useCancelRouteRobotTestRun(routeRevisionId: string) {
       return refresh(routeRevisionId)
     },
     onError: () => refresh(routeRevisionId),
+  })
+}
+
+/** ADR-0102: Technical returns a revision still waiting for its run to Staff, with a reason of at least 10 characters. */
+export function useReturnRouteToStaff(routeRevisionId: string) {
+  const client = useQueryClient()
+  const refresh = useRouteTestRunRefresh()
+  return useMutation({
+    mutationFn: (reason: string) => versionedRoutesApi.returnToStaff(routeRevisionId, reason),
+    onSuccess: route => {
+      notify({ title: `Đã trả lại tuyến ${route.name} cho Staff`, detail: 'Staff sửa tuyến rồi gửi phiên bản mới để chạy thử.' })
+      return Promise.all([refresh(routeRevisionId), client.invalidateQueries({ queryKey: ['versioned-routes'] })])
+    },
   })
 }

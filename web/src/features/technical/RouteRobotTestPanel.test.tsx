@@ -96,6 +96,7 @@ beforeEach(() => {
       const id = url.pathname.split('/').at(-1)
       return ok(runReads ?? [...(viewAfterPost?.runs ?? []), ...view.runs].find(item => item.id === id) ?? null)
     }
+    if (url.pathname === '/api/technical/route-revisions/rev-1/return' && init?.method === 'POST') return ok({ ...route, routeId: 'route-1', verificationStatus: 'RETURNED' })
     if (url.pathname === '/api/technical/physical-robots') return ok([])
     // The map raster needs a real package, which jsdom cannot read; the map keeps its loading state here and is
     // looked at in the browser instead (e2e/technical-route-result.e2e.ts).
@@ -307,5 +308,32 @@ describe('RouteRobotTestPanel', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(await screen.findByText('Đã hủy lần chạy này')).toBeInTheDocument()
     expect(useToastStore.getState().toasts.map(toast => toast.title)).toEqual(['Đã hủy lần chạy thử tuyến'])
+  })
+
+  it('returns a waiting route to Staff only with a reason of at least 10 characters (ADR-0102)', async () => {
+    renderPanel()
+    fireEvent.click(await screen.findByRole('button', { name: 'Trả lại Staff' }))
+    const dialog = within(screen.getByRole('dialog', { name: 'Trả lại Tuyến thư viện cho Staff?' }))
+    const confirm = dialog.getByRole('button', { name: 'Trả lại Staff' })
+    expect(confirm).toBeDisabled()
+    const reason = dialog.getByRole('textbox', { name: /Lý do trả lại/ })
+    fireEvent.change(reason, { target: { value: 'Sai điểm' } })
+    expect(confirm).toBeDisabled()
+    expect(dialog.getByText('Cần ít nhất 10 ký tự, còn thiếu 2.')).toBeInTheDocument()
+    fireEvent.change(reason, { target: { value: 'Điểm dừng thứ hai đặt sai phòng.' } })
+    expect(confirm).toBeEnabled()
+    fireEvent.click(confirm)
+    await waitFor(() => expect(posts('/api/technical/route-revisions/rev-1/return')).toHaveLength(1))
+    expect(JSON.parse(String(posts('/api/technical/route-revisions/rev-1/return')[0].init?.body))).toEqual({ reason: 'Điểm dừng thứ hai đặt sai phòng.' })
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(useToastStore.getState().toasts.map(toast => toast.title)).toEqual(['Đã trả lại tuyến Tuyến thư viện cho Staff'])
+  })
+
+  it('keeps the run button off on a returned route, says why, and offers no second return', async () => {
+    view = { ...baseView, canStart: false, blockerCode: 'ROUTE_RETURNED', blockerMessage: null }
+    renderPanel({ verificationStatus: 'RETURNED' })
+    expect(await screen.findByText('Tuyến đã bị trả lại cho Staff nên không chạy thử được. Chờ Staff sửa và gửi phiên bản mới.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Chạy thử tuyến' })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: 'Trả lại Staff' })).not.toBeInTheDocument()
   })
 })

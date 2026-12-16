@@ -21,10 +21,10 @@ const clients: QueryClient[] = []
 const requests: URL[] = []
 let failRegistrations = false
 let packageFailure: Response | null = null
-let discardResponse: Response | null = null
+let deleteResponse: Response | null = null
 /** Verification records the POI history endpoint returns, which carry a FAIL reason. */
 let historyRecords: unknown[] = []
-const discardBodies: unknown[] = []
+const deletedPaths: unknown[] = []
 const lifecycleCalls: Array<{ path: string; body: { requestId: string; expectedRowVersion: string } }> = []
 /** An uploaded package: 10x20 cells of 0.5m with the map origin at (-1, -2). */
 const packageZip = (width: number) => zipSync({
@@ -74,7 +74,7 @@ async function openCard(name: string) {
 }
 beforeEach(() => {
   requests.length = 0; failRegistrations = false; packageFailure = null; proposals = standardProposals; mapVersions = standardMaps
-  discardResponse = null; discardBodies.length = 0; lifecycleCalls.length = 0; historyRecords = []
+  deleteResponse = null; deletedPaths.length = 0; lifecycleCalls.length = 0; historyRecords = []
   useAuthStore.getState().setAuth('test-token', { userId: 'staff-ui', username: 'staff', role: 'Staff' })
   vi.stubGlobal('fetch', vi.fn(async (input: string, init?: RequestInit) => {
     const url = new URL(input, 'https://api.example.test'); requests.push(url)
@@ -86,11 +86,12 @@ beforeEach(() => {
       return respond(proposals.find(item => url.pathname.includes(`/${item.id}/`)))
     }
     if (url.pathname.endsWith('/scheduled-tours')) return respond([{ id: 'tour-1', name: 'Tour sáng thứ Hai', scheduledStartAt: '2026-11-23T01:15:00Z', state: 'SCHEDULED', registrationClosesAt: '2026-11-21T01:15:00Z' }])
-    if (url.pathname.endsWith('/discard')) {
-      discardBodies.push(JSON.parse(String(init?.body)))
-      if (discardResponse) return discardResponse
-      proposals = proposals.filter(item => !url.pathname.includes(item.id))
-      return respond({ ...standardProposals[0], discardedAt: '2026-11-09T05:00:00Z', canDiscard: false })
+    // ADR-0102: DELETE removes a POI no route uses.
+    if (init?.method === 'DELETE' && /^\/api\/staff\/poi-proposals\/[^/]+$/.test(url.pathname)) {
+      deletedPaths.push(url.pathname)
+      if (deleteResponse) return deleteResponse
+      proposals = proposals.filter(item => !url.pathname.endsWith(`/${item.id}`))
+      return respond({ proposalId: url.pathname.split('/').at(-1), name: 'Điểm' })
     }
     if (url.pathname === '/api/staff/poi-proposals') return respond(proposals)
     if (url.pathname.endsWith('/history')) {
@@ -501,32 +502,39 @@ describe('staff preparation UI', () => {
     expect(empty.getByText('Chưa viết.')).toBeInTheDocument()
   })
 
-  it('offers to remove only a POI the server says never passed, and removes it after confirmation', async () => {
+  it('offers Xóa POI only when the server says no route uses it, and deletes it after its name is typed (ADR-0102)', async () => {
     const draft = proposal('poi-a', 'map-a', 'test123-v1', 'Điểm A')
-    proposals = [{ ...draft, canDiscard: true, rowVersion: 'rv-a', revision: { ...draft.revision, isSubmitted: true, navigationStatus: 'NOT_TESTED' } } as PoiProposal,
-      { ...proposal('poi-c', 'map-a', 'test123-v1', 'Điểm C'), canDiscard: false }]
+    proposals = [{ ...draft, canDelete: true, rowVersion: 'rv-a', revision: { ...draft.revision, isSubmitted: true, navigationStatus: 'NOT_TESTED' } } as PoiProposal,
+      { ...proposal('poi-c', 'map-a', 'test123-v1', 'Điểm C'), canDelete: false, deleteBlockedBy: ['Tuyến thư viện'] }]
     show(<StaffManagePoisPage />, '/staff/manage/pois')
     const chosen = await openCard('Điểm A')
-    fireEvent.click(within(chosen).getByRole('button', { name: 'Xóa điểm' }))
+    fireEvent.click(within(chosen).getByRole('button', { name: 'Xóa POI' }))
     const dialog = screen.getByRole('dialog', { name: 'Xóa Điểm A?' })
-    expect(dialog).toHaveTextContent('Lịch sử chỉnh sửa và kiểm chứng vẫn được lưu.')
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Xóa điểm' }))
+    expect(dialog).toHaveTextContent('không khôi phục được')
+    const confirm = within(dialog).getByRole('button', { name: 'Xóa POI' })
+    expect(confirm).toBeDisabled()
+    fireEvent.change(within(dialog).getByRole('textbox', { name: /Gõ đúng tên/ }), { target: { value: 'Điểm B' } })
+    expect(confirm).toBeDisabled()
+    fireEvent.change(within(dialog).getByRole('textbox', { name: /Gõ đúng tên/ }), { target: { value: 'Điểm A' } })
+    fireEvent.click(confirm)
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-    expect(discardBodies).toEqual([{ expectedRevisionNumber: 1, expectedRowVersion: 'rv-a' }])
+    expect(deletedPaths).toEqual(['/api/staff/poi-proposals/poi-a'])
     // The removed point leaves the map, and its card goes with it.
     const map = await screen.findByRole('img', { name: /với 1 POI/ })
     expect(within(map).getByRole('button', { name: /Điểm C/ })).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Điểm đang chọn' })).not.toBeInTheDocument()
-    expect(within(await openCard('Điểm C')).queryByRole('button', { name: 'Xóa điểm' })).not.toBeInTheDocument()
+    const used = await openCard('Điểm C')
+    expect(within(used).queryByRole('button', { name: 'Xóa POI' })).not.toBeInTheDocument()
+    expect(used).toHaveTextContent('Đã dùng trong tuyến Tuyến thư viện, chỉ ngừng sử dụng được.')
   })
 
   it('offers delete, retire or reactivate exactly as the server flags say (ADR-0062)', async () => {
-    const used = { ...proposal('poi-a', 'map-a', 'test123-v1', 'Điểm A'), rowVersion: 'rv-a', canDiscard: false, canRetire: true }
-    const free = { ...proposal('poi-c', 'map-a', 'test123-v1', 'Điểm C'), canDiscard: true, canRetire: false }
+    const used = { ...proposal('poi-a', 'map-a', 'test123-v1', 'Điểm A'), rowVersion: 'rv-a', canDelete: false, canRetire: true }
+    const free = { ...proposal('poi-c', 'map-a', 'test123-v1', 'Điểm C'), canDelete: true, canRetire: false }
     proposals = [used, free]
     show(<StaffManagePoisPage />, '/staff/manage/pois')
     let chosen = await openCard('Điểm A')
-    expect(within(chosen).queryByRole('button', { name: 'Xóa điểm' })).not.toBeInTheDocument()
+    expect(within(chosen).queryByRole('button', { name: 'Xóa POI' })).not.toBeInTheDocument()
     expect(within(chosen).queryByRole('button', { name: 'Dùng lại' })).not.toBeInTheDocument()
     fireEvent.click(within(chosen).getByRole('button', { name: 'Ngưng dùng' }))
     const dialog = screen.getByRole('dialog', { name: 'Ngưng dùng Điểm A?' })
@@ -553,7 +561,7 @@ describe('staff preparation UI', () => {
     // A point the filter hides takes its card with it.
     expect(screen.queryByRole('region', { name: 'Điểm đang chọn' })).not.toBeInTheDocument()
     fireEvent.click(within(list).getByRole('button', { name: 'Chọn Điểm C' }))
-    expect(within(screen.getByRole('region', { name: 'Điểm đang chọn' })).getByRole('button', { name: 'Xóa điểm' })).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'Điểm đang chọn' })).getByRole('button', { name: 'Xóa POI' })).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: /^Ngưng dùng\s*1$/ }))
     fireEvent.click(within(list).getByRole('button', { name: 'Chọn Điểm A' }))
@@ -565,13 +573,14 @@ describe('staff preparation UI', () => {
 
   it('keeps a refused removal in the dialog with the server reason', async () => {
     const draft = proposal('poi-a', 'map-a', 'test123-v1', 'Điểm A')
-    proposals = [{ ...draft, canDiscard: true } as PoiProposal]
-    discardResponse = new Response(JSON.stringify({ success: false, message: 'POI đã từng đạt kiểm chứng nên không thể xoá.' }), { status: 409 })
+    proposals = [{ ...draft, canDelete: true } as PoiProposal]
+    deleteResponse = new Response(JSON.stringify({ success: false, message: 'Đã dùng trong tuyến Tuyến A, chỉ ngừng sử dụng được.' }), { status: 409 })
     show(<StaffManagePoisPage />, '/staff/manage/pois')
-    fireEvent.click(within(await openCard('Điểm A')).getByRole('button', { name: 'Xóa điểm' }))
+    fireEvent.click(within(await openCard('Điểm A')).getByRole('button', { name: 'Xóa POI' }))
     const dialog = screen.getByRole('dialog', { name: 'Xóa Điểm A?' })
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Xóa điểm' }))
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent('POI đã từng đạt kiểm chứng nên không thể xoá.')
+    fireEvent.change(within(dialog).getByRole('textbox', { name: /Gõ đúng tên/ }), { target: { value: 'Điểm A' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Xóa POI' }))
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Đã dùng trong tuyến Tuyến A, chỉ ngừng sử dụng được.')
   })
 
   it('filters POIs to the maps a robot is running, and shows every POI by default', async () => {

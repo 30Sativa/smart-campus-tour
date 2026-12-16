@@ -61,6 +61,15 @@ public sealed class PoiProposalsController(ISender sender) : ControllerBase
     public async Task<ActionResult<BaseResponse<PoiProposalView>>> DiscardProposal(Guid id, [FromBody] DiscardPoiProposalRequest request, CancellationToken ct) =>
         Ok(BaseResponse.Ok(await sender.Send(new DiscardPoiProposalCommand(User.GetRequiredUserId(), id, request), ct), "POI proposal discarded; its history is kept."));
 
+    /// <summary>
+    /// ADR-0102: deletes a POI for good while no route (retired ones included) stops at it; 409 POI_IN_ROUTE otherwise,
+    /// naming the routes in <c>errors.blockers</c>.
+    /// </summary>
+    [HttpDelete("staff/poi-proposals/{id:guid}")]
+    [Authorize(Roles = ApplicationRoles.Staff)]
+    public async Task<ActionResult<BaseResponse<DeletePoiProposalResult>>> DeleteProposal(Guid id, CancellationToken ct) =>
+        Ok(BaseResponse.Ok(await sender.Send(new DeletePoiProposalCommand(User.GetRequiredUserId(), id), ct), "POI deleted."));
+
     [HttpPost("staff/poi-proposals/{id:guid}/retire")]
     [Authorize(Roles = ApplicationRoles.Staff)]
     public async Task<ActionResult<BaseResponse<PoiProposalView>>> RetireProposal(Guid id, [FromBody] ChangePoiProposalLifecycleRequest request, CancellationToken ct) =>

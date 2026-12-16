@@ -405,6 +405,9 @@ export type PoiProposal = {
   /** Set while the POI is retired: no new work, and new routes cannot choose it. Saved routes and Tours are unchanged. */
   retiredAt?: string | null
   canReactivate?: boolean
+  /** ADR-0102: deletable while no route, retired ones included, stops at it; otherwise those routes. An older server omits them. */
+  canDelete?: boolean
+  deleteBlockedBy?: string[] | null
   /** The current approved and draft narration versions (ADR-0060); the text itself is in the narration list. */
   narration?: PoiNarrationSummary | null
 }
@@ -582,6 +585,9 @@ export const technicalApi = {
     apiClient<Envelope<PoiProposal>>(`/api/staff/poi-proposals/${id}/draft`, { method: 'PUT', json: { requestId: crypto.randomUUID(), expectedCurrentRevision: current.currentRevision, expectedRowVersion: current.rowVersion, draft } }).then(response => response.data!),
   discardPoiProposal: (proposal: PoiProposal) =>
     apiClient<Envelope<PoiProposal>>(`/api/staff/poi-proposals/${proposal.id}/discard`, { method: 'POST', json: { expectedRevisionNumber: proposal.currentRevision, expectedRowVersion: proposal.rowVersion } }).then(response => response.data!),
+  /** ADR-0102: delete a POI no route stops at, with its history (409 POI_IN_ROUTE otherwise). */
+  deletePoiProposal: (proposal: PoiProposal) =>
+    apiClient<Envelope<{ proposalId: string; name: string }>>(`/api/staff/poi-proposals/${proposal.id}`, { method: 'DELETE' }).then(response => response.data!),
   retirePoiProposal: (proposal: PoiProposal) =>
     apiClient<Envelope<PoiProposal>>(`/api/staff/poi-proposals/${proposal.id}/retire`, { method: 'POST', json: { requestId: crypto.randomUUID(), expectedRowVersion: proposal.rowVersion } }).then(response => response.data!),
   /** SCHEDULED and READY Tours whose route stops at this POI, for the "Ngưng dùng" dialog. Same shape as a route's list. */

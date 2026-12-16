@@ -72,6 +72,8 @@ public partial class ApplicationDbContext : DbContext
 
     public virtual DbSet<RouteRevisionSubmission> RouteRevisionSubmissions { get; set; }
 
+    public virtual DbSet<RouteRevisionReturn> RouteRevisionReturns { get; set; }
+
     public virtual DbSet<RouteRobotTestLeg> RouteRobotTestLegs { get; set; }
 
     public virtual DbSet<RouteRobotTestRun> RouteRobotTestRuns { get; set; }
@@ -1224,6 +1226,25 @@ public partial class ApplicationDbContext : DbContext
                 .HasForeignKey(d => d.SubmittedByUserId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK_RouteRevisionSubmissions_User");
+        });
+
+        modelBuilder.Entity<RouteRevisionReturn>(entity =>
+        {
+            entity.HasIndex(e => e.RouteRevisionId, "UQ_RouteRevisionReturns_Revision").IsUnique();
+
+            entity.Property(e => e.Id).ValueGeneratedNever();
+            entity.Property(e => e.ReturnedAt).HasPrecision(3);
+            entity.Property(e => e.ReturnReason).HasMaxLength(1000);
+
+            entity.HasOne(d => d.RouteRevision).WithOne(p => p.RouteRevisionReturn)
+                .HasForeignKey<RouteRevisionReturn>(d => d.RouteRevisionId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_RouteRevisionReturns_RouteRevisionId");
+
+            entity.HasOne(d => d.ReturnedByUser).WithMany(p => p.RouteRevisionReturns)
+                .HasForeignKey(d => d.ReturnedByUserId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_RouteRevisionReturns_ReturnedByUserId");
         });
 
         modelBuilder.Entity<RouteStop>(entity =>

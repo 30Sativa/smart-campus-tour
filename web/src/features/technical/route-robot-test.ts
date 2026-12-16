@@ -4,7 +4,7 @@ import { formatTime } from '../../components/ui/date-time'
 import type { RouteRobotTestLegView, RouteRobotTestRunStatus, RouteRobotTestRunView } from './api/technical'
 
 /** The 409 codes of a robot route test start, each also a `blockerCode` of the revision's run list. */
-export const ROUTE_TEST_BLOCKER_CODES = ['ROUTE_ALREADY_PASSED', 'POI_NOT_VERIFIED', 'NO_READY_ROBOT', 'NAV_OFF', 'ROBOT_HELD_FOR_TOUR', 'ROBOT_BUSY', 'NOT_LOCALIZED'] as const
+export const ROUTE_TEST_BLOCKER_CODES = ['ROUTE_ALREADY_PASSED', 'ROUTE_RETURNED', 'POI_NOT_VERIFIED', 'NO_READY_ROBOT', 'NAV_OFF', 'ROBOT_HELD_FOR_TOUR', 'ROBOT_BUSY', 'NOT_LOCALIZED'] as const
 
 export const isRouteTestBlockerCode = (code: string | null): boolean =>
   code !== null && (ROUTE_TEST_BLOCKER_CODES as readonly string[]).includes(code)
@@ -91,6 +91,7 @@ export function routeTestBlockerText(code: string | null, message: string | null
   if (message?.trim()) return message.trim().replace(/chưa bật Nav2/gi, 'chưa bật dẫn đường')
   switch (code) {
     case 'ROUTE_ALREADY_PASSED': return 'Phiên bản tuyến này đã đạt, không cần chạy thử lại.'
+    case 'ROUTE_RETURNED': return 'Tuyến đã bị trả lại cho Staff nên không chạy thử được. Chờ Staff sửa và gửi phiên bản mới.'
     case 'NO_READY_ROBOT': return `Chưa có robot sẵn sàng trên ${mapLabel ?? 'bản đồ của tuyến'}.`
     case 'NAV_OFF': return 'Robot chưa bật dẫn đường.'
     case 'ROBOT_HELD_FOR_TOUR': return 'Robot đang được giữ cho một Tour, chưa chạy thử được.'

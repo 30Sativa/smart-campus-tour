@@ -54,6 +54,7 @@ public sealed class PoiQueueSignalTests
         {
             nameof(CreatePoiProposalCommand),
             nameof(CreatePoiRevisionCommand),
+            nameof(DeletePoiProposalCommand),
             nameof(DiscardPoiProposalCommand),
             nameof(ImportPoiFilesCommand),
             nameof(ReactivatePoiProposalCommand),

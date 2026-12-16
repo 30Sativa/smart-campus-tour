@@ -55,7 +55,9 @@ public sealed class RouteQueueSignalTests
 
         Assert.Equal(new[]
         {
+            nameof(DeleteVersionedRouteCommand),
             nameof(RecordRouteTestRunCommand),
+            nameof(ReturnRouteRevisionCommand),
             nameof(SaveRouteRevisionCommand),
             nameof(SetVersionedRouteAvailabilityCommand),
             nameof(SubmitRouteRevisionCommand),

@@ -75,6 +75,8 @@ public partial class User
 
     public virtual ICollection<RouteRevisionSubmission> RouteRevisionSubmissions { get; set; } = new List<RouteRevisionSubmission>();
 
+    public virtual ICollection<RouteRevisionReturn> RouteRevisionReturns { get; set; } = new List<RouteRevisionReturn>();
+
     public virtual ICollection<RouteRevision> RouteRevisions { get; set; } = new List<RouteRevision>();
 
     public virtual ICollection<RouteTestRun> RouteTestRunCheckedByUsers { get; set; } = new List<RouteTestRun>();
