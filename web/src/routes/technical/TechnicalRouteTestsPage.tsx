@@ -215,7 +215,7 @@ export default function TechnicalRouteTestsPage() {
       <div className="space-y-4">
       {!queue.isPending && !queue.error && (
         <div>
-          <section aria-label="Lọc tuyến theo kết quả chạy thử" className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
+          <section aria-label="Lọc tuyến theo kết quả chạy thử" className="grid grid-cols-4 gap-2 sm:gap-3">
             {routeFilters.map(({ id, ...tile }) => <RouteFilterTile key={id} {...tile}
               value={id === 'pending' ? count(id) : recordedCount(id)}
               hint={id === 'pending' || routes.isSuccess ? hints[id] : undefined}

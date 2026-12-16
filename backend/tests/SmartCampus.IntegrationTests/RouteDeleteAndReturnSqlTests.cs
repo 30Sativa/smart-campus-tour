@@ -47,8 +47,9 @@ public sealed class RouteDeleteAndReturnSqlTests
         Assert.True(await db.Routes.AsNoTracking().AnyAsync(item => item.Id == h.Route.RouteId));
         Assert.True(await db.RobotCommands.AsNoTracking().AnyAsync(item => item.Purpose == "ROUTE_TEST"));
         var audit = await db.AuditLogs.AsNoTracking().SingleAsync(item => item.Action == RouteDeletion.DeletedAudit && item.EntityId == route.RouteId.ToString("D"));
-        Assert.Contains("Tuyến sẽ xóa", audit.DataJson);
-        Assert.Contains("\"RevisionCount\":1", audit.DataJson);
+        using var data = System.Text.Json.JsonDocument.Parse(audit.DataJson!);
+        Assert.Equal("Tuyến sẽ xóa", data.RootElement.GetProperty("Name").GetString());
+        Assert.Equal(1, data.RootElement.GetProperty("RevisionCount").GetInt32());
     }
 
     [SchemaV11Fact]

@@ -131,7 +131,7 @@ test('technical: opens a route, starts a robot run and shows the measured result
     title: 'Chạy thử tuyến', technical: true,
     ready: async page => {
       const filters = page.getByRole('region', { name: 'Lọc tuyến theo kết quả chạy thử' })
-      await expect(filters.getByRole('button')).toHaveCount(3)
+      await expect(filters.getByRole('button')).toHaveCount(4)
       expect((await filters.boundingBox())?.height).toBeLessThan(84)
     },
   })
