@@ -94,7 +94,8 @@ put it on the system themselves, stored on Cloudinary like the other uploaded me
   already set up for larger media.
 - **Generate the 3D model automatically from the PGM** (extrude occupied cells into walls). Gives a grey maze without
   doors, furniture or materials; it can come later as one more way to make a `.glb`. This ADR only decides how a
-  model gets stored, fitted and shown.
+  model gets stored, fitted and shown. *Update 16/12/2026:* [ADR-0103](0103-scan-generated-3d-model.md) adds it as
+  that other way, in the browser, saved through this same flow.
 - **A full affine fit** (`fitAffine` with six free values). It can shear and stretch one axis, which hides a wrong
   landmark. A model built to scale needs only rotation, scale and translation, the form every current fit uses.
 - **Calibrate in the browser only and store the result.** The server would then trust numbers it cannot explain;
