@@ -72,7 +72,9 @@ class InitialPoseTests(unittest.TestCase):
 
     def test_executor_publishes_and_reports_accepted_then_arrived(self):
         published = []
-        pose_exec = InitialPoseExecutor(lambda data: published.append(data))
+        actual_pose = {'x': 2.01, 'y': 3.02, 'yawDeg': 1.0, 'frameId': 'map'}
+        pose_exec = InitialPoseExecutor(lambda data: published.append(data) or (10, 0),
+                                        wait_for_update_fn=lambda stamp, timeout: actual_pose)
         executor = CommandExecutor(
             'room-a-v1',
             'map',
@@ -92,7 +94,21 @@ class InitialPoseTests(unittest.TestCase):
         self.assertEqual(published[0]['frame_id'], 'map')
         self.assertEqual(published[0]['covariance'][0], 0.25)
         self.assertEqual(published[0]['covariance'][7], 0.25)
-        self.assertEqual(published[0]['covariance'][35], 0.068)
+        self.assertEqual(published[0]['covariance'][35], 0.0685)
+        self.assertEqual(res[1]['arrivedPose'], actual_pose)
+
+    def test_executor_reports_no_amcl_update_after_timeout(self):
+        pose_exec = InitialPoseExecutor(lambda _data: (10, 0),
+                                        wait_for_update_fn=lambda _stamp, timeout: self.assertEqual(timeout, 5.0))
+        command = SetInitialPoseCommand('90000000-0000-4000-8000-000000000003', 'room-a-v1', 'map', 2, 3, 0)
+        self.assertEqual(pose_exec.execute(command), ('FAILED', 'NO_AMCL_UPDATE', None))
+
+    def test_executor_refuses_when_nav_is_off(self):
+        published = []
+        pose_exec = InitialPoseExecutor(lambda data: published.append(data), nav_active_fn=lambda: False)
+        command = SetInitialPoseCommand('90000000-0000-4000-8000-000000000004', 'room-a-v1', 'map', 2, 3, 0)
+        self.assertEqual(pose_exec.execute(command), ('FAILED', 'NAV_OFF', None))
+        self.assertEqual(published, [])
 
     def test_executor_rejects_set_initial_pose_when_busy_with_goto(self):
         published = []

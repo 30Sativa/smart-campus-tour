@@ -863,6 +863,18 @@ describe('live Tour management', () => {
     expect(await screen.findByText('Tuyến của Tour này có POI đã ngưng dùng: Thư viện.')).toBeInTheDocument()
   })
 
+  it('offers the Tour route in 3D only when its map has a 3D model', async () => {
+    api({ ...versionedTour, routeRevision: { ...TESTED, mapKey: 'betea-v1' } as unknown as TourDetails['routeRevision'] })
+    const fitted = renderAt('/staff/manage/tours/tour-1')
+    const section = await screen.findByRole('region', { name: 'Tuyến của Tour' })
+    expect(within(section).getByRole('button', { name: 'Xem 3D' })).toBeInTheDocument()
+    fitted.unmount()
+
+    api(versionedTour)
+    renderAt('/staff/manage/tours/tour-1')
+    expect(within(await screen.findByRole('region', { name: 'Tuyến của Tour' })).queryByRole('button', { name: 'Xem 3D' })).not.toBeInTheDocument()
+  })
+
   it('edits only metadata when schedule and Route are locked, keeping the unchanged past schedule', async () => {
     const writes = api(tour({ permissions: { canEditMetadata: true, canChangeScheduleAndRoute: false, canCancel: true } }))
     renderAt('/staff/manage/tours/tour-1/edit')

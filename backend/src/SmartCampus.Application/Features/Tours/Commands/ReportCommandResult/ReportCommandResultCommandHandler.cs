@@ -168,7 +168,8 @@ public sealed class ReportCommandResultCommandHandler(ITourManagementRepository 
     private async Task<CommandResultAck> HandleInitialPoseAsync(Guid robotId, ReportCommandResultCommand result, CancellationToken ct)
     {
         if (poiCheckRuns is null) throw NotAllowed();
-        await poiCheckRuns.LockPhysicalRobotAsync(robotId, ct);
+        var robot = await poiCheckRuns.LockPhysicalRobotAsync(robotId, ct)
+            ?? throw new NotFoundException("Physical robot", robotId);
         var command = await repository.LockCommandAsync(result.CommandId, ct)
             ?? throw new NotFoundException("Không tìm thấy lệnh của robot này.", "COMMAND_NOT_FOUND");
         if (CheckConfigurationResult(command, result) is { } repeat) return repeat;
@@ -184,6 +185,9 @@ public sealed class ReportCommandResultCommandHandler(ITourManagementRepository 
                 return new(true, false, command.State);
             case (CommandResultPhases.Terminal, RobotCommandStates.Delivered or RobotCommandStates.Accepted):
                 command.Finish(result.Outcome!, now, result.Reason);
+                if (result.Outcome == RobotCommandStates.Arrived)
+                    robot.LastInitialPoseAt = now;
+                await poiCheckRuns.FlushAsync(ct);
                 return new(true, false, command.State);
             default:
                 throw NotAllowed();

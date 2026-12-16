@@ -96,6 +96,13 @@ systemd --user (linger)          sct-fleet.service  ->  robot fleet --service   
     quét để lại `<areaKey>-<yyyymmdd-hhmm>.yaml`, `.pgm`, `.zip` (trùng phút thì thêm `-2`, `-3`). Bridge không tự xóa:
     dọn tay các lần quét cũ đã tải lên, ví dụ `find ~/.config/campustour/scans -type f -mtime +30 -delete`
     (giữ lại lần quét lỗi đến khi nhóm xem xong).
+- **Đặt vị trí ban đầu từ web (ADR-0100).** Sau khi bật nav trên web, Technical Staff bấm “Đặt vị trí ban đầu” trong
+  Kiểm tra triển khai rồi click-kéo trên ảnh map tới vị trí và hướng robot đang đứng. Backend gửi `SetInitialPose` qua
+  cùng poll/results như StartNav; bridge nhận ở cả telemetry-only và commands mode, publish một lần lên `initialpose`
+  với frame `map`, rồi đợi tối đa 5 giây cho `/amcl_pose` mới hơn dấu thời gian publish. Kết quả `ARRIVED` kèm pose AMCL
+  thực; nếu Nav2/AMCL không hoạt động báo `NAV_OFF`, nếu không có cập nhật báo `NO_AMCL_UPDATE`. Pose sau đó vẫn được
+  gửi qua Fleet Sync như telemetry bình thường. RViz `2D Pose Estimate` qua `robot viewer` còn là phương án dự phòng
+  khi công cụ web hoặc lệnh Fleet không dùng được.
 - **Chưa có bản đồ (MiniPC mới, mục 10).** `fleet-sync.env` chỉ có 3 dòng danh tính (URL, RobotCode, tệp khóa) là đủ:
   `FLEET_ROBOT_MAP_KEY`/`FLEET_ROBOT_FRAME_ID` không bắt buộc (có thì phải đủ cả hai), gói bản đồ cũng vậy. Launcher
   không truyền `map_key`/`frame_id` cho bridge; bridge vào AWAITING_MAP ngay từ đầu, ghi

@@ -16,6 +16,7 @@ import { formatMinutesSeconds } from '../../../components/ui/date-time'
 import { versionedRoutesApi, type VersionedRoute } from '../../../features/administration/routes/versioned-api'
 import { DeactivateRouteDialog } from '../../../features/administration/routes/DeactivateRouteDialog'
 import { RouteMap } from '../../../features/administration/routes/RouteMap'
+import { RouteTwinButton } from '../../../features/administration/routes/RouteTwinDialog'
 import { RouteStopNarrationList } from '../../../features/administration/routes/RouteStopNarrationList'
 import { UpdateRouteMapButton } from '../../../features/administration/routes/UpdateRouteMapButton'
 import { NewerPoiRevisionNotice } from '../../../features/administration/routes/NewerPoiRevisionNotice'
@@ -173,7 +174,10 @@ export default function StaffManageRouteDetailsPage() {
       <ShiftLengthWarning expectedSeconds={value.expectedDurationSeconds} />
     </section>
     <section className={`${panelClass} mt-4 p-4`} aria-label="Các điểm dừng">
-      <h2 className="font-semibold">Các điểm dừng</h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-semibold">Các điểm dừng</h2>
+        <RouteTwinButton route={value} model={maps.data?.find(item => item.map.id === value.mapVersionId)?.model} />
+      </div>
       <div className="mt-2 grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
         <RouteStopNarrationList stops={value.stops} />
         <RouteMap mapVersionId={value.mapVersionId} start={start} end={end}

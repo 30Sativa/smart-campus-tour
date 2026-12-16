@@ -65,6 +65,8 @@ public partial class Robot
 
     public DateTimeOffset? LastNavErrorAt { get; set; }
 
+    public DateTimeOffset? LastInitialPoseAt { get; set; }
+
     public string? BridgeCommit { get; set; }
 
     public int? BridgeBuild { get; set; }

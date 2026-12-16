@@ -53,32 +53,51 @@ gcc -std=gnu11 -Wall -Wextra -Werror -O0 \
     "$root/tests/test_motor_alarm_core.c" "$root/Core/Src/motor/motor_alarm_core.c" \
     -o "$out/test_motor_alarm_core_active_high"
 
-# Dau quay PAN/TILT: thong so mac dinh, va mot ban toc do cao de cham tran
-# HEAD_MAX_STEP_HZ (kiem tra do rong xung va khong mat xung o tran).
+# Dau quay PAN/TILT: test_head_core kiem tra TILT theo cach CU (cu nhun, 03/12/2026),
+# nen build voi HEAD_TILT_BACKLASH_CDEG=0 HEAD_TILT_APPROACH_CDEG=250 de cach quay lai
+# do van dung. Cach mac dinh tu 16/12/2026 (bu khi doi chieu) o test_head_tilt_lash.
+# Mot ban toc do cao de cham tran HEAD_MAX_STEP_HZ (do rong xung, khong mat xung).
+tilt_dip="-DHEAD_TILT_BACKLASH_CDEG=0 -DHEAD_TILT_APPROACH_CDEG=250"
 gcc -std=gnu11 -Wall -Wextra -Werror -O0 \
-    -I "$root/tests/stubs" -I "$root/Core/Inc" \
+    $tilt_dip -I "$root/tests/stubs" -I "$root/Core/Inc" \
     "$root/tests/test_head_core.c" "$root/Core/Src/head/head_core.c" \
     -lm -o "$out/test_head_core"
 gcc -std=gnu11 -Wall -Wextra -Werror -O0 \
     -DHEAD_MAX_SPEED_DPS=3000.0f -DHEAD_ACCEL_DPS2=30000.0f \
-    -I "$root/tests/stubs" -I "$root/Core/Inc" \
+    $tilt_dip -I "$root/tests/stubs" -I "$root/Core/Inc" \
     "$root/tests/test_head_core.c" "$root/Core/Src/head/head_core.c" \
     -lm -o "$out/test_head_core_fast"
 # Ban ca hai truc vi buoc 1/4 nhu truoc 01/12/2026.
 gcc -std=gnu11 -Wall -Wextra -Werror -O0 \
     -DHEAD_MICROSTEP=4.0f \
-    -I "$root/tests/stubs" -I "$root/Core/Inc" \
+    $tilt_dip -I "$root/tests/stubs" -I "$root/Core/Inc" \
     "$root/tests/test_head_core.c" "$root/Core/Src/head/head_core.c" \
     -lm -o "$out/test_head_core_micro4"
 # Ban PAN van 1/4 (01-02/12/2026: cong tac PAN chua gat sang 1/16).
 gcc -std=gnu11 -Wall -Wextra -Werror -O0 \
     -DHEAD_PAN_MICROSTEP=4.0f \
-    -I "$root/tests/stubs" -I "$root/Core/Inc" \
+    $tilt_dip -I "$root/tests/stubs" -I "$root/Core/Inc" \
     "$root/tests/test_head_core.c" "$root/Core/Src/head/head_core.c" \
     -lm -o "$out/test_head_core_pan4"
+# Bu do ro PAN khi doi chieu (HEAD_PAN_BACKLASH_CDEG > 0): mo hinh khe ro that.
+gcc -std=gnu11 -Wall -Wextra -Werror -O0 \
+    -DHEAD_PAN_BACKLASH_CDEG=150 \
+    -I "$root/tests/stubs" -I "$root/Core/Inc" \
+    "$root/tests/test_head_pan_lash.c" "$root/Core/Src/head/head_core.c" \
+    -lm -o "$out/test_head_pan_lash"
+# Bu do ro TILT khi doi chieu (mac dinh 16/12/2026), va ca hai truc cung bu.
+gcc -std=gnu11 -Wall -Wextra -Werror -O0 \
+    -I "$root/tests/stubs" -I "$root/Core/Inc" \
+    "$root/tests/test_head_tilt_lash.c" "$root/Core/Src/head/head_core.c" \
+    -lm -o "$out/test_head_tilt_lash"
+gcc -std=gnu11 -Wall -Wextra -Werror -O0 \
+    -DHEAD_PAN_BACKLASH_CDEG=150 \
+    -I "$root/tests/stubs" -I "$root/Core/Inc" \
+    "$root/tests/test_head_tilt_lash.c" "$root/Core/Src/head/head_core.c" \
+    -lm -o "$out/test_head_tilt_lash_pan150"
 
 echo "== run =="
-for t in test_bno08x_parse test_bno08x_rearm test_usb_rx_queue test_motor_core test_usb_protocol test_motor_alarm_core test_motor_alarm_core_active_high test_motor_encoder_core test_head_core test_head_core_fast test_head_core_micro4 test_head_core_pan4; do
+for t in test_bno08x_parse test_bno08x_rearm test_usb_rx_queue test_motor_core test_usb_protocol test_motor_alarm_core test_motor_alarm_core_active_high test_motor_encoder_core test_head_core test_head_core_fast test_head_core_micro4 test_head_core_pan4 test_head_pan_lash test_head_tilt_lash test_head_tilt_lash_pan150; do
     echo "-- $t"
     "$out/$t"
 done

@@ -143,6 +143,33 @@ public sealed class RobotSelfLoadMapTests
     }
 
     [Fact]
+    public async Task ReportResult_SetInitialPoseUpdatesRobotTimestampOnlyOnArrival()
+    {
+        var robot = new Robot { Id = Guid.NewGuid(), RobotCode = "AMR-POSE", SourceType = "PHYSICAL" };
+        var stream = Guid.NewGuid();
+        var actor = Guid.NewGuid();
+        var command = RobotCommand.SetInitialPose(robot.Id, "room-a-v1", "map", 1m, 2m, 0m, T0, actor);
+        command.Deliver(stream, T0.AddSeconds(1));
+        command.Accept(T0.AddSeconds(2));
+        var state = new TourRepoState(command);
+        var poiChecks = CreateProxy<IPoiCheckRunRepository>((method, _) => method.Name switch
+        {
+            nameof(IPoiCheckRunRepository.LockPhysicalRobotAsync) => Task.FromResult<Robot?>(robot),
+            nameof(IPoiCheckRunRepository.FlushAsync) => Task.CompletedTask,
+            _ => throw new NotSupportedException($"Unexpected POI repository call: {method.Name}")
+        });
+        var handler = new ReportCommandResultCommandHandler(
+            state.CreateProxy(), ThrowProxy<IRegistrationRepository>(), RouteRevisionsProxy(robot), new FixedClock(T0.AddSeconds(5)),
+            ThrowProxy<ITourVoteRepository>(), poiCheckRuns: poiChecks);
+
+        await handler.Handle(new ReportCommandResultCommand("AMR-POSE", command.Id, null, stream,
+            CommandResultPhases.Terminal, RobotCommandStates.Arrived, null, T0.AddSeconds(5)), CancellationToken.None);
+
+        Assert.Equal(T0.AddSeconds(5), robot.LastInitialPoseAt);
+        Assert.Equal(RobotCommandStates.Arrived, command.State);
+    }
+
+    [Fact]
     public async Task Sweeper_NeverExpiresAnUndeliveredLoadMap_AndFailsADeliveredOneLoadTimeoutAfterDelivery_WithoutTouchingAnyTour()
     {
         var settings = new FleetCommandSettings(legResultTimeoutSeconds: 60);

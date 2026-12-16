@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 import os
 import threading
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -76,10 +77,9 @@ class FleetBridgeNode(Node):
         # preset on arrival). Needs head_enabled; the backend decides autoMotion. See poi_head.py.
         self.declare_parameter('head_poi_auto', True)
         self.declare_parameter('head_block_while_driving', True)
-        self.declare_parameter('head_poi_radius_m', 0.6)
+        self.declare_parameter('head_poi_radius_m', 0.75)
         self.declare_parameter('head_poi_refresh_sec', 5.0)
         self.declare_parameter('head_poi_nav_action', 'navigate_to_pose')
-        self.declare_parameter('head_poi_max_yaw_correction_deg', 0.0)
         # Mini PC diagnostics report (POST /api/fleet/v1/diagnostics): observation only, own HTTPS thread.
         self.declare_parameter('diagnostics_enabled', True)
         self.declare_parameter('diagnostics_url', '')
@@ -170,6 +170,8 @@ class FleetBridgeNode(Node):
         self._pose_reason = 'tf_not_sampled'
         self._last_logged_pose_reason = None
         self._amcl_pose = None
+        self._amcl_stamp_ns = None
+        self._amcl_condition = threading.Condition(self._observation_lock)
         self._bt_active = False
         self._amcl_active = False
         self._nav_active = False
@@ -195,6 +197,8 @@ class FleetBridgeNode(Node):
         self.create_subscription(PoseWithCovarianceStamped, 'amcl_pose', self._on_amcl_pose, latched)
         self._initial_pose_executor = InitialPoseExecutor(
             create_initial_pose_publisher(self),
+            nav_active_fn=self._is_nav_active,
+            wait_for_update_fn=self._wait_for_amcl_update,
             on_log=self.get_logger().warning,
         )
         self._nav_launcher = RobotScriptNavLauncher(on_log=self.get_logger().warning)
@@ -339,8 +343,7 @@ class FleetBridgeNode(Node):
                 from .head_ros import subscribe_poi_head
                 from .poi_head import PoiHeadDirector
                 director = PoiHeadDirector(
-                    head_actuator, float(self.get_parameter('head_poi_radius_m').value), self.get_logger().info,
-                    float(self.get_parameter('head_poi_max_yaw_correction_deg').value))
+                    head_actuator, float(self.get_parameter('head_poi_radius_m').value), self.get_logger().info)
                 subscribe_poi_head(self, director, str(self.get_parameter('head_poi_nav_action').value),
                                    self._latest_pose)
                 if block_while_driving:
@@ -620,6 +623,32 @@ class FleetBridgeNode(Node):
         frame_id = str(msg.header.frame_id or self._map_frame)
         with self._observation_lock:
             self._amcl_pose = (x, y, math.degrees(yaw), frame_id)
+            self._amcl_stamp_ns = int(msg.header.stamp.sec) * 1_000_000_000 + int(msg.header.stamp.nanosec)
+            self._amcl_condition.notify_all()
+
+    def _is_nav_active(self) -> bool:
+        with self._observation_lock:
+            return self._nav_active
+
+    def _wait_for_amcl_update(self, stamp: object, timeout_sec: float) -> dict[str, object] | None:
+        """Wait for an AMCL sample stamped after the published initial pose; run outside the ROS executor thread."""
+        if not isinstance(stamp, tuple) or len(stamp) != 2:
+            return None
+        requested_stamp_ns = int(stamp[0]) * 1_000_000_000 + int(stamp[1])
+        deadline = time.monotonic() + timeout_sec
+        with self._amcl_condition:
+            while True:
+                if not self._nav_active:
+                    return {'error': 'NAV_OFF'}
+                if (self._amcl_stamp_ns is not None and self._amcl_stamp_ns > requested_stamp_ns
+                        and self._amcl_pose is not None):
+                    x, y, yaw_deg, frame_id = self._amcl_pose
+                    if frame_id == self._map_frame:
+                        return {'x': x, 'y': y, 'yawDeg': yaw_deg, 'frameId': frame_id}
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    return None
+                self._amcl_condition.wait(remaining)
 
     def _arrived_pose(self) -> dict[str, object] | None:
         with self._observation_lock:

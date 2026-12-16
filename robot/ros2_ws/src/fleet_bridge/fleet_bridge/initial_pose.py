@@ -4,7 +4,7 @@ Publishes a PoseWithCovarianceStamped matching RViz 2D Pose Estimate defaults:
   - frame_id: 'map' (or the command's frameId when provided)
   - position: (x, y, 0.0)
   - orientation: quaternion from planar yaw
-  - covariance: diagonal x=0.25, y=0.25, yaw=0.068 (indexes 0, 7, 35)
+  - covariance: diagonal x=0.25, y=0.25, yaw=0.0685 (indexes 0, 7, 35)
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ from collections.abc import Callable
 from .commands import SetInitialPoseCommand
 
 RVIZ_XY_VARIANCE = 0.25
-RVIZ_YAW_VARIANCE = 0.068
+RVIZ_YAW_VARIANCE = 0.0685
 
 Result = tuple[str, 'str | None', 'dict[str, object] | None']
 
@@ -44,23 +44,36 @@ def build_initial_pose_data(x: float, y: float, yaw: float, frame_id: str = 'map
 
 
 class InitialPoseExecutor:
-    """Executes SetInitialPoseCommand by invoking a publish callable."""
+    """Publishes the requested pose and waits for a later localization observation."""
 
     def __init__(
         self,
-        publish_fn: Callable[[dict[str, object]], None],
+        publish_fn: Callable[[dict[str, object]], object],
+        nav_active_fn: Callable[[], bool] | None = None,
+        wait_for_update_fn: Callable[[object, float], dict[str, object] | None] | None = None,
         on_log: Callable[[str], None] | None = None,
+        timeout_sec: float = 5.0,
     ):
         self._publish = publish_fn
+        self._nav_active = nav_active_fn or (lambda: True)
+        self._wait_for_update = wait_for_update_fn or (lambda _stamp, _timeout: None)
         self._log = on_log or (lambda message: None)
+        self._timeout_sec = timeout_sec
 
     def execute(self, command: SetInitialPoseCommand) -> Result:
+        if not self._nav_active():
+            return 'FAILED', 'NAV_OFF', None
         try:
             data = build_initial_pose_data(
                 command.x, command.y, command.yaw, frame_id=command.frame_id or 'map'
             )
-            self._publish(data)
-            return 'ARRIVED', None, None
+            stamp = self._publish(data)
+            pose = self._wait_for_update(stamp, self._timeout_sec)
+            if pose is not None and pose.get('error') == 'NAV_OFF':
+                return 'FAILED', 'NAV_OFF', None
+            if pose is None:
+                return 'FAILED', 'NO_AMCL_UPDATE', None
+            return 'ARRIVED', None, pose
         except Exception as error:
             self._log(f'SetInitialPose {command.command_id} failed: {type(error).__name__}: {error}')
             return 'FAILED', 'INITIAL_POSE_FAILED', None

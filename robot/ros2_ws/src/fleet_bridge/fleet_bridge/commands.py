@@ -364,7 +364,9 @@ class CommandExecutor:
             return
         self._add(build_result(command.command_id, None, stream_id, self._now(), 'ACCEPTED'))
         outcome, reason, payload = self._initial_pose_publisher(command)
-        self._add(build_result(command.command_id, None, stream_id, self._now(), 'TERMINAL', outcome, reason, payload))
+        arrived_pose = payload if outcome == 'ARRIVED' and isinstance(payload, dict) else None
+        self._add(build_result(command.command_id, None, stream_id, self._now(), 'TERMINAL', outcome, reason,
+                               arrived_pose=arrived_pose))
 
     def _mapping_busy(self) -> bool:
         return self._mapping_command is not None or self._mapping_active()

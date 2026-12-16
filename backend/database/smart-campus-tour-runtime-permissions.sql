@@ -53,6 +53,8 @@ GRANT UPDATE (LastHostId, LastHostname, HostSeenAt, HostMovedToRobotId, HostMove
 GRANT UPDATE (NavActive, NavChangedAt, LastNavErrorCode, LastNavErrorMessage, LastNavErrorAt) ON OBJECT::dbo.Robots TO campus_tour_app;
 -- v1.33 (ADR-0096 bridge version): fleet_bridge commit/build last reported by the robot (column-limited UPDATE).
 GRANT UPDATE (BridgeCommit, BridgeBuild, BridgeSeenAt) ON OBJECT::dbo.Robots TO campus_tour_app;
+-- v1.38 (ADR-0100): server time when AMCL last confirmed the web initial-pose request.
+GRANT UPDATE (LastInitialPoseAt) ON OBJECT::dbo.Robots TO campus_tour_app;
 GRANT SELECT, INSERT ON OBJECT::dbo.PoiCheckRuns TO campus_tour_app;
 GRANT UPDATE (Status, ArrivedX, ArrivedY, ArrivedYawDeg, DistanceErrorM, YawErrorDeg, FailureCode, FailureMessage,
     CameraConfirmedAt, CameraConfirmedByUserId, CameraNote, Result, FinishedAt) ON OBJECT::dbo.PoiCheckRuns TO campus_tour_app;

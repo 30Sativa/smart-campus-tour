@@ -8,6 +8,7 @@ import { notify } from '../../../components/ui/toast-store'
 import { AdminPage, SkeletonRows } from '../../../features/administration/AdminUi'
 import { appliedFail, passedAt } from '../../../features/administration/routes/route-messages'
 import { campusShortDate, campusTime } from '../../../features/administration/tours/tour-calendar'
+import { RouteTwinButton } from '../../../features/administration/routes/RouteTwinDialog'
 import { NewerRevisionNotice } from '../../../features/administration/routes/NewerRevisionNotice'
 import { mapAreaName } from '../../../features/administration/map-labels'
 import { useMapVersions } from '../../../features/technical/technical-hooks'
@@ -95,9 +96,13 @@ export default function StaffManageTourDetailPage() {
     {tour.state === 'READY' && <TourSeatsAndOperatorPanel key={tour.rowVersion} detail={data} />}
 
     {routeRevision && <section className={`${panelClass} mt-3 p-4`} aria-label="Tuyến của Tour">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-[15px] font-semibold">Tuyến: {routeRevision.name}</h2>
-        <Link to={`/staff/manage/routes/${routeRevision.routeId}?revisionId=${routeRevision.revisionId}`} className="text-sm text-[#2d719e]">Xem bản Tour đang dùng</Link>
+        <div className="flex flex-wrap items-center gap-3">
+          <Link to={`/staff/manage/routes/${routeRevision.routeId}?revisionId=${routeRevision.revisionId}`} className="text-sm text-[#2d719e]">Xem bản Tour đang dùng</Link>
+          {/* The Tour's own route revision, not the route's newest save: the Tour runs this one. */}
+          <RouteTwinButton route={routeRevision} model={maps.data?.find(item => item.map.id === routeRevision.mapVersionId)?.model} />
+        </div>
       </div>
       {routeFail && <div className="mt-2"><Notice tone="danger">
         Đường đi của Tour này vừa chạy thử không đạt lúc {campusTime(routeFail.checkedAt)} {campusShortDate(routeFail.checkedAt)}{routeFail.failureReason?.trim() ? ` (lý do: ${routeFail.failureReason.trim()})` : ''}. Tour không chốt và không bắt đầu được cho tới khi Kỹ thuật ghi một lần chạy đạt.
