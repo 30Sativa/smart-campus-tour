@@ -45,7 +45,7 @@ typedef struct
 	int32_t approach_final;          /* vi tri dich that khi dang cui them / di len */
 	uint8_t approach_need;           /* chuyen dong cuoi co di xuong */
 	uint8_t approach_phase;          /* APPROACH_* */
-	/* Bu do ro khi doi chieu (chi PAN, HEAD_PAN_BACKLASH_CDEG; ghi trong critical
+	/* Bu do ro khi doi chieu (HEAD_PAN/TILT_BACKLASH_CDEG; ghi trong critical
 	 * section). pos = vi tri motor (xung da phat). Dau tua mat rang "duong" (quay
 	 * trai) thi goc dau = pos; tua mat rang "am" thi goc dau = pos + lash_steps. */
 	int32_t lash_steps;              /* khe ro (xung), 0 = tat */
@@ -163,6 +163,8 @@ void HeadCore_Init(const HeadAxisPins *pan, const HeadAxisPins *tilt)
 	}
 	axes[HEAD_AXIS_PAN].lash_steps =
 		(int32_t)lroundf((float)HEAD_PAN_BACKLASH_CDEG * axes[HEAD_AXIS_PAN].steps_per_cdeg);
+	axes[HEAD_AXIS_TILT].lash_steps =
+		(int32_t)lroundf((float)HEAD_TILT_BACKLASH_CDEG * axes[HEAD_AXIS_TILT].steps_per_cdeg);
 	s_profile_div = 0U;
 	s_homing = 0U;
 	s_jog_axes = 0U;
@@ -212,7 +214,7 @@ static int32_t HeadCore_ClampCdeg(int32_t cdeg, int32_t limit)
 
 static void HeadCore_HaltAxisLocked(HeadAxis *a);
 
-/* ---- Bu do ro khi doi chieu (HEAD_PAN_BACKLASH_CDEG, xem head_core.h) --------
+/* ---- Bu do ro khi doi chieu (HEAD_PAN/TILT_BACKLASH_CDEG, xem head_core.h) ---
  * lash_steps = 0 thi goc dau = pos va moi ham duoi day khong doi gi. */
 
 /* Goc dau (xung) khi motor o pos. Goi trong critical section. */

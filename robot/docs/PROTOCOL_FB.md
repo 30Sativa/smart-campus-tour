@@ -93,8 +93,8 @@ FB,<seq>,<left_count>,<right_count>,<dt_ms>,<status>,
 | 16 | `yaw_acc` | 0–3. **0 = từ kế chưa hiệu chuẩn, heading có thể sai hàng chục độ** |
 | 17, 18 | `imu_rearm`, `imu_reset_seen` | Bộ đếm IMU tích lũy từ lúc boot |
 | 19 | `head_seq` | Seq lệnh HEAD cuối được chấp nhận; 0 khi chưa nhận lệnh |
-| 20, 21 | `pan_cdeg`, `tilt_cdeg` | Góc tính từ số xung STEP, đơn vị 0,01°, không phải encoder |
-| 22 | `head_state` | 0 OFF, 1 IDLE, 2 MOVING, 3 HOMING, 4 NO_REF. Sau khi TILT đi xuống, firmware cúi thêm 2,5° rồi đi lên lại (`HEAD_TILT_APPROACH_CDEG`, 03/12/2026); MOVING kéo dài tới khi xong đoạn đó |
+| 20, 21 | `pan_cdeg`, `tilt_cdeg` | Góc **đầu** tính từ số xung STEP (trừ khe rơ hộp số khi bật bù `HEAD_*_BACKLASH_CDEG`), đơn vị 0,01°, không phải encoder |
+| 22 | `head_state` | 0 OFF, 1 IDLE, 2 MOVING, 3 HOMING, 4 NO_REF. Từ 16/12/2026 TILT bù độ rơ khi đổi chiều (`HEAD_TILT_BACKLASH_CDEG`), không còn cúi thêm rồi đi lên sau khi đi xuống; nếu build lại cách cũ (`HEAD_TILT_APPROACH_CDEG` 250) thì MOVING kéo dài tới khi xong đoạn cúi-thêm/đi-lên |
 | 23 | `contactor` | 0 OFF, 1 ON: trạng thái lệnh GPIO PA10, không phải tiếp điểm |
 | 24, 25 | `alm_left`, `alm_right` | ALM driver HBS57H bánh trái (PC10) / phải (PC11) sau lọc: 0 DISABLED (build `MOTOR_ALARM_ENABLE=0`), 1 UNKNOWN (vừa boot, chưa đủ mẫu), 2 OK, 3 ALARM, 4 NO_SIGNAL (chân thả nổi: chưa hàn 10k/1k hoặc đứt dây phía STM32; dây phía driver tuột thì vẫn là OK) |
 | 26, 27 | `alm_left_trips`, `alm_right_trips` | Số lần vào ALARM từ lúc MCU boot, uint32. Host thấy được cả lỗi ngắn nằm giữa hai khung; giảm về 0 = MCU vừa reset |

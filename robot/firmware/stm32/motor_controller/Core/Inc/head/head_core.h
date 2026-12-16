@@ -217,18 +217,44 @@
 #define HEAD_TILT_LIMIT_CDEG 1800
 #endif
 
-/* TILT luon KET THUC bang mot doan DI LEN (03/12/2026). Khi cui xuong, ma sat
- * truc co the giu dau lai tren mat rang "dap xuong" thay vi de trong luc keo no
- * ve mat rang "nang len"; luc di len motor phai chay het khoang ro (~2.5 do)
- * moi nhac duoc dau, nen dau thap hon goc lenh. Vi vay moi lan TILT dung lai sau
- * khi di xuong (lenh goc, STEP, nha JOG), firmware cui them doan nay roi di len
- * lai dung doan nay: dau luon tua mat rang nang len, dung goc nhu sau HOME (HOME
- * cung ket thuc bang doan di len). Di len thi khong lam gi them. 0 = tat. */
+/* BU DO RO TILT KHI DOI CHIEU (16/12/2026, team chot thay cho "cu nhun").
+ * Cung cach voi PAN (HEAD_PAN_BACKLASH_CDEG): firmware nho dau dang tua mat rang
+ * nao. Di LEN sau khi di xuong: motor quay them het khe ro MOT LAN roi moi tinh
+ * goc; di len tiep (nhan lai, giu JOG) thi khong them gi. Di XUONG sau khi di
+ * len: cung quay them khe ro MOT LAN; di xuong tiep thi khong them gi. Bu xong
+ * KHONG tra lai: dau dung yen tren mat rang vua day, khong cu nhun xuong-len.
+ * HOME ket thuc bang doan di LEN (tu vat can cui ve 0), nen sau HOME dau tua mat
+ * rang nang len va HEAD_TILT_HOME_OFFSET_CDEG (20 + 2.5 do) giu nguyen.
+ * 250 = 2.5 do, bang khe ro da do khi lam HOME (02/12/2026). 0 = tat.
+ * LUU Y khi deo kinh Quest: neu trong luong kinh luon keo dau tua mat rang nang
+ * len (thuong la khi dau thap hon khoang +8 do), di xuong thi dau di theo motor
+ * ngay, khong co khe ro; khi do bu chieu xuong lam dau THAP HON goc lenh ~2.5 do
+ * (khong cong don). Thu o -10 do: xem docs/HEAD_PAN_TILT.md "Bu do ro TILT".
+ * Neu do thay vay, dat HEAD_TILT_BACKLASH_CDEG 0 va HEAD_TILT_APPROACH_CDEG 250. */
+#ifndef HEAD_TILT_BACKLASH_CDEG
+#define HEAD_TILT_BACKLASH_CDEG 250
+#endif
+#if (HEAD_TILT_BACKLASH_CDEG < 0) || (HEAD_TILT_BACKLASH_CDEG > 500)
+#error "HEAD_TILT_BACKLASH_CDEG phai trong 0..500 (0..5 do)"
+#endif
+/* Gioi han cui + bu + 1 do sai so HOME phai < vat can cui (HOME_OFFSET). */
+#if (HEAD_TILT_LIMIT_CDEG + HEAD_TILT_BACKLASH_CDEG + 100) >= HEAD_TILT_HOME_OFFSET_CDEG
+#error "HEAD_TILT_LIMIT_CDEG + HEAD_TILT_BACKLASH_CDEG + 1 do phai nho hon HEAD_TILT_HOME_OFFSET_CDEG"
+#endif
+
+/* CACH CU (03/12/2026, chi de quay lai neu can): TILT luon KET THUC bang mot doan
+ * DI LEN - moi lan dung lai sau khi di xuong, cui them doan nay roi di len lai
+ * ("cu nhun"), nen dau luon tua mat rang nang len. Mac dinh TAT tu 16/12/2026;
+ * muon dung lai thi dat HEAD_TILT_BACKLASH_CDEG 0 va HEAD_TILT_APPROACH_CDEG 250.
+ * Khong bat ca hai cung luc. 0 = tat. */
 #ifndef HEAD_TILT_APPROACH_CDEG
-#define HEAD_TILT_APPROACH_CDEG 250
+#define HEAD_TILT_APPROACH_CDEG 0
 #endif
 #if (HEAD_TILT_HOME_DIR >= 0) || (HEAD_TILT_APPROACH_CDEG < 0)
 #error "HEAD_TILT_APPROACH_CDEG gia dinh vat can TILT o phia cui (HEAD_TILT_HOME_DIR < 0) va >= 0"
+#endif
+#if (HEAD_TILT_APPROACH_CDEG > 0) && (HEAD_TILT_BACKLASH_CDEG > 0)
+#error "Chon mot: HEAD_TILT_BACKLASH_CDEG (bu khi doi chieu) hoac HEAD_TILT_APPROACH_CDEG (cu nhun), khong ca hai"
 #endif
 
 #if (HEAD_PAN_LIMIT_CDEG >= HEAD_PAN_HOME_OFFSET_CDEG) || (HEAD_TILT_LIMIT_CDEG >= HEAD_TILT_HOME_OFFSET_CDEG)

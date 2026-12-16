@@ -71,7 +71,8 @@ cần 650 ns).
 | `HEAD_MAX_SPEED_DPS` | 60 °/s | Tốc độ trục ra |
 | `HEAD_ACCEL_DPS2` | 120 °/s² | Gia tốc trục ra |
 | `HEAD_PAN_BACKLASH_CDEG` | 0 | Độ rơ hộp số PAN (centi-độ). Khác 0 thì mỗi lần PAN **đổi chiều**, motor quay thêm đúng chừng đó để đầu tới đúng góc lệnh (06/12/2026, xem "Bù độ rơ PAN"). 0 = tắt, vì chưa đo. Cho phép 0–500; giới hạn mềm + bù + 1° phải nhỏ hơn 174° |
-| `HEAD_TILT_APPROACH_CDEG` | 250 | TILT luôn kết thúc bằng đoạn đi lên: dừng sau khi đi xuống thì cúi thêm 2,5° rồi đi lên lại (03/12/2026, xem "Khử rơ TILT"). 0 = tắt |
+| `HEAD_TILT_BACKLASH_CDEG` | 250 | Độ rơ hộp số TILT (2,5°). Mỗi lần TILT **đổi chiều**, motor quay thêm đúng chừng đó **một lần**; đi tiếp cùng chiều không thêm; bù xong không trả lại (16/12/2026, xem "Bù độ rơ TILT"). 0 = tắt. Cho phép 0–500; giới hạn mềm + bù + 1° phải nhỏ hơn 22,5° |
+| `HEAD_TILT_APPROACH_CDEG` | 0 | Cách cũ "cú nhún" (03/12/2026): dừng sau khi đi xuống thì cúi thêm 2,5° rồi đi lên lại. Tắt từ 16/12/2026; muốn dùng lại thì đặt 250 **và** `HEAD_TILT_BACKLASH_CDEG` = 0 (bật cả hai thì build báo lỗi) |
 | `HEAD_PAN_DIR_INVERT`, `HEAD_TILT_DIR_INVERT` | 0 | Đảo nếu quay ngược quy ước |
 
 Quy ước: PAN dương = quay trái (nhìn từ trên xuống, ngược chiều kim đồng hồ),
@@ -100,8 +101,31 @@ tắt (`head_park_on_shutdown`). Không được xoay tay PAN sang trái quá 16
 robot tắt. Muốn HOME được từ mọi vị trí thì đặt `HEAD_PAN_HOME_SEEK_CDEG` =
 36000 (trượt bước lâu hơn).
 
-**Khử rơ TILT (02/12/2026, bổ sung 03/12/2026):**
-- **Luôn kết thúc bằng đoạn đi lên (03/12).** Trên robot thật, cúi xuống rồi đi
+**Bù độ rơ TILT (16/12/2026, team chốt thay cho "cú nhún"):**
+- Cách làm giống PAN: firmware nhớ đầu đang tựa mặt răng nào. Mỗi lần TILT
+  **đổi chiều** (lệnh góc, nhấn STEP, bắt đầu giữ JOG), motor quay thêm đúng
+  khe rơ `HEAD_TILT_BACKLASH_CDEG` (2,5°) **một lần** rồi mới tính góc. Đi tiếp
+  cùng chiều, nhấn nhiều lần cùng chiều hay giữ phím thì không thêm gì.
+- Bù xong **không trả lại**: dừng là dừng, không cúi thêm rồi đi lên như cách
+  cũ, nên không còn "cú nhún" và mỗi lần đi xuống không tốn thêm 0,6 s.
+- HOME kết thúc bằng đoạn đi lên, nên sau HOME đầu tựa mặt răng nâng lên và
+  offset 2250 giữ nguyên. Góc báo về (`tilt_cdeg`) là góc **đầu**.
+- Ở −18°, motor xuống tới −20,5° (tính theo motor), vẫn cách vật cản 2°.
+- Test host `tests/test_head_tilt_lash.c`: với khe rơ do ma sát (như robot thật
+  03/12/2026), mọi lệnh tới đúng góc, 60 lệnh ngẫu nhiên không cộng dồn.
+- **Đánh đổi đã biết (cần đo trên robot):** nếu trọng lượng kính Quest luôn
+  kéo đầu tựa mặt răng nâng lên (thường khi đầu thấp hơn khoảng +8°), đi xuống
+  thì đầu đi theo motor ngay, không có khe rơ; khi đó phần bù chiều xuống làm
+  đầu **thấp hơn** góc lệnh khoảng 2,5° (không cộng dồn, đi lên vẫn đúng).
+- **Thử ở −10° (đeo Quest):** HOME; lệnh TILT 0°, rồi −10° (đi xuống); áp app
+  đo góc điện thoại lên mặt đầu, ghi A. Lệnh −15°, rồi −10° (đi lên); ghi B.
+  - A ≈ B ≈ −10°: bù đúng, giữ nguyên.
+  - A thấp hơn B khoảng 2,5°: kính đang giữ đầu, đặt
+    `HEAD_TILT_BACKLASH_CDEG` 0 và `HEAD_TILT_APPROACH_CDEG` 250 (cách cũ).
+  - Lệch khác 2,5°: độ rơ thật khác, đặt `HEAD_TILT_BACKLASH_CDEG` = 100 × độ rơ đo được.
+
+**Khử rơ TILT (02/12/2026, bổ sung 03/12/2026; từ 16/12/2026 xem "Bù độ rơ TILT"):**
+- **Cách cũ: luôn kết thúc bằng đoạn đi lên (03/12, nay tắt mặc định).** Trên robot thật, cúi xuống rồi đi
   lên thì đầu không về đúng góc: ma sát trục giữ đầu lại trên mặt răng "đạp
   xuống" chứ trọng lực không kéo nó về mặt răng "nâng lên", nên lúc đi lên
   motor phải chạy hết khoảng rơ mới nhấc được đầu. Firmware xử lý: mỗi khi TILT
@@ -140,7 +164,8 @@ robot tắt. Muốn HOME được từ mọi vị trí thì đặt `HEAD_PAN_HOM
   cả robot rồi HOME lại.
 - Độ rơ hộp số PAN: HOME luôn tiếp cận vật cản từ cùng một phía nên độ rơ nằm
   trong hằng số được hiệu chỉnh. Khi đổi chiều lúc chạy, độ rơ gây lệch đúng
-  bằng khe rơ, trừ khi bật `HEAD_PAN_BACKLASH_CDEG` (xem "Bù độ rơ PAN").
+  bằng khe rơ, trừ khi bật `HEAD_PAN_BACKLASH_CDEG` (xem "Bù độ rơ PAN"). TILT bù mặc định
+  (`HEAD_TILT_BACKLASH_CDEG`, xem "Bù độ rơ TILT").
 
 **Bù độ rơ PAN (06/12/2026):**
 - Trục PAN đứng thẳng, trọng lượng đầu không ép bánh răng về phía nào. Sau mỗi
