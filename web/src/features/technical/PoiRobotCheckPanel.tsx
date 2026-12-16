@@ -201,7 +201,7 @@ function OnSiteConfirmation({ run, poiRevisionId }: { run: PoiCheckRunView; poiR
           id={`on-site-note-${run.id}`}
           type="text"
           className={`${inputClass} mt-1`}
-          placeholder="Ghi chú về vị trí dừng hoặc góc camera…"
+          placeholder="Ví dụ: Camera nhìn rõ bảng tên phòng"
           value={note}
           onChange={event => setNote(event.target.value)}
         />

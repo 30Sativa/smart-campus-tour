@@ -39,7 +39,7 @@ export function ImportNewMapDialog({ area, initialAreaName, onClose }: { area?: 
         <div>
           <label className={labelClass} htmlFor="new-map-area-name">Tên khu vực</label>
           <input id="new-map-area-name" className={`${inputClass} mt-1`} maxLength={150} required readOnly={Boolean(area || initialAreaName)} value={name}
-            placeholder="Nhập tên khu vực" onChange={event => { setName(event.target.value); upload.reset(); setRequestId(crypto.randomUUID()) }} />
+            placeholder="Ví dụ: Phòng thực hành A" onChange={event => { setName(event.target.value); upload.reset(); setRequestId(crypto.randomUUID()) }} />
           {duplicateName && <p role="alert" className="mt-1 text-xs text-[#b23e31]">Đã có khu vực tên {duplicateName.displayName} ({duplicateName.areaKey}). Đặt tên khác.</p>}
           {errors.areaName && <p role="alert" className="mt-1 text-xs text-[#b23e31]">{errors.areaName}</p>}
         </div>

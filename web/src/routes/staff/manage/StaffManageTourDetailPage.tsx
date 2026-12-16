@@ -136,7 +136,7 @@ export default function StaffManageTourDetailPage() {
       </div>
     </section>}
 
-    <ConfirmationDialog open={confirming} title="Hủy Tour?" tone="danger" confirmLabel="Hủy Tour" requireReason reasonLabel="Lý do hủy"
+    <ConfirmationDialog open={confirming} title="Hủy Tour?" tone="danger" confirmLabel="Hủy Tour" requireReason reasonLabel="Lý do hủy" reasonPlaceholder="Ví dụ: Robot chưa sẵn sàng đúng giờ"
       description="Tour chuyển sang Đã hủy, lời mời của các đoàn bị thu hồi và đại diện các đoàn nhận email thông báo kèm lý do. Thao tác không hoàn tác được."
       busy={cancel.isPending} error={cancel.isError ? tourError(cancel.error) : null}
       onCancel={() => { if (!cancel.isPending) setConfirming(false) }} onConfirm={reason => void confirmCancel(reason)} />

@@ -39,7 +39,7 @@ export function RetireMapDialog({ map, onClose }: { map: MapVersion; onClose: ()
   const close = () => { retire.reset(); onClose() }
   return (
     <ConfirmationDialog open tone="danger" title={`Ngừng sử dụng ${mapVersionLabel(map)}?`} confirmLabel="Ngừng sử dụng"
-      requireReason reasonLabel="Lý do ngừng sử dụng" reasonPlaceholder="Nhập lý do ngừng sử dụng" busy={retire.isPending}
+      requireReason reasonLabel="Lý do ngừng sử dụng" reasonPlaceholder="Ví dụ: Đã có bản quét mới" busy={retire.isPending}
       confirmDisabled={undecidable} reasonDisabled={undecidable}
       error={retire.error ? errorText(retire.error) : null}
       description="Phiên bản này sẽ không còn trong các danh sách chọn và không nhận việc mới. POI, tuyến, kết quả kiểm tra và Tour cũ vẫn giữ nguyên, có thể mở lại bất cứ lúc nào."

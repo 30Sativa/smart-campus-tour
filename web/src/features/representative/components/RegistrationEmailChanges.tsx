@@ -42,7 +42,7 @@ function EmailChangeForm({ registration, row, refresh }: { registration: Represe
   return <form className="rep-stack" onSubmit={event => void submit(event)}>
     <InfoList items={[{ label: 'Người nhận', value: row.displayName }, { label: 'Email hiện tại', value: row.email }]} />
     <p className="rep-hint">Email hiện tại tiếp tục có hiệu lực trong khi chờ duyệt hoặc nếu yêu cầu bị từ chối. Chỉ sau khi Staff chấp thuận, email mới được áp dụng.</p>
-    <label className="rep-field"><span>Email đề xuất</span><input className="rep-input" type="email" required maxLength={254} autoComplete="email" value={email} disabled={Boolean(attempt) || done} onChange={event => setEmail(event.target.value)} /></label>
+    <label className="rep-field"><span>Email đề xuất</span><input className="rep-input" type="email" required maxLength={254} autoComplete="email" placeholder="Ví dụ: nguyenvana@example.com" value={email} disabled={Boolean(attempt) || done} onChange={event => setEmail(event.target.value)} /></label>
     {!attempt && email.trim().toLowerCase() === row.email.trim().toLowerCase() && <p className="rep-hint">Email đề xuất phải khác email hiện tại.</p>}
     <label className="rep-consent"><input type="checkbox" aria-labelledby={consentId} checked={consent} disabled={Boolean(attempt) || done} onChange={event => setConsent(event.target.checked)} /><span id={consentId}>Tôi xác nhận có quyền cung cấp thông tin đăng ký và email lời mời trong danh sách này.</span></label>
     {done && <Callout tone="ok" title="Đã gửi yêu cầu, chờ Staff duyệt" role="status">Email hiện tại chưa thay đổi.</Callout>}

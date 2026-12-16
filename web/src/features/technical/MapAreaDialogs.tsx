@@ -51,7 +51,7 @@ export function RetireMapAreaDialog({ area, title, assignedRobots = [], onClose 
   const blockedByRobot = assignedRobots.length > 0
   const close = () => { retire.reset(); onClose() }
   return (
-    <ConfirmationDialog open tone="danger" withReason={!blockedByRobot} reasonLabel="Lý do" reasonPlaceholder="Nhập lý do"
+    <ConfirmationDialog open tone="danger" withReason={!blockedByRobot} reasonLabel="Lý do" reasonPlaceholder="Ví dụ: Khu vực đang sửa chữa"
       title={`Ngừng sử dụng khu vực ${title}?`} confirmLabel="Ngừng sử dụng khu vực"
       busy={retire.isPending} confirmDisabled={blockedByRobot} error={retire.error ? errorText(retire.error) : null}
       description="Mọi phiên bản đang dùng của khu vực sẽ ngừng sử dụng và khu vực rời tab Đang dùng. POI, tuyến, kết quả kiểm tra và Tour cũ vẫn giữ nguyên; khôi phục được ở tab Ngừng sử dụng."

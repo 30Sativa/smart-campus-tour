@@ -114,7 +114,7 @@ export default function AdminSchedulePage() {
         : 'Staff sẽ không tạo được Tour vào đây và thấy lý do bạn nhập.'}
       confirmLabel={target.kind === 'close' ? 'Khoá' : 'Gỡ khoá'} busyLabel="Đang lưu…" busy={mutation.isPending}
       confirmDisabled={occupying.length > 0} reasonDisabled={occupying.length > 0}
-      withReason={target.kind === 'close'} requireReason reasonLabel="Lý do khoá" reasonPlaceholder="Nhập lý do khoá"
+      withReason={target.kind === 'close'} requireReason reasonLabel="Lý do khoá" reasonPlaceholder="Ví dụ: Nghỉ lễ"
       error={refusal?.message} onConfirm={confirm} onCancel={close}>
       {occupying.length > 0 ? <div role="status" className="rounded-xl border border-[#f5c8c2] bg-[#fff1ef] px-3 py-2 text-sm text-[#7f2f25]">
         <p className="font-semibold">Tour đang chiếm chỗ:</p>

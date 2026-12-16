@@ -532,7 +532,7 @@ describe('round 7: the Technical area for someone new', () => {
       const section = within((await setupDialog()).getByRole('region', { name: 'Điều phối Tour' }))
       fireEvent.click(section.getByRole('button', { name: 'Cho phép điều phối' }))
       const confirm = within(await screen.findByRole('dialog', { name: 'Cho phép điều phối amr_09?' }))
-      expect(confirm.getByLabelText('Bằng chứng chạy thử có giám sát (GATE A, bắt buộc)')).toHaveAttribute('placeholder', 'Ghi bằng chứng chạy thử có giám sát')
+      expect(confirm.getByLabelText('Bằng chứng chạy thử có giám sát (GATE A, bắt buộc)')).toHaveAttribute('placeholder', 'Ví dụ: Đã chạy thử có người giám sát, khu vực thông thoáng')
     })
   })
 

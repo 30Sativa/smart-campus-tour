@@ -311,7 +311,7 @@ function RobotNameSection({ robot, refreshing, onRefresh }: { robot: PhysicalRob
   return (
     <form aria-label="Đổi tên robot" className="space-y-2 rounded-lg border border-[#e2e8f0] p-3" onSubmit={submit}>
       <label className={labelClass} htmlFor={`robot-rename-${robot.id}`}>Tên robot</label>
-      <input id={`robot-rename-${robot.id}`} className={inputClass} required maxLength={150} autoFocus disabled={rename.isPending} value={draft}
+      <input id={`robot-rename-${robot.id}`} className={inputClass} required maxLength={150} autoFocus disabled={rename.isPending} value={draft} placeholder="Ví dụ: Robot hướng dẫn 1"
         aria-describedby={`robot-rename-hint-${robot.id}`} onChange={event => { setDraft(event.target.value); if (!rename.isPending && !stale) rename.reset() }} />
       <p id={`robot-rename-hint-${robot.id}`} className="text-xs text-[#64748b]">{robotNameHint}</p>
       {rename.isError && <div role="alert" className="flex flex-wrap items-center gap-2 rounded-lg bg-[#fff1ef] px-3 py-2 text-[13px] font-semibold text-[#b23e31]">
@@ -619,7 +619,7 @@ function RobotLifecycleSection({ robot }: { robot: PhysicalRobotOption }) {
       <RunningTourLine text={runningLine} />
       {activate.isError && <p role="alert" className="text-sm text-[#b23e31]">{errorText(activate.error)}</p>}
     </DetailSection>
-    {confirming && <ConfirmationDialog open tone="danger" requireReason reasonLabel="Lý do ngừng sử dụng" title={`Ngừng sử dụng ${robot.robotCode}?`}
+    {confirming && <ConfirmationDialog open tone="danger" requireReason reasonLabel="Lý do ngừng sử dụng" reasonPlaceholder="Ví dụ: Robot hỏng bánh xe, đưa đi sửa" title={`Ngừng sử dụng ${robot.robotCode}?`}
       description="Khóa kết nối bị thu hồi, bản đồ được gỡ gán và robot biến mất khỏi mọi danh sách chọn. Lịch sử vẫn được giữ."
       confirmLabel="Ngừng sử dụng" busy={deactivate.isPending} busyLabel="Đang lưu…" error={deactivate.isError ? errorText(deactivate.error) : undefined}
       onConfirm={reason => deactivate.mutate({ ...input, reason }, { onSuccess: () => setConfirming(false) })}
@@ -663,7 +663,7 @@ function RobotDispatchSection({ robot, isNext }: { robot: PhysicalRobotOption; i
     </DetailSection>
     {confirming && <ConfirmationDialog open requireReason tone="warn"
       reasonLabel={confirming === 'on' ? dispatchText.evidenceLabel : 'Lý do tắt'} reasonNote={confirming === 'on' ? dispatchText.evidenceNote : undefined}
-      reasonPlaceholder={confirming === 'on' ? 'Ghi bằng chứng chạy thử có giám sát' : 'Nhập lý do tắt'}
+      reasonPlaceholder={confirming === 'on' ? 'Ví dụ: Đã chạy thử có người giám sát, khu vực thông thoáng' : 'Ví dụ: Kết thúc buổi chạy thử'}
       title={confirming === 'on' ? `Cho phép điều phối ${robot.robotCode}?` : `Tắt điều phối ${robot.robotCode}?`}
       description={confirming === 'on'
         ? 'Sau khi bật, bấm "Bắt đầu Tour" sẽ làm robot di chuyển. Luôn có người đứng cạnh robot, sẵn sàng bấm nút dừng khẩn trên robot.'
@@ -698,7 +698,7 @@ function RobotInspectionSection({ robot, isNext, confirming, onConfirming: setCo
         {!tourEnded && <p role="status" className="text-[13px] text-amber-800">{robot.currentTourName ? `Tour ${robot.currentTourName}` : 'Tour'} đang giữ robot chưa kết thúc. Người vận hành cần kết thúc Tour trước, sau đó bấm Cập nhật trạng thái.</p>}
       </div>
     </DetailSection>
-    {confirming && <ConfirmationDialog open requireReason reasonLabel="Đã kiểm tra gì tại chỗ" reasonPlaceholder="Ghi những gì đã kiểm tra tại chỗ"
+    {confirming && <ConfirmationDialog open requireReason reasonLabel="Đã kiểm tra gì tại chỗ" reasonPlaceholder="Ví dụ: Robot đứng yên, không vật cản, pin đủ"
       title={`Trả ${robot.robotCode} về sử dụng?`}
       description="Chỉ xác nhận khi bạn đang ở bên robot và đã thấy robot đứng yên, an toàn. Trang web không phải nút dừng khẩn cấp: nếu robot còn chạy, dùng nút dừng trên robot."
       confirmLabel="Trả robot" busy={release.isPending} busyLabel="Đang lưu…" error={release.isError ? releaseInspectionError(release.error) : undefined}

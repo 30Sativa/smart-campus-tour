@@ -170,7 +170,7 @@ export function ReviewDrawer({ id, onClose }: { id: string; onClose: () => void 
         ? <>{names}. {confirm.action === 'reject' ? 'Các dòng này dùng chung lý do bên dưới và đại diện sẽ thấy lý do để sửa thông tin.' : `Mỗi dòng được lưu thành một quyết định riêng. ${acceptNote}`}</>
         : confirm.action === 'reject' ? 'Chỉ dòng này bị từ chối. Đại diện sẽ thấy lý do để sửa thông tin.' : `Chỉ dòng này được chấp nhận. ${acceptNote}`}
       confirmLabel={`${confirm.action === 'reject' ? 'Từ chối' : 'Chấp nhận'} ${bulk ? `${confirm.rows.length} dòng` : 'dòng'}`} busyLabel={bulk && progress ? `Đang lưu ${progress.done}/${progress.total}…` : 'Đang lưu…'} tone={confirm.action === 'reject' ? 'danger' : 'default'}
-      withReason={confirm.action === 'reject'} requireReason reasonLabel="Lý do từ chối" reasonPlaceholder="Nêu thông tin cần đại diện sửa." busy={mutation.isPending || progress !== null}
+      withReason={confirm.action === 'reject'} requireReason reasonLabel="Lý do từ chối" reasonPlaceholder="Ví dụ: Danh sách thiếu lớp của 3 học sinh" busy={mutation.isPending || progress !== null}
       error={error?.message} onConfirm={reason => void decide(reason)} onCancel={() => { if (!mutation.isPending && !progress) setConfirm(null) }} />}
     {emailReview && <EmailChangeDialog key={emailReview.requestId} review={emailReview} onClose={() => setEmailReview(null)} onDecided={() => void query.refetch()} />}
   </>
