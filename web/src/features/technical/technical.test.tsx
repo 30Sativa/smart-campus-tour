@@ -1620,7 +1620,8 @@ describe('Technical Staff API integration', () => {
       renderPage(<TechnicalRouteTestsPage />)
       fireEvent.click(await screen.findByRole('button', { name: /^Chờ chạy thử:/ }))
       expect(await screen.findByText('Chạy thử chưa đủ chặng')).toBeInTheDocument()
-      expect(screen.getByText('Đã đi 5/7 chặng')).toBeInTheDocument()
+      const legs = screen.getByText('5/7 chặng')
+      expect(legs).toHaveAttribute('title', 'Còn thiếu 2 chặng: Phòng C → Phòng B, Phòng B → Điểm kết thúc')
     })
 
     // The driven-order picker went with the manual form: the robot drives the default order once.
@@ -1640,6 +1641,7 @@ describe('Technical Staff API integration', () => {
     renderPage(<TechnicalRouteTestsPage />)
     expect(await screen.findByText(/đổi thứ tự điểm dừng, đổi góc nhìn camera, điểm đầu, điểm cuối hoặc bản đồ\) thì bản mới cần chạy thử lại\./)).toBeInTheDocument()
     expect(screen.getByText('Chỉ đổi tên, mô tả, thời gian dừng hoặc thuyết minh')).toBeInTheDocument()
+    expect(screen.getByText('Khi nào phải chạy thử lại?').closest('details')).not.toHaveAttribute('open')
   })
 
   it('lists a save that carries its path\'s PASS with the passed ones, not with saves never run', async () => {
@@ -1685,15 +1687,18 @@ describe('Technical Staff API integration', () => {
     renderPage(<TechnicalRouteTestsPage />)
     fireEvent.click(await screen.findByRole('button', { name: /^Chờ chạy thử:/ }))
     const waiting = (await screen.findByRole('button', { name: 'Chạy thử Tuyến thư viện' })).closest('tr')!
-    expect(within(waiting).getByText('Cần một lần chạy đạt')).toBeInTheDocument()
-    expect(within(waiting).getByText('Chưa chạy lần nào trên đường đi này')).toBeInTheDocument()
+    // One "Kết quả" column: the state badge and one short line, no separate Kiểm chứng column.
+    expect(screen.getByRole('columnheader', { name: 'Kết quả' })).toBeInTheDocument()
+    expect(screen.queryByRole('columnheader', { name: 'Kiểm chứng' })).not.toBeInTheDocument()
+    expect(within(waiting).getByText('Chưa chạy thử')).toBeInTheDocument()
+    expect(within(waiting).getByText('Chưa chạy lần nào')).toBeInTheDocument()
     expect(within(waiting).getByText('Chưa có')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Chờ chạy thử: 1' })).toHaveTextContent('1 tuyến chưa chạy lần nào')
     expect(await screen.findByRole('button', { name: 'Không đạt: 1' })).toHaveTextContent('Gần nhất: Tuyến hỏng, 20/11 09:40')
 
     fireEvent.click(screen.getByRole('button', { name: 'Không đạt: 1' }))
     const failed = (await screen.findByRole('button', { name: 'Xem kết quả Tuyến hỏng' })).closest('tr')!
-    expect(within(failed).getByText('Lần gần nhất không đạt: Lệch ở sảnh.')).toBeInTheDocument()
+    expect(within(failed).getByText('Lệch ở sảnh.')).toHaveAttribute('title', 'Lần gần nhất không đạt: Lệch ở sảnh.')
     expect(within(failed).getByText('Trần Minh')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Chờ chạy thử: 1' }))
@@ -1706,7 +1711,7 @@ describe('Technical Staff API integration', () => {
   })
 
   // A4: a route Staff stopped using while it waited is not Technical's work; its run button is secondary.
-  it('says a stopped route waiting for a run needs none, with a secondary run button', async () => {
+  it('labels a stopped route waiting for a run and gives it a secondary run button', async () => {
     routeQueue = [
       { ...routeFixture, routeId: 'route-old', revisionId: 'rev-old', name: 'Tuyến cũ', isActive: false },
       { ...routeFixture, isActive: true },
@@ -1716,8 +1721,9 @@ describe('Technical Staff API integration', () => {
     expect(await screen.findByRole('button', { name: 'Chạy thử Tuyến cũ' })).toHaveClass(buttonClass('secondary', 'sm'))
     expect(screen.getByRole('button', { name: 'Chạy thử Tuyến thư viện' })).toHaveClass(buttonClass('primary', 'sm'))
     const rows = screen.getAllByRole('row').slice(1)
-    expect(within(rows[1]).getByText('Staff đã ngừng dùng tuyến này, không cần chạy thử trừ khi Staff mở lại.')).toBeInTheDocument()
-    expect(within(rows[0]).queryByText(/Staff đã ngừng dùng tuyến này/)).not.toBeInTheDocument()
+    // The badge beside the name says it; the result cell does not repeat it in a sentence.
+    expect(within(rows[1]).getByText('Đã ngừng sử dụng')).toBeInTheDocument()
+    expect(within(rows[0]).queryByText('Đã ngừng sử dụng')).not.toBeInTheDocument()
   })
 
   it('lists recorded runs read-only and offers a robot run instead of a manual one', async () => {

@@ -98,36 +98,37 @@ function tileHints(rows: RouteRow[]) {
   }
 }
 
-/** "Để tuyến đạt": what this revision still needs, and why, from the data the server sends. */
-function RouteNeed({ route, filter, hasRun }: { route: VersionedRoute; filter: RouteFilter; hasRun: boolean }) {
-  const lead = 'text-[13px] font-semibold text-[#0f172a]'
-  const why = 'mt-0.5 max-w-md text-[11.5px] text-[#64748b]'
+/** "4/4 chặng": the legs a voting route has driven, from the server's count. */
+const legCount = (route: VersionedRoute) => route.legCoverage ? `${route.legCoverage.coveredCount}/${route.legCoverage.requiredCount} chặng` : null
+
+/**
+ * "Kết quả": the route's state as one badge and at most a short line under it. The table's title already says what the
+ * filter means and the badge beside the name says a route is retired, so neither is repeated here; long reasons are
+ * cut to one line with the whole text on hover and in the result view.
+ */
+function RouteResult({ route, filter, hasRun }: { route: VersionedRoute; filter: RouteFilter; hasRun: boolean }) {
+  const retired = route.isActive === false
+  const tone = retired ? 'muted' : filter === 'passed' ? 'ok' : filter === 'failed' || filter === 'returned' ? 'danger' : 'warn'
+  const sub = 'mt-1 max-w-[16rem] truncate text-xs text-[#64748b]'
+  const lines: { text: string; title?: string; danger?: boolean }[] = []
+  const legs = legCount(route)
   if (filter === 'passed') {
     const source = resultSource(route)
-    return <>
-      <p className={lead}>{route.isActive === false ? 'Đã đạt, tuyến đã ngừng sử dụng' : 'Đã đạt, tạo Tour được'}</p>
-      {source && <p className={why}>Giữ kết quả từ {revisionLabel(source, true)}</p>}
-      {route.legCoverage && <p className={why}>{legCoverageText(route.legCoverage)}</p>}
-    </>
-  }
-  if (filter === 'returned') return <>
-    <p className={lead}>Bị trả lại · chờ Staff</p>
-    {route.returnReason && <p className={`${why} text-[#b23e31]`}>Lý do: {route.returnReason}</p>}
-    {route.returnedBy && <p className={why}>{route.returnedBy.name}, {campusShortStamp(route.returnedBy.at)}</p>}
-  </>
-  if (filter === 'failed') {
+    if (legs) lines.push({ text: legs })
+    if (source) lines.push({ text: `Giữ kết quả từ ${revisionLabel(source, true)}` })
+  } else if (filter === 'returned') {
+    if (route.returnReason) lines.push({ text: `Lý do: ${route.returnReason}`, danger: true })
+  } else if (filter === 'failed') {
     const reason = appliedFail(route)?.failureReason
-    return <>
-      <p className={lead}>Cần một lần chạy đạt</p>
-      {reason && <p className={`${why} text-[#b23e31]`}>Lần gần nhất không đạt: {reason}</p>}
-    </>
+    if (reason) lines.push({ text: reason, title: `Lần gần nhất không đạt: ${reason}`, danger: true })
+  } else if (legs) {
+    lines.push({ text: legs, title: missingLegsText(route.legCoverage) ?? undefined })
+  } else if (!hasRun) {
+    lines.push({ text: 'Chưa chạy lần nào' })
   }
-  const missing = missingLegsText(route.legCoverage)
   return <>
-    {route.legCoverage ? <p className={lead}>{legCoverageText(route.legCoverage)}</p> : <p className={lead}>{route.viewerChoosesNextStop ? 'Cần đi đủ mọi chặng' : 'Cần một lần chạy đạt'}</p>}
-    {missing && <p className={why}>{missing}</p>}
-    {!route.legCoverage && !hasRun && <p className={why}>Chưa chạy lần nào trên đường đi này</p>}
-    {route.isActive === false && <p className={why}>Staff đã ngừng dùng tuyến này, không cần chạy thử trừ khi Staff mở lại.</p>}
+    <ToneBadge tone={tone}>{revisionTone(true, route.verificationStatus).label}</ToneBadge>
+    {lines.map(line => <p key={line.text} className={`${sub} ${line.danger ? 'text-[#b23e31]' : ''}`} title={line.title ?? line.text}>{line.text}</p>)}
   </>
 }
 
@@ -241,7 +242,7 @@ export default function TechnicalRouteTestsPage() {
         {queue.isPending ? <p className="flex items-center justify-center gap-2 px-4 py-10 text-[13px] font-semibold text-[#64748b]" aria-busy="true"><LoaderCircle size={16} className="animate-spin text-[#2d719e] motion-reduce:animate-none" aria-hidden="true" />Đang tải…</p> : queue.error ? <div role="alert" className="space-y-2 p-4 text-[13px] text-[#b23e31]"><p>{errorText(queue.error)}</p><button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void queue.refetch()}>Tải lại danh sách chờ</button></div> : <>
           <div className="relative overflow-x-auto">
             <table className="w-full text-left @max-[790px]:block">
-              <thead className="border-b border-[#e2e8f0] @max-[790px]:hidden"><tr><th className={thClass}>Tuyến</th><th className={thClass}>Trạng thái</th><th className={thClass}>Kiểm chứng</th><th className={thClass}>Lần chạy gần nhất</th><th className={thClass}><span className="sr-only">Thao tác</span></th></tr></thead>
+              <thead className="border-b border-[#e2e8f0] @max-[790px]:hidden"><tr><th className={thClass}>Tuyến</th><th className={thClass}>Kết quả</th><th className={thClass}>Lần chạy gần nhất</th><th className={thClass}><span className="sr-only">Thao tác</span></th></tr></thead>
               <tbody className="divide-y divide-[#eef1f4] @max-[790px]:block">
                 {visible.map(({ route, filter: rowFilter }) => {
                   const shared = sharedResultLine(route)
@@ -256,30 +257,33 @@ export default function TechnicalRouteTestsPage() {
                           <span className="text-sm font-semibold break-words text-[#0f172a]">{route.name}</span>
                           {retired && <ToneBadge tone="muted">Đã ngừng sử dụng</ToneBadge>}
                         </p>
-                        <p className="mt-0.5 text-[11.5px] text-[#64748b]">Phiên bản {route.revisionNumber} · {mapLabelOf(route.mapVersionId) ?? route.mapKey} · {route.viewerChoosesNextStop ? 'Viewer bầu chọn' : 'cố định'} {route.stops.length} điểm · dừng {formatMinutesSeconds(route.dwellDurationSeconds)}</p>
+                        <p className="mt-0.5 text-[11.5px] text-[#64748b]">Phiên bản {route.revisionNumber} · {mapLabelOf(route.mapVersionId) ?? route.mapKey} · {route.viewerChoosesNextStop ? 'bầu chọn' : 'cố định'} · {route.stops.length} điểm · dừng {formatMinutesSeconds(route.dwellDurationSeconds)}</p>
                         {shared && <p className="mt-0.5 max-w-md text-[11.5px] text-[#8a5a06]">{shared}</p>}
                       </div>
                     </div>
                   </td>
-                  <td className={cellClass}><ToneBadge tone={rowFilter === 'passed' ? 'ok' : rowFilter === 'failed' || rowFilter === 'returned' ? 'danger' : 'muted'}>{revisionTone(true, route.verificationStatus).label}</ToneBadge></td>
-                  <td className={`${cellClass} @max-[790px]:order-3 @max-[790px]:col-span-2`}><RouteNeed route={route} filter={rowFilter} hasRun={Boolean(last)} /></td>
+                  <td className={cellClass}><RouteResult route={route} filter={rowFilter} hasRun={Boolean(last)} /></td>
                   <td className={`${cellClass} text-[13px] text-[#0f172a] @max-[790px]:order-4 @max-[790px]:col-span-2 @max-[790px]:text-xs`}><span className="hidden text-[#64748b] @max-[790px]:inline">Lần chạy gần nhất: </span>{last ? <>{campusShortStamp(last.checkedAt)}<small className="block text-[11.5px] text-[#64748b] @max-[790px]:ml-1 @max-[790px]:inline">{last.checkedByName ?? last.participatingStaffName ?? last.robotCode}</small></> : <span className="text-[#64748b]">Chưa có</span>}</td>
                   <td className={`${cellClass} text-right`}>{rowFilter === 'pending' && areaScope === 'active'
                     ? <button type="button" className={buttonClass(retired ? 'secondary' : 'primary', 'sm')} aria-label={`Chạy thử ${route.name}`} onClick={() => setViewing(route)}>Chạy thử<ArrowRight size={14} aria-hidden="true" /></button>
                     : <button type="button" className={buttonClass('secondary', 'sm')} aria-label={`Xem kết quả ${route.name}`} onClick={() => setViewing(route)}>Xem kết quả<ArrowRight size={14} aria-hidden="true" /></button>}</td>
                 </tr>
                 })}
-                {!visible.length && <tr className="@max-[790px]:block"><td colSpan={5} className="@max-[790px]:block"><EmptyState variant="empty" title={needle && inFilter.length ? `Không có tuyến khớp "${search.trim()}"` : filterText[filter].empty} /></td></tr>}
+                {!visible.length && <tr className="@max-[790px]:block"><td colSpan={4} className="@max-[790px]:block"><EmptyState variant="empty" title={needle && inFilter.length ? `Không có tuyến khớp "${search.trim()}"` : filterText[filter].empty} /></td></tr>}
               </tbody>
             </table>
           </div>
         </>}
       </section>
 
-      <div className="mt-3 grid gap-3 md:grid-cols-2">
-        <Notice role="none" tone="info"><b>{RERUN_NEEDED.lead}</b>{RERUN_NEEDED.rest}</Notice>
-        <Notice role="none" tone="info"><b>{RESULT_KEPT.lead}</b>{RESULT_KEPT.rest}</Notice>
-      </div>
+      {/* Read once, then in the way: the two rules fold under one line. */}
+      <details className="rounded-xl border border-[#e2e8f0] bg-white px-4 py-2.5 text-[13px] text-[#475569]">
+        <summary className="cursor-pointer font-semibold text-[#1d4ed8]">Khi nào phải chạy thử lại?</summary>
+        <ul className="mt-2 list-disc space-y-1 pl-5">
+          <li><b className="text-[#0f172a]">{RERUN_NEEDED.lead}</b>{RERUN_NEEDED.rest}</li>
+          <li><b className="text-[#0f172a]">{RESULT_KEPT.lead}</b>{RESULT_KEPT.rest}</li>
+        </ul>
+      </details>
       </div>
       </>}
     </TechnicalPage>
