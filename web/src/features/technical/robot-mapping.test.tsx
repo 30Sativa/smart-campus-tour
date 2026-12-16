@@ -443,16 +443,65 @@ describe('ADR-0092 robot mapping on the web', () => {
       expect(secondDialog.getByLabelText('Phiên bản bản đồ')).toHaveValue('v1')
     })
 
-    it('hides robots that are not connected from the "Gán robot" picker and says how many', async () => {
+    it('shows offline and unkeyed robots greyed with their reasons instead of hiding them, and refuses assigning to offline robots', async () => {
       mapVersions = [mapScanUnchecked, mapA]
-      robots = [live(connected), live({ ...connected, id: 'robot-3', robotCode: 'amr_03', displayName: 'Robot 3', connectionStatus: 'DISCONNECTED' })]
+      robots = [
+        live(connected),
+        live({ ...connected, id: 'robot-3', robotCode: 'amr_03', displayName: 'Robot 3', connectionStatus: 'DISCONNECTED', lastSyncReceivedAt: '2026-12-13T02:30:00Z' }),
+        { ...live(connected), id: 'robot-2', robotCode: 'amr_02', displayName: 'Robot 2', credentialStatus: 'NOT_ISSUED', connectionStatus: 'UNCONFIRMED', firstAcceptedSyncAt: null, lastSyncReceivedAt: null, lastPollAt: null },
+        live({ ...scanning, id: 'robot-9', robotCode: 'amr_09', displayName: 'Robot 9' }),
+        live(inTour),
+      ]
       renderAt('/technical/maps')
       const row = within(await screen.findByRole('listitem', { name: /Tầng 6 thử/ }))
       fireEvent.click(row.getAllByRole('button', { name: 'Gán robot' })[0])
       const dialog = within(await screen.findByRole('dialog', { name: 'Gán bản đồ cho robot' }))
-      expect(await dialog.findByRole('radio', { name: /amr_05/ })).toBeInTheDocument()
-      expect(dialog.queryByRole('radio', { name: /amr_03/ })).not.toBeInTheDocument()
-      expect(dialog.getByText('Đã ẩn 1 robot chưa kết nối.')).toBeInTheDocument()
+
+      expect(await dialog.findByRole('radio', { name: /amr_05/ })).toBeEnabled()
+      expect(dialog.queryByText(/Đã ẩn/)).not.toBeInTheDocument()
+      expect(dialog.queryByText('Chưa có robot nào đang kết nối để gán.')).not.toBeInTheDocument()
+
+      const offlineCard = dialog.getByRole('radio', { name: /amr_03/ })
+      expect(offlineCard).toBeDisabled()
+      expect(offlineCard).toHaveTextContent(/mất kết nối từ \d\d:\d\d/)
+
+      const unkeyedCard = dialog.getByRole('radio', { name: /amr_02/ })
+      expect(unkeyedCard).toBeDisabled()
+      expect(unkeyedCard).toHaveTextContent('chưa cấp khóa · chưa kết nối lần nào')
+
+      const scanningCard = dialog.getByRole('radio', { name: /amr_09/ })
+      expect(scanningCard).toBeDisabled()
+      expect(scanningCard).toHaveTextContent(mappingText.assignLocked)
+
+      const tourCard = dialog.getByRole('radio', { name: /amr_08/ })
+      expect(tourCard).toBeDisabled()
+      expect(tourCard).toHaveTextContent(/Robot đang chạy Tour/)
+    })
+
+    it('shows the no-connected-robot notice and keeps Lưu bản đồ disabled when all robots are offline or unkeyed', async () => {
+      mapVersions = [mapScanUnchecked]
+      robots = [
+        live({ ...connected, id: 'robot-3', robotCode: 'amr_03', displayName: 'Robot 3', connectionStatus: 'DISCONNECTED', lastSyncReceivedAt: '2026-12-13T02:30:00Z' }),
+        { ...live(connected), id: 'robot-2', robotCode: 'amr_02', displayName: 'Robot 2', credentialStatus: 'NOT_ISSUED', connectionStatus: 'UNCONFIRMED', firstAcceptedSyncAt: null, lastSyncReceivedAt: null, lastPollAt: null },
+      ]
+      renderAt('/technical/maps')
+      const row = within(await screen.findByRole('listitem', { name: /Tầng 6 thử/ }))
+      fireEvent.click(row.getAllByRole('button', { name: 'Gán robot' })[0])
+      const dialog = within(await screen.findByRole('dialog', { name: 'Gán bản đồ cho robot' }))
+
+      expect(await dialog.findByText('Chưa có robot nào đang kết nối để gán.')).toBeInTheDocument()
+      expect(dialog.getByRole('radio', { name: /amr_03/ })).toBeDisabled()
+      expect(dialog.getByRole('radio', { name: /amr_02/ })).toBeDisabled()
+      expect(dialog.getByRole('button', { name: 'Lưu bản đồ' })).toBeDisabled()
+    })
+
+    it('keeps Lưu bản đồ disabled when opening map assignment for a fixed offline robot', async () => {
+      mapVersions = [mapScanUnchecked]
+      robots = [live({ ...connected, id: 'robot-3', robotCode: 'amr_03', displayName: 'Robot 3', connectionStatus: 'DISCONNECTED', lastSyncReceivedAt: '2026-12-13T02:30:00Z' })]
+      renderAt('/technical/robots?robot=robot-3&map=map-v2')
+      const dialog = within(await screen.findByRole('dialog', { name: 'Bản đồ của amr_03' }))
+      expect(await dialog.findByText(/mất kết nối từ \d\d:\d\d/)).toBeInTheDocument()
+      expect(dialog.getByRole('button', { name: 'Lưu bản đồ' })).toBeDisabled()
     })
 
     it('lists every connected robot: the ones that can scan with "online N giây trước", the others greyed with the reason beside the name; robots not connected are hidden', async () => {

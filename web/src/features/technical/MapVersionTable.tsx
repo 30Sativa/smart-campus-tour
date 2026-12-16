@@ -37,9 +37,6 @@ type Actions = {
   /** ADR-0097: "Ngừng sử dụng khu vực" and "Xóa khu vực"; `title` is the area as the row prints it. */
   onRetireArea?: (area: MapAreaOption, title: string) => void
   onDeleteArea?: (area: MapAreaOption, title: string) => void
-  /** The first version of an area with no map in use: scan it with a robot, or import a ROS package into it. */
-  onScanArea?: (area: MapAreaOption) => void
-  onImportArea?: (area: MapAreaOption) => void
   /** ADR-0100: "Mô hình 3D" of one version: upload, fit, replace or remove it. */
   onModel?: (item: MapVersionItem) => void
   /** ADR-0100: look at the saved model on its scan, without the upload/fit form. */
@@ -587,7 +584,6 @@ export function MapVersionTable({ items, emptyAreas: emptyAreasProp, robots, ini
       <TechPanelHead title="Danh sách khu vực" description={`${rows.length + emptyAreas.length} khu vực · mỗi dòng là phiên bản mới nhất`}
         action={<SearchField value={search} onChange={setSearch} label="Tìm khu vực" placeholder="Tìm theo khu vực" className="w-full sm:w-56" />} />
       {rows.length + emptyAreas.length === 0 ? <EmptyState variant="noMatch" title="Không có khu vực nào phù hợp" onClear={() => { setSearch(''); onClearFilter?.() }} /> : <>
-        {rows.length > 0 && <>
         <div aria-hidden="true" className="hidden grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_170px_32px] gap-x-4 border-b border-[#f1f5f9] bg-[#fafcfe] px-[18px] py-2 text-[11.5px] font-semibold tracking-wide text-[#5b6b7f] uppercase xl:grid">
           <span>Khu vực / phiên bản</span><span>Bản đồ</span><span>Robot</span><span>Việc tiếp theo</span><span />
         </div>
@@ -605,14 +601,6 @@ export function MapVersionTable({ items, emptyAreas: emptyAreasProp, robots, ini
           {paged.page === paged.pageCount || rows.length === 0 ? emptyAreas.map(area =>
             <EmptyAreaRow key={area.areaKey} area={area} title={areaLabel(area.displayName, area.areaKey, duplicates)} onScanArea={onScanArea} onDeleteArea={onDeleteArea} />) : null}
         </ul>
-        </>}
-        {emptyAreas.length > 0 && (paged.page === paged.pageCount || rows.length === 0) && <>
-          <p className="border-y border-[#f1f5f9] bg-[#fafcfe] px-[18px] py-2 text-xs font-semibold text-[#5b6b7f]">Chưa có bản đồ · {emptyAreas.length}</p>
-          <ul className="divide-y divide-[#f1f5f9]" aria-label="Các khu vực chưa có bản đồ">
-            {emptyAreas.map(area =>
-              <EmptyAreaRow key={area.areaKey} area={area} title={areaLabel(area.displayName, area.areaKey, duplicates)} onScanArea={onScanArea} onImportArea={onImportArea} onDeleteArea={onDeleteArea} />)}
-          </ul>
-        </>}
         <Pagination page={paged.page} pageCount={paged.pageCount} total={paged.total} pageSize={paged.pageSize} onPage={paged.setPage} label="Phân trang danh sách bản đồ" />
       </>}
       {viewedArea && viewing && (

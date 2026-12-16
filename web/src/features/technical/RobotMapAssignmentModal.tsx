@@ -2,15 +2,15 @@ import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { Modal } from '../../components/ui/Drawer'
 import { Notice } from '../../components/ui/Notice'
 import { SearchField } from '../../components/ui/ConsolePrimitives'
-import { formatDateTime } from '../../components/ui/date-time'
+import { formatDateTime, formatTime } from '../../components/ui/date-time'
 import { buttonClass, inputClass, labelClass } from '../../components/ui/ui-classes'
 import type { PhysicalRobotOption, RobotAffectedTour } from './api/technical'
 import { CopyValue } from './MiniPcSetupScript'
 import { areaLabel, duplicateAreaNames, mapShortLabel } from './poi-labels'
 import { CardTag, RadioCards, WizardPane, type RadioCard } from './TechnicalDialogParts'
-import { connectionStatusLabel, errorText, isStaleRobotMapAssignment, mapCheckStatus, mapSourceKind, robotMapReloadedText, robotMapReviewText, versionOrigin } from './technical-format'
+import { connectionStatusLabel, errorText, isStaleRobotMapAssignment, mapCheckStatus, mapSourceKind, mappingText, robotMapReloadedText, robotMapReviewText, versionOrigin } from './technical-format'
 import { onlineRobotsFirst } from './robot-order'
-import { mapBlockedLine, robotOfflineWarning } from './robot-readiness'
+import { mapBlockedLine } from './robot-readiness'
 import { useAssignRobotMap, useClearRobotMap, useMapAreas, useMapVersions, usePhysicalRobots, useRefetchRobotMapData, useRobotAffectedTours } from './technical-hooks'
 
 export const ASSIGNMENT_POLICY_NOTE =
@@ -29,6 +29,24 @@ export function AffectedTours({ title, tours }: { title: string; tours: { isPend
 function assignedMapText(robot: PhysicalRobotOption) {
   if (robot.assignedAreaName && robot.assignedVersionNumber != null) return `${robot.assignedAreaName} · v${robot.assignedVersionNumber}`
   return robot.assignedMapKey || null
+}
+
+/**
+ * Same eligibility rules as the scan popup (without "already assigned", since reassigning an online robot is allowed):
+ * missing key, offline connection, or an active scan / running Tour.
+ */
+function assignBlockReason(robot: PhysicalRobotOption): string | null {
+  const reasons: string[] = []
+  if (robot.credentialStatus !== undefined && robot.credentialStatus !== 'ACTIVE') {
+    reasons.push(mappingText.scanReason.no_key)
+  }
+  if (robot.connectionStatus !== 'CONNECTED' && robot.connectionStatus !== 'WRONG_MAP') {
+    const since = robot.lastSyncReceivedAt ?? robot.lastPollAt ?? robot.firstAcceptedSyncAt
+    reasons.push(mappingText.scanReason.offline(since ? formatTime(since) : null))
+  }
+  const activeBlock = mapBlockedLine(robot)
+  if (activeBlock) reasons.push(activeBlock)
+  return reasons.length ? reasons.join(' · ') : null
 }
 
 export type RobotMapAssignmentModalProps = {
@@ -125,6 +143,7 @@ export function RobotMapAssignmentModal({
   const dispatchLine = dispatchTurnsOff ? ' Điều phối Tour của robot sẽ tự tắt.' : ''
   // Reached from a link or the checklist too, so the refused changes are locked here as well as on the setup dialog.
   const runningLine = activeRobot ? mapBlockedLine(activeRobot) : null
+  const assignBlocked = activeRobot ? assignBlockReason(activeRobot) : null
   const busy = assign.isPending || clear.isPending
   const goBack = () => { setMovedBack(true); setConfirming(null) }
   // Escape and the X leave the confirmation step first, as the stacked confirmation used to.
@@ -132,7 +151,7 @@ export function RobotMapAssignmentModal({
   const ask = (kind: 'assign' | 'clear') => { setMovedBack(false); setConfirming(kind) }
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (activeRobot && selected && !runningLine && !reloadBlocks && !busy) ask('assign')
+    if (activeRobot && selected && !assignBlocked && !reloadBlocks && !busy) ask('assign')
   }
   const refetchRobotMapData = useRefetchRobotMapData()
   // A stale refusal is not the user's mistake (the robot row moved while the dialog was open): re-read, keep the choice,
@@ -170,10 +189,13 @@ export function RobotMapAssignmentModal({
       ? 'Chọn robot để gán phiên bản bản đồ đã chọn.'
       : `${stepNote ? `${stepNote} ` : ''}Chọn khu vực và phiên bản bản đồ robot sẽ dùng.`
 
-  // A robot that is not connected is left out of the picker, so it cannot be chosen by mistake; the count says so.
-  const activeRobots = useMemo(() => allRobots.filter(item => !item.deactivatedAt), [allRobots])
-  const pickableRobots = useMemo(() => onlineRobotsFirst(activeRobots.filter(item => !robotOfflineWarning(item))), [activeRobots])
-  const hiddenOffline = activeRobots.length - pickableRobots.length
+  // Every active robot is listed (online first); offline, unkeyed, scanning, or Tour-running robots stay visible
+  // greyed out with their reason instead of being hidden.
+  const pickableRobots = useMemo(
+    () => onlineRobotsFirst(allRobots.filter(item => !item.deactivatedAt)),
+    [allRobots],
+  )
+  const hasSelectableRobot = pickableRobots.some(item => !assignBlockReason(item))
   // The search field and the scroll box only appear once the list is long enough to need them; a three-robot fleet
   // keeps the plain card list it had.
   const searchableRobots = pickableRobots.length > 6
@@ -184,7 +206,7 @@ export function RobotMapAssignmentModal({
     ? pickableRobots.filter(item => `${item.robotCode} ${item.displayName ?? ''}`.toLowerCase().includes(robotQuery))
     : pickableRobots
   const robotCards: RadioCard<string>[] = matchedRobots.map(item => {
-    const blocked = mapBlockedLine(item)
+    const blocked = assignBlockReason(item)
     const assigned = assignedMapText(item)
     return {
       value: item.id,
@@ -228,7 +250,7 @@ export function RobotMapAssignmentModal({
         <div>{!fixedMapVersionId && activeRobot?.assignedMapVersionId && <button type="button" className={buttonClass('danger')} onClick={() => ask('clear')} disabled={Boolean(runningLine) || busy}>Gỡ gán bản đồ</button>}</div>
         <div className="ml-auto flex flex-wrap gap-2">
           <button type="button" className={buttonClass('secondary')} onClick={close}>Đóng</button>
-          <button type="submit" form="robot-map-assignment-form" className={buttonClass('primary')} disabled={!activeRobot || !selected || Boolean(runningLine) || busy || reloading || reloadBlocks}>
+          <button type="submit" form="robot-map-assignment-form" className={buttonClass('primary')} disabled={!activeRobot || !selected || Boolean(assignBlocked) || busy || reloading || reloadBlocks}>
             {reloading ? 'Đang tải lại…' : 'Lưu bản đồ'}
           </button>
         </div>
@@ -248,7 +270,7 @@ export function RobotMapAssignmentModal({
         : <WizardPane key="pick" back={movedBack}><form id="robot-map-assignment-form" className="space-y-3.5" onSubmit={submit}>
           {fixedRobotId && !activeRobot && robotsQuery.isPending && <p role="status" className="text-[13px] text-[#64748b]">Đang tải thông tin robot…</p>}
           {fixedRobotId && !activeRobot && !robotsQuery.isPending && !robotsQuery.isError && <p role="alert" className="text-sm text-[#b23e31]">Không tìm thấy robot trong danh sách đang sử dụng.</p>}
-          {runningLine && <p role="status" className="rounded-xl bg-amber-50 px-3 py-2 text-[13px] font-medium text-amber-900 shadow-[inset_0_0_0_1px_#fcd34d]">{runningLine}</p>}
+          {assignBlocked && <p role="status" className="rounded-xl bg-amber-50 px-3 py-2 text-[13px] font-medium text-amber-900 shadow-[inset_0_0_0_1px_#fcd34d]">{assignBlocked}</p>}
           {needsRobotPicker && (
             <div>
               <div className="mb-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
@@ -257,12 +279,18 @@ export function RobotMapAssignmentModal({
               </div>
               {searchableRobots && <SearchField className="mb-2" value={robotSearch} onChange={setRobotSearch} label="Tìm robot" placeholder="Tìm theo tên hoặc mã robot" />}
               {robotsQuery.isPending && !allRobots.length ? <p role="status" className="text-[13px] text-[#64748b]">Đang tải danh sách robot…</p>
-                : !pickableRobots.length ? <p role="status" className="text-[13px] text-[#64748b]">{hiddenOffline ? 'Chưa có robot nào đang kết nối để gán bản đồ.' : 'Chưa có robot đang sử dụng để gán bản đồ.'}</p>
+                : !pickableRobots.length ? <p role="status" className="text-[13px] text-[#64748b]">Chưa có robot đang sử dụng để gán bản đồ.</p>
                 : !robotCards.length ? <p role="status" className="text-[13px] text-[#64748b]">Không có robot nào khớp với từ khóa.</p>
-                : <div className={cappedRobots ? 'max-h-[232px] overflow-y-auto overscroll-contain rounded-2xl bg-[#f8fafc] p-1 shadow-[inset_0_0_0_1px_#e2e8f0]' : ''}>
-                  <RadioCards labelledBy="robot-map-robot" options={robotCards} value={pickedRobotId || null} onChange={value => { setReloaded(false); setPickedRobotId(value) }} />
-                </div>}
-              {hiddenOffline > 0 && <p className="mt-1.5 text-xs text-[#64748b]">Đã ẩn {hiddenOffline} robot chưa kết nối.</p>}
+                : <>
+                  {!hasSelectableRobot && (
+                    <Notice role="status" tone="warn" className="mb-2">
+                      Chưa có robot nào đang kết nối để gán.
+                    </Notice>
+                  )}
+                  <div className={cappedRobots ? 'max-h-[232px] overflow-y-auto overscroll-contain rounded-2xl bg-[#f8fafc] p-1 shadow-[inset_0_0_0_1px_#e2e8f0]' : ''}>
+                    <RadioCards labelledBy="robot-map-robot" options={robotCards} value={pickedRobotId || null} onChange={value => { setReloaded(false); setPickedRobotId(value) }} />
+                  </div>
+                </>}
             </div>
           )}
           {fixedMapVersionId ? <div className="grid gap-3 sm:grid-cols-2">
