@@ -98,7 +98,7 @@ goal sender (RViz, bus_manager, Fleet Commands):
 2. `head_ros.subscribe_poi_head` listens to `<head_poi_nav_action>/_action/status` (default `navigate_to_pose`).
    The first, latched message is history and is ignored.
 3. A goal that starts `EXECUTING` -> `head/set` 0/0 (front). A goal that `SUCCEEDED` with the latest TF pose
-   `map -> base_footprint` within `head_poi_radius_m` (0.6 m) of a POI -> that POI's preset
+   `map -> base_footprint` within `head_poi_radius_m` (0.75 m, above the backend's 0.7 m arrival tolerance) of a POI -> that POI's preset
    (`head/set` angle, or `head/sweep`); `NONE` does nothing. Nothing happens while `autoMotion` is false.
    The head turns exactly the preset angle from the robot's front (`FRONT` 0, `LEFT` +90, `RIGHT` -90,
    `ANGLE:pan,tilt`). The robot heading is never added: the ~17° Nav2 may leave between the robot and the POI yaw

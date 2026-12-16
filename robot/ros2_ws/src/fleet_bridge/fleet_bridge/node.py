@@ -76,7 +76,7 @@ class FleetBridgeNode(Node):
         # preset on arrival). Needs head_enabled; the backend decides autoMotion. See poi_head.py.
         self.declare_parameter('head_poi_auto', True)
         self.declare_parameter('head_block_while_driving', True)
-        self.declare_parameter('head_poi_radius_m', 0.6)
+        self.declare_parameter('head_poi_radius_m', 0.75)
         self.declare_parameter('head_poi_refresh_sec', 5.0)
         self.declare_parameter('head_poi_nav_action', 'navigate_to_pose')
         # Mini PC diagnostics report (POST /api/fleet/v1/diagnostics): observation only, own HTTPS thread.

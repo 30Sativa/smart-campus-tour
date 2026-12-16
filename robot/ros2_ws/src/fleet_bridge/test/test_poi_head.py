@@ -157,6 +157,14 @@ class DirectorTests(unittest.TestCase):
         self.assertEqual(d.on_goal_status([(b'g1', EXECUTING)], (0.0, 0.0)), [])
         self.assertTrue(any('failed (RuntimeError)' in line for line in logs))
 
+    def test_every_arrival_the_backend_accepts_is_within_the_head_radius(self):
+        # The POI check and route test accept an arrival up to 0.7 m away (FleetCommands:ArrivalToleranceMeters);
+        # head_poi_radius_m 0.75 must still find the POI there, so the head turns whenever the check says arrived.
+        gate = PoiTarget('g', 'Cổng', 0.0, 0.0, 'LEFT', 0.0)
+        self.assertEqual(nearest_poi((gate,), 0.7, 0.0, 0.75), gate)
+        self.assertEqual(nearest_poi((gate,), 0.0, -0.7, 0.75), gate)
+        self.assertIsNone(nearest_poi((gate,), 0.8, 0.0, 0.75))
+
     def test_radius_must_be_positive(self):
         with self.assertRaises(ValueError):
             PoiHeadDirector(FakeActuator(), 0.0)
