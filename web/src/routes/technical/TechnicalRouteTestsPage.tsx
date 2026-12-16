@@ -47,7 +47,7 @@ function RouteFilterTile({ label, value, hint, icon: Icon, tint, pressed, dot, o
       <span className={`grid size-6 place-items-center rounded-md sm:row-span-2 sm:size-8 sm:rounded-lg ${tint}`}><Icon size={15} aria-hidden="true" /></span>
       <span className={`contents sm:flex sm:min-w-0 sm:flex-nowrap sm:items-baseline sm:gap-x-2 ${dot ? 'sm:pr-4' : ''}`}>
         <span className={`text-lg leading-none font-bold tabular-nums text-[#122a40] sm:text-[22px] ${dot ? 'max-sm:pr-2' : ''}`}>{value}</span>
-        <span className="col-span-2 text-xs leading-tight font-semibold text-[#233c54] sm:truncate sm:text-sm" title={label}>{label}</span>
+        <span className="col-span-2 text-xs leading-tight font-semibold text-[#233c54] truncate sm:text-sm" title={label}>{label}</span>
       </span>
       {dot && <span data-testid="stat-dot" aria-hidden="true" className="absolute top-2 right-2 size-1.5 rounded-full bg-[#d14343] sm:top-3 sm:right-3 sm:size-2" />}
       {hint && <span className="hidden truncate text-xs text-[#516477] sm:col-start-2 sm:block" title={hint}>{hint}</span>}
