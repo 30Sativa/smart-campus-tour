@@ -371,7 +371,7 @@ function RouteResultView({ routeId, revisionId, seed, openLatest, isRetiredArea,
       <section ref={top} className="scroll-mt-4">
         <button type="button" className={`${buttonClass('ghost', 'sm')} -ml-2`} onClick={onBack}><ChevronLeft size={15} aria-hidden="true" />Danh sách tuyến</button>
         {detail.isError
-          ? <div role="alert" className="mt-3 space-y-2 rounded-2xl border border-[#f5c8c2] bg-[#fff4f2] p-4 text-[13px] text-[#b23e31]"><p>{errorText(detail.error)}</p><button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void detail.refetch()}>Thử lại</button></div>
+          ? <Notice tone="danger" className="mt-3" action={<button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void detail.refetch()}>Thử lại</button>}>{errorText(detail.error)}</Notice>
           : <p className="mt-3 flex items-center justify-center gap-2 rounded-2xl border border-[#dce7ef] bg-white px-4 py-10 text-[13px] font-semibold text-[#64748b]" aria-busy="true"><LoaderCircle size={16} className="animate-spin text-[#2d719e] motion-reduce:animate-none" aria-hidden="true" />Đang tải…</p>}
       </section>
     )
