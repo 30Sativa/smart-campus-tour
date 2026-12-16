@@ -36,6 +36,9 @@ type Actions = {
   /** ADR-0097: "Ngừng sử dụng khu vực" and "Xóa khu vực"; `title` is the area as the row prints it. */
   onRetireArea?: (area: MapAreaOption, title: string) => void
   onDeleteArea?: (area: MapAreaOption, title: string) => void
+  /** The first version of an area with no map in use: scan it with a robot, or import a ROS package into it. */
+  onScanArea?: (area: MapAreaOption) => void
+  onImportArea?: (area: MapAreaOption) => void
   /** ADR-0100: "Mô hình 3D" of one version: upload, fit, replace or remove it. */
   onModel?: (item: MapVersionItem) => void
   /** ADR-0100: look at the saved model on its scan, without the upload/fit form. */
@@ -488,27 +491,29 @@ function MapAreaRow({ area, areaInfo, shown, title, label, filtered, active, rob
 }
 
 /**
- * ADR-0097: an area with no version yet (a scan that never saved, say). It says so, and offers the upload and, while
- * nothing refers to it, the delete right on the row; otherwise the one line naming what keeps it.
+ * ADR-0097: an area with no map in use yet. One line: its name, "Chưa có bản đồ", and its first step side by side (scan
+ * with a robot or import a ROS package), plus a small delete while nothing refers to it; otherwise the line naming what
+ * keeps it. These rows close the one area list, so no area is listed twice on the page.
  */
-function EmptyAreaRow({ area, title, onUpload, onDeleteArea }: { area: MapAreaOption; title: string } & Pick<Actions, 'onUpload' | 'onDeleteArea'>) {
+function EmptyAreaRow({ area, title, onScanArea, onImportArea, onDeleteArea }: { area: MapAreaOption; title: string } & Pick<Actions, 'onScanArea' | 'onImportArea' | 'onDeleteArea'>) {
+  const deleteBlocked = onDeleteArea && area.canDelete === false ? areaDeleteBlockedText(area.deleteBlockedBy) : null
   return (
     <li aria-label={`${area.displayName} ${area.areaKey}`}
-      className="grid grid-cols-1 items-start gap-x-4 gap-y-2 px-[18px] py-3.5 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_170px_32px]">
-      <div className="min-w-0">
-        <p className="truncate text-sm font-bold text-[#0f172a]">{title}</p>
-        <p className="mt-0.5 text-xs text-[#5b6b7f]">Chưa có phiên bản nào</p>
+      className="grid grid-cols-1 items-center gap-x-4 gap-y-2 px-[18px] py-2.5 transition-colors duration-150 hover:bg-[#fafcfe] motion-reduce:transition-none sm:grid-cols-[minmax(0,1fr)_auto] xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_170px_32px]">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 xl:contents">
+        <p className="min-w-0 truncate text-sm font-bold text-[#0f172a]">{title}</p>
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <ToneBadge tone="muted">Chưa có bản đồ</ToneBadge>
+          {deleteBlocked && <span className="text-xs text-[#64748b]">{deleteBlocked}</span>}
+        </div>
       </div>
-      <div className="flex min-w-0 flex-col items-start gap-1">
-        <span className="text-xs text-[#5b6b7f] xl:hidden">Bản đồ</span>
-        <ToneBadge tone="muted">Chưa có bản đồ</ToneBadge>
-      </div>
-      <div className="min-w-0 text-[13px] text-[#334155]">Chưa gán robot</div>
-      <div className="flex flex-wrap items-center gap-2 xl:col-span-2">
-        <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => onUpload(area)}>{mappingText.uploadVersionTitle}</button>
-        {onDeleteArea && (area.canDelete
-          ? <button type="button" className={buttonClass('danger', 'sm')} aria-label={`Xóa khu vực ${title}`} onClick={() => onDeleteArea(area, title)}><Trash2 size={14} aria-hidden="true" />Xóa</button>
-          : <span className="text-xs text-[#64748b]">{areaDeleteBlockedText(area.deleteBlockedBy)}</span>)}
+      <div className="flex flex-wrap items-center gap-2 sm:justify-end xl:col-span-3">
+        {onScanArea && <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => onScanArea(area)}>{mappingText.scanWithRobot}</button>}
+        {onImportArea && <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => onImportArea(area)}>Nhập bản đồ</button>}
+        {onDeleteArea && area.canDelete && <button type="button" title="Xóa khu vực" aria-label={`Xóa khu vực ${title}`} onClick={() => onDeleteArea(area, title)}
+          className="inline-flex size-8 items-center justify-center rounded-xl text-[#64748b] transition-colors duration-150 hover:bg-[#fdf0ee] hover:text-[#c0362c] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9] motion-reduce:transition-none">
+          <Trash2 size={15} aria-hidden="true" />
+        </button>}
       </div>
     </li>
   )
@@ -532,8 +537,10 @@ function NextAction({ next, onUpload, onAssignMap, onDeployCheck, onViewRobot }:
 /**
  * The areas, one row each. Filters and figures refer to the latest version; history remains accessible.
  */
-export function MapVersionTable({ items, robots, initialMapVersionId, filter, onClearFilter, onRescan, onUpload, onRetire, onAssignMap, onDeployCheck, onViewRobot, onUnassignRobot, onRetireArea, onDeleteArea, onModel, onViewModel }: {
+export function MapVersionTable({ items, emptyAreas: areasWithoutMap = [], robots, initialMapVersionId, filter, onClearFilter, onScanArea, onImportArea, onRescan, onUpload, onRetire, onAssignMap, onDeployCheck, onViewRobot, onUnassignRobot, onRetireArea, onDeleteArea, onModel, onViewModel }: {
   items: MapVersionItem[]
+  /** Areas with no map in use, listed as one group after the areas that have one; the page decides which. */
+  emptyAreas?: MapAreaOption[]
   robots?: PhysicalRobotOption[]
   /** `?map=<version>` (the dashboard's "bản đồ chưa có robot" link): that version's detail opens first. */
   initialMapVersionId?: string | null
@@ -559,9 +566,9 @@ export function MapVersionTable({ items, robots, initialMapVersionId, filter, on
     const option = areaOptions.data?.find(area => area.areaKey === map.areaKey)
     return { option: option ?? { areaKey: map.areaKey, displayName: map.areaName }, loaded: Boolean(option) }
   }
-  // ADR-0097: an area with no version at all has no row of versions; it is listed after them, without a map.
+  // ADR-0097: an area with no map in use has no row of versions; it is listed after them, in its own group.
   const listedAreas = new Set(areas.map(area => area.latest.map.areaKey))
-  const emptyAreas = filter ? [] : (areaOptions.data ?? []).filter(area => area.versionCount === 0 && !listedAreas.has(area.areaKey) &&
+  const emptyAreas = areasWithoutMap.filter(area => !listedAreas.has(area.areaKey) &&
     (area.displayName.toLowerCase().includes(term) || area.areaKey.toLowerCase().includes(term)))
   const viewedIndex = viewedArea ? rows.findIndex(area => area === viewedArea) : -1
   // J / K in the panel: the area above or below in the filtered list, its newest version the filter counts. The page
@@ -578,6 +585,7 @@ export function MapVersionTable({ items, robots, initialMapVersionId, filter, on
       <TechPanelHead title="Danh sách khu vực" description={`${rows.length + emptyAreas.length} khu vực · mỗi dòng là phiên bản mới nhất`}
         action={<SearchField value={search} onChange={setSearch} label="Tìm khu vực" placeholder="Tìm theo khu vực" className="w-full sm:w-56" />} />
       {rows.length + emptyAreas.length === 0 ? <EmptyState variant="noMatch" title="Không có khu vực nào phù hợp" onClear={() => { setSearch(''); onClearFilter?.() }} /> : <>
+        {rows.length > 0 && <>
         <div aria-hidden="true" className="hidden grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_170px_32px] gap-x-4 border-b border-[#f1f5f9] bg-[#fafcfe] px-[18px] py-2 text-[11.5px] font-semibold tracking-wide text-[#5b6b7f] uppercase xl:grid">
           <span>Khu vực / phiên bản</span><span>Bản đồ</span><span>Robot</span><span>Việc tiếp theo</span><span />
         </div>
@@ -592,9 +600,15 @@ export function MapVersionTable({ items, robots, initialMapVersionId, filter, on
                 onRescan={onRescan} onUpload={onUpload} onRetire={onRetire} onAssignMap={onAssignMap} onDeployCheck={onDeployCheck} onViewRobot={onViewRobot} onUnassignRobot={onUnassignRobot} onRetireArea={onRetireArea} onDeleteArea={onDeleteArea} />
             )
           })}
-          {paged.page === paged.pageCount || rows.length === 0 ? emptyAreas.map(area =>
-            <EmptyAreaRow key={area.areaKey} area={area} title={areaLabel(area.displayName, area.areaKey, duplicates)} onUpload={onUpload} onDeleteArea={onDeleteArea} />) : null}
         </ul>
+        </>}
+        {emptyAreas.length > 0 && (paged.page === paged.pageCount || rows.length === 0) && <>
+          <p className="border-y border-[#f1f5f9] bg-[#fafcfe] px-[18px] py-2 text-xs font-semibold text-[#5b6b7f]">Chưa có bản đồ · {emptyAreas.length}</p>
+          <ul className="divide-y divide-[#f1f5f9]" aria-label="Các khu vực chưa có bản đồ">
+            {emptyAreas.map(area =>
+              <EmptyAreaRow key={area.areaKey} area={area} title={areaLabel(area.displayName, area.areaKey, duplicates)} onScanArea={onScanArea} onImportArea={onImportArea} onDeleteArea={onDeleteArea} />)}
+          </ul>
+        </>}
         <Pagination page={paged.page} pageCount={paged.pageCount} total={paged.total} pageSize={paged.pageSize} onPage={paged.setPage} label="Phân trang danh sách bản đồ" />
       </>}
       {viewedArea && viewing && (
