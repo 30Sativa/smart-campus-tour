@@ -8,8 +8,9 @@ import { LiveTwin } from './LiveTwin'
 
 // WebGL is checked in a browser; here the scene only says what it was given.
 vi.mock('../../../digital-twin/TwinScene', () => ({
-  default: ({ robots, route, follow, trails }: { robots: { name: string; focused: boolean }[]; route?: { stops: { name: string }[]; targetIndex: number | null } | null; follow?: { id: string } | null; trails?: unknown[] }) =>
+  default: ({ robots, route, follow, trails, showLabels }: { robots: { name: string; focused: boolean }[]; route?: { stops: { name: string }[]; targetIndex: number | null } | null; follow?: { id: string } | null; trails?: unknown[]; showLabels: boolean }) =>
     <div data-testid="scene">
+      <span data-testid="scene-names">{showLabels ? 'names' : 'numbers'}</span>
       <span data-testid="scene-robots">{robots.map(robot => `${robot.name}${robot.focused ? '*' : ''}`).join(',')}</span>
       <span data-testid="scene-route">{route ? `${route.stops.map(stop => stop.name).join('>')} @${route.targetIndex}` : 'no route'}</span>
       <span data-testid="scene-follow">{follow ? follow.id : 'none'}</span>
@@ -56,6 +57,14 @@ describe('live Tour map', () => {
     expect(screen.queryByRole('link', { name: 'Mở Digital Twin' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Thôi bám theo robot' }))
     expect(screen.getByTestId('scene-follow')).toHaveTextContent('none')
+  })
+
+  it('shows the stop numbers only, and every stop name on request', async () => {
+    renderTwin(detail(), [robot()])
+    expect(await screen.findByTestId('scene-names')).toHaveTextContent('numbers')
+    fireEvent.click(screen.getByRole('button', { name: 'Hiện tên điểm dừng' }))
+    expect(screen.getByTestId('scene-names')).toHaveTextContent('names')
+    expect(screen.getByRole('button', { name: 'Ẩn tên điểm dừng' })).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('switches to the flat map and back', async () => {

@@ -214,6 +214,26 @@ describe('ViewerTwin (ADR-0091)', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
+  it('hides the stop names on request; a tap on a stop opens it, a second tap or the empty map closes it', async () => {
+    show()
+    await screen.findByTestId('scene')
+    expect(scene?.showLabels).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Ẩn tên điểm dừng' }))
+    expect(scene?.showLabels).toBe(false)
+    expect(screen.getByRole('button', { name: 'Hiện tên điểm dừng' })).toHaveAttribute('aria-pressed', 'false')
+    act(() => scene?.onSelectStop?.('b'))
+    expect(scene?.selectedStopId).toBe('b')
+    expect(screen.getByRole('dialog', { name: 'Thư viện' })).toBeInTheDocument()
+    act(() => scene?.onSelectStop?.('b'))
+    expect(scene?.selectedStopId).toBeNull()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    act(() => scene?.onSelectStop?.('c'))
+    act(() => scene?.onClearStop?.())
+    expect(scene?.selectedStopId).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Hiện tên điểm dừng' }))
+    expect(scene?.showLabels).toBe(true)
+  })
+
   it('opens the same card from the list of stops, for a keyboard or a screen reader', async () => {
     show()
     await screen.findByTestId('scene')
