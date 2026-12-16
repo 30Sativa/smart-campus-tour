@@ -11,6 +11,7 @@ import { ALL_REMAINING_LOCKED_TEXT, operationRefusal } from './operation-errors'
 import { CONFIRMATIONS, NO_CONFIRMATION, isConfirmed } from './onsite-confirmations'
 import { actionGate, endEarlyEffect, tourTargets, type ConsoleAction } from './situation'
 import { BlockerList } from './StartCheckList'
+import { Notice } from '../../../components/ui/Notice'
 
 /** The server's refusal in words: its reason, then the labels of the checks it named. */
 function gateText(gate: TourActionAvailability): string {
@@ -66,7 +67,7 @@ function GatedAction({ id, label, icon, gate, frozen, variant = 'primary', hint,
         confirmDisabled={!mutation.isPending && (!gate?.allowed || Boolean(frozen))}
         onCancel={() => { if (!mutation.isPending) setOpen(false) }}
         onConfirm={reason => { submit(reason).then(() => setOpen(false), () => undefined) }}>
-        {!mutation.isPending && withdrawn && <p role="alert" className="rounded-xl border border-[#f1dcb0] bg-[#fffaf0] px-3 py-2 text-sm font-semibold text-[#7d5310]">{withdrawn}</p>}
+        {!mutation.isPending && withdrawn && <Notice tone="warn">{withdrawn}</Notice>}
       </ConfirmationDialog>
     </div>
   )

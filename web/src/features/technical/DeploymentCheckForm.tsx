@@ -18,6 +18,7 @@ import { mapShortLabel } from './poi-labels'
 import { robotOfflineWarning } from './robot-readiness'
 import { POSE_WAIT_REFRESH_MS, SETUP_REFRESH_MS } from './robot-setup-helpers'
 import { useRobotNav } from './use-robot-nav'
+import { Notice } from '../../components/ui/Notice'
 
 const shortSha = (sha: string) => (sha.length > 16 ? `${sha.slice(0, 8)}…${sha.slice(-4)}` : sha)
 
@@ -365,9 +366,7 @@ export function DeploymentCheckForm({ robot, map, onDone, onCancel }: { robot: P
   return (
     <form aria-label="Kiểm tra triển khai" className="space-y-3" onSubmit={submit}>
       {offlineText && (
-        <p role="alert" className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[13px] font-semibold text-amber-900">
-          {offlineText} — không kiểm được
-        </p>
+        <Notice tone="warn">{offlineText} — không kiểm được</Notice>
       )}
       <p className="text-[13px] font-medium text-[#173b59]">{deploymentFormText.subtitle}</p>
       <p className="text-[13px] text-[#334155]">Robot <span className="font-semibold">{robot.robotCode}</span> · bản đồ <span className="font-semibold">{mapShortLabel(map, duplicates)}</span> (checksum {shortSha(map.packageSha256)}).</p>
@@ -450,7 +449,7 @@ export function DeploymentCheckForm({ robot, map, onDone, onCancel }: { robot: P
         <textarea id="deploy-check-note" rows={2} className={`${inputClass} mt-1`} maxLength={900} value={note} onChange={event => { setNote(event.target.value); changed() }} placeholder="Không bắt buộc: quan sát thêm, ảnh chụp kèm theo cho thấy gì…" />
       </div>
       <EvidencePhotoField id="deploy-check-photos" state={photos} />
-      {deployment.error && <p role="alert" className="rounded-lg bg-[#fff1ef] px-3 py-2 text-[13px] font-semibold text-[#b23e31]">{deploymentErrorText(deployment.error)}</p>}
+      {deployment.error && <Notice tone="danger">{deploymentErrorText(deployment.error)}</Notice>}
       <div className="flex flex-wrap items-center justify-end gap-2">
         <SaveBlockedHint id="deploy-check-missing" missing={missing} tone="neutral" />
         <button type="button" className={buttonClass('secondary', 'sm')} onClick={failing ? () => { setFailing(false); changed() } : onCancel}>Hủy</button>

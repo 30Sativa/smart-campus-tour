@@ -23,6 +23,7 @@ import { noTourToday, operatorLabel, useMineFilter } from '../../features/staff/
 import type { TourSummary } from '../../features/administration/tours/types'
 import { usePhysicalRobots } from '../../features/technical/technical-hooks'
 import { staffReadinessText } from '../../features/technical/technical-format'
+import { Notice } from '../../components/ui/Notice'
 
 const CONNECTION_TEXT = { connecting: 'Đang kết nối cập nhật trực tiếp…', connected: 'Đã kết nối cập nhật trực tiếp.', reconnecting: 'Đang kết nối lại cập nhật trực tiếp…', disconnected: 'Mất kết nối cập nhật trực tiếp, đang thử lại.' } as const
 
@@ -175,10 +176,9 @@ export default function OverviewPage() {
 }
 
 function Alert({ title, hint, to, action }: { title: string; hint: string; to: string; action: string }) {
-  return <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#f5c8c2] bg-[#fff4f2] px-4 py-3 text-[13px] text-[#9d3428]">
+  return <Notice tone="danger" action={<Link to={to} className={buttonClass('danger', 'sm')}>{action}</Link>}>
     <span className="flex min-w-0 items-start gap-2"><LifeBuoy size={18} className="mt-0.5 shrink-0" aria-hidden="true" /><span><span className="block font-bold">{title}</span><span className="block">{hint}</span></span></span>
-    <Link to={to} className={buttonClass('danger', 'sm')}>{action}</Link>
-  </div>
+  </Notice>
 }
 
 /** The running Tours, each with its meta line, live badges and route progress. */

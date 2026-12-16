@@ -11,6 +11,7 @@ import { isTouchScreen, mapZoomHint } from '../administration/pois/map/touch-scr
 import { useMapRaster } from '../administration/pois/map/use-map-raster'
 import { ZoomableMap } from '../administration/pois/map/ZoomableMap'
 import './poi-map-first.css'
+import { Notice } from '../../components/ui/Notice'
 
 export type PoiPinStatus = 'pending' | 'passed' | 'retry'
 export type PoiMapPoint = { id: string; n: number; name: string; x: number; y: number; yaw: number; status: PoiPinStatus }
@@ -39,10 +40,9 @@ export function PoiMapStage({ mapVersionId, points, selectedId, highlightId, sta
   const { map, error, retry } = useMapRaster(mapVersionId)
   const [touch] = useState(isTouchScreen)
   if (error) return (
-    <div role="alert" className="m-[18px] space-y-2 rounded-xl bg-[#fff1ef] px-3.5 py-3 text-[13px] text-[#b23e31]">
-      <p>Không tải được bản đồ. {error}</p>
-      <button type="button" className={buttonClass('secondary', 'sm')} onClick={retry}>Tải lại bản đồ</button>
-    </div>
+    <Notice tone="danger" className="m-[18px]" action={<button type="button" className={buttonClass('secondary', 'sm')} onClick={retry}>Tải lại bản đồ</button>}>
+      Không tải được bản đồ. {error}
+    </Notice>
   )
   if (!map) return <p aria-busy="true" className="m-[18px] flex h-[340px] items-center justify-center gap-2 rounded-xl bg-[#f4f7fa] text-[13px] font-semibold text-[#5b6b7f]"><LoaderCircle size={16} className="animate-spin text-[#2d719e] motion-reduce:animate-none" aria-hidden="true" />Đang tải bản đồ…</p>
 

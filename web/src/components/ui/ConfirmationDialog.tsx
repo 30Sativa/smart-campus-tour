@@ -4,6 +4,7 @@ import { TriangleAlert, X } from 'lucide-react'
 import { buttonClass } from './ui-classes'
 import { SubmitButton } from './SubmitButton'
 import { useOverlay } from './use-overlay'
+import { Notice } from './Notice'
 
 const scrim = 'fixed inset-0 bg-[#0f172a]/35 backdrop-blur-[2px] transition-opacity duration-300 starting:opacity-0 motion-reduce:transition-none'
 
@@ -123,7 +124,7 @@ export function ConfirmationDialog({
             {requireReason && minReasonLength > 0 && reasonLength < minReasonLength && <p className="mt-1 text-xs text-[#64748b]">Cần ít nhất {minReasonLength} ký tự{reasonLength ? `, còn thiếu ${minReasonLength - reasonLength}` : ''}.</p>}
           </>
         )}
-        {error && <p role="alert" className="mt-3 rounded-xl border border-[#f5c8c2] bg-[#fff1ef] px-3 py-2 text-sm font-semibold text-[#b23e31]">{error}</p>}
+        {error && <Notice tone="danger" className="mt-3">{error}</Notice>}
         <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <button type="button" onClick={close} className={buttonClass('secondary')}>Quay lại</button>
           <SubmitButton

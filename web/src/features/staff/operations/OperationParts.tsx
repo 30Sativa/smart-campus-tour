@@ -19,6 +19,7 @@ import { useMapVersions } from '../../technical/technical-hooks'
 import {
   COMMAND_KIND_LABEL, LEG_LABEL, OPERATIONAL_LABEL, STEP_LABEL, commandStateInfo, robotFaultText, robotReasonText,
 } from './operation-labels'
+import { Notice } from '../../../components/ui/Notice'
 
 export function ToneBadge({ tone, children }: { tone: StatusTone; children: ReactNode }) {
   return <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-bold whitespace-nowrap ${toneClass[tone]}`}>{children}</span>
@@ -244,13 +245,15 @@ export function RobotStatusCard({ robotCode }: { robotCode: string | null | unde
               <p className="text-xs text-[#64748b]">{SOURCE[robot.source] ?? 'Nguồn khác'}{robot.pose ? <> · <span className={robot.poseFresh ? '' : 'text-[#b45309]'}>x {robot.pose.x.toFixed(2)}, y {robot.pose.y.toFixed(2)} m{robot.poseFresh ? '' : ', đã cũ'}</span></> : ''}</p>
             </div>
           </div>
-          {(robot.faultCode || robot.needsCheck) && <div role="alert" className="flex items-start gap-2.5 rounded-xl border border-[#f5c8c2] bg-[#fff1ef] px-3 py-2.5 text-[12.5px] leading-[1.45] text-[#9d3428]">
-            <TriangleAlert size={16} className="mt-px shrink-0" aria-hidden="true" />
-            <div className="min-w-0">
-              {robot.faultCode && <p className="font-semibold">{robotFaultText(robot.faultCode)}</p>}
-              {robot.needsCheck && <p className={robot.faultCode ? 'mt-0.5' : 'font-semibold'}>Robot đang chờ kiểm tra tại chỗ.</p>}
+          {(robot.faultCode || robot.needsCheck) && <Notice tone="danger">
+            <div className="flex items-start gap-2.5">
+              <TriangleAlert size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
+              <div className="min-w-0">
+                {robot.faultCode && <p className="font-semibold">{robotFaultText(robot.faultCode)}</p>}
+                {robot.needsCheck && <p className={robot.faultCode ? 'mt-0.5' : 'font-semibold'}>Robot đang chờ kiểm tra tại chỗ.</p>}
+              </div>
             </div>
-          </div>}
+          </Notice>}
           <dl className={`${TILE_GRID} grid-cols-2`}>
             <StatusTile label="Thực thi" value={EXECUTION_STATUS[robot.executionStatus] ?? 'Trạng thái khác'}
               tone={robot.executionStatus === 'IDLE' ? 'ok' : robot.executionStatus === 'NAVIGATING' ? 'info' : 'muted'} />

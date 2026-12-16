@@ -13,6 +13,7 @@ import { ToneBadge } from './TechnicalUi'
 import { apiErrorCode, cancelRunText, errorText } from './technical-format'
 import { useCancelPoiCheckRun, useConfirmPoiCheckRunCamera, usePoiCheckRuns, useStartPoiCheckRun } from './technical-hooks'
 import { useEvidencePhotos } from './use-evidence-photos'
+import { Notice } from '../../components/ui/Notice'
 
 // Update 2026-12-10: the body heading is recorded but never judged (the head camera pans ±170°), so the page shows
 // how far from the point the robot stopped and never the angle.
@@ -264,10 +265,9 @@ export function PoiRobotCheckPanel({ proposal }: { proposal: PoiVerificationQueu
         <p role="status" className="text-[13px] text-[#64748b]">Đang tải trạng thái kiểm chứng bằng robot…</p>
       )}
       {checkRuns.isError && (
-        <div role="alert" className="space-y-2 rounded-lg bg-[#fff1ef] px-3 py-2 text-[13px] text-[#b23e31]">
-          <p>{errorText(checkRuns.error)}</p>
-          <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void checkRuns.refetch()}>Thử lại</button>
-        </div>
+        <Notice tone="danger" action={<button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void checkRuns.refetch()}>Thử lại</button>}>
+          {errorText(checkRuns.error)}
+        </Notice>
       )}
 
       {data && (
@@ -301,9 +301,7 @@ export function PoiRobotCheckPanel({ proposal }: { proposal: PoiVerificationQueu
                 />
               )}
               {startRun.isError && !is409StartError && (
-                <p role="alert" className="rounded-lg bg-[#fff1ef] px-3 py-2 text-[13px] font-semibold text-[#b23e31]">
-                  {errorText(startRun.error)}
-                </p>
+                <Notice tone="danger">{errorText(startRun.error)}</Notice>
               )}
             </div>
           )}

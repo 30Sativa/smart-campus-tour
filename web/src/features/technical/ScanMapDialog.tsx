@@ -10,6 +10,7 @@ import { pollAgo, scanRobotRow, type ScanReason } from './robot-readiness'
 import { apiErrorCode, errorText, isRobotStartGateCode, MAPPING_START_GATE_CODES, mapCheckStatus, mappingStartBlockText, mappingText } from './technical-format'
 import { useAllMapVersions, useClearRobotMap, useMapAreas, useMapShortLabel, usePhysicalRobots, useStartMappingSession } from './technical-hooks'
 import { mappingSessionPath } from './technical-nav'
+import { Notice } from '../../components/ui/Notice'
 
 const SCAN_ROBOTS_REFRESH_MS = 5_000
 
@@ -277,7 +278,7 @@ export function ScanMapDialog({ area, fixedArea, fixedAreaVersionNumber, initial
           <p className="rounded-lg bg-[#f1f8fe] px-3 py-2 text-[13px] text-[#334155]">{mappingText.scanGuide}</p>
 
           {start.isError && !gateRefusal && (
-            <p role="alert" className="rounded-lg bg-[#fff4f2] px-3 py-2 text-[13px] font-semibold text-[#b23e31]">{errorText(start.error)}</p>
+            <Notice tone="danger">{errorText(start.error)}</Notice>
           )}
 
           <div className="flex flex-wrap items-center justify-end gap-3 border-t border-[#f1f5f9] pt-3.5">
