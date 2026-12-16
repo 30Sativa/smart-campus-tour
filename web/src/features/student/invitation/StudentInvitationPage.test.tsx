@@ -694,12 +694,15 @@ describe('the vote for the next POI (ADR-0065)', () => {
   })
   type Init = RequestInit & { method?: string }
   afterEach(() => useStudentStore.getState().setActiveTab('stream'))
-  // ADR-0091 (update 2026-12-10): in "Xem nhẹ" the ballot lies over the video; the guide tab keeps the locked POIs.
-  const onVideo = async () => {
+  // ADR-0091 (update 2026-12-10): in "Xem nhẹ" the ballot is a corner button over the video that opens the choices;
+  // the guide tab keeps the locked POIs.
+  const onVideo = async ({ open = true } = {}) => {
     const regions = await screen.findAllByRole('region', { name: 'Bầu chọn điểm tiếp theo' })
     const box = regions.find(region => region.closest('.st-x-vote'))
     expect(box).toBeDefined()
-    return within(box!)
+    const scope = within(box!)
+    if (open) fireEvent.click(scope.getByRole('button', { expanded: false }))
+    return scope
   }
   const openGuide = async () => {
     fireEvent.click(await screen.findByRole('tab', { name: /^Hướng dẫn viên/ }))
@@ -718,14 +721,18 @@ describe('the vote for the next POI (ADR-0065)', () => {
     expect(screen.getByRole('tab', { name: 'Hướng dẫn viên' })).toBeInTheDocument()
     expect(document.title).toMatch(/^\(Đang bầu\) /)
     expect(box.getByRole('timer')).toHaveTextContent(/Còn 0:2\d để bầu/)
-    const c = box.getByRole('button', { name: /Phòng C/ })
+    const c = box.getByRole('button', { name: /^Phòng C/ })
     expect(c).toHaveAttribute('aria-pressed', 'true')
     expect(c).toHaveTextContent('2 phiếu')
-    expect(c).toHaveTextContent('Phiếu của bạn')
     expect(box.getByText('Bạn đã bầu Phòng C.')).toBeInTheDocument()
-    fireEvent.click(box.getByRole('button', { name: /Phòng B/ }))
-    expect(await box.findByText('Bạn đã bầu Phòng B.')).toBeInTheDocument()
-    expect(box.getByRole('button', { name: /Phòng B/ })).toHaveTextContent('2 phiếu')
+    fireEvent.click(box.getByRole('button', { name: /^Phòng B/ }))
+    // Once the server takes the vote the choices close again and the button names it, leaving the picture clear.
+    const pill = await box.findByRole('button', { expanded: false })
+    await waitFor(() => expect(pill).toHaveTextContent('Bạn đã bầu Phòng B'))
+    expect(box.queryByRole('button', { name: /^Phòng C/ })).not.toBeInTheDocument()
+    fireEvent.click(pill)
+    expect(box.getByRole('button', { name: /^Phòng B/ })).toHaveTextContent('2 phiếu')
+    expect(box.getByText('Bạn đã bầu Phòng B.')).toBeInTheDocument()
     const put = (vi.mocked(globalThis.fetch).mock.calls as unknown as [string, Init][]).find(([url, init]) => url.endsWith('/vote') && init.method === 'PUT')!
     expect(pathOf(put[0])).toBe(`/api/student/tours/${tourId}/vote`)
     expect(JSON.parse(String(put[1].body))).toEqual({ stopVisitId: 'visit-1', stopId: 'sb' })
@@ -739,8 +746,10 @@ describe('the vote for the next POI (ADR-0065)', () => {
     serve(ballot(), () => new Response(JSON.stringify({ success: false, data: null, errors: { code } }), { status: 409 }))
     mount()
     const box = await onVideo()
-    fireEvent.click(box.getByRole('button', { name: /Phòng B/ }))
+    fireEvent.click(box.getByRole('button', { name: /^Phòng B/ }))
     expect(await box.findByText(text)).toBeInTheDocument()
+    // A refused vote keeps the choices open, so the viewer can pick again.
+    expect(box.getByRole('button', { expanded: true })).toBeInTheDocument()
   })
 
   it.each([
@@ -750,11 +759,11 @@ describe('the vote for the next POI (ADR-0065)', () => {
   ])('says the decision once the ballot closed', async (decision, title, note) => {
     serve(ballot({ open: false, decision }), () => response(null))
     mount()
-    const box = await onVideo()
+    const box = await onVideo({ open: false })
     expect(box.getByText(title)).toBeInTheDocument()
     if (note) expect(box.getByText(note)).toBeInTheDocument()
-    // Only the fold that clears the picture remains; nothing takes a vote.
-    expect(box.getAllByRole('button').map(button => button.getAttribute('aria-label'))).toEqual(['Thu gọn phiếu bầu'])
+    // One small line in the corner; nothing takes a vote.
+    expect(box.queryByRole('button')).not.toBeInTheDocument()
     expect(document.title).not.toMatch(/Đang bầu/)
   })
 
@@ -762,8 +771,8 @@ describe('the vote for the next POI (ADR-0065)', () => {
     serve(ballot({ candidates: [{ stopId: 'sb', poiId: 'pb', name: 'Phòng B', votes: 0 }], locked: [{ stopId: 'sc', name: 'Phòng C', reason: 'Đang có lớp học' }] }), () => response(null))
     mount()
     const video = await onVideo()
-    expect(video.getByRole('button', { name: /Phòng B/ })).toBeInTheDocument()
-    expect(video.queryByRole('button', { name: /Phòng C/ })).not.toBeInTheDocument()
+    expect(video.getByRole('button', { name: /^Phòng B/ })).toBeInTheDocument()
+    expect(video.queryByRole('button', { name: /^Phòng C/ })).not.toBeInTheDocument()
     const box = await openGuide()
     expect(box.getByText('Tạm khóa Phòng C. Lý do: Đang có lớp học')).toBeInTheDocument()
     expect(box.queryByRole('button', { name: /Phòng C/ })).not.toBeInTheDocument()
