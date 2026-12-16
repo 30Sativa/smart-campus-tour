@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mẫu hiển thị bản đồ đang quét · Technical</title>
+<style>
+:root{--page:#f4f7fa;--ink:#0f172a;--ink2:#334155;--ink3:#64748b;--line:#e2e8f0;--accent:#2d719e;--unknown:#d5dee8;--wall:#172b40;color-scheme:light}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.45 "Be Vietnam Pro",system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--page);color:var(--ink)}
+button{font:inherit;cursor:pointer}
+.top{position:sticky;top:0;z-index:20;display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;padding:12px 24px;background:rgba(255,255,255,.96);border-bottom:1px solid var(--line)}
+.top h1{margin:0;font-size:15px;font-weight:700}
+.seg{display:inline-flex;padding:3px;border-radius:10px;background:#f1f5f9}
+.seg button{border:0;background:none;padding:6px 12px;border-radius:8px;font-size:13px;font-weight:600;color:var(--ink3)}
+.seg button[aria-pressed=true]{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(15,23,42,.08)}
+.note{flex-basis:100%;margin:0;font-size:12.5px;color:var(--ink3)}
+main{max-width:1240px;margin:0 auto;padding:20px 24px 60px}
+.ph h2{margin:2px 0 4px;font-size:24px;letter-spacing:-.02em}
+.badge{display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 9px;border-radius:999px;font-size:12px;font-weight:600;vertical-align:middle;background:#e8f1f8;color:#1f5379}
+.meta{font-size:13px;color:var(--ink3);margin-bottom:14px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;align-items:start}
+.panel{background:#fff;border-radius:16px;box-shadow:0 0 0 1px var(--line);overflow:hidden}
+.panel-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 18px}
+.panel-head h3{margin:0;font-size:15px}
+.panel-head small{font-size:12.5px;color:var(--ink3)}
+.stage{position:relative;background:#e9eef3;padding:16px;display:grid;place-items:center}
+.frame{position:relative;width:100%;border-radius:12px;overflow:hidden;background:var(--unknown);border:1px solid #cbd5e1;touch-action:none}
+.frame canvas{display:block;width:100%;height:100%}
+.frame.grab{cursor:grab}.frame.grab:active{cursor:grabbing}
+.tools{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:2px;padding:3px;border-radius:12px;background:#fff;box-shadow:0 2px 10px rgba(15,23,42,.14)}
+.tools button{display:grid;place-items:center;width:34px;height:34px;border:0;border-radius:9px;background:none;color:#475569;font-size:16px}
+.tools button:hover{background:#f1f5f9}
+.tools button[aria-pressed=true]{background:#d6e6f2;color:#1f5379}
+.tools hr{margin:2px 4px;border:0;border-top:1px solid var(--line)}
+.scale{position:absolute;left:10px;bottom:10px;padding:2px 8px;border-radius:999px;background:rgba(255,255,255,.9);font-size:11.5px;color:var(--ink2);font-variant-numeric:tabular-nums}
+.mini{position:absolute;left:10px;top:10px;border-radius:8px;overflow:hidden;background:var(--unknown);box-shadow:0 2px 10px rgba(15,23,42,.18);border:2px solid #fff}
+.mini canvas{display:block}
+.side{display:flex;flex-direction:column;gap:12px}
+.card{background:#fff;border-radius:16px;box-shadow:0 0 0 1px var(--line);padding:14px 16px}
+.steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px;font-weight:600}
+.steps li{display:flex;gap:10px;align-items:center}
+.dot{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:11px;color:#fff;background:#0f8a5f}
+.dot.run{background:#fff;border:2px solid #2d719e}.dot.wait{background:#fff;border:2px solid #cbd5e1}
+.big{font-size:26px;font-weight:700}
+.btn{height:40px;border-radius:10px;border:1px solid transparent;font-weight:600;width:100%}
+.btn.p{background:#2d719e;color:#fff}.btn.d{background:#fff4f2;border-color:#f3c9c2;color:#b23e31}
+.explain{margin:14px 0 0;padding:12px 16px;border-radius:12px;background:#fff;box-shadow:0 0 0 1px var(--line);font-size:13.5px;color:var(--ink2)}
+.explain b{color:var(--ink)}
+.explain ul{margin:6px 0 0;padding-left:18px}
+@media (max-width:900px){.grid{grid-template-columns:1fr}}
+.fs{position:fixed;inset:0;z-index:50;background:rgba(15,23,42,.6);display:grid;place-items:center;padding:24px}
+.fs .box{position:relative;width:100%;height:100%;background:#fff;border-radius:16px;display:flex;flex-direction:column;overflow:hidden}
+.fs .box .stage{flex:1;padding:12px}
+.fs .box .frame{height:100%!important}
+</style>
+</head>
+<body>
+<div class="top">
+  <h1>Bản đồ đang quét · mẫu hiển thị</h1>
+  <div class="seg" id="optSeg" role="group" aria-label="Phương án">
+    <button data-opt="A" aria-pressed="false">A · Cắt vùng trống, khung theo tỷ lệ</button>
+    <button data-opt="B" aria-pressed="true">B · Cắt + zoom/kéo, Theo robot</button>
+    <button data-opt="C" aria-pressed="false">C · B + toàn màn hình + mini-map</button>
+  </div>
+  <div class="seg" id="shapeSeg" role="group" aria-label="Kiểu map">
+    <button data-shape="wide" aria-pressed="true">Hành lang ngang</button>
+    <button data-shape="tall" aria-pressed="false">Dãy dọc</button>
+    <button data-shape="small" aria-pressed="false">Phòng nhỏ</button>
+    <button data-shape="old" aria-pressed="false">Như hiện tại</button>
+  </div>
+  <p class="note">Dữ liệu giả. "Như hiện tại" vẽ cả ảnh robot gửi (kể cả vùng xám chưa quét) giống trang đang chạy, để so sánh. Kéo, lăn chuột, chụm hai ngón để thử zoom ở B và C.</p>
+</div>
+<main>
+  <div class="ph">
+    <h2>Quét bản đồ testhalA <span class="badge">● Đang quét</span></h2>
+    <div class="meta">Robot tham quan tầng 5 · amr_02 · Khu vực testhalA · Bắt đầu 20:41 bởi technicalStaff</div>
+  </div>
+  <div class="grid">
+    <div class="panel" id="mapPanel">
+      <div class="panel-head"><h3>Bản đồ đang dựng</h3><small id="dims"></small></div>
+      <div class="stage" id="stage"></div>
+    </div>
+    <div class="side">
+      <div class="card"><ul class="steps">
+        <li><span class="dot">✓</span>Robot nhận lệnh</li>
+        <li><span class="dot">✓</span>Ảnh đầu tiên</li>
+        <li><span class="dot run"></span><span style="color:#2d719e">Quét khu vực</span></li>
+        <li><span class="dot wait"></span><span style="color:#64748b">Lưu phiên bản</span></li>
+      </ul></div>
+      <div class="card"><div style="font-size:12px;color:#64748b">Thời gian đã quét</div><div class="big">51 giây</div></div>
+      <button class="btn p">Kết thúc</button>
+      <button class="btn d">Hủy phiên quét</button>
+    </div>
+  </div>
+  <div class="explain" id="explain"></div>
+</main>
+<script>
+const COLORS = { unknown: '#d5dee8', free: '#ffffff', wall: '#172b40' }
+const PAD = 6 // cells kept around the scanned part when cropping
+
+// --- fake SLAM frames: big unknown canvas, scanned part somewhere inside ---
+function makeMap(shape) {
+  const spec = {
+    wide: { W: 560, H: 200, box: [30, 62, 500, 70], robot: [190, 96, 0.1] },
+    tall: { W: 220, H: 560, box: [70, 30, 66, 480], robot: [102, 360, -1.4] },
+    small: { W: 384, H: 384, box: [160, 170, 64, 46], robot: [188, 196, 0.6] },
+  }[shape]
+  const c = document.createElement('canvas'); c.width = spec.W; c.height = spec.H
+  const g = c.getContext('2d')
+  g.fillStyle = COLORS.unknown; g.fillRect(0, 0, spec.W, spec.H)
+  const [x, y, w, h] = spec.box
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+  // free floor with ragged edges, like laser fans
+  g.fillStyle = COLORS.free
+  const horizontal = w >= h
+  const len = horizontal ? w : h, thick = horizontal ? h : w
+  for (let i = 0; i < len; i++) {
+    const a = Math.floor(rnd() * thick * 0.18 * (i % 37 < 20 ? 1 : 2)), b = Math.floor(rnd() * thick * 0.18)
+    if (horizontal) g.fillRect(x + i, y + a, 1, h - a - b); else g.fillRect(x + a, y + i, w - a - b, 1)
+  }
+  // walls along the long sides, with gaps
+  g.fillStyle = COLORS.wall
+  for (let i = 0; i < len; i++) {
+    if (rnd() < 0.2) continue
+    const j = Math.floor(rnd() * 2)
+    if (horizontal) { g.fillRect(x + i, y - 1 + j, 1, 2); if (i > len * 0.55 && rnd() < 0.5) g.fillRect(x + i, y + h - 1 - j, 1, 2) }
+    else { g.fillRect(x - 1 + j, y + i, 2, 1); if (rnd() < 0.6) g.fillRect(x + w - 1 - j, y + i, 2, 1) }
+  }
+  // end wall
+  for (let k = 0; k < thick; k++) if (rnd() < 0.75) { if (horizontal) g.fillRect(x + w - 2, y + k, 2, 1); else g.fillRect(x + k, y + h - 2, 1, 2) }
+  return { canvas: c, W: spec.W, H: spec.H, robot: { u: spec.robot[0], v: spec.robot[1], yaw: spec.robot[2] } }
+}
+
+/** The part of the frame the robot has seen, plus a margin; whole frame if nothing seen yet. */
+function knownBounds(map) {
+  const d = map.canvas.getContext('2d').getImageData(0, 0, map.W, map.H).data
+  let x0 = map.W, y0 = map.H, x1 = -1, y1 = -1
+  for (let v = 0; v < map.H; v++) for (let u = 0; u < map.W; u++) {
+    const i = (v * map.W + u) * 4
+    if (d[i] === 0xd5 && d[i + 1] === 0xde && d[i + 2] === 0xe8) continue
+    if (u < x0) x0 = u; if (u > x1) x1 = u; if (v < y0) y0 = v; if (v > y1) y1 = v
+  }
+  if (x1 < 0) return { x: 0, y: 0, w: map.W, h: map.H }
+  x0 = Math.max(0, x0 - PAD); y0 = Math.max(0, y0 - PAD); x1 = Math.min(map.W, x1 + 1 + PAD); y1 = Math.min(map.H, y1 + 1 + PAD)
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }
+}
+
+// --- one viewer: draws `view` (image rect) into a canvas that fills `frame` ---
+function viewer(frame, map, bounds, { interactive, follow, onChange }) {
+  const cv = document.createElement('canvas'); frame.append(cv)
+  let view = null, following = follow, box = { w: 0, h: 0 }
+  const fit = () => {
+    const ar = box.w / box.h, b = bounds
+    let w = b.w, h = b.h
+    if (w / h > ar) h = w / ar; else w = h * ar
+    return { x: b.x + b.w / 2 - w / 2, y: b.y + b.h / 2 - h / 2, w, h }
+  }
+  const clamp = v => {
+    const maxW = Math.max(bounds.w, bounds.h * box.w / box.h) * 1.0001, minW = Math.max(12, 40 * box.w / Math.max(box.w, 1) / 3)
+    let w = Math.min(Math.max(v.w, 24), fit().w), h = w * box.h / box.w
+    let x = v.x + (v.w - w) / 2, y = v.y + (v.h - h) / 2
+    const f = fit()
+    x = Math.min(Math.max(x, Math.min(bounds.x, f.x)), Math.max(bounds.x + bounds.w, f.x + f.w) - w)
+    y = Math.min(Math.max(y, Math.min(bounds.y, f.y)), Math.max(bounds.y + bounds.h, f.y + f.h) - h)
+    return { x, y, w, h }
+  }
+  const centreOnRobot = () => { view = clamp({ ...view, x: map.robot.u - view.w / 2, y: map.robot.v - view.h / 2 }) }
+  function draw() {
+    const dpr = devicePixelRatio || 1
+    box = { w: frame.clientWidth, h: frame.clientHeight }
+    cv.width = box.w * dpr; cv.height = box.h * dpr
+    if (!view) view = fit()
+    if (following) centreOnRobot()
+    const g = cv.getContext('2d'); g.imageSmoothingEnabled = false
+    g.setTransform(dpr, 0, 0, dpr, 0, 0)
+    g.fillStyle = COLORS.unknown; g.fillRect(0, 0, box.w, box.h)
+    const s = box.w / view.w
+    g.drawImage(map.canvas, -view.x * s, -view.y * s, map.W * s, map.H * s)
+    // robot, same size at every zoom
+    const rx = (map.robot.u - view.x) * s, ry = (map.robot.v - view.y) * s
+    g.save(); g.translate(rx, ry)
+    g.fillStyle = 'rgba(45,113,158,.18)'; g.beginPath(); g.arc(0, 0, 20, 0, 7); g.fill()
+    g.rotate(-map.robot.yaw); g.fillStyle = '#1d4ed8'; g.strokeStyle = '#fff'; g.lineWidth = 2
+    g.beginPath(); g.roundRect(-11, -9, 22, 18, 5); g.fill(); g.stroke()
+    g.fillStyle = '#1d4ed8'; g.beginPath(); g.moveTo(14, -5); g.lineTo(20, 0); g.lineTo(14, 5); g.fill()
+    g.restore()
+    onChange && onChange(view, s, following)
+  }
+  if (interactive) {
+    frame.classList.add('grab')
+    const pts = new Map(); let last = null, pinch = null
+    frame.addEventListener('wheel', e => { e.preventDefault(); zoomAt(e.deltaY < 0 ? 1.25 : 0.8, e.offsetX, e.offsetY) }, { passive: false })
+    frame.addEventListener('pointerdown', e => { if (e.target.closest('button')) return; frame.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.offsetX, y: e.offsetY }); last = { x: e.offsetX, y: e.offsetY }; if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = Math.hypot(a.x - b.x, a.y - b.y) } })
+    frame.addEventListener('pointermove', e => {
+      if (!pts.has(e.pointerId)) return
+      pts.set(e.pointerId, { x: e.offsetX, y: e.offsetY })
+      if (pts.size === 2 && pinch) { const [a, b] = [...pts.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y); zoomAt(d / pinch, (a.x + b.x) / 2, (a.y + b.y) / 2); pinch = d; return }
+      const s = box.w / view.w
+      following = false
+      view = clamp({ ...view, x: view.x - (e.offsetX - last.x) / s, y: view.y - (e.offsetY - last.y) / s })
+      last = { x: e.offsetX, y: e.offsetY }; draw()
+    })
+    const up = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null }
+    frame.addEventListener('pointerup', up); frame.addEventListener('pointercancel', up)
+  }
+  function zoomAt(f, px, py) {
+    const s = box.w / view.w, u = view.x + px / s, v = view.y + py / s
+    const w = view.w / f, h = view.h / f
+    view = clamp({ x: u - (px / box.w) * w, y: v - (py / box.h) * h, w, h }); draw()
+  }
+  new ResizeObserver(() => { view = null; draw() }).observe(frame)
+  return {
+    zoom: f => zoomAt(f, box.w / 2, box.h / 2),
+    fit: () => { following = false; view = fit(); draw() },
+    follow: on => { following = on; if (on) view = clamp({ ...view, w: Math.min(view.w, fit().w / 2.5), h: Math.min(view.h, fit().h / 2.5) }); draw() },
+    get following() { return following },
+    get view() { return view },
+    redraw: draw,
+  }
+}
+
+// --- page state ---
+let opt = 'B', shape = 'wide'
+const stage = document.getElementById('stage'), dims = document.getElementById('dims'), explain = document.getElementById('explain')
+const MAX_H = () => Math.max(300, Math.min(innerHeight - 320, 600))
+
+const texts = {
+  A: `<b>A · Cắt vùng trống, khung theo tỷ lệ.</b> Bỏ phần xám robot chưa quét (chỉ giữ thêm ${PAD} ô quanh vùng đã thấy), rồi khung cao/thấp theo đúng tỷ lệ phần còn lại.
+     <ul><li>Hành lang ngang: map rộng hết panel, khung tự thấp lại, không còn dải xám trên dưới.</li><li>Dãy dọc: khung cao tối đa bằng màn hình, map nằm giữa; vẫn hẹp vì không có zoom.</li><li>Đơn giản nhất, không cần thao tác; nhưng map rất dài thì robot vẫn nhỏ.</li></ul>`,
+  B: `<b>B · Cắt vùng trống + zoom/kéo (đề xuất).</b> Như A (cắt vùng trống, khung theo tỷ lệ nhưng không thấp dưới 240 px để còn chỗ cho nút), cộng thêm thanh công cụ: <b>+ / −</b>, <b>Vừa khung</b> (⤢), <b>Theo robot</b> (◎, bật thì khung luôn bám robot khi map lớn hơn khung).
+     <ul><li>Lăn chuột hoặc chụm hai ngón để zoom, kéo để di chuyển; robot giữ nguyên kích thước ở mọi mức zoom.</li><li>Có thước tỷ lệ ở góc trái dưới.</li><li>Dùng lại component <code>ZoomableMap</code> đã có ở trang POI / chạy thử tuyến / viewer, nên cách thao tác giống các trang đó.</li><li>Ảnh mới đến vài giây một lần: nếu người dùng đã zoom/kéo thì giữ nguyên góc nhìn; nếu chưa thì tự vừa khung theo vùng đã quét mới.</li></ul>`,
+  C: `<b>C · B + toàn màn hình + mini-map.</b> Thêm nút <b>toàn màn hình</b> (⛶) và mini-map tổng quan ở góc trái trên, chỉ hiện khi đang zoom vào (khung xanh là vùng đang xem).
+     <ul><li>Hợp khi khu vực quét rất lớn.</li><li>Phức tạp hơn và chiếm thêm góc map; mini-map che một phần map khi panel hẹp.</li></ul>`,
+}
+
+function render() {
+  stage.innerHTML = ''
+  document.querySelector('.fs')?.remove()
+  const map = makeMap(shape === 'old' ? 'wide' : shape)
+  const bounds = shape === 'old' ? { x: 0, y: 0, w: map.W, h: map.H } : knownBounds(map)
+  const m = 0.05
+  dims.textContent = `vùng đã quét ${(bounds.w * m).toFixed(1)} × ${(bounds.h * m).toFixed(1)} m`
+  explain.innerHTML = shape === 'old'
+    ? `<b>Như hiện tại.</b> Ảnh robot gửi được vẽ nguyên cả phần xám chưa quét; khung panel cao tối thiểu 420 px nên hành lang dài còn một dải mỏng ở giữa.`
+    : texts[opt]
+  const frame = document.createElement('div'); frame.className = 'frame'
+  stage.append(frame)
+  if (shape === 'old') {
+    // the current page: whole picture, width-limited, inside a tall grey stage
+    stage.style.minHeight = '420px'
+    const ar = map.W / map.H
+    frame.style.width = `min(100%, ${MAX_H() * ar}px)`; frame.style.aspectRatio = `${map.W} / ${map.H}`
+    viewer(frame, map, bounds, {})
+    return
+  }
+  stage.style.minHeight = ''
+  if (opt === 'A') {
+    const ar = bounds.w / bounds.h
+    frame.style.width = `min(100%, ${MAX_H() * ar}px)`; frame.style.aspectRatio = `${bounds.w} / ${bounds.h}`
+    viewer(frame, map, bounds, {})
+    return
+  }
+  // Frame follows the scanned part's shape too, between a floor that keeps the toolbar usable and the screen height.
+  const ar = bounds.w / bounds.h
+  frame.style.height = `${Math.round(Math.min(MAX_H(), Math.max(240, (stage.clientWidth - 32) / ar)))}px`
+  mount(frame, map, bounds, opt === 'C')
+}
+
+function mount(frame, map, bounds, extras) {
+  const scale = document.createElement('div'); scale.className = 'scale'
+  let mini = null, miniCv = null
+  if (extras) {
+    mini = document.createElement('div'); mini.className = 'mini'; mini.hidden = true
+    miniCv = document.createElement('canvas'); mini.append(miniCv)
+  }
+  const tools = document.createElement('div'); tools.className = 'tools'
+  const btn = (label, title, on) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.title = title; b.setAttribute('aria-label', title); b.onclick = on; tools.append(b); return b }
+  const v = viewer(frame, map, bounds, {
+    interactive: true, follow: false,
+    onChange(view, s, following) {
+      const metres = [0.5, 1, 2, 5, 10, 20].find(mm => mm / 0.05 * s >= 60) ?? 20
+      scale.textContent = `${metres} m`; scale.style.width = `${metres / 0.05 * s + 16}px`
+      followBtn && followBtn.setAttribute('aria-pressed', String(following))
+      if (mini) drawMini(view)
+    },
+  })
+  btn('+', 'Phóng to', () => v.zoom(1.5))
+  btn('−', 'Thu nhỏ', () => v.zoom(1 / 1.5))
+  tools.append(document.createElement('hr'))
+  btn('⤢', 'Vừa khung', () => v.fit())
+  const followBtn = btn('◎', 'Theo robot', () => v.follow(!v.following))
+  followBtn.setAttribute('aria-pressed', 'false')
+  if (extras) {
+    tools.append(document.createElement('hr'))
+    btn('⛶', 'Toàn màn hình', () => openFull(map, bounds))
+  }
+  frame.append(tools, scale)
+  if (mini) frame.append(mini)
+  function drawMini(view) {
+    const zoomedIn = view.w < (bounds.w) * 0.95 || view.h < bounds.h * 0.95
+    mini.hidden = !zoomedIn
+    if (!zoomedIn) return
+    const maxSide = 140, k = maxSide / Math.max(bounds.w, bounds.h)
+    miniCv.width = Math.round(bounds.w * k); miniCv.height = Math.round(bounds.h * k)
+    const g = miniCv.getContext('2d'); g.imageSmoothingEnabled = false
+    g.drawImage(map.canvas, bounds.x, bounds.y, bounds.w, bounds.h, 0, 0, miniCv.width, miniCv.height)
+    g.strokeStyle = '#2d719e'; g.lineWidth = 2
+    g.strokeRect((view.x - bounds.x) * k, (view.y - bounds.y) * k, view.w * k, view.h * k)
+    g.fillStyle = '#1d4ed8'; g.beginPath(); g.arc((map.robot.u - bounds.x) * k, (map.robot.v - bounds.y) * k, 3, 0, 7); g.fill()
+  }
+}
+
+function openFull(map, bounds) {
+  const fs = document.createElement('div'); fs.className = 'fs'
+  fs.innerHTML = `<div class="box"><div class="panel-head"><h3>Bản đồ đang dựng · testhalA</h3><button class="btn" style="width:auto;padding:0 14px;border-color:#d5dee8">Đóng</button></div><div class="stage"><div class="frame"></div></div></div>`
+  document.body.append(fs)
+  fs.querySelector('button').onclick = () => fs.remove()
+  addEventListener('keydown', function esc(e) { if (e.key === 'Escape') { fs.remove(); removeEventListener('keydown', esc) } })
+  mount(fs.querySelector('.frame'), map, bounds, true)
+}
+
+function bindSeg(id, attr, set) {
+  const seg = document.getElementById(id)
+  seg.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return
+    seg.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b)))
+    set(b.dataset[attr]); render()
+  })
+}
+bindSeg('optSeg', 'opt', v => { opt = v })
+bindSeg('shapeSeg', 'shape', v => { shape = v })
+render()
+</script>
+</body>
+</html>

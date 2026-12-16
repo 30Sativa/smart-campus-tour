@@ -159,11 +159,15 @@ describe('ADR-0092 robot mapping on the web', () => {
     stopReply = () => { current = { ...current, state: 'SAVING' }; return ok(current) }
     URL.createObjectURL = vi.fn(() => `blob:preview-${previewCalls}`)
     URL.revokeObjectURL = vi.fn()
+    // jsdom decodes no pictures: the frame reports the session's 100×50 size and its pixels stay unread (uncropped).
+    vi.stubGlobal('createImageBitmap', vi.fn(async () => ({ width: 100, height: 50, close() {} })))
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
     useAuthStore.getState().setAuth('token', { userId: 'tech-1', username: 'tech', role: 'TechnicalStaff' })
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => api(new URL(String(input), 'http://localhost'), init)))
   })
   afterEach(() => {
     vi.unstubAllGlobals()
+    vi.restoreAllMocks()
     useAuthStore.getState().logout()
   })
 
@@ -783,8 +787,9 @@ describe('ADR-0092 robot mapping on the web', () => {
   describe('the session screen', () => {
     it('shows the map being built through the signed-in client, the time spent, the robot, the area and the exact guide', async () => {
       renderAt('/technical/maps/scans/scan-1')
-      const image = await screen.findByRole('img', { name: mappingText.previewAlt('Tầng 6 thử') })
-      await waitFor(() => expect(image.getAttribute('src')).toMatch(/^blob:preview-/))
+      const map = await screen.findByRole('img', { name: mappingText.previewAlt('Tầng 6 thử') })
+      const image = map.querySelector('image') as SVGImageElement
+      await waitFor(() => expect(image.getAttribute('href')).toMatch(/^blob:preview-/))
       expect(previewCalls).toBe(1)
       const panel = within(screen.getByRole('region', { name: 'Phiên quét' }))
       expect(panel.getByText(/^2 phút \d+ giây$/)).toBeInTheDocument()
@@ -904,8 +909,9 @@ describe('ADR-0092 robot mapping on the web', () => {
       const status = await waitFor(() => fact('Trạng thái'))
       expect(status).toHaveTextContent(/^Đang quét · ảnh mới [3-4] giây trước · đã quét 100 m²$/)
       expect(fact(mappingText.scanTime)).toHaveTextContent(/^1 phút 3\d giây$/)
-      const marker = await screen.findByTestId('robot-pose')
-      expect(marker).toHaveStyle({ left: '20%', top: '60%' })
+      // x 1 m, y 1 m at 5 cm a pixel on a 50 px tall picture: 20 px right, 30 px down (picture y points down).
+      const marker = within(await screen.findByTestId('robot-pose')).getByTestId('robot-mark')
+      expect(marker).toHaveAttribute('transform', 'translate(20 30)')
       expect(marker.querySelector('g')).toHaveAttribute('transform', 'rotate(-90)')
       expect(screen.queryByRole('alert')).not.toBeInTheDocument()
       // Command taken and first picture in (3 min 30 s after the start), the scan itself is the running stage.

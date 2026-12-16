@@ -19,20 +19,13 @@ import type { MappingSessionView } from '../../features/technical/api/mapping-se
 import { apiErrorCode, errorText, mapCheckStatus, mapSourceLabel, mapText, mappingEndReasonText, mappingText } from '../../features/technical/technical-format'
 import { isOpenMappingSession, useCancelMappingSession, useMapVersions, useMappingPreview, useMappingSession, useStopMappingSession } from '../../features/technical/technical-hooks'
 import { mappingStartPath } from '../../features/technical/technical-nav'
-import { poseOnPreview, scanStatusLine, type ScanStatusLine } from '../../features/technical/scan-status'
+import { scanStatusLine, type ScanStatusLine } from '../../features/technical/scan-status'
 import { ScanSteps } from '../../features/technical/ScanSteps'
 import { scanSteps } from '../../features/technical/scan-steps'
-import { RobotMapIcon } from '../../features/administration/pois/map/RobotMark'
+import { ScanLiveMap } from '../../features/technical/ScanLiveMap'
 
 /** How long a running scan may wait for its first picture before the page points at the robot side. */
 const NO_PREVIEW_WARN_MS = 60_000
-/**
- * How tall the map may grow: what the screen has left under the title and the map's caption, never under 300 px nor over
- * 680 px. A wide area is capped by the panel width instead.
- */
-const MAP_MAX_HEIGHT = 'clamp(300px, 100dvh - 320px, 680px)'
-/** The SVG filter that repaints the robot's grey picture in the page's colours (see ScanPalette). */
-const SCAN_PALETTE_ID = 'scan-map-palette'
 
 const stateTone: Record<MappingSessionView['state'], StatusTone> = { RUNNING: 'info', SAVING: 'info', COMPLETED: 'ok', CANCELLED: 'muted', FAILED: 'danger' }
 
@@ -171,7 +164,7 @@ function LiveScan({ session, stop, cancelBusy, onCancel, statusLine, waitingForR
           {/* "Đang quét · ảnh mới … trước" already dates the picture; the clock time is printed only when the line says something else. */}
           {hasImage && session.lastPreviewAt && statusLine?.kind !== 'scanning' && <p className="text-[12.5px] text-[#64748b]">{mappingText.lastPreview(formatTime(session.lastPreviewAt))}</p>}
         </div>
-        <div className="grid min-h-[240px] place-items-center bg-[#e9eef3] p-3 sm:p-5 lg:min-h-[420px]">
+        <div className="grid min-h-[240px] place-items-center bg-[#e9eef3] p-3 sm:p-5">
           <ScanPicture session={session} preview={preview} waiting={running && !session.robotMapRunning} />
         </div>
       </div>
@@ -207,34 +200,17 @@ function LiveScan({ session, stop, cancelBusy, onCancel, statusLine, waitingForR
 }
 
 /**
- * The newest frame, fetched with the signed-in client as a blob. The object URL is made and revoked by the effect that
- * puts it on the image, so a new frame (hub event or polled session) frees the old one and nothing leaks on leave.
- * Before the first frame the area is a short note, not a large empty box.
+ * The newest frame, fetched with the signed-in client as a blob and drawn by ScanLiveMap (cropped to what the robot has
+ * seen, zoomable, with the robot). Before the first frame the area is a short note, not a large empty box.
  */
 function ScanPicture({ session, preview, waiting }: { session: MappingSessionView; preview: ReturnType<typeof useMappingPreview>; waiting: boolean }) {
-  const image = useRef<HTMLImageElement>(null)
   const blob = preview.data ?? null
-  const [ratio, setRatio] = useState<number | null>(null)
-  useEffect(() => {
-    if (!blob || !image.current) return
-    const url = URL.createObjectURL(blob)
-    image.current.src = url
-    return () => URL.revokeObjectURL(url)
-  }, [blob])
   const saving = session.state === 'SAVING'
-  const pose = poseOnPreview(session)
-  const knownRatio = ratio ?? (session.previewImage && session.previewImage.height > 0 ? session.previewImage.width / session.previewImage.height : null)
   if (blob) {
     return (
-      // Sized from the picture's own shape so the robot marker (placed in percent) stays on the right cell.
-      <div className="relative mx-auto w-full max-w-[960px]" style={knownRatio ? { width: `min(100%, calc(${MAP_MAX_HEIGHT} * ${knownRatio.toFixed(4)}))`, maxWidth: 'none' } : undefined}>
-        <ScanPalette />
-        <img ref={image} alt={mappingText.previewAlt(session.areaName)}
-          onLoad={event => { const img = event.currentTarget; if (img.naturalWidth && img.naturalHeight) setRatio(img.naturalWidth / img.naturalHeight) }}
-          className={`block h-auto w-full rounded-xl border border-[#cbd5e1] bg-[#d5dee8] transition-opacity duration-200 motion-reduce:transition-none ${saving ? 'opacity-60' : ''}`}
-          style={{ imageRendering: 'pixelated', filter: `url(#${SCAN_PALETTE_ID})` }} />
-        {pose && !saving && <RobotMarker {...pose} />}
-        {saving && <div className="absolute inset-0 grid place-items-center">
+      <div className="relative w-full">
+        <ScanLiveMap session={session} blob={blob} label={mappingText.previewAlt(session.areaName)} dimmed={saving} showRobot={!saving} />
+        {saving && <div className="pointer-events-none absolute inset-0 grid place-items-center">
           <span role="status" className="inline-flex items-center gap-2 rounded-full bg-white px-3.5 py-2 text-[13px] font-semibold text-[#1f5379] shadow-[0_6px_18px_rgba(15,23,42,0.12)]">
             <LoaderCircle size={15} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />{mappingText.saving}
           </span>
@@ -260,34 +236,6 @@ function ScanPicture({ session, preview, waiting }: { session: MappingSessionVie
       <b className="text-sm font-semibold text-[#0f172a]">{preview.isPending ? 'Đang tải ảnh…' : saving ? mappingText.saving : firstFrameDue ? mappingText.waitingFirstImage : mappingText.noPreview}</b>
       {!preview.isPending && !saving && firstFrameDue && <p className="max-w-[340px] text-[13px] text-[#475569]">{mappingText.waitingFirstImageDetail}</p>}
     </div>
-  )
-}
-
-/**
- * The robot's grey picture (ROS: black occupied, white free, mid grey unknown) in the page's colours: walls dark navy,
- * free floor white, unknown a light blue grey, so the scanned room stands out instead of sitting in a heavy grey box.
- * Both unknown greys robots send (128 and 205) land on the light tone; the filter works in sRGB so the table is exact.
- */
-function ScanPalette() {
-  return (
-    <svg aria-hidden="true" width="0" height="0" className="absolute">
-      <filter id={SCAN_PALETTE_ID} colorInterpolationFilters="sRGB">
-        <feComponentTransfer>
-          <feFuncR type="table" tableValues="0.090 0.463 0.835 0.835 1" />
-          <feFuncG type="table" tableValues="0.169 0.520 0.871 0.871 1" />
-          <feFuncB type="table" tableValues="0.251 0.580 0.910 0.910 1" />
-        </feComponentTransfer>
-      </filter>
-    </svg>
-  )
-}
-
-/** The robot on the picture, placed by percent over the preview image. */
-function RobotMarker({ left, top, rotate }: { left: number; top: number; rotate: number }) {
-  return (
-    <RobotMapIcon rotate={rotate} data-testid="robot-pose" role="img" aria-label="Vị trí robot" width="44" height="44"
-      className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 overflow-visible drop-shadow-[0_2px_4px_rgba(15,23,42,0.25)]"
-      style={{ left: `${left}%`, top: `${top}%` }} />
   )
 }
 
