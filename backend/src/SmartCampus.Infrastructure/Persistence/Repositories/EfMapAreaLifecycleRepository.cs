@@ -48,7 +48,16 @@ public sealed class EfMapAreaLifecycleRepository(ApplicationDbContext dbContext)
             .OrderBy(tour => tour.ScheduledStartAt).ThenBy(tour => tour.Id)
             .Select(tour => tour.Name)
             .ToArrayAsync(cancellationToken);
-        return new(robots, tours);
+        // A scan still RUNNING or SAVING would add a version to the area after the retire; the area lock held by the
+        // caller is the one scan start and package upload take, so no new session can appear before the retire commits.
+        var scanning = await dbContext.MappingSessions.AsNoTracking()
+            .Where(session => session.AreaKey == areaKey &&
+                (session.State == MappingSessionStates.Running || session.State == MappingSessionStates.Saving))
+            .Select(session => session.Robot.RobotCode)
+            .Distinct()
+            .OrderBy(code => code)
+            .ToArrayAsync(cancellationToken);
+        return new(robots, tours, scanning);
     }
 
     public Task<IReadOnlyDictionary<string, MapAreaReferenceCounts>> CountReferencesAsync(

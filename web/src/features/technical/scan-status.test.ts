@@ -89,6 +89,10 @@ describe('scan status line', () => {
     expect(mappingEndReasonText('BAD_COMMAND')).toContain('Cập nhật bridge trên MiniPC rồi bắt đầu lại.')
   })
 
+  it('says a package for a retired area was not saved, and to restore the area first', () => {
+    expect(mappingEndReasonText('AREA_RETIRED')).toBe('Khu vực đã ngừng sử dụng nên gói bản đồ không được lưu. Khôi phục khu vực rồi quét lại.')
+  })
+
   it('says it is saving while the stop runs or the session is saving', () => {
     expect(scanStatusLine(scanning({ stopCommand: command('PENDING') }), NOW)).toMatchObject({ kind: 'saving', text: 'Đang lưu và tải bản đồ lên' })
     expect(scanStatusLine(scanning({ state: 'SAVING' }), NOW)?.kind).toBe('saving')

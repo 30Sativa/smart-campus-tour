@@ -77,6 +77,11 @@ public sealed class StartMappingSessionCommandHandler(IMappingSessionRepository 
         {
             throw new NotFoundException("Không tìm thấy khu vực bản đồ.", "MAP_AREA_NOT_FOUND");
         }
+        else if (await sessions.IsAreaRetiredAsync(areaKey, ct))
+        {
+            // The scan would add an in-use version to an area retired as a whole (ADR-0097).
+            throw new ConflictException($"{area.DisplayName}: {MappingErrorCodes.AreaRetiredMessage}", MappingErrorCodes.AreaRetired);
+        }
 
         await sessions.LockRobotAsync(command.RobotId, ct);
         var robot = await sessions.ReadPhysicalRobotAsync(command.RobotId, ct)

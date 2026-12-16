@@ -71,6 +71,14 @@ public sealed class UploadScannedMapPackageCommandHandler(IMappingSessionReposit
             throw new ConflictException("Phiên quét không chờ gói bản đồ (đã hủy, lỗi hoặc chưa bấm Kết thúc).", NotSavingCode);
 
         var now = clock.GetUtcNow();
+        // A retired area takes no new version (ADR-0097); retire refuses while a scan runs, so this catches a session that
+        // outlived a retire made before that rule. The session fails like any refused package.
+        if (await sessions.IsAreaRetiredAsync(area.AreaKey, ct))
+        {
+            var message = $"{area.DisplayName}: {MappingErrorCodes.AreaRetiredMessage}";
+            await lifecycle.CloseAsync(session, MappingSessionStates.Failed, MappingEndReasons.AreaRetired, message, null, now, ct);
+            return new(null, MappingErrorCodes.AreaRetired, message);
+        }
         ValidatedMapPackage package;
         try
         {

@@ -9,7 +9,7 @@ namespace SmartCampus.Application.Features.Representative.Commands.RegistrationD
 internal static class RegistrationDraftWriter
 {
     public static IReadOnlyList<Invitation> Apply(GroupRegistration registration, RegistrationInput input,
-        IReadOnlyList<Invitation> invitations, DateTimeOffset now, bool resetRowsForResubmit = false)
+        IReadOnlyList<Invitation> invitations, DateTimeOffset now, bool resetRowsForResubmit = false, bool reviewClosed = false)
     {
         var active = registration.RosterRows.Where(row => row.IsActive).ToDictionary(row => row.Id);
         var invitationByRow = invitations.ToDictionary(invitation => invitation.RosterRowId);
@@ -62,9 +62,10 @@ internal static class RegistrationDraftWriter
                 existing.DisplayName = row.DisplayName.Trim();
                 existing.Email = RegistrationEmail.Normalize(row.Email);
                 existing.ClassName = string.IsNullOrWhiteSpace(row.ClassName) ? null : row.ClassName.Trim();
-                // An expired row stays expired: its decision window is over (BR-05).
+                // An expired row stays expired: its decision window is over (BR-05). For the same reason an edited
+                // rejected row goes back to review only while Staff can still review it (before T-24h).
                 if (existing.ParticipationState != RosterParticipationStates.Expired &&
-                    (resetRowsForResubmit || changed && existing.ParticipationState == RosterParticipationStates.Rejected))
+                    (resetRowsForResubmit || changed && !reviewClosed && existing.ParticipationState == RosterParticipationStates.Rejected))
                 {
                     existing.ParticipationState = RosterParticipationStates.Pending;
                     existing.ReviewedAt = null;

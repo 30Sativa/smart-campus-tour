@@ -24,6 +24,11 @@ public interface IMappingSessionRepository
     Task<MappingSession?> LockActiveForRobotAsync(Guid robotId, CancellationToken ct);
     Task<MappingSession?> FindActiveForRobotAsync(Guid robotId, CancellationToken ct);
     Task<MappingSession?> FindActiveForAreaAsync(string areaKey, CancellationToken ct);
+    /// <summary>
+    /// The area has at least one version and every version is retired ("Ngừng sử dụng khu vực", ADR-0097); call under the
+    /// area lock so a concurrent retire or restore cannot change the answer.
+    /// </summary>
+    Task<bool> IsAreaRetiredAsync(string areaKey, CancellationToken ct);
     /// <summary>Untracked, with robot, area, starter, result version and both commands, for the view.</summary>
     Task<MappingSession?> ReadAsync(Guid sessionId, CancellationToken ct);
     Task<IReadOnlyList<MappingSession>> ListAsync(bool activeOnly, int take, CancellationToken ct);

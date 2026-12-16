@@ -947,8 +947,11 @@ robot list, READY, the Start preflight and enabling dispatch all use it:
 Under ADR-0097 (no schema change), TechnicalStaff act on a whole area (`{id}` is
 the area key): `PUT /api/technical/map-areas/{id}/retire` (optional `{ reason }`)
 retires every active version as ADR-0041 does, or answers 409 `AREA_IN_USE` with
-`errors.blockers` (`ROBOT` codes, `TOUR` names) while an active robot holds one or
-a SCHEDULED/READY/RUNNING Tour runs on one; `PUT /api/technical/map-areas/{id}/restore`
+`errors.blockers` (`ROBOT` codes, `TOUR` names, `MAPPING_SESSION` for a robot still
+scanning the area) while an active robot holds one, a SCHEDULED/READY/RUNNING Tour runs
+on one or a RUNNING/SAVING mapping session targets the area; a fully retired area
+refuses a new scan and a scanned package with 409 `AREA_RETIRED` (the session fails
+with end reason `AREA_RETIRED`); `PUT /api/technical/map-areas/{id}/restore`
 reopens the version saved in `MapAreas.ActiveVersionIdAtRetire` (schema v1.35; when NULL,
 the newest reopenable retired version), skipping versions whose package collides with an
 active version in another area and returning HTTP 200 with `restoredVersion`,

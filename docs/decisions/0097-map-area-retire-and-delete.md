@@ -61,3 +61,12 @@
 - Web: menu "…" của hàng khu vực có "Xóa khu vực" khi `canDelete`; không thì mục đó mờ kèm dòng "Đã có <số lần gán
   robot/POI/tuyến/Tour/...>, chỉ ngừng sử dụng được", cùng câu trong phần thao tác ở chi tiết khu. Khu chưa có phiên bản nào
   được liệt kê cuối danh sách với nhãn "Chưa có bản đồ", nút tải lên và nút Xóa ngay trên hàng.
+
+## Cập nhật 16/12/2026 (rà soát lỗi logic TB-2)
+
+- Ngừng sử dụng khu vực còn bị chặn khi có phiên quét RUNNING hoặc SAVING của khu: 409 `AREA_IN_USE` thêm blocker
+  `MAPPING_SESSION` (thông điệp "Robot <mã> đang quét khu vực này"). Trước đây gói quét về sau vẫn thành một phiên bản
+  đang dùng của khu đã ngừng. Hàm đọc blocker chạy dưới cùng khóa khu với bắt đầu quét và tải gói lên.
+- Khu đã ngừng (có phiên bản và mọi phiên bản đều đã ngừng) không nhận việc quét mới: `POST /api/technical/mapping-sessions`
+  trả 409 `AREA_RETIRED`; gói quét gửi về cho khu đó (`POST /api/fleet/maps/v1/packages`) bị từ chối 409 `AREA_RETIRED`,
+  phiên quét đóng FAILED với lý do `AREA_RETIRED` và không tạo phiên bản. Khôi phục khu trước rồi quét lại.
