@@ -30,4 +30,6 @@ public static class MappingEndReasons
     /// <summary>The bridge could not parse the delivered command (older than the backend, or a malformed field); it
     /// answers TERMINAL FAILED BAD_COMMAND instead of dropping it, and the session fails with that reason.</summary>
     public const string BadCommand = "BAD_COMMAND";
+    /// <summary>The package arrived for an area whose versions are all retired (ADR-0097); it is not added as a version.</summary>
+    public const string AreaRetired = "AREA_RETIRED";
 }

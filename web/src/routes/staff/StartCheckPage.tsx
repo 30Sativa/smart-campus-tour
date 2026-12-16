@@ -18,6 +18,7 @@ import { CameraRobotCard, RouteStopList, TourStateBadge } from '../../features/s
 import { BlockerList, CheckGroups } from '../../features/staff/operations/StartCheckList'
 import { TourStepper } from '../../features/staff/operations/TourStepper'
 import { HeadHomeButton } from '../../features/staff/operations/live/HeadHomeButton'
+import { Notice } from '../../components/ui/Notice'
 
 const slotText = (value: string) => `${formatDate(value, { weekday: 'short' })} ${formatTime(value)}`
 
@@ -153,8 +154,8 @@ export default function StartCheckPage() {
           </section>
           {!result ? <section className={`${panelClass} p-4`}>{checks.isError ? <ErrorPanel error={checks.error} onRetry={() => void checks.refetch()} /> : <LoadingPanel label="Đang tải điều kiện mở Tour…" />}</section>
             : <>
-              {stale && <p role="alert" className="flex items-start gap-2 rounded-xl border border-[#f1dcb0] bg-[#fffaf0] px-4 py-3 text-[13px] leading-5 font-semibold text-[#7d5310]">
-                <WifiOff size={16} className="mt-0.5 shrink-0" aria-hidden="true" />Không cập nhật được điều kiện từ máy chủ. Kết quả dưới đây có thể đã cũ, nên Mở Tour tạm khóa.</p>}
+              {stale && <Notice tone="warn"><p className="flex items-start gap-2 font-semibold">
+                <WifiOff size={16} className="mt-0.5 shrink-0" aria-hidden="true" />Không cập nhật được điều kiện từ máy chủ. Kết quả dưới đây có thể đã cũ, nên Mở Tour tạm khóa.</p></Notice>}
               <section className={panelClass} aria-label="Kết luận">
                 <PanelHead title="Kết luận" />
                 {verdict && (() => {

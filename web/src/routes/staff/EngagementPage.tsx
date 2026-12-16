@@ -19,6 +19,7 @@ import {
 } from '../../features/staff/engagement/engagement-labels'
 import { ErrorPanel, StaffPage } from '../../features/staff/StaffUi'
 import { StatCard, statRowClass } from '../../features/staff/StatCard'
+import { Notice } from '../../components/ui/Notice'
 
 const PERIODS = [
   { value: '7', label: '7 ngày' },
@@ -258,9 +259,7 @@ export default function EngagementPage() {
         </section>
 
         {resolvedRange.error && (
-          <p role="alert" className="mb-4 rounded-xl border border-[#f5c8c2] bg-[#fff1ef] px-4 py-2.5 text-xs font-medium text-[#b23e31]">
-            {resolvedRange.error}
-          </p>
+          <Notice tone="danger" className="mb-4">{resolvedRange.error}</Notice>
         )}
 
         <p className="mb-4 flex items-start gap-2 text-xs text-muted xl:mb-5">

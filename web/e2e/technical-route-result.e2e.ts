@@ -124,7 +124,10 @@ test('technical: opens a route, starts a robot run and shows the measured result
   // The page opens on the passed routes; the waiting ones are one click away.
   await page.getByRole('button', { name: /^Chờ chạy thử:/ }).click()
   const list = page.getByRole('region', { name: 'Danh sách kiểm chứng tuyến' })
-  await expect(list.getByText('Đã đi 5/7 chặng')).toBeVisible()
+  // The Kết quả column keeps the count short; the legs still to drive are in its title.
+  const legs = list.getByText('5/7 chặng', { exact: true })
+  await expect(legs).toBeVisible()
+  await expect(legs).toHaveAttribute('title', 'Còn thiếu 2 chặng: Khu thực hành → Thư viện, Thư viện → Điểm kết thúc')
   await expect(list.getByText('Lê Hoàng Kỹ')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Không đạt: 1' })).toContainText('Gần nhất: Khu thể thao')
   await capturePage(page, 'technical', 'route-list', {

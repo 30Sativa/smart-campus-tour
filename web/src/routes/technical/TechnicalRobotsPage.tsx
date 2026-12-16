@@ -214,7 +214,7 @@ function RegisterRobotModal({ open, onClose, onOpenSetup }: { open: boolean; onC
       <form id="physical-robot-form" className="space-y-3.5" onSubmit={submit}>
         <p className="text-[13px] text-[#334155]">{robotRegistrationText.codeNote}</p>
         <div><label className={labelClass} htmlFor="physical-robot-name">Tên robot</label><input id="physical-robot-name" className={`${inputClass} mt-1`} required maxLength={150} disabled={register.isPending} value={displayName} onChange={event => { setDisplayName(event.target.value); if (!register.isPending) register.reset() }} placeholder="Ví dụ: Robot hướng dẫn 1" aria-describedby="physical-robot-name-hint" /><p id="physical-robot-name-hint" className="mt-1 text-xs text-[#64748b]">{robotNameHint}</p></div>
-        {register.error && <p role="alert" className="rounded-lg bg-[#fff1ef] px-3 py-2 text-[13px] font-semibold text-[#b23e31]">{errorText(register.error)}</p>}
+        {register.error && <Notice tone="danger">{errorText(register.error)}</Notice>}
         <p className="text-[12.5px] leading-5 text-[#64748b]">Đăng ký tạo danh tính robot trong hệ thống. Thiết lập kết nối ROS 2 được thực hiện riêng trên robot.</p>
       </form>
     </div>

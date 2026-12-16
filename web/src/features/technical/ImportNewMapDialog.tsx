@@ -8,6 +8,7 @@ import type { MapAreaOption } from './api/technical'
 import { areaKeyFrom, sameAreaName } from './poi-labels'
 import { useMapAreas, useUploadMap } from './technical-hooks'
 import { errorText, mapUploadFieldErrors, mappingText } from './technical-format'
+import { Notice } from '../../components/ui/Notice'
 
 export function ImportNewMapDialog({ area, initialAreaName, onClose }: { area?: MapAreaOption; initialAreaName?: string; onClose: () => void }) {
   const upload = useUploadMap()
@@ -68,7 +69,7 @@ export function ImportNewMapDialog({ area, initialAreaName, onClose }: { area?: 
       </div>
 
       {areas.isError && <div role="alert" className="space-y-2 text-[13px] text-[#b23e31]"><p>{errorText(areas.error)}</p><button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void areas.refetch()}>Tải lại danh sách khu vực</button></div>}
-      {formError && <p role="alert" className="rounded-lg bg-[#fff4f2] px-3 py-2 text-[13px] font-semibold text-[#b23e31]">{formError}</p>}
+      {formError && <Notice tone="danger">{formError}</Notice>}
 
       <div className="flex flex-wrap items-center justify-end gap-3 border-t border-[#f1f5f9] pt-3.5">
         {!packageFile && <p className="mr-auto text-xs text-[#5b6b7f]">Chọn gói bản đồ ROS (.zip).</p>}

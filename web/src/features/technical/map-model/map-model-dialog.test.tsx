@@ -141,9 +141,8 @@ describe('Map version 3D model', () => {
     const { onClose, dialog } = showDialog(item(2))
     fireEvent.click(within(dialog).getByRole('button', { name: 'Tạo từ bản quét' }))
     expect(await within(dialog).findByText('Mô hình tạo từ bản quét', {}, { timeout: 5000 })).toBeInTheDocument()
-    expect(dialog).toHaveTextContent(/tường cao 1,2 m · \d+ khối tường · bỏ 0 ô nhiễu/)
+    expect(dialog).toHaveTextContent(/tường cao 1,2 m · \d+ đoạn tường thẳng · \d+ khối tường · bỏ 0 ô nhiễu/)
     expect(dialog).toHaveTextContent('không có cửa kính hay đồ đạc')
-    expect(within(dialog).getByRole('radio', { name: /Mô hình dựng trùng bản quét/ })).toBeChecked()
     expect(await within(dialog).findByTestId('model-preview')).toBeInTheDocument()
     fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu mô hình 3D' }))
     await waitFor(() => expect(onClose).toHaveBeenCalled())
@@ -187,28 +186,25 @@ describe('Map version 3D model', () => {
     expect(requests.some(r => r.url.pathname.endsWith('/model-upload'))).toBe(false)
   })
 
-  it('solves the landmark fit on the page and saves the landmark pairs', async () => {
-    const { onClose, dialog } = showDialog(item(2, model(2)))
-    fireEvent.click(within(dialog).getByRole('radio', { name: /Khớp bằng điểm mốc/ }))
-    expect(within(dialog).getByText('Điền đủ bốn tọa độ (mét) cho mỗi cặp điểm mốc.')).toBeInTheDocument()
-    // The model is the scan moved 5 m along x and 2 m along plan y (glTF z = −2).
-    const points = [[0, 0], [10, 0], [0, 6]]
-    points.forEach(([x, y], index) => {
-      const set = (label: string, value: number) => fireEvent.change(within(dialog).getByLabelText(`${label} của điểm mốc ${index + 1}`), { target: { value: String(value) } })
-      set('Bản đồ x', x)
-      set('Bản đồ y', y)
-      set('Mô hình x', x + 5)
-      set('Mô hình z', -(y + 2))
-    })
-    expect(within(dialog).getByText(/Góc xoay 0\.0° · tỉ lệ 1\.000 · dời \(5\.00; 2\.00\) m/)).toBeInTheDocument()
-    expect(within(dialog).getByRole('button', { name: 'Xóa điểm mốc 1' })).toBeDisabled()
+  it('offers no landmark fit: a new model is saved as built on the scan', async () => {
+    const { onClose, dialog } = showDialog(item(2))
+    expect(within(dialog).queryByRole('radio')).not.toBeInTheDocument()
+    expect(within(dialog).queryByText(/điểm mốc/)).not.toBeInTheDocument()
+    fireEvent.change(within(dialog).getByLabelText('Tệp mô hình .glb'), { target: { files: [glbFile('tang6.glb')] } })
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Lưu mô hình 3D' }))
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    expect(bodyOf('/api/technical/map-versions/tang-6-2/model', 'POST')).toMatchObject({ fitMethod: 'IDENTITY', landmarks: null })
+  })
+
+  it('keeps the fit of a model saved earlier with landmarks', async () => {
+    const landmarks = [{ mapX: 0, mapY: 0, modelX: 5, modelZ: -2 }, { mapX: 10, mapY: 0, modelX: 15, modelZ: -2 }, { mapX: 0, mapY: 6, modelX: 5, modelZ: -8 }]
+    const { onClose, dialog } = showDialog(item(2, model(2, { fitMethod: 'LANDMARKS', x0: 5, y0: 2, landmarks })))
+    expect(dialog).toHaveTextContent('được đặt lên bản quét bằng điểm mốc')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Xem trước trên bản quét' }))
+    expect(await within(dialog).findByTestId('model-preview')).toHaveAttribute('data-x0', '5')
     fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu mô hình 3D' }))
     await waitFor(() => expect(onClose).toHaveBeenCalled())
-    expect(upload.calls).toEqual([])
-    expect(bodyOf('/api/technical/map-versions/tang-6-2/model', 'POST')).toMatchObject({
-      modelUrl: model(2).url, fitMethod: 'LANDMARKS',
-      landmarks: [{ mapX: 0, mapY: 0, modelX: 5, modelZ: -2 }, { mapX: 10, mapY: 0, modelX: 15, modelZ: -2 }, { mapX: 0, mapY: 6, modelX: 5, modelZ: -8 }],
-    })
+    expect(bodyOf('/api/technical/map-versions/tang-6-2/model', 'POST')).toMatchObject({ modelUrl: model(2).url, fitMethod: 'LANDMARKS', landmarks })
   })
 
   it('offers the model of another version of the area and warns to check it on the new scan', async () => {

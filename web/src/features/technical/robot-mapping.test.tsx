@@ -746,7 +746,7 @@ describe('ADR-0092 robot mapping on the web', () => {
         fireEvent.submit(document.getElementById('upload-version-form')!)
         const alert = await panel.findByRole('alert')
         expect(alert).toHaveTextContent('Khác kích thước phiên bản trước. Đúng khu vực?')
-        expect(alert).toHaveClass('bg-amber-50')
+        expect(alert).toHaveClass('bg-[#fff8e6]') // the warn tone of Notice
         const checkbox = within(alert).getByRole('checkbox', { name: 'Đúng khu vực, vẫn tải lên' })
         expect(checkbox).not.toBeChecked()
         const submitButton = panel.getByRole('button', { name: mappingText.uploadAction })

@@ -247,6 +247,55 @@ public sealed class RepresentativeEndpointTests
     }
 
     [SchemaV11Fact]
+    public async Task EditedRejectedRow_ReturnsToReview_OnlyBeforeTheT24ReviewDeadline()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        await using var host = await PoiManagementEndpointTests.ApiHost.StartForDatabaseAsync(fixture.Database.ConnectionString);
+        fixture.Bind(host.Client, await LoginAsync(host.Client, "rep.one"));
+        var tour = await fixture.DataAsync($"/tours/{fixture.TourId}");
+        var created = await fixture.SendAsync(HttpMethod.Post, $"/tours/{fixture.TourId}/registrations",
+            Input(tour, "Deadline group", "kept@example.com", mixed: true), Guid.NewGuid());
+        var id = created.Data.GetProperty("id").GetGuid();
+        const string rejectSql = "UPDATE dbo.GroupRegistrations SET State='APPROVED', ReviewedAt=SYSDATETIMEOFFSET(), ReviewedByUserId='{1}' WHERE Id='{0}'; " +
+            "UPDATE dbo.RosterRows SET ParticipationState='ACCEPTED', ReviewedAt=SYSDATETIMEOFFSET(), ReviewedByUserId='{1}' WHERE RegistrationId='{0}' AND RowNumber=2; " +
+            "UPDATE dbo.RosterRows SET ParticipationState='REJECTED', ReviewedAt=SYSDATETIMEOFFSET(), ReviewedByUserId='{1}', ReviewReason=N'Wrong room' WHERE RegistrationId='{0}' AND RowNumber=4;";
+        await fixture.Database.ExecuteAsync(string.Format(rejectSql, id, fixture.AdminId));
+
+        async Task<JsonElement> EditRejectedRowAsync(string roomName)
+        {
+            var currentTour = await fixture.DataAsync($"/tours/{fixture.TourId}");
+            var details = await fixture.DataAsync($"/registrations/{id}");
+            var rows = details.GetProperty("roster").EnumerateArray().OrderBy(row => row.GetProperty("rowNumber").GetInt32()).ToArray();
+            var input = Input(currentTour, "Deadline group", "kept@example.com", mixed: true) with
+            {
+                Roster =
+                [
+                    new(2, "INDIVIDUAL", "Same name", "kept@example.com", null, rows[0].GetProperty("id").GetGuid()),
+                    new(4, "SHARED_VIEWING", roomName, "room@example.com", "10A", rows[1].GetProperty("id").GetGuid())
+                ]
+            };
+            var update = await fixture.SendAsync(HttpMethod.Put, $"/registrations/{id}", new { input, expectedRowVersion = Version(details) });
+            Assert.True(update.Status == HttpStatusCode.OK, update.Body.GetRawText());
+            return (await fixture.DataAsync($"/registrations/{id}")).GetProperty("roster").EnumerateArray()
+                .Single(row => row.GetProperty("rowNumber").GetInt32() == 4);
+        }
+
+        // Ten days ahead Staff can still decide, so the edited row goes back to review.
+        var reopened = await EditRejectedRowAsync("Room A");
+        Assert.Equal("PENDING", reopened.GetProperty("participationState").GetString());
+        Assert.Equal(JsonValueKind.Null, reopened.GetProperty("reviewReason").ValueKind);
+
+        // Past T-24h no review is left (BR-05): the edit is saved, but the row keeps its refusal instead of becoming
+        // a PENDING row that the expiry worker would close with a misleading notice.
+        await fixture.Database.ExecuteAsync(string.Format(rejectSql, id, fixture.AdminId));
+        await fixture.Database.ExecuteAsync($"UPDATE dbo.Tours SET ScheduledStartAt=DATEADD(HOUR, 20, SYSDATETIMEOFFSET()) WHERE Id='{fixture.TourId}';");
+        var kept = await EditRejectedRowAsync("Room B");
+        Assert.Equal("Room B", kept.GetProperty("displayName").GetString());
+        Assert.Equal("REJECTED", kept.GetProperty("participationState").GetString());
+        Assert.Equal("Wrong room", kept.GetProperty("reviewReason").GetString());
+    }
+
+    [SchemaV11Fact]
     public async Task InvitationHistory_RemainsReadOnlyEvenIfAnOldRowIsInactiveAndStateIsSubmitted()
     {
         await using var fixture = await Fixture.CreateAsync();

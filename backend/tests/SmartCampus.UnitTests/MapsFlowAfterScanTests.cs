@@ -337,6 +337,7 @@ public sealed class MapsFlowAfterScanTests
         public Task<MappingSession?> LockActiveForRobotAsync(Guid id, CancellationToken ct) => Task.FromResult(Sessions.FirstOrDefault(s => s.RobotId == id && s.IsActive));
         public Task<MappingSession?> FindActiveForRobotAsync(Guid id, CancellationToken ct) => Task.FromResult(Sessions.FirstOrDefault(s => s.RobotId == id && s.IsActive));
         public Task<MappingSession?> FindActiveForAreaAsync(string key, CancellationToken ct) => Task.FromResult(Sessions.FirstOrDefault(s => s.AreaKey == key && s.IsActive));
+        public Task<bool> IsAreaRetiredAsync(string key, CancellationToken ct) => Task.FromResult(false);
         public Task<MappingSession?> ReadAsync(Guid id, CancellationToken ct)
         {
             var s = Sessions.FirstOrDefault(x => x.Id == id);

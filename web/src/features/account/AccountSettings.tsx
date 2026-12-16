@@ -9,6 +9,7 @@ import { useAuthStore } from '../../stores/auth-store'
 import { readAccountError } from './api/account-api'
 import { useChangePassword, useMyProfile, useUpdateMyName } from './hooks'
 import { AvatarField } from './AvatarField'
+import { Notice } from '../../components/ui/Notice'
 
 function formatDate(iso: string | null): string {
   return iso ? new Date(iso).toLocaleString('vi-VN') : '-'
@@ -85,7 +86,7 @@ function ProfileCard() {
     <ProfileSection title="Thông tin cá nhân" note="Bạn tự sửa họ tên và ảnh đại diện. Tên đăng nhập, vai trò và trạng thái do Admin quản lý.">
       <AvatarField name={data.fullName || data.username} avatarUrl={data.avatarUrl} />
       <form onSubmit={submit} noValidate className="mt-4 flex flex-1 flex-col space-y-4">
-        {failure && !failure.fields.fullName &&<p role="alert" className="rounded-xl bg-[#fff4f2] px-3 py-2 text-xs text-[#9d3428]">{failure.message}</p>}
+        {failure && !failure.fields.fullName && <Notice tone="danger">{failure.message}</Notice>}
         <div>
           <label htmlFor="profile-full-name" className={labelClass}>Họ tên</label>
           <input
@@ -154,7 +155,7 @@ function PasswordCard() {
   return (
     <ProfileSection title="Đổi mật khẩu" note={`Cần mật khẩu hiện tại. Mật khẩu mới dài ${MIN_PASSWORD_LENGTH} đến 128 ký tự. Sau khi đổi, mọi thiết bị phải đăng nhập lại.`}>
       <form onSubmit={submit} noValidate className="flex flex-1 flex-col space-y-4">
-        {failure && !Object.keys(failure.fields).length &&<p role="alert" className="rounded-xl bg-[#fff4f2] px-3 py-2 text-xs text-[#9d3428]">{failure.message}</p>}
+        {failure && !Object.keys(failure.fields).length && <Notice tone="danger">{failure.message}</Notice>}
         {([
           ['currentPassword', 'Mật khẩu hiện tại', 'current-password'],
           ['newPassword', 'Mật khẩu mới', 'new-password'],

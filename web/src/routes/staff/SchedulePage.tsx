@@ -15,6 +15,7 @@ import { TOUR_LEAD_TIME_MS } from '../../features/administration/tours/lead-time
 import type { TourReservation, TourShift, TourState, TourSummary } from '../../features/administration/tours/types'
 import { ErrorPanel, StaffPage } from '../../features/staff/StaffUi'
 import { usePageTitle } from '../../components/ui/use-page-title'
+import { Notice } from '../../components/ui/Notice'
 
 const dayKey = (date: Date) =>
   `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
@@ -439,8 +440,8 @@ function TourDrawer({ tour, onClose }: { tour: TourSummary; onClose: () => void 
       <span className={`mt-1.5 inline-flex items-center gap-[5px] rounded-full border px-2.5 py-0.5 text-[11px] leading-normal font-bold whitespace-nowrap text-[#1e293b] ${chipOf(tour, now)}`}>
         <span aria-hidden="true" className={`size-1.5 rounded-full ${dotOf(tour, now)}`} />{tourStateLabel(tour, now)}</span>
       {overdue && <p role="status" className="mt-2 rounded-lg border border-[#f5c8c2] bg-[#fff4f2] px-2.5 py-1 text-xs font-semibold text-[#9d3428]">{overdue}</p>}
-      {detail.isError && <p role="alert" className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#f5c8c2] bg-[#fff4f2] px-2.5 py-1.5 text-xs font-semibold text-[#9d3428]">
-        Không tải được chi tiết kết thúc của Tour.<button type="button" onClick={() => void detail.refetch()} className={buttonClass('secondary', 'sm')}>Thử lại</button></p>}
+      {detail.isError && <Notice tone="danger" className="mt-3" action={<button type="button" onClick={() => void detail.refetch()} className={buttonClass('secondary', 'sm')}>Thử lại</button>}>
+        Không tải được chi tiết kết thúc của Tour.</Notice>}
       <dl className="mt-3.5 grid grid-cols-[8.75rem_1fr] gap-x-3.5 gap-y-2.5 text-[13.5px]">
         {rows.map(([label, value]) => (
           <div key={label} className="col-span-2 grid grid-cols-subgrid">
