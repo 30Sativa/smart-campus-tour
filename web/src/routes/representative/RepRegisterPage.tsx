@@ -55,9 +55,9 @@ function CreateAvailabilityReady({ tour, existing, hasExisting, onReload }: { to
 }
 
 type Contact = Pick<RegistrationInput, 'schoolName' | 'groupName' | 'contactName' | 'contactEmail'>
-const fields: { key: keyof Contact; label: string; max: number; type?: string; autoComplete: string; inputMode?: 'email' }[] = [
-  { key: 'schoolName', label: 'Tên trường', max: 200, autoComplete: 'organization' }, { key: 'groupName', label: 'Tên đoàn', max: 200, autoComplete: 'off' },
-  { key: 'contactName', label: 'Người liên hệ', max: 150, autoComplete: 'name' }, { key: 'contactEmail', label: 'Email liên hệ', max: 254, type: 'email', autoComplete: 'email', inputMode: 'email' },
+const fields: { key: keyof Contact; label: string; example: string; max: number; type?: string; autoComplete: string; inputMode?: 'email' }[] = [
+  { key: 'schoolName', label: 'Tên trường', example: 'Trường THPT ABC', max: 200, autoComplete: 'organization' }, { key: 'groupName', label: 'Tên đoàn', example: 'Lớp 12A1', max: 200, autoComplete: 'off' },
+  { key: 'contactName', label: 'Người liên hệ', example: 'Nguyễn Văn A', max: 150, autoComplete: 'name' }, { key: 'contactEmail', label: 'Email liên hệ', example: 'nguyenvana@example.com', max: 254, type: 'email', autoComplete: 'email', inputMode: 'email' },
 ]
 type FormError = { message: string; details?: string[]; fields?: Record<string, string>; stale?: boolean; seats?: boolean }
 
@@ -159,7 +159,7 @@ function RegistrationForm({ tour, registration, onReload }: { tour: Representati
         <fieldset key={step} className="rep-form-fieldset rep-stack rep-tab-enter" disabled={locked}>
           {step === 0 && <Panel title="Thông tin trường và đoàn"><div className="rep-fields">{fields.map(field => <label key={field.key} className="rep-field" htmlFor={`registration-${field.key}`}>
             <span>{field.label}</span>
-            <input id={`registration-${field.key}`} name={field.key} required type={field.type ?? 'text'} autoComplete={field.autoComplete} inputMode={field.inputMode} maxLength={field.max} className="rep-input" value={values[field.key]} aria-invalid={Boolean(fieldErrors[field.key])} aria-describedby={fieldErrors[field.key] ? `registration-${field.key}-error` : undefined} onChange={event => { setValues(previous => ({ ...previous, [field.key]: event.target.value })); setConfirmed(false) }} />
+            <input id={`registration-${field.key}`} name={field.key} required type={field.type ?? 'text'} autoComplete={field.autoComplete} inputMode={field.inputMode} maxLength={field.max} placeholder={`Ví dụ: ${field.example}`} className="rep-input" value={values[field.key]} aria-invalid={Boolean(fieldErrors[field.key])} aria-describedby={fieldErrors[field.key] ? `registration-${field.key}-error` : undefined} onChange={event => { setValues(previous => ({ ...previous, [field.key]: event.target.value })); setConfirmed(false) }} />
             {fieldErrors[field.key] && <span id={`registration-${field.key}-error`} className="rep-error-message">{fieldErrors[field.key]}</span>}
           </label>)}</div><p className="rep-hint">Email liên hệ của đoàn không thay thế email riêng của từng dòng lời mời.</p></Panel>}
           {step === 1 && <Panel title="Danh sách lời mời" action={base.registration && <button type="button" className={repButton('secondary', 'sm')} onClick={() => downloadBytes('CampusTour-danh-sach-hien-tai.xlsx', rosterWorkbookBytes(existingRows))}>Tải danh sách hiện tại</button>}>

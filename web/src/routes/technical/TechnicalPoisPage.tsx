@@ -11,7 +11,7 @@ import { EvidencePhotoList } from '../../features/technical/EvidencePhotos'
 import { PoiCheckSteps } from '../../features/technical/PoiCheckSteps'
 import { isRunActive, poiCheckProgress } from '../../features/technical/poi-check-progress'
 import { PoiMapStage, type PoiMapPoint, type PoiMapRobot } from '../../features/technical/PoiMapStage'
-import { PoiMapTabs, type PoiMapTab } from '../../features/technical/PoiMapTabs'
+import { AreaSelect, type AreaOption } from '../../features/technical/AreaSelect'
 import { PoiRobotCheckPanel, PoiRunHistory } from '../../features/technical/PoiRobotCheckPanel'
 import { CheckCircle } from '../../features/technical/TechnicalDialogParts'
 import '../../features/technical/technical-dialogs.css'
@@ -43,7 +43,6 @@ const FILTERS: { value: PoiFilter; label: string }[] = [
   { value: 'retry', label: poiVerifyText.failWaitingStaff },
 ]
 const PIN_STATUS_LABEL = { pending: 'Chờ kiểm chứng', passed: 'Đã đạt', retry: 'Không đạt' } as const
-const TAB_PANEL_ID = 'poi-map-panel'
 
 function toRows(queue: PoiVerificationQueueItem[], proposals: PoiProposal[]): PoiRow[] {
   const queued = new Set(queue.map(item => item.proposalId))
@@ -156,17 +155,17 @@ export default function TechnicalPoisPage() {
     }
   }
 
-  // One tab per active map version holding a POI, plus one tab for every active area that has 0 POIs yet.
-  // Retired areas live under the "Đã ngừng" switch as read-only tabs.
-  const activeTabs = useMemo<PoiMapTab[]>(() => {
-    const byMap = new Map<string, PoiMapTab>()
+  // One option per active map version holding a POI, plus one for every active area that has 0 POIs yet.
+  // Retired areas live under the "Đã ngừng" switch as a read-only list.
+  const activeAreas = useMemo<AreaOption[]>(() => {
+    const byMap = new Map<string, AreaOption>()
     const coveredAreaKeys = new Set<string>()
     for (const row of activeRows) {
       const existing = byMap.get(row.revision.mapVersionId)
       const label = visibility.byId.get(row.revision.mapVersionId) ? mapLabel(visibility.byId.get(row.revision.mapVersionId)!.map) : row.revision.mapKey
-      const tab = existing ?? { id: row.revision.mapVersionId, label, pending: 0 }
-      if (row.filter === 'pending') tab.pending += 1
-      byMap.set(tab.id, tab)
+      const option = existing ?? { id: row.revision.mapVersionId, label, pending: 0 }
+      if (row.filter === 'pending') option.pending += 1
+      byMap.set(option.id, option)
       const areaKey = visibility.areaKeyOf(row.revision.mapVersionId, row.revision.mapKey)
       if (areaKey) coveredAreaKeys.add(areaKey)
     }
@@ -179,8 +178,8 @@ export default function TechnicalPoisPage() {
     return [...byMap.values()].sort((a, b) => a.label.localeCompare(b.label, 'vi'))
   }, [activeRows, visibility, mapLabel])
 
-  const retiredTabs = useMemo<PoiMapTab[]>(() => {
-    const byMap = new Map<string, PoiMapTab>()
+  const retiredAreas = useMemo<AreaOption[]>(() => {
+    const byMap = new Map<string, AreaOption>()
     const coveredAreaKeys = new Set<string>()
     for (const row of retiredRows) {
       if (!byMap.has(row.revision.mapVersionId)) {
@@ -199,8 +198,8 @@ export default function TechnicalPoisPage() {
     return [...byMap.values()].sort((a, b) => a.label.localeCompare(b.label, 'vi'))
   }, [retiredRows, visibility, mapLabel])
 
-  const tabs = areaScope === 'retired' ? retiredTabs : activeTabs
-  const mapId = tabs.some(tab => tab.id === activeMap) ? activeMap! : (tabs.find(tab => tab.pending > 0) ?? tabs[0])?.id
+  const areas = areaScope === 'retired' ? retiredAreas : activeAreas
+  const mapId = areas.some(area => area.id === activeMap) ? activeMap! : (areas.find(area => area.pending > 0) ?? areas[0])?.id
   const onMap = numbered(rows.filter(row => row.revision.mapVersionId === mapId))
   const numberOf = new Map(onMap.map((row, index) => [row.proposalId, index + 1]))
   const visible = onMap.filter(row => row.filter === filter)
@@ -268,7 +267,7 @@ export default function TechnicalPoisPage() {
 
       <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
-          {mapId && <PoiMapTabs tabs={tabs} value={mapId} onChange={changeMap} label="Bản đồ có POI" panelId={TAB_PANEL_ID} />}
+          {mapId && <AreaSelect id="poi-map" label="Bản đồ có POI" pendingLabel="chờ kiểm chứng" areas={areas} value={mapId} onChange={changeMap} />}
           {areaScope === 'active' && mapId && robots.isSuccess && !assignedNavOff && <span className="text-[12.5px] text-[#5b6b7f]">{ready ? <>Robot sẵn sàng: <b className="font-semibold text-[#0f172a]">{ready.displayName ? `${ready.displayName} (${ready.robotCode})` : ready.robotCode}</b></> : 'Chưa có robot sẵn sàng'}</span>}
         </div>
         <SlidingSwitch label="Lọc khu vực theo tình trạng sử dụng" value={areaScope} onChange={changeScope}
@@ -279,15 +278,14 @@ export default function TechnicalPoisPage() {
         <Notice role="status" tone="info" className="mb-3">Khu vực đã ngừng sử dụng — chỉ đọc, không kiểm chứng POI.</Notice>
       )}
 
-      <div id={TAB_PANEL_ID} role={mapId ? 'region' : undefined} aria-labelledby={mapId ? 'poi-map-select' : undefined}
-        className="grid gap-4 xl:grid-cols-[320px_minmax(0,1fr)]">
+      <div className="grid gap-4 xl:grid-cols-[320px_minmax(0,1fr)]">
         {/* Wide: the list and the run history stay in view beside the map and the detail under it, each scrolling
             inside when the column runs short. Stacked: they are grid items, the history last, after the detail. */}
         <div className="contents xl:sticky xl:top-4 xl:flex xl:max-h-[calc(100dvh-7rem)] xl:min-w-0 xl:flex-col xl:gap-4 xl:self-start">
           {/* The list keeps the height it asks for (`shrink-0`), so a POI tried many times cannot squeeze the queue
               down to one row: the history alone gives up the space and scrolls inside. */}
           <section className={`${techPanelClass} xl:flex xl:shrink-0 xl:flex-col`} aria-label="Danh sách kiểm chứng POI">
-            <TechPanelHead title={filterText[filter].title} description={filterText[filter].intro ?? (proposals.isSuccess && mapId ? `${tabs.find(tab => tab.id === mapId)?.label} · ${visible.length} POI, gửi mới nhất đứng đầu` : undefined)} />
+            <TechPanelHead title={filterText[filter].title} description={filterText[filter].intro ?? (proposals.isSuccess && mapId ? `${areas.find(area => area.id === mapId)?.label} · ${visible.length} POI, gửi mới nhất đứng đầu` : undefined)} />
             {!proposals.isPending && !proposals.error && (
               <section aria-label="Lọc POI theo trạng thái kiểm chứng" className="flex flex-wrap gap-1.5 border-b border-[#f1f5f9] px-3.5 py-2.5">
                 {FILTERS.map(item => {
@@ -330,7 +328,7 @@ export default function TechnicalPoisPage() {
         <div className="min-w-0 space-y-4">
           {mapId && (
             <section ref={stageRef} className={`${techPanelClass} scroll-mt-4`} aria-label="Bản đồ POI">
-              <TechPanelHead title="Bản đồ" description={`${onMap.length} POI trên ${tabs.find(tab => tab.id === mapId)?.label}, số khớp với danh sách`} />
+              <TechPanelHead title="Bản đồ" description={`${onMap.length} POI trên ${areas.find(area => area.id === mapId)?.label}, số khớp với danh sách`} />
               <PoiMapStage mapVersionId={mapId} points={points} selectedId={active?.proposalId} highlightId={hoverId} statusLabel={PIN_STATUS_LABEL} arrival={arrival} robot={robotPose} onSelect={pick} />
             </section>
           )}

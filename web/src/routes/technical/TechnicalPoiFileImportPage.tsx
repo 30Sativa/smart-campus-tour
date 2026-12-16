@@ -140,7 +140,7 @@ export default function TechnicalPoiFileImportPage() {
           <div className="space-y-3 border-t border-[#eef1f4] p-4">
             <div>
               <label className={labelClass} htmlFor="import-evidence">Ghi chú bằng chứng</label>
-              <textarea id="import-evidence" rows={3} className={`${inputClass} mt-1`} required maxLength={1700} value={evidenceNote} onChange={event => { setEvidenceNote(event.target.value); importFiles.reset() }} />
+              <textarea id="import-evidence" rows={3} className={`${inputClass} mt-1`} required maxLength={1700} placeholder="Ví dụ: Đã đối chiếu tọa độ với bản đồ đang dùng" value={evidenceNote} onChange={event => { setEvidenceNote(event.target.value); importFiles.reset() }} />
             </div>
             {preview.data.robotReadiness && !preview.data.robotReadiness.ready && <Notice role="none" tone="warn">{preview.data.robotReadiness.message ? `${preview.data.robotReadiness.message} ` : ''}Các tệp sẽ vào hàng chờ kiểm chứng, không được ghi Đạt.</Notice>}
             <Notice role="none">Tệp ghi verified: true được lưu là "{verificationMethodLabel.POSE_CAPTURE}", không ghi nhận robot đã tự chạy tới điểm. Tệp verified: false vào hàng chờ kiểm chứng.</Notice>

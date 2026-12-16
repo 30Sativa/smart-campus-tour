@@ -69,7 +69,7 @@ export function EmailChangeDialog({ review, onClose, onDecided }: { review: Emai
     description={reject ? `Dòng này giữ nguyên email ${request.currentEmail}. Đại diện sẽ thấy lý do.`
       : `Email của dòng đổi từ ${request.currentEmail} sang ${request.proposedEmail}. Nếu dòng đã có lời mời, mã cũ hết hiệu lực và email mới nhận mã mới.`}
     confirmLabel={reject ? 'Từ chối' : 'Chấp nhận'} busyLabel="Đang lưu…" tone={reject ? 'danger' : 'default'}
-    withReason={reject} requireReason reasonLabel="Lý do từ chối" reasonPlaceholder="Nêu lý do để đại diện biết cần làm gì."
+    withReason={reject} requireReason reasonLabel="Lý do từ chối" reasonPlaceholder="Ví dụ: Email mới không thuộc trường"
     busy={mutation.isPending} confirmDisabled={failure?.reload} error={failure?.message}
     onConfirm={reason => void decide(reason)} onCancel={() => { if (!mutation.isPending) onClose() }} />
 }

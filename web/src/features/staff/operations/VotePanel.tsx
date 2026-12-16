@@ -107,7 +107,7 @@ export function VotePanel({ detail, isOperator, now }: { detail: TourDetails; is
         ? `Điểm này bị bỏ khỏi bầu chọn và các phiếu đã bầu cho nó bị xóa. Mọi học sinh thấy lý do bạn nhập.${dialog.legTarget ? ' Robot sẽ đi tới điểm được bầu nhiều kế tiếp khi bạn cho đi tiếp.' : ''}`
         : 'Điểm này được học sinh bầu chọn lại. Mọi học sinh thấy lý do bạn nhập.'}
       withReason requireReason reasonLabel={dialog?.locked ? 'Lý do khóa' : 'Lý do mở khóa'}
-      reasonPlaceholder={dialog?.locked ? 'Ví dụ: phòng 601 đang có lớp học, không vào được.' : 'Ví dụ: phòng 601 đã trống.'}
+      reasonPlaceholder={dialog?.locked ? 'Ví dụ: Phòng đang có lớp học' : 'Ví dụ: Phòng đã trống'}
       onCancel={() => { if (!lock.isPending) setDialog(null) }}
       onConfirm={reason => {
         if (!dialog) return

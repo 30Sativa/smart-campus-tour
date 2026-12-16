@@ -77,12 +77,12 @@ export function CreateAccountDialog({ onClose, onCreated }: { onClose: () => voi
         {errorMessage && <Notice tone="danger">{errorMessage}</Notice>}
         <div>
           <label htmlFor="account-username" className={labelClass}>Tên đăng nhập</label>
-          <input id="account-username" value={form.username} onChange={(event) => update('username', event.target.value)} autoComplete="username" required aria-invalid={Boolean(fieldError('username'))} aria-describedby={fieldError('username') ? 'account-username-error' : undefined} className={`${inputClass} mt-1.5`} />
+          <input id="account-username" value={form.username} onChange={(event) => update('username', event.target.value)} placeholder="Ví dụ: nguyenvana" autoComplete="username" required aria-invalid={Boolean(fieldError('username'))} aria-describedby={fieldError('username') ? 'account-username-error' : undefined} className={`${inputClass} mt-1.5`} />
           {fieldError('username') && <p id="account-username-error" className="mt-1 text-xs text-[#b23e31]">{fieldError('username')}</p>}
         </div>
         <div>
           <label htmlFor="account-full-name" className={labelClass}>Họ tên</label>
-          <input id="account-full-name" value={form.fullName} onChange={(event) => update('fullName', event.target.value)} autoComplete="name" required aria-invalid={Boolean(fieldError('fullName'))} aria-describedby={fieldError('fullName') ? 'account-full-name-error' : undefined} className={`${inputClass} mt-1.5`} />
+          <input id="account-full-name" value={form.fullName} onChange={(event) => update('fullName', event.target.value)} placeholder="Ví dụ: Nguyễn Văn A" autoComplete="name" required aria-invalid={Boolean(fieldError('fullName'))} aria-describedby={fieldError('fullName') ? 'account-full-name-error' : undefined} className={`${inputClass} mt-1.5`} />
           {fieldError('fullName') && <p id="account-full-name-error" className="mt-1 text-xs text-[#b23e31]">{fieldError('fullName')}</p>}
         </div>
         <div>
