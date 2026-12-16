@@ -16,7 +16,7 @@ from unittest import mock
 from fleet_bridge.command_worker import CommandWorkerConfig, FleetCommandWorker
 from fleet_bridge.commands import CommandExecutor, StartNavCommand, StopNavCommand
 from fleet_bridge.http_client import HttpResponse
-from fleet_bridge.nav_control import NavLifecycleController, RobotScriptNavLauncher
+from fleet_bridge.nav_control import NavActivity, NavLifecycleController, RobotScriptNavLauncher
 
 
 class _FakeLauncher:
@@ -47,8 +47,9 @@ class _FakeLauncher:
     def tail_log(self, lines: int = 20) -> str:
         return self.log_tail
 
-    def acquire_transition_lock(self) -> None:
+    def acquire_transition_lock(self, work_sec: float = 0.0) -> None:
         self.transition_locks += 1
+        self.transition_work_sec = work_sec
 
     def release_transition_lock(self) -> None:
         self.transition_unlocks += 1
@@ -145,6 +146,88 @@ class RobotScriptNavLauncherTests(unittest.TestCase):
                 os.close(probe_fd)
 
 
+    def test_transition_lock_covers_the_nav2_wait_and_is_renewed_for_the_next_command(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            launcher = RobotScriptNavLauncher(state_dir=tmp)
+            with mock.patch.dict(os.environ, {'SCT_NAV_TRANSITION_MAX_SEC': '90'}):
+                launcher.acquire_transition_lock(240.0)
+                lock_path = Path(tmp) / 'nav-transition.lock'
+                first = json.loads(lock_path.read_text(encoding='utf-8'))
+                self.assertAlmostEqual(first['expiresAt'] - first['startedAt'], 330.0, delta=0.5)
+                # The supervisor removed the lock file meanwhile: the next command must hold the file it will look at.
+                lock_path.unlink()
+                launcher.acquire_transition_lock()
+            probe_fd = os.open(lock_path, os.O_RDONLY)
+            try:
+                with self.assertRaises(BlockingIOError):
+                    fcntl.flock(probe_fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
+            finally:
+                os.close(probe_fd)
+                launcher.release_transition_lock()
+
+    def test_transition_lock_survives_a_concurrent_supervisor_probe(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            lock_path = Path(tmp) / 'nav-transition.lock'
+            lock_path.touch()
+            probe_fd = os.open(lock_path, os.O_RDONLY)
+            fcntl.flock(probe_fd, fcntl.LOCK_SH)
+            logs: list[str] = []
+            launcher = RobotScriptNavLauncher(state_dir=tmp, on_log=logs.append, sleep=lambda _dt: os.close(probe_fd))
+            launcher.acquire_transition_lock()
+            self.assertEqual(json.loads(lock_path.read_text(encoding='utf-8'))['pid'], os.getpid())
+            self.assertEqual(logs, [])
+            launcher.release_transition_lock()
+
+    def test_transition_lock_held_elsewhere_is_logged(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            holder = RobotScriptNavLauncher(state_dir=tmp)
+            holder.acquire_transition_lock()
+            logs: list[str] = []
+            RobotScriptNavLauncher(state_dir=tmp, on_log=logs.append, sleep=lambda _dt: None).acquire_transition_lock()
+            holder.release_transition_lock()
+            self.assertEqual(len(logs), 1)
+
+
+class NavActivityTests(unittest.TestCase):
+    def setUp(self):
+        self.now = 0.0
+        self.activity = NavActivity(discovery_sec=15.0, monotonic=lambda: self.now)
+
+    def test_active_with_controller_and_amcl_without_any_pose_or_planner(self):
+        self.activity.report('controller_server', True)
+        self.activity.report('amcl', True)
+        self.assertIs(self.activity.value, True)
+
+    def test_bridge_restarted_beside_running_nav_never_reports_false_while_discovering(self):
+        self.assertIsNone(self.activity.value)
+        self.activity.report('controller_server', None)
+        self.activity.report('amcl', None)
+        self.assertIsNone(self.activity.value)
+        self.activity.report('amcl', True)
+        self.assertIsNone(self.activity.value)
+        self.activity.report('controller_server', True)
+        self.assertIs(self.activity.value, True)
+
+    def test_unreachable_services_become_false_after_the_discovery_window(self):
+        self.activity.report('amcl', None)
+        self.now = 15.0
+        self.activity.report('amcl', None)
+        self.assertIs(self.activity.value, False)
+
+    def test_inactive_node_lost_service_and_gone_process_are_false(self):
+        self.activity.report('amcl', False)
+        self.assertIs(self.activity.value, False)
+        self.activity.report('amcl', True)
+        self.activity.report('controller_server', True)
+        self.activity.report('controller_server', None)
+        self.assertIs(self.activity.value, False)
+        self.activity.report('controller_server', True)
+        self.activity.process_gone()
+        self.assertIs(self.activity.value, False)
+        self.activity.report('amcl', True)
+        self.assertIs(self.activity.value, False)
+
+
 class NavLifecycleControllerTests(unittest.TestCase):
     def test_start_nav_succeeds_once_lifecycle_active(self):
         launcher = _FakeLauncher()
@@ -207,6 +290,19 @@ class NavLifecycleControllerTests(unittest.TestCase):
         self.assertEqual((outcome, reason, payload), ('FAILED', 'NAV_TIMEOUT', {'navActive': False, 'logTail': 'still booting'}))
         self.assertEqual(launcher.stops, 1)
 
+    def test_start_nav_waits_for_the_backend_timeout_and_240_s_without_one(self):
+        for command, expected in ((StartNavCommand(str(uuid.uuid4()), 300.0), 300.0),
+                                  (StartNavCommand(str(uuid.uuid4())), 240.0)):
+            now = [0.0]
+            ctrl = NavLifecycleController(
+                _FakeLauncher(),
+                lifecycle_active=lambda: False,
+                sleep=lambda dt, now=now: now.__setitem__(0, now[0] + dt),
+                monotonic=lambda now=now: now[0],
+            )
+            self.assertEqual(ctrl.execute(command)[1], 'NAV_TIMEOUT')
+            self.assertEqual(now[0], expected)
+
     def test_stop_nav_arrived_and_failed(self):
         ok_launcher = _FakeLauncher(stop_ok=True)
         self.assertEqual(
@@ -258,13 +354,14 @@ class TransitionLockIntegrationTests(unittest.TestCase):
             wall_clock=lambda: datetime(2026, 12, 9, 10, 0, 1, tzinfo=timezone.utc),
             run_async=lambda fn: fn(),
             nav_controller=ctrl.execute,
-            nav_transition_acquire=launcher.acquire_transition_lock,
+            nav_transition_acquire=ctrl.acquire_transition_lock,
             nav_transition_release=launcher.release_transition_lock,
         )
         worker = FleetCommandWorker(CommandWorkerConfig(), executor, _Transport(), lambda: stream_id)
         # First run_once polls StartNav, runs it inline, queues ACCEPTED + TERMINAL; lock is held until next flush.
         worker.run_once()
         self.assertEqual(launcher.transition_locks, 1)
+        self.assertEqual(launcher.transition_work_sec, 240.0)
         self.assertEqual(launcher.transition_unlocks, 0)
         # Second run_once flushes ACCEPTED and TERMINAL; acknowledge(TERMINAL) releases the lock.
         worker.run_once()

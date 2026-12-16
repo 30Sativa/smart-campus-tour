@@ -174,6 +174,16 @@ public sealed class PoiCheckAndNavTests
         Assert.Contains(notifier.NavUpdates, u => u.RobotId == robot.Id && u.OpenNavCommandKind == RobotCommandKinds.StartNav);
     }
 
+    private sealed class LatestTelemetryStore : IFleetTelemetryStore
+    {
+        public IReadOnlyList<FleetTelemetrySnapshot> Latest { get; set; } = [];
+        public Task<FleetTelemetryApplyResult> ApplyAsync(FleetTelemetrySnapshot snapshot, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+        public IReadOnlyList<FleetTelemetrySnapshot> GetLatest() => Latest;
+        public void RecordRejected(string robotCode, FleetRejectedReport report) => throw new NotSupportedException();
+        public FleetRejectedReport? GetLatestRejected(string robotCode) => null;
+    }
+
     [Fact]
     public async Task StartPoiCheckRun_Enforces409Codes_AndStartsQueuedRun()
     {
@@ -213,9 +223,27 @@ public sealed class PoiCheckAndNavTests
             handler.Handle(new StartPoiCheckRunCommand(rev.Id, Guid.NewGuid()), CancellationToken.None));
         Assert.Equal("ROBOT_BUSY", exBusy.Code);
 
-        // Success
+        // NOT_LOCALIZED: Nav2 runs but the robot has no position on the map yet
         repo.OpenPoiCheckRobots.Remove(robot.Id);
-        var run = await handler.Handle(new StartPoiCheckRunCommand(rev.Id, Guid.NewGuid()), CancellationToken.None);
+        var telemetry = new LatestTelemetryStore();
+        var withTelemetry = new StartPoiCheckRunCommandHandler(repo, DefaultSettings, clock, notifier, telemetry: telemetry);
+        void Report(FleetPose? pose, bool? localized) => telemetry.Latest = [new FleetTelemetrySnapshot(
+            new FleetRobotIdentity(robot.RobotCode, "PHYSICAL", robot.DisplayName, false, "map-1", "map"),
+            new FleetTelemetryReport(robot.RobotCode, Guid.NewGuid(), 1, clock.GetUtcNow(), "map-1", "map", pose, "IDLE", null, localized,
+                localized, null, null, NavActive: true), clock.GetUtcNow())];
+        foreach (var localized in new bool?[] { null, false })
+        {
+            Report(null, localized);
+            var exNoPose = await Assert.ThrowsAsync<ConflictException>(() =>
+                withTelemetry.Handle(new StartPoiCheckRunCommand(rev.Id, Guid.NewGuid()), CancellationToken.None));
+            Assert.Equal("NOT_LOCALIZED", exNoPose.Code);
+            Assert.Contains(robot.RobotCode, exNoPose.Message);
+        }
+        Assert.Empty(repo.Commands);
+
+        // Success
+        Report(new FleetPose(1, 2, 0, clock.GetUtcNow()), true);
+        var run = await withTelemetry.Handle(new StartPoiCheckRunCommand(rev.Id, Guid.NewGuid()), CancellationToken.None);
         Assert.Equal(PoiCheckRunStatuses.Queued, run.Status);
         Assert.Null(run.Result);
         Assert.Single(repo.Runs);
@@ -400,6 +428,13 @@ public sealed class PoiCheckAndNavTests
         Assert.NotNull(startTimeout);
         Assert.Equal(RobotCommandStates.Expired, startTimeout.State);
         Assert.Equal(RobotCommandTimeouts.NavTimeout, startTimeout.Reason);
+
+        // Delivered: the robot waits 240 s for Nav2 by itself, the server 90 s longer.
+        startNav.Deliver(Guid.NewGuid(), t0);
+        Assert.Null(RobotCommandTimeouts.Decide(startNav, null, t0.AddSeconds(329), DefaultSettings));
+        var noAnswer = RobotCommandTimeouts.Decide(startNav, null, t0.AddSeconds(331), DefaultSettings);
+        Assert.Equal((RobotCommandStates.Failed, RobotCommandTimeouts.NavTimeout), (noAnswer!.State, noAnswer.Reason));
+        Assert.NotNull(RobotCommandTimeouts.Decide(startNav, null, t0.AddSeconds(191), new FleetCommandSettings(navStartTimeoutSeconds: 100)));
 
         var stopNav = RobotCommand.StopNav(Guid.NewGuid(), t0, Guid.NewGuid());
         stopNav.Deliver(Guid.NewGuid(), t0.AddSeconds(1));

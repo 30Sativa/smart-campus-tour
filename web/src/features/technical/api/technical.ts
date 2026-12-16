@@ -707,7 +707,7 @@ export type RouteLegEvidenceView = { routeRevisionId: string; legs: RouteLegEvid
 export const routeRobotTestApi = {
   getRouteRobotTestRuns: (routeRevisionId: string) =>
     apiClient<Envelope<RouteRevisionRobotTestRunsView>>(`/api/technical/route-revisions/${routeRevisionId}/test-runs`).then(response => response.data!),
-  /** 409 codes: ROUTE_ALREADY_PASSED, POI_NOT_VERIFIED, NO_READY_ROBOT, NAV_OFF, ROBOT_HELD_FOR_TOUR, ROBOT_BUSY. */
+  /** 409 codes: ROUTE_ALREADY_PASSED, POI_NOT_VERIFIED, NO_READY_ROBOT, NAV_OFF, ROBOT_HELD_FOR_TOUR, ROBOT_BUSY, NOT_LOCALIZED. */
   startRouteRobotTestRun: (routeRevisionId: string) =>
     apiClient<Envelope<RouteRobotTestRunView>>(`/api/technical/route-revisions/${routeRevisionId}/test-runs`, { method: 'POST' }).then(response => response.data!),
   getRouteRobotTestRun: (runId: string) =>

@@ -43,6 +43,8 @@ const blockerText = (
     }
     case 'ROBOT_BUSY':
       return 'Robot đang bận chạy lệnh khác.'
+    case 'NOT_LOCALIZED':
+      return 'Robot chưa có vị trí trên bản đồ. Đặt vị trí ban đầu cho robot rồi chạy lại.'
     case 'POI_NOT_PENDING':
       return 'POI không còn ở trạng thái chờ kiểm chứng.'
     default:
@@ -89,7 +91,7 @@ function BlockerNotice({
     ? `${data.mapAreaName} · v${data.mapVersionNumber}`
     : data.mapAreaName
   const text = blockerText(code, message, data.mapAreaName, data.mapVersionNumber)
-  const showRobotLink = code === 'NAV_OFF' || code === 'NO_READY_ROBOT'
+  const showRobotLink = code === 'NAV_OFF' || code === 'NO_READY_ROBOT' || code === 'NOT_LOCALIZED'
   const robotHref = data.readyRobotId
     ? robotSetupPath(data.readyRobotId, code === 'NO_READY_ROBOT' ? mapVersionId : undefined, returnTo)
     : robotsReturnPath(returnTo)
@@ -244,7 +246,7 @@ export function PoiRobotCheckPanel({ proposal }: { proposal: PoiVerificationQueu
   const latestRun = runs[0] ?? null
 
   const startErrorCode = startRun.error ? apiErrorCode(startRun.error) : null
-  const is409StartError = Boolean(startErrorCode && ['POI_NOT_PENDING', 'NO_READY_ROBOT', 'NAV_OFF', 'ROBOT_BUSY'].includes(startErrorCode))
+  const is409StartError = Boolean(startErrorCode && ['POI_NOT_PENDING', 'NO_READY_ROBOT', 'NAV_OFF', 'ROBOT_BUSY', 'NOT_LOCALIZED'].includes(startErrorCode))
 
   const effectiveBlockerCode = is409StartError ? startErrorCode : (data && !data.canStart ? data.blockerCode : null)
   const effectiveBlockerMessage = is409StartError ? errorText(startRun.error) : (data && !data.canStart ? data.blockerMessage : null)

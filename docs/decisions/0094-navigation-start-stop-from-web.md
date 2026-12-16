@@ -45,7 +45,7 @@ In addition, two safety and reliability requirements became clear:
 - **Poll delivery:** `POST /api/fleet/commands/v1/poll` delivers `StartNav` and `StopNav` without requiring `FleetCommands:Enabled` or an active Nav2 stack (the robot may be in telemetry-only mode).
 - **`StartNav`:**
   - `fleet_bridge` invokes `robot nav-control start`, which launches `robot nav --fleet` in its own process group.
-  - The bridge waits up to a bounded **60 s** for Nav2 lifecycle nodes to become active.
+  - The bridge waits up to `startTimeoutSec` of the command (240 s by default) for Nav2 to become active; see the 2026-12-16 update.
   - On success, the bridge reports `TERMINAL ARRIVED` with payload `{ "navActive": true }`.
   - On failure or timeout, the bridge reports `TERMINAL FAILED` with reason `NAV_LAUNCH_FAILED` or `NAV_TIMEOUT` together with the **last 20 log lines** from the nav launcher log so Technical Staff can diagnose the failure from the web.
 - **`StopNav`:**
@@ -54,7 +54,7 @@ In addition, two safety and reliability requirements became clear:
 - **`nav-transition.lock`:**
   - Starting or stopping `robot nav --fleet` normally triggers `fleet_service` to switch `fleet_bridge` between telemetry-only mode and commands mode by restarting `fleet_bridge`.
   - During `StartNav` or `StopNav`, `fleet_bridge` holds `nav-transition.lock` until the `TERMINAL` result has been acknowledged by `/api/fleet/commands/v1/{commandId}/results`. `fleet_service` respects this lock and waits before killing/restarting `fleet_bridge`, preventing lost terminal results.
-  - `nav-transition.lock` has a hard maximum TTL of **90 s**; the `fleet_service` supervisor automatically deletes an expired lock so a hung nav start never freezes `fleet_bridge`.
+  - `nav-transition.lock` has a hard maximum TTL: 90 s plus, for `StartNav`, its wait for Nav2 (330 s by default); the `fleet_service` supervisor automatically deletes an expired lock so a hung nav start never freezes `fleet_bridge`.
 - **`StartMapping`:**
   - `StartMapping` stops any running navigation and resets `navActive = false` before launching `robot map`.
 
@@ -76,3 +76,30 @@ In addition, two safety and reliability requirements became clear:
 - **Positive:** Technical Staff can start and stop Nav2 from the web console with full diagnostic feedback (`NAV_LAUNCH_FAILED` / `NAV_TIMEOUT` + last 20 log lines) and without SSH access.
 - **Positive:** `navActive` reflects live process + Nav2 lifecycle ground truth, and `nav-transition.lock` guarantees `StartNav`/`StopNav` terminal results are not dropped by a mode-switch restart.
 - **Negative / Trade-off:** `LoadMap` no longer restarts navigation automatically; after reloading a map, Technical Staff must press Start Nav before running a POI check ([ADR-0095](0095-poi-check-by-real-robot-run.md)) or Tour.
+
+## Update 2026-12-16: StartNav does not wait for a position
+
+On the real robot every `StartNav` without an initial pose failed with `NAV_TIMEOUT` after 60 s, and the initial pose could
+not be set from the web because that needs `navActive`. Nav2 activates its nodes in order, and `planner_server` stays in
+`on_activate` until the `map` -> `base_footprint` transform exists, i.e. until AMCL has an initial pose. `bt_navigator`, which
+the bridge waited for, comes after it.
+
+1. `navActive` (and the success of `StartNav`) means: the `robot nav --fleet` process lives and the `controller_server` and
+   `amcl` lifecycle nodes are active. `controller_server` is the first node of the navigation group to activate, after all of
+   them were configured, and needs no position. No position or "localized" condition applies. `planner_server` and
+   `bt_navigator` finish activating by themselves a few seconds after the initial pose (ADR-0100).
+2. `FleetCommands:NavStartTimeout` (seconds, default 240) is how long the robot waits. The poll sends it as `startTimeoutSec`
+   on `StartNav`; a bridge that gets none uses its own `nav_start_timeout_sec` (240). The server closes a delivered `StartNav`
+   as `NAV_TIMEOUT` after `NavStartTimeout` + `NavCommandTimeoutSeconds` (90 s for launch, stop and the result).
+3. A GoTo still needs a position. The bridge refuses one (`NOT_LOCALIZED`), the server does not deliver one, and starting a POI
+   check or a route test on a robot whose latest report is not `localized` is now `409 NOT_LOCALIZED` at once.
+4. No new state: the web shows `navActive` and, separately, "Robot đã báo vị trí trên bản đồ này", which now needs a report
+   that carries a pose (`mapLoad.reportingAfterLoad`).
+5. `nav-transition.lock` expires after the Nav2 wait plus 90 s, so it outlives a slow start. The bridge retries for 1 s when the
+   supervisor is probing the lock (it used to go on without one, silently), logs when it cannot get it, and the supervisor
+   also honours a lock whose contents are not written yet.
+6. A bridge that restarts beside a running Nav2 (the telemetry -> commands switch after `StartNav`) leaves `navActive` out of
+   its reports until it has asked the nodes, at most 15 s. It used to report `false` and the web fell back to "off".
+7. `SetInitialPose` (ADR-0100) accepts the `amcl_pose` that arrives after the request even when its scan was taken up to 1 s
+   before it. A stationary AMCL publishes only once after an initial pose, often from such a scan, and the bridge reported
+   `NO_AMCL_UPDATE` although the pose was set.

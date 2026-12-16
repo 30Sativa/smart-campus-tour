@@ -231,6 +231,7 @@ describe('RouteRobotTestPanel', () => {
     it.each([
       ['ROBOT_HELD_FOR_TOUR', 'Robot đang được giữ cho một Tour, chưa chạy thử được.'],
       ['ROBOT_BUSY', 'Robot đang bận chạy lệnh khác.'],
+      ['NOT_LOCALIZED', 'Robot chưa có vị trí trên bản đồ. Đặt vị trí ban đầu cho robot rồi chạy lại.'],
       ['ROUTE_ALREADY_PASSED', 'Phiên bản tuyến này đã đạt, không cần chạy thử lại.'],
     ])('says why for %s', async (code, text) => {
       blocked(code)

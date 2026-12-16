@@ -1257,7 +1257,7 @@ def fleet_service(p, env):
             if child is not None and child.poll() is None and mode != st['mode']:
                 tinfo = lock_info('nav-transition')
                 defer = False
-                if tinfo:
+                if tinfo is not None:            # {} = held, contents not written yet
                     max_sec = float(os.environ.get('SCT_NAV_TRANSITION_MAX_SEC', '90.0'))
                     tpath = os.path.join(STATE_DIR, 'nav-transition.lock')
                     expires_at = tinfo.get('expiresAt')
@@ -1267,7 +1267,7 @@ def fleet_service(p, env):
                         except OSError:
                             expires_at = 0.0
                     if time.time() > float(expires_at):
-                        note(f'WARNING: nav-transition.lock expired (> {max_sec:.0f}s); removing stale lock')
+                        note('WARNING: nav-transition.lock expired; removing stale lock')
                         try:
                             os.unlink(tpath)
                         except OSError:

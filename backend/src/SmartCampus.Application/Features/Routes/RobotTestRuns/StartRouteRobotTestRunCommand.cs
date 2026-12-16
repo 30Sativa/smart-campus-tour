@@ -1,6 +1,7 @@
 using System.Text.Json;
 using FluentValidation;
 using MediatR;
+using SmartCampus.Application.Common.Abstractions.FleetSync;
 using SmartCampus.Application.Common.Abstractions.Messaging;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
@@ -33,7 +34,8 @@ public sealed class StartRouteRobotTestRunCommandHandler(
     TimeProvider clock,
     ITourManagementRepository? tours = null,
     Tours.TourScheduleSettings? schedule = null,
-    IRouteTestRunNotifier? notifier = null)
+    IRouteTestRunNotifier? notifier = null,
+    IFleetTelemetryStore? telemetry = null)
     : IRequestHandler<StartRouteRobotTestRunCommand, RouteRobotTestRunView>
 {
     public async Task<RouteRobotTestRunView> Handle(StartRouteRobotTestRunCommand command, CancellationToken ct)
@@ -41,7 +43,7 @@ public sealed class StartRouteRobotTestRunCommandHandler(
         var revision = await revisions.FindRevisionAsync(command.RouteRevisionId, ct)
             ?? throw new NotFoundException("Route revision", command.RouteRevisionId);
         var now = clock.GetUtcNow();
-        var ready = await RouteRobotTestPreconditions.EvaluateAsync(revisions, new RobotRunSources(robots, tours, runs), revision, settings,
+        var ready = await RouteRobotTestPreconditions.EvaluateAsync(revisions, new RobotRunSources(robots, tours, runs, telemetry), revision, settings,
             schedule?.EstimatedSpeedMetersPerSecond ?? Tours.TourScheduleSettings.DefaultEstimatedSpeedMetersPerSecond, now,
             lockRobot: true, ct);
         if (!ready.CanStart || ready.Robot is not { } robot)

@@ -4,7 +4,7 @@ import { formatTime } from '../../components/ui/date-time'
 import type { RouteRobotTestLegView, RouteRobotTestRunStatus, RouteRobotTestRunView } from './api/technical'
 
 /** The 409 codes of a robot route test start, each also a `blockerCode` of the revision's run list. */
-export const ROUTE_TEST_BLOCKER_CODES = ['ROUTE_ALREADY_PASSED', 'POI_NOT_VERIFIED', 'NO_READY_ROBOT', 'NAV_OFF', 'ROBOT_HELD_FOR_TOUR', 'ROBOT_BUSY'] as const
+export const ROUTE_TEST_BLOCKER_CODES = ['ROUTE_ALREADY_PASSED', 'POI_NOT_VERIFIED', 'NO_READY_ROBOT', 'NAV_OFF', 'ROBOT_HELD_FOR_TOUR', 'ROBOT_BUSY', 'NOT_LOCALIZED'] as const
 
 export const isRouteTestBlockerCode = (code: string | null): boolean =>
   code !== null && (ROUTE_TEST_BLOCKER_CODES as readonly string[]).includes(code)
@@ -95,6 +95,7 @@ export function routeTestBlockerText(code: string | null, message: string | null
     case 'NAV_OFF': return 'Robot chưa bật dẫn đường.'
     case 'ROBOT_HELD_FOR_TOUR': return 'Robot đang được giữ cho một Tour, chưa chạy thử được.'
     case 'ROBOT_BUSY': return 'Robot đang bận chạy lệnh khác.'
+    case 'NOT_LOCALIZED': return 'Robot chưa có vị trí trên bản đồ. Đặt vị trí ban đầu cho robot rồi chạy lại.'
     default: return 'Chưa thể chạy thử lúc này.'
   }
 }

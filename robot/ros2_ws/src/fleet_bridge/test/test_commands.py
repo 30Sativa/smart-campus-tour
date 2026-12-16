@@ -114,7 +114,7 @@ class FixtureTests(unittest.TestCase):
         self.assertEqual(LoadMapCommand('6a4c8d01-5e2f-4a93-8b34-e5f6a7b8c903', '7b5d9e12-6f3a-4ba4-9c45-f6a7b8c9d004',
                                         'tang-6-v2', 'map', '9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08'),
                          parse_poll_response(fixture('poll-response-loadmap.json')))
-        self.assertEqual(StartNavCommand('8c6eaf23-7a4b-4cb5-8d56-a7b8c9d0e105'),
+        self.assertEqual(StartNavCommand('8c6eaf23-7a4b-4cb5-8d56-a7b8c9d0e105', 240.0),
                          parse_poll_response(fixture('poll-response-startnav.json')))
         for name in ('poll-response-startmapping.json', 'poll-response-stopmapping.json'):
             self.assertNotIn('legId', fixture(name)['data']['command'], name)

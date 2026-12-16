@@ -15,11 +15,24 @@ from fleet_bridge.initial_pose import (
     RVIZ_YAW_VARIANCE,
     InitialPoseExecutor,
     build_initial_pose_data,
+    is_amcl_update,
 )
 
 FIXTURES = Path(__file__).resolve().parent / 'fixtures/fleet-commands'
 NOW = datetime(2026, 12, 13, 8, 0, 5, tzinfo=timezone.utc)
 STREAM = '5b0f7d0e-2a51-4c55-9f43-7d3a6c1e9b10'
+
+
+class AmclUpdateTests(unittest.TestCase):
+    SEC = 1_000_000_000
+
+    def test_scan_taken_just_before_the_request_still_answers_it(self):
+        # Measured with real AMCL and a stationary robot: request at 3.08 s, the only amcl_pose stamped 3.03 s, arriving at 3.17 s.
+        self.assertTrue(is_amcl_update(int(3.08 * self.SEC), int(3.03 * self.SEC), int(3.17 * self.SEC)))
+
+    def test_earlier_arrival_and_old_latched_sample_do_not(self):
+        self.assertFalse(is_amcl_update(10 * self.SEC, int(9.95 * self.SEC), int(9.99 * self.SEC)))
+        self.assertFalse(is_amcl_update(10 * self.SEC, 5 * self.SEC, int(10.1 * self.SEC)))
 
 
 class _FakeNavigator:

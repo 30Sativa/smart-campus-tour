@@ -1,4 +1,5 @@
 using MediatR;
+using SmartCampus.Application.Common.Abstractions.FleetSync;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
 using SmartCampus.Application.Features.FleetSync;
@@ -16,14 +17,15 @@ public sealed class ListRouteRevisionRobotTestRunsQueryHandler(
     FleetCommandSettings settings,
     TimeProvider clock,
     ITourManagementRepository? tours = null,
-    Tours.TourScheduleSettings? schedule = null)
+    Tours.TourScheduleSettings? schedule = null,
+    IFleetTelemetryStore? telemetry = null)
     : IRequestHandler<ListRouteRevisionRobotTestRunsQuery, RouteRevisionRobotTestRunsView>
 {
     public async Task<RouteRevisionRobotTestRunsView> Handle(ListRouteRevisionRobotTestRunsQuery query, CancellationToken ct)
     {
         var revision = await revisions.FindRevisionAsync(query.RouteRevisionId, ct)
             ?? throw new NotFoundException("Route revision", query.RouteRevisionId);
-        var ready = await RouteRobotTestPreconditions.EvaluateAsync(revisions, new RobotRunSources(robots, tours, runs), revision, settings,
+        var ready = await RouteRobotTestPreconditions.EvaluateAsync(revisions, new RobotRunSources(robots, tours, runs, telemetry), revision, settings,
             schedule?.EstimatedSpeedMetersPerSecond ?? Tours.TourScheduleSettings.DefaultEstimatedSpeedMetersPerSecond, clock.GetUtcNow(),
             lockRobot: false, ct);
         var history = await runs.ListRunsForRevisionAsync(revision.Id, ct);

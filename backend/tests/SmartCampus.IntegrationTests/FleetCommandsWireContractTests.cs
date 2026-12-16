@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using SmartCampus.Api.Common.Responses;
 using SmartCampus.Api.Controllers;
+using SmartCampus.Application.Features.FleetSync;
 using SmartCampus.Application.Features.Mapping;
 using SmartCampus.Domain.Entities;
 
@@ -102,7 +103,7 @@ public sealed class FleetCommandsWireContractTests
     {
         var options = new Microsoft.AspNetCore.Mvc.JsonOptions().JsonSerializerOptions;
         var actual = JsonNode.Parse(JsonSerializer.Serialize(
-            BaseResponse.Ok(new FleetCommandPollResponse(FleetCommandWire.For(command, mapping)), "Current command."), options))!;
+            BaseResponse.Ok(new FleetCommandPollResponse(FleetCommandWire.For(command, mapping, new FleetCommandSettings())), "Current command."), options))!;
         AssertJsonEqual(Fixture(fixture), actual, "$");
     }
 

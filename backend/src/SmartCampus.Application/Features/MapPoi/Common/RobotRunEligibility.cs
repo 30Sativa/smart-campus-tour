@@ -1,4 +1,5 @@
 using System.Globalization;
+using SmartCampus.Application.Common.Abstractions.FleetSync;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
 using SmartCampus.Domain.Entities;
@@ -16,11 +17,11 @@ public sealed record RobotRunChoice(Robot? Robot, RobotRunBlocker? Blocker)
 }
 
 /// <summary>
-/// Where the robot conditions are read. Reservations and route test runs are optional, so a caller built without them (old
+/// Where the robot conditions are read. Reservations, route test runs and telemetry are optional, so a caller built without them (old
 /// tests) still applies the other conditions.
 /// </summary>
 public sealed record RobotRunSources(IPoiCheckRunRepository Robots, ITourManagementRepository? Tours = null,
-    IRouteRobotTestRepository? RouteTests = null);
+    IRouteRobotTestRepository? RouteTests = null, IFleetTelemetryStore? Telemetry = null);
 
 /// <summary>
 /// The robot conditions every run of the real robot outside a Tour shares: the POI check (ADR-0095) and the route test run
@@ -31,6 +32,8 @@ public sealed record RobotRunSources(IPoiCheckRunRepository Robots, ITourManagem
 /// <item><see cref="HeldForTourCode"/>: the robot is in a Tour, held after one (NeedsInspection), or reserved for a Tour whose
 /// hold overlaps the run.</item>
 /// <item><see cref="BusyCode"/>: it is scanning a map, has an open command, or runs a POI check or a route test.</item>
+/// <item><see cref="NotLocalizedCode"/>: Nav2 is on but the robot's latest report has no position on the map yet, so a GoTo
+/// could not be delivered. A robot with no report at all is left to the delivery rules.</item>
 /// </list>
 /// </summary>
 public static class RobotRunEligibility
@@ -39,6 +42,7 @@ public static class RobotRunEligibility
     public const string NavOffCode = "NAV_OFF";
     public const string HeldForTourCode = "ROBOT_HELD_FOR_TOUR";
     public const string BusyCode = "ROBOT_BUSY";
+    public const string NotLocalizedCode = "NOT_LOCALIZED";
 
     public static string NoReadyRobotMessage(string mapAreaName, int mapVersionNumber) =>
         $"Không có robot nào đã nạp bản đồ {mapAreaName} v{mapVersionNumber}.";
@@ -48,6 +52,9 @@ public static class RobotRunEligibility
 
     public static string BusyMessage(string mapAreaName, int mapVersionNumber) =>
         $"Robot trên bản đồ {mapAreaName} v{mapVersionNumber} đang bận thực hiện lệnh khác.";
+
+    public static string NotLocalizedMessage(string robotCode) =>
+        $"Robot {robotCode} chưa có vị trí trên bản đồ. Đặt vị trí ban đầu cho robot rồi chạy lại.";
 
     /// <param name="readyOnMap">The caller's map rule for one robot (the POI check: assigned and loaded; a route test: also
     /// RobotMapReadiness.EvaluateForRoute). Deactivated robots are left out before it is asked.</param>
@@ -98,6 +105,11 @@ public static class RobotRunEligibility
             await sources.Robots.HasOpenPoiCheckRunAsync(robot.Id, ct) ||
             (sources.RouteTests is not null && await sources.RouteTests.HasOpenRunForRobotAsync(robot.Id, ct)))
             return new(BusyCode, BusyMessage(mapAreaName, mapVersionNumber));
+        // The same Localized the delivery of a GoTo asks for (PollRobotCommand), so a run is refused now, not expired later.
+        var report = sources.Telemetry?.GetLatest()
+            .FirstOrDefault(item => string.Equals(item.Robot.RobotCode, robot.RobotCode, StringComparison.Ordinal))?.Report;
+        if (report is not null && report.Localized != true)
+            return new(NotLocalizedCode, NotLocalizedMessage(robot.RobotCode));
         return null;
     }
 
