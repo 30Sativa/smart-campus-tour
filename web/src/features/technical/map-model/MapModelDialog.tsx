@@ -91,8 +91,8 @@ export function MapModelDialog({ item, versions, onClose }: { item: MapVersionIt
     const pixels = scanMap?.pixels
     if (!scanMap || !pixels) return
     let live = true
-    import('./scan-model').then(async ({ SCAN_MODEL_WALL_HEIGHT_M, buildScanModel, exportScanModelGlb }) => {
-      const { scene, stats } = buildScanModel({ ...scanMap, pixels }, { wallHeight: SCAN_MODEL_WALL_HEIGHT_M, closeCells: 1, minClusterCells: 6 })
+    import('./scan-model').then(async ({ DEFAULT_SCAN_MODEL_OPTIONS, buildScanModel, exportScanModelGlb }) => {
+      const { scene, stats } = buildScanModel({ ...scanMap, pixels }, DEFAULT_SCAN_MODEL_OPTIONS)
       const bytes = await exportScanModelGlb(scene)
       if (!live) return
       const file = new File([bytes], `${map.mapKey}-tu-ban-quet.glb`, { type: 'model/gltf-binary' })
@@ -193,7 +193,7 @@ export function MapModelDialog({ item, versions, onClose }: { item: MapVersionIt
             <p className="break-all font-semibold text-[#0f172a]">{source.generated ? 'Mô hình tạo từ bản quét' : source.file.name}</p>
             <p className="text-xs text-[#5b6b7f]">
               {sizeText(source.file.size)}
-              {source.generated && ` · tường cao 1,2 m · ${countText(source.generated.boxes)} khối tường · bỏ ${countText(source.generated.droppedCells)} ô nhiễu`}
+              {source.generated && ` · tường cao 1,2 m · ${countText(source.generated.straightWalls)} đoạn tường thẳng · ${countText(source.generated.boxes)} khối tường · bỏ ${countText(source.generated.droppedCells)} ô nhiễu`}
             </p>
             {source.generated && <p className="mt-1 text-xs text-[#5b6b7f]">Chỉ có tường và sàn theo bản quét, không có cửa kính hay đồ đạc. Tải về để dựng tiếp trong công cụ 3D nếu cần.</p>}
             {source.problem && <p role="alert" className="mt-1 text-xs text-[#b23e31]">{source.problem}</p>}

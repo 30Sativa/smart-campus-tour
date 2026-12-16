@@ -62,3 +62,32 @@ cell of the occupancy grid (0.05 m) is where the lidar hit something.
   | map2 | 1419×1949 | 5 440 | 383 ms | 1.12 MB |
   | map4 | 2008×1705 | 5 685 | 590 ms | 1.17 MB |
   | map3 | 3299×1624 | 12 765 | 857 ms | 2.63 MB |
+
+## Update 17/12/2026: straight walls
+
+At the request of team member Thanh ("Làm thẳng tường"). Lidar walls are jagged rows of cells, so the rectangles of the
+first version drew them as staircases. Before the rectangles, the build now straightens walls with a fixed line-fitting
+step (still no AI); it is on by default and the popup reports how many straight walls it made.
+
+- **Directions.** The main wall direction is the angle (0–90°, whole degrees, then 0.25° steps) at which the wall cells'
+  projections pile up most (sum of squared histogram bins). Up to 4 rounds look for further directions, each at least
+  4° from the ones already used, so a building with slanted wings gets each wing straight.
+- **Segments.** For each direction and its perpendicular, cells on a 3-cell band are split into runs at gaps over
+  **0.15 m**; a run is a wall when it is at least **0.5 m** long, drifts less than 0.05 across per unit along, and is thin
+  (cells 3–4 cells to the side are at most half its length; a solid blob is not a wall). Cells within 2 cells of the
+  line join it; the wall sits on their median.
+- **Corners.** Wall ends within **0.3 m** of another wall's line, crossing it at 20° or more, are moved to the
+  intersection and extended by half the thickness, so corners close.
+- **Output.** Each wall is one box **0.1 m** thick along its line. Cells left over (pillars, furniture, noise) go through
+  the original cleaning and rectangles, so they keep their scanned shape.
+- **Measured** on the same maps (Node, one core):
+
+  | Map | Straight walls | Boxes | Build | `.glb` |
+  |---|---|---|---|---|
+  | campus_map | 305 | 379 | 200 ms | 0.08 MB |
+  | map2 | 135 | 4 405 | 1 062 ms | 0.91 MB |
+  | map4 | 218 | 3 521 | 1 061 ms | 0.73 MB |
+  | map3 | 561 | 8 829 | 2 247 ms | 1.82 MB |
+
+  The largest map now takes about 2 s; a Web Worker stays the remedy if that becomes a problem.
+- No API, schema or `docs/architecture.md` change.

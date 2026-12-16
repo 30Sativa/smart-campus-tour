@@ -141,7 +141,7 @@ describe('Map version 3D model', () => {
     const { onClose, dialog } = showDialog(item(2))
     fireEvent.click(within(dialog).getByRole('button', { name: 'Tạo từ bản quét' }))
     expect(await within(dialog).findByText('Mô hình tạo từ bản quét', {}, { timeout: 5000 })).toBeInTheDocument()
-    expect(dialog).toHaveTextContent(/tường cao 1,2 m · \d+ khối tường · bỏ 0 ô nhiễu/)
+    expect(dialog).toHaveTextContent(/tường cao 1,2 m · \d+ đoạn tường thẳng · \d+ khối tường · bỏ 0 ô nhiễu/)
     expect(dialog).toHaveTextContent('không có cửa kính hay đồ đạc')
     expect(within(dialog).getByRole('radio', { name: /Mô hình dựng trùng bản quét/ })).toBeChecked()
     expect(await within(dialog).findByTestId('model-preview')).toBeInTheDocument()
