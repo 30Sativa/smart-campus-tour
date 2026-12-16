@@ -1786,7 +1786,7 @@ buttons on the Operator console:
 | PUT | `/api/staff/manage/tours/{id}/head-mode` | `{mode: AUTO\|MANUAL}`, Operator only, until the Tour ends. AUTO (default) lets the robot turn the head to each POI's camera preset itself; MANUAL sets `autoMotion: false` on `GET pois`. In memory. |
 | GET | `/api/staff/manage/tours/{id}/head` | Any Staff: `{enabled, mode, robotCode, connected, lastPollAt, head}` from the robot's last poll. |
 | POST | `/api/fleet/head/v1/poll` | Robot scheme. Long poll `{epoch, afterSeq, waitMs, head}` → `{epoch, commands[]}`. |
-| GET | `/api/fleet/head/v1/pois` | Robot scheme (added 14/11/2026). `{source: TOUR\|MAP\|NONE, tourId, mapVersionId, mode, autoMotion, pois[{id, name, x, y, yaw, cameraPreset}]}`: the running Tour's stops, else the verified POIs on the robot's map. |
+| GET | `/api/fleet/head/v1/pois` | Robot scheme (added 14/11/2026). `{source: TOUR\|MAP\|NONE, tourId, mapVersionId, mode, autoMotion, pois[{id, name, x, y, yaw, cameraPreset}]}`: the running Tour's stops, else the verified POIs on the robot's map plus the POI of this robot's open POI check run (16/12/2026: the head turns to its preset when the robot drives there to check it). |
 
 Wire: `docs/contracts/fleet-head/v1/`. Commands live only in API memory per robot
 (epoch + seq, last 32, never older than `FleetHead:MaxCommandAgeMs`); no

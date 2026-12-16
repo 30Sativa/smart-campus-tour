@@ -73,7 +73,7 @@ Same robot scheme and `FleetHead` rate-limit policy. No body. Response: [`pois-r
 
 | Field | Rule |
 |---|---|
-| `source` | `TOUR`: the stops of the robot's `RUNNING` Tour (presets frozen in the route revision). `MAP`: no running Tour, the latest PASS revision of each POI on the map assigned to the robot. `NONE`: nothing (unknown robot, no map). |
+| `source` | `TOUR`: the stops of the robot's `RUNNING` Tour (presets frozen in the route revision). `MAP`: no running Tour, the latest PASS revision of each POI on the map assigned to the robot, plus the revision of this robot's open POI check run on that map (until the run has a result; it replaces that POI's passed revision, 16/12/2026). `NONE`: nothing (unknown robot, no map). |
 | `tourId`, `mapVersionId` | Informational, nullable. |
 | `mode` | `AUTO` or `MANUAL`: the running Tour's head mode, else `FleetHead:DefaultMode`. |
 | `autoMotion` | `FleetHead:Enabled` and `mode == AUTO`. When false the robot never turns the head by itself. |
@@ -84,7 +84,7 @@ Robot rules (`fleet_bridge`, `head_poi_auto`, with `head_enabled`):
 - Refresh every `head_poi_refresh_sec` (5 s). A failed refresh keeps the last good list.
 - Watch `navigate_to_pose/_action/status` (any goal sender). The first, latched message is history and is ignored.
 - A goal that starts `EXECUTING` → `ANGLE 0/0` (the robot never drives with the head turned).
-- A goal that `SUCCEEDED` with the latest TF pose within `head_poi_radius_m` (0.6 m) of a POI → that POI's
+- A goal that `SUCCEEDED` with the latest TF pose within `head_poi_radius_m` (0.75 m since 16/12/2026, above the 0.7 m arrival tolerance) of a POI → that POI's
   preset: `ANGLE` for `FRONT`/`LEFT`/`RIGHT`/`ANGLE:p,t`, `SWEEP` for `SWEEP[:deg]`, nothing for `NONE`.
 - Only when `autoMotion` is true. Operator buttons still win: the robot acts only on these two goal events.
 
