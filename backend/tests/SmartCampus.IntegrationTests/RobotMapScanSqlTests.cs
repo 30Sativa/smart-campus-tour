@@ -97,6 +97,7 @@ public sealed partial class RobotIntegritySqlTests
         Assert.False(stop.Mapping!.Discard);
         var uploaded = await h.Send(new UploadScannedMapPackageCommand(Second, session.Id, MapPackage("scan-1")));
         Assert.NotNull(uploaded.Version);
+        Assert.Equal((null, Second), (uploaded.Version!.ReplacedVersionNumber, uploaded.Version.ReassignedRobotCode));
         await h.Send(new ReportCommandResultCommand(Second, stop.Command.Id, null, stream, CommandResultPhases.Terminal,
             RobotCommandStates.Arrived, null, DateTimeOffset.UtcNow,
             new MapLoadResultPayload(uploaded.Version!.MapVersionId, uploaded.Version.Sha256, null, null, null)));
@@ -111,7 +112,18 @@ public sealed partial class RobotIntegritySqlTests
             Assert.Equal(stored.StartedAt, version.ScanStartedAt);
             Assert.NotNull(version.ScanEndedAt);
             Assert.Equal(h.TechnicalId, version.UploadedByUserId);
-            Assert.False(await db.RobotCommands.AnyAsync(c => c.RobotId == second.Id && c.IsOpen));
+            // ADR-0101: a free robot scanning an area nobody holds takes the new version at once, dispatch off, and its
+            // LoadMap is queued once StopMapping closes (the only open command).
+            var scanner = await db.Robots.AsNoTracking().SingleAsync(r => r.Id == second.Id);
+            Assert.Equal(version.Id, scanner.AssignedMapVersionId);
+            Assert.Equal("tang-9", scanner.AssignedAreaKey);
+            Assert.False(scanner.IsDispatchEnabled);
+            var load = await db.RobotCommands.AsNoTracking().SingleAsync(c => c.RobotId == second.Id && c.IsOpen);
+            Assert.Equal(RobotCommandKinds.LoadMap, load.Kind);
+            Assert.Equal(version.Id, load.MapVersionId);
+            Assert.True(stored.ReassignRobotAfterSave);
+            Assert.True(await db.AuditLogs.AnyAsync(a => a.RobotId == second.Id
+                && a.Action == UploadScannedMapPackageCommandHandler.AutoAssignAuditAction));
             // Older versions keep Source UPLOAD (the column default).
             Assert.Equal("UPLOAD", (await db.MapVersions.AsNoTracking().SingleAsync(m => m.Id == h.PilotMap.Id)).Source);
         }
@@ -125,7 +137,8 @@ public sealed partial class RobotIntegritySqlTests
             h.TechnicalId, h.PilotMap.Id, Guid.NewGuid(), MapPackage("pilot-edit"))));
         Assert.Equal("MAP_SOURCE_NOT_EDITABLE", notEditable.Code);
 
-        // 7. The session over, the robot takes its new map.
+        // 7. The robot held the unchecked scan, so Rule A1 already moved it to the edited copy; assigning it again changes nothing.
+        Assert.Equal(edited.Id, (await h.Robot(Second)).AssignedMapVersionId);
         await h.Assign(Second, edited.Id);
     }
 

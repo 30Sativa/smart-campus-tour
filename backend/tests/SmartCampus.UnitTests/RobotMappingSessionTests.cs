@@ -834,6 +834,7 @@ public sealed class RobotMappingSessionTests
             nameof(IMapVersionRepository.HasPassedDeploymentCheckAsync) => Task.FromResult(false),
             nameof(IMapVersionRepository.TryReplaceUncheckedAssignedInAreaAsync) => Task.FromResult<MapVersionReplacementInfo?>(null),
             nameof(IMapVersionRepository.ReplaceUncheckedVersionForRobotAsync) => Task.FromResult<MapVersionReplacementInfo?>(null),
+            nameof(IMapVersionRepository.AssignScannedVersionToFreeRobotAsync) => Task.FromResult<string?>(null),
             _ => throw new NotSupportedException(method.Name)
         };
 

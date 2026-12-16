@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MapVersionTable } from './MapVersionTable'
-import type { MapRunningRobot, MapVersionItem, RobotReadiness } from './api/technical'
+import type { MapRunningRobot, MapVersionItem, PhysicalRobotOption, RobotReadiness } from './api/technical'
 
 const raster = vi.hoisted(() => ({ state: { map: null as { imageUrl: string; width: number; height: number } | null, error: null as string | null, retry: vi.fn() } }))
 vi.mock('../administration/pois/map/use-map-raster', () => ({ useMapRaster: () => raster.state }))
@@ -556,6 +556,19 @@ describe('MapVersionTable', () => {
       const retire = within(menu).getByRole('menuitem', { name: 'Ngừng cả khu vực' })
       expect(retire).toBeDisabled()
       expect(retire).toHaveAttribute('title', expect.stringContaining('amr_01 đang giữ bản đồ'))
+    })
+
+    it('offers "Gỡ robot khỏi bản đồ" in the row menu for the robot holding the area, so it can go to another map', () => {
+      const robot = { id: 'robot-1', robotCode: 'amr_01' } as unknown as PhysicalRobotOption
+      const onUnassignRobot = vi.fn()
+      render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><MapVersionTable
+        items={[version('a', 'A', 1, { ...passed, ...onRobot }), version('b', 'B', 1)]}
+        robots={[robot]} onUpload={vi.fn()} onRetire={vi.fn()} onUnassignRobot={onUnassignRobot} /></MemoryRouter></QueryClientProvider>)
+      const [a, b] = areaBlocks()
+      expect(within(openMenu(b)).queryByRole('menuitem', { name: 'Gỡ robot khỏi bản đồ' })).not.toBeInTheDocument()
+      fireEvent.keyDown(screen.getAllByRole('menuitem')[0], { key: 'Escape' })
+      fireEvent.click(within(openMenu(a)).getByRole('menuitem', { name: 'Gỡ robot khỏi bản đồ' }))
+      expect(onUnassignRobot).toHaveBeenCalledWith(robot)
     })
 
     it('opens the assign popup in place for an unchecked version with no robot', () => {

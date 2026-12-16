@@ -108,6 +108,10 @@ export function ScanMapDialog({ area, fixedArea, fixedAreaVersionNumber, initial
       : listed)
     .map(robot => ({ robot, row: scanRobotRow(robot, now, () => assignedMapText(robot), existingArea?.areaKey) }))
     .filter((entry): entry is { robot: PhysicalRobotOption; row: NonNullable<ReturnType<typeof scanRobotRow>> } => entry.row !== null)
+  // A robot that is not connected is left out so it cannot be picked by mistake, except one just unassigned here,
+  // which keeps its row while it reloads.
+  const hiddenOffline = rows.filter(entry => !entry.row.selectable && entry.row.reasons.some(item => item.kind === 'offline') && !unassigned.has(entry.robot.id))
+  const shownRows = rows.filter(entry => !hiddenOffline.includes(entry))
   const chosenRobot = rows.find(entry => entry.robot.id === robotId && entry.row.selectable)?.robot
   const startRefusal = start.isError ? apiErrorCode(start.error) : null
   const gateRefusal = startRefusal && MAPPING_START_GATE_CODES.includes(startRefusal) ? startRefusal : null
@@ -243,7 +247,7 @@ export function ScanMapDialog({ area, fixedArea, fixedAreaVersionNumber, initial
             ) : (
               <div className="mt-2 space-y-1.5">
                 {!rows.some(entry => entry.row.selectable) && <p role="status" className="text-[13px] text-[#334155]">{mappingText.noEligibleRobot}</p>}
-                {rows.map(({ robot, row }) => (
+                {shownRows.map(({ robot, row }) => (
                   <div key={robot.id} className={`flex min-h-10 flex-wrap items-center gap-x-2 gap-y-0.5 rounded-lg border px-3 py-1.5 text-[13px] ${
                     row.selectable
                       ? (robotId === robot.id ? 'border-[#2563eb] bg-[#eff6ff] text-[#0f172a]' : 'border-[#e2e8f0] text-[#334155] hover:bg-[#fafcfe]')
@@ -265,6 +269,7 @@ export function ScanMapDialog({ area, fixedArea, fixedAreaVersionNumber, initial
                     )}
                   </div>
                 ))}
+                {hiddenOffline.length > 0 && <p className="text-xs text-[#64748b]">Đã ẩn {hiddenOffline.length} robot chưa kết nối.</p>}
               </div>
             )}
           </fieldset>
