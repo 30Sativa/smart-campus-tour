@@ -200,7 +200,12 @@ export type PhysicalRobotOption = PhysicalRobotRegistration & {
   /** Rule A2 (ADR-0099): lets the scan picker allow a robot holding an unchecked version of the chosen area. */
   assignedAreaKey?: string | null
   assignedMapVersionChecked?: boolean | null
+  /** ADR-0100 update: the pose the robot saved before its last restart, only on the assigned map version. */
+  lastSavedPose?: RobotSavedPose | null
 }
+export type RobotSavedPose = { x: number; y: number; yawDeg: number; mapVersionId: string; savedAt: string }
+/** "manual" is picked on the map; "lastSaved" is "Dùng lại" (the server publishes the stored pose). */
+export type InitialPoseSource = 'manual' | 'lastSaved'
 export type BridgeVersionView = {
   commit: string | null
   build: number | null
@@ -527,7 +532,7 @@ export const technicalApi = {
     apiClient<Envelope<{ commandId: string }>>(`/api/technical/physical-robots/${id}/reload-map`, { method: 'POST' }).then(response => response.data!),
   setRobotNav: (id: string, active: boolean) =>
     apiClient<Envelope<RobotNavCommandResult>>(`/api/technical/physical-robots/${id}/nav`, { method: 'PUT', json: { active } }).then(response => response.data!),
-  setRobotInitialPose: (id: string, input: { x: number; y: number; yawDeg: number }) =>
+  setRobotInitialPose: (id: string, input: { x: number; y: number; yawDeg: number; source?: InitialPoseSource }) =>
     apiClient<Envelope<{ commandId: string; robotId: string; mapKey: string; frameId: string; x: number; y: number; yaw: number; yawDeg: number; state: string }>>(
       `/api/technical/physical-robots/${id}/initial-pose`, { method: 'POST', json: input },
     ).then(response => response.data!),

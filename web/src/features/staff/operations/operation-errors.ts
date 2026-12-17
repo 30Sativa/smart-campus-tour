@@ -39,6 +39,7 @@ const MESSAGES: Record<string, string> = {
  */
 const SERVER_WORDED: Record<string, string> = {
   ROBOT_NOT_READY_FOR_ROUTE: 'Robot chưa sẵn sàng trên bản đồ của tuyến này. Technical Staff cần kiểm tra triển khai cho robot trên đúng bản đồ.',
+  ROBOT_NO_POSE: 'Robot chưa có vị trí trên bản đồ. Technical Staff bật dẫn đường và đặt vị trí ban đầu ở trang Robot.',
 }
 
 type Body = { message?: unknown; errors?: { code?: unknown; checks?: unknown; blockedBy?: unknown; blockers?: unknown } }

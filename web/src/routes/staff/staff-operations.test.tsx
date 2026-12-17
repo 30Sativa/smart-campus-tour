@@ -107,6 +107,22 @@ describe('opening a Tour on the real Tour API', () => {
     expect(screen.getByText('Xử lý các mục ở phần Cần xử lý trước.')).toBeInTheDocument()
   })
 
+  it('lists a robot without a map pose among the robot causes, with what Technical Staff does (ADR-0100 update)', async () => {
+    tour = detail('READY')
+    checks = { canStart: false, blockedBy: ['robotHasPoseOnRouteMap'], checks: [
+      check('tourReady', true, 'Tour đang READY.'),
+      { id: 'robotHasPoseOnRouteMap', passed: false, source: 'TELEMETRY',
+        detail: 'Robot chưa có vị trí trên bản đồ. Technical Staff bật dẫn đường và đặt vị trí ban đầu ở trang Robot.' },
+    ] }
+    renderAt('/staff/tours/tour-1/start', '/staff/tours/:tourId/start', <StartCheckPage />)
+    expect(await screen.findByText('Chưa mở được Tour')).toBeInTheDocument()
+    const row = within(screen.getByRole('region', { name: 'Cần xử lý' })).getByText('Robot đã có vị trí trên bản đồ của tuyến').closest('li')!
+    expect(row).toHaveAttribute('data-verdict', 'failed')
+    expect(row).toHaveTextContent(/đặt vị trí ban đầu ở trang Robot/)
+    expect(screen.queryAllByRole('checkbox')).toHaveLength(0)
+    expect(screen.getByRole('button', { name: /Mở Tour/ })).toBeDisabled()
+  })
+
   it('asks the server for the checks of opening, without the first leg', async () => {
     tour = detail('READY'); checks = OPEN_CHECKS
     renderAt('/staff/tours/tour-1/start', '/staff/tours/:tourId/start', <StartCheckPage />)
@@ -490,6 +506,27 @@ describe('demo flow on the live console', () => {
     for (const box of boxes) expect(box).not.toBeChecked()
     expect(depart).toBeDisabled()
     expect(within(group).getByRole('button', { name: 'Tích tất cả' })).toBeInTheDocument()
+    expect(writes).toHaveLength(0)
+  })
+
+  it('shows the robot pose as a machine check beside the four ticks, with no box to tick (ADR-0100 update)', async () => {
+    tour = demo({ currentStep: 'INITIALIZING', currentLegId: null, currentLegKind: null, currentRevisionStopId: null, command: null }, { next: allow })
+    const view = renderAt('/staff/live/tour-1', '/staff/live/:tourId', <LiveOperationsPage />)
+    const group = await screen.findByRole('group', { name: 'Xác nhận tại chỗ' })
+    expect(within(group).getAllByRole('checkbox')).toHaveLength(4)
+    const passed = within(group).getByTestId('depart-pose-check')
+    expect(passed).toHaveTextContent('Robot đã có vị trí trên bản đồ của tuyến (máy tự kiểm)')
+    expect(within(passed).getByLabelText('Đạt')).toBeInTheDocument()
+    view.unmount()
+
+    tour = demo({ currentStep: 'INITIALIZING', currentLegId: null, currentLegKind: null, currentRevisionStopId: null, command: null },
+      { next: refuse('Chưa đủ điều kiện để robot di chuyển.', 'robotHasPoseOnRouteMap') })
+    renderAt('/staff/live/tour-1', '/staff/live/:tourId', <LiveOperationsPage />)
+    const failed = within(await screen.findByRole('group', { name: 'Xác nhận tại chỗ' })).getByTestId('depart-pose-check')
+    expect(within(failed).getByLabelText('Chưa đạt')).toBeInTheDocument()
+    expect(failed).toHaveTextContent('Technical Staff bật dẫn đường và đặt vị trí ban đầu ở trang Robot.')
+    for (const box of within(screen.getByRole('group', { name: 'Xác nhận tại chỗ' })).getAllByRole('checkbox')) fireEvent.click(box)
+    expect(screen.getByRole('button', { name: 'Khởi hành tới Thư viện' })).toBeDisabled()
     expect(writes).toHaveLength(0)
   })
 

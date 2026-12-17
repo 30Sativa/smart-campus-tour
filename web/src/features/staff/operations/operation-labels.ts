@@ -39,6 +39,8 @@ const CHECKS: Record<string, { label: string; group: CheckGroup }> = {
   noUnresolvedCommand: { label: 'Robot không còn lệnh đang mở', group: 'robot' },
   telemetryFresh: { label: 'Robot vừa báo trạng thái', group: 'telemetry' },
   mapContextMatches: { label: 'Robot báo đúng bản đồ của tuyến', group: 'telemetry' },
+  // ADR-0100 update: a machine check (robot reports a map pose on the route's map in the last 30 s), never a tick.
+  robotHasPoseOnRouteMap: { label: 'Robot đã có vị trí trên bản đồ của tuyến', group: 'telemetry' },
   executionIdle: { label: 'Robot đang rảnh', group: 'telemetry' },
   robotLocalized: { label: 'Robot đã định vị', group: 'telemetry' },
   motionReady: { label: 'Robot sẵn sàng di chuyển', group: 'telemetry' },
@@ -215,6 +217,7 @@ export const CHECK_FIX: Record<string, string> = {
   mapContextMatches: 'Cho robot chạy đúng bản đồ của tuyến.',
   executionIdle: 'Chờ robot làm xong việc đang làm.',
   robotLocalized: 'Định vị lại robot trên bản đồ (đặt vị trí ban đầu).',
+  robotHasPoseOnRouteMap: 'Technical Staff bật dẫn đường và đặt vị trí ban đầu ở trang Robot.',
   motionReady: 'Kiểm tra nút dừng khẩn cấp và động cơ của robot.',
 }
 

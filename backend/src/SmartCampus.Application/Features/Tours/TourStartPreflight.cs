@@ -173,8 +173,10 @@ public sealed class TourStartPreflight(ITourManagementRepository repository, IRe
             robot.IsDispatchEnabled ? "Robot được phép điều phối." : "Robot chưa được bật điều phối (IsDispatchEnabled = 0).");
         AddIncident(list, incident);
         AddOpenCommand(list, openCommand);
+        // ADR-0100 update: the departure from the start, where the four on-site confirmations are asked, also needs a map pose.
         EvaluateTelemetry(list, telemetry.GetLatest().FirstOrDefault(item =>
-            string.Equals(item.Robot.RobotCode, robot.RobotCode, StringComparison.Ordinal)), map, clock.GetUtcNow());
+            string.Equals(item.Robot.RobotCode, robot.RobotCode, StringComparison.Ordinal)), map, clock.GetUtcNow(),
+            requirePose: tour.CurrentStep == TourRuntime.Initializing);
         AddConsole(list, tour);
         if (includeConfirmation) AddConfirmations(list, confirmation);
         AddTransport(list);
