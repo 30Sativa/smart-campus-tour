@@ -67,6 +67,10 @@ public partial class Robot
 
     public DateTimeOffset? LastInitialPoseAt { get; set; }
 
+    public string? LastSavedPoseJson { get; set; }
+
+    public DateTimeOffset? LastSavedPoseAt { get; set; }
+
     public string? BridgeCommit { get; set; }
 
     public int? BridgeBuild { get; set; }

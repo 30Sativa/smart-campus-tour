@@ -788,6 +788,8 @@ public partial class ApplicationDbContext : DbContext
             entity.Property(e => e.LastNavErrorMessage).HasMaxLength(2000);
             entity.Property(e => e.LastNavErrorAt).HasPrecision(3);
             entity.Property(e => e.LastInitialPoseAt).HasPrecision(3);
+            entity.Property(e => e.LastSavedPoseJson).HasMaxLength(400);
+            entity.Property(e => e.LastSavedPoseAt).HasPrecision(3);
             entity.Property(e => e.BridgeCommit)
                 .HasMaxLength(40)
                 .IsUnicode(false);

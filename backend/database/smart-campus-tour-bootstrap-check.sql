@@ -1,4 +1,4 @@
--- SQLCMD input: SchemaHash is the current v1.39 snapshot hash; prior hashes are used only for controlled upgrades.
+-- SQLCMD input: SchemaHash is the current v1.40 snapshot hash; prior hashes are used only for controlled upgrades.
 -- Upgrade paths preserve the original bootstrap hash and advance only CampusTourSchemaVersion.
 SET NOCOUNT ON;
 DECLARE @hash nvarchar(64) = (
@@ -13,6 +13,7 @@ DECLARE @v18 nvarchar(64) = N'$(SchemaHashV18)';
 DECLARE @v110 nvarchar(64) = N'$(SchemaHashV110)';
 DECLARE @v111 nvarchar(64) = N'$(SchemaHashV111)';
 DECLARE @v112 nvarchar(64) = N'$(SchemaHashV112)';
+DECLARE @v139 nvarchar(64) = N'$(SchemaHashV139)';
 DECLARE @v138 nvarchar(64) = N'$(SchemaHashV138)';
 DECLARE @v137 nvarchar(64) = N'$(SchemaHashV137)';
 DECLARE @v136 nvarchar(64) = N'$(SchemaHashV136)';
@@ -88,6 +89,7 @@ DECLARE @knownPriorHash bit = CASE WHEN @hash IN (
     @v115,
     @v116,
     @v117,
+    @v139,
     @v138,
     @v137,
     @v136,
@@ -472,8 +474,17 @@ DECLARE @v139ObjectsPresent bit = CASE WHEN @v138ObjectsPresent = 1 AND
     OBJECT_ID(N'dbo.DeletePoiProposal', N'P') IS NOT NULL
     THEN 1 ELSE 0 END;
 
-IF @schemaVersion = N'1.39' AND @v139ObjectsPresent = 1 AND (@hash = @current OR @knownPriorHash = 1)
+DECLARE @v140ObjectsPresent bit = CASE WHEN @v139ObjectsPresent = 1 AND
+    COL_LENGTH(N'dbo.Robots', N'LastSavedPoseJson') IS NOT NULL AND
+    COL_LENGTH(N'dbo.Robots', N'LastSavedPoseAt') IS NOT NULL
+    THEN 1 ELSE 0 END;
+
+IF @schemaVersion = N'1.40' AND @v140ObjectsPresent = 1 AND (@hash = @current OR @knownPriorHash = 1)
     SELECT 'READY';
+ELSE IF @schemaVersion = N'1.40'
+    THROW 51001, 'Database schema version marker is 1.40 but the snapshot marker or required structure is invalid; inspect and repair from a verified backup.', 1;
+ELSE IF @schemaVersion = N'1.39' AND @v139ObjectsPresent = 1 AND (@hash = @v139 OR @knownPriorHash = 1)
+    SELECT 'UPGRADE_REQUIRED';
 ELSE IF @schemaVersion = N'1.39'
     THROW 51001, 'Database schema version marker is 1.39 but the snapshot marker or required structure is invalid; inspect and repair from a verified backup.', 1;
 ELSE IF @schemaVersion = N'1.38' AND @v138ObjectsPresent = 1 AND (@hash = @v138 OR @knownPriorHash = 1)
