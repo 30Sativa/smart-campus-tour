@@ -76,12 +76,13 @@ public sealed class StartTourCommandHandler(ITourManagementRepository repository
 
     private ConflictException Refused(Tour tour, Guid actor, TourStartChecks result)
     {
-        var preconditionFailed = result.BlockedBy.Any(id => id != TourStartPreflight.TransportCheck);
-        var code = preconditionFailed ? TourStartPreflight.FailedCode : TourStartPreflight.TransportDisabledCode;
+        // ADR-0100 update: the robot not placed on the map is the one reason with its own code, when it is the only one.
+        var code = TourStartPreflight.StartRefusalCode(result.BlockedBy);
         logger.LogInformation("Tour {TourId} Start refused for operator {ActorUserId}: {Code}; blocked by {BlockedBy}.",
             tour.Id, actor, code, string.Join(',', result.BlockedBy));
         return new ConflictException(
-            preconditionFailed ? "Tour chưa đủ điều kiện Start." : "Command transport chưa bật nên chưa Start được Tour.",
+            code == TourStartPreflight.RobotNoPoseCode ? TourStartPreflight.RobotNoPoseMessage
+            : code == TourStartPreflight.FailedCode ? "Tour chưa đủ điều kiện Start." : "Command transport chưa bật nên chưa Start được Tour.",
             code, checks: result.Checks, blockedBy: result.BlockedBy);
     }
 }

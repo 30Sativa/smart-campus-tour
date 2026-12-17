@@ -3,7 +3,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { notify, type ToastInput } from '../../components/ui/toast-store'
 import { versionedRoutesApi } from '../administration/routes/versioned-api'
 import { tourKeys } from '../administration/tours/hooks'
-import { technicalApi, type MapAreaRestoreResult, type MapVersionItem, type RobotCredentialSecret, type RobotCredentialView, type ReleaseRobotInspectionInput, type SetRobotDispatchInput } from './api/technical'
+import { technicalApi, type InitialPoseSource, type MapAreaRestoreResult, type MapVersionItem, type RobotCredentialSecret, type RobotCredentialView, type ReleaseRobotInspectionInput, type SetRobotDispatchInput } from './api/technical'
 import { routeRobotTestApi, type RouteRobotTestRunStatus, type RouteRobotTestRunView } from './api/technical'
 import { diagnosticsApi } from './api/diagnostics-api'
 import { mappingSessionsApi, type MappingSessionView } from './api/mapping-sessions'
@@ -490,8 +490,8 @@ export function useRefreshPhysicalRobots() {
 export function useSetRobotInitialPose() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, x, y, yawDeg }: { id: string; robotCode: string; x: number; y: number; yawDeg: number }) =>
-      technicalApi.setRobotInitialPose(id, { x, y, yawDeg }),
+    mutationFn: ({ id, x, y, yawDeg, source }: { id: string; robotCode: string; x: number; y: number; yawDeg: number; source?: InitialPoseSource }) =>
+      technicalApi.setRobotInitialPose(id, source ? { x, y, yawDeg, source } : { x, y, yawDeg }),
     onSuccess: () => Promise.all([
       client.invalidateQueries({ queryKey: keys.physicalRobots }),
     ]),

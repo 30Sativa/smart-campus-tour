@@ -1,14 +1,14 @@
 import { useState, type ReactNode } from 'react'
-import { ArrowRight, CircleStop, Film, FileCheck2, Pause, Play, Radio, RotateCcw, SkipForward } from 'lucide-react'
+import { ArrowRight, Check, CircleStop, Film, FileCheck2, Pause, Play, Radio, RotateCcw, SkipForward, X } from 'lucide-react'
 import { ConfirmationDialog } from '../../../components/ui/ConfirmationDialog'
 import { notify } from '../../../components/ui/toast-store'
 import { buttonClass } from '../../../components/ui/ui-classes'
 import type { StartConfirmation, TourActionAvailability, TourDetails } from '../../administration/tours/types'
 import { formatMark } from '../../administration/tours/fallback-video-marks'
 import { useContinueAfterRestart, useEndTourEarly, useIntentRequestIds, useNextStop, usePauseLeg, useReconcileCommand, useRetryLeg, useSelectFallbackVideoPoi, useSetAutoAdvance, useSetVideoMode, useSkipStop } from './hooks'
-import { checkInfo } from './operation-labels'
+import { CHECK_FIX, checkInfo } from './operation-labels'
 import { ALL_REMAINING_LOCKED_TEXT, operationRefusal } from './operation-errors'
-import { CONFIRMATIONS, NO_CONFIRMATION, isConfirmed } from './onsite-confirmations'
+import { CONFIRMATIONS, NO_CONFIRMATION, ROBOT_POSE_CHECK, isConfirmed, robotPoseVerdict } from './onsite-confirmations'
 import { actionGate, endEarlyEffect, tourTargets, type ConsoleAction } from './situation'
 import { BlockerList } from './StartCheckList'
 import { Notice } from '../../../components/ui/Notice'
@@ -189,6 +189,8 @@ function DepartAction({ detail, gate, frozen }: { detail: TourDetails; gate: Tou
   const [confirmation, setConfirmation] = useState<StartConfirmation>(NO_CONFIRMATION)
   const targets = tourTargets(detail)
   const confirmed = isConfirmed(confirmation)
+  // C2 (ADR-0100 update): the machine's own check beside the four ticks; the server judges it, nobody ticks it.
+  const posed = robotPoseVerdict(gate)
   const tickAll = () => setConfirmation(confirmed ? NO_CONFIRMATION : { robotPlaced: true, areaClear: true, attendantPresent: true, previewChecked: true })
   const refusal = next.isError ? operationRefusal(next.error, { operator: true }) : null
   // The server's gate is evaluated without the ticks (they live in this browser), so only their absence is added here.
@@ -214,6 +216,12 @@ function DepartAction({ detail, gate, frozen }: { detail: TourDetails; gate: Tou
           <span className="min-w-0"><span className="block text-[13px] font-semibold text-[#0f172a]">{label}</span><span className="block text-[11.5px] text-muted">{hint}</span></span>
         </label>
       ))}</div>
+      <p data-testid="depart-pose-check" className={`mt-2 flex items-start gap-2 rounded-lg border px-3 py-2 text-[13px] ${posed === 'passed' ? 'border-[#b8dec9] bg-[#edf8f1] text-[#236344]' : posed === 'failed' ? 'border-[#f5c8c2] bg-[#fff4f2] text-[#9d3428]' : 'border-[#e2e8f0] text-[#64748b]'}`}>
+        {posed === 'passed' ? <Check size={15} className="mt-0.5 shrink-0" aria-label="Đạt" /> : <X size={15} className="mt-0.5 shrink-0" aria-label={posed === 'failed' ? 'Chưa đạt' : 'Chưa kiểm tra'} />}
+        <span className="min-w-0"><span className="block font-semibold">{checkInfo(ROBOT_POSE_CHECK).label} (máy tự kiểm)</span>
+          {posed === 'failed' && <span className="block text-[11.5px]">{CHECK_FIX[ROBOT_POSE_CHECK]}</span>}
+          {posed === 'notRun' && <span className="block text-[11.5px]">Chưa kiểm tra vì robot chưa báo trạng thái mới trên bản đồ của tuyến.</span>}</span>
+      </p>
     </fieldset>
     <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
       <p id="depart-note" className={`text-[13px] leading-5 ${allowed ? 'text-[#64748b]' : 'text-[#7d5310]'}`}>{note}</p>

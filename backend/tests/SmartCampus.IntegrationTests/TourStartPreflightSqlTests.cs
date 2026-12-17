@@ -125,7 +125,7 @@ public sealed class TourStartPreflightSqlTests
             $"UPDATE dbo.TourRobotReservations SET ReleasedAt = SYSDATETIMEOFFSET(), ReleasedByUserId = '{w.H.StaffId}';");
         foreach (var id in new[] { "robotEligibleForRoute", "robotMapMatchesRoute", "robotNotNeedsInspection", "robotNotHeldByOtherTour",
                      "robotDispatchEnabled", "noOpenIncident", "noUnresolvedCommand", "telemetryFresh", "mapContextMatches",
-                     "executionIdle", "robotLocalized", "motionReady" })
+                     "robotHasPoseOnRouteMap", "executionIdle", "robotLocalized", "motionReady" })
         {
             var check = Assert.Single(result.Checks, c => c.Id == id);
             Assert.False(check.Passed);
@@ -168,6 +168,27 @@ public sealed class TourStartPreflightSqlTests
         var stale = await w.AssertBlocked(["telemetryFresh"]);
         Assert.All(stale.Checks.Where(c => c.Id is "mapContextMatches" or "executionIdle" or "robotLocalized" or "motionReady"),
             c => Assert.Contains("telemetryFresh", c.Detail));
+    }
+
+    [SchemaV11Fact]
+    public async Task ARobotWithoutAMapPose_IsBlockedWithRobotNoPose_AndAPoseOlderThan30SecondsDoesNotCount()
+    {
+        // ADR-0100 update: a machine check, not an Operator tick; the only blocker gets its own code and sentence.
+        await using var w = await World.Create();
+        var checks = await w.AssertTelemetry([TourStartPreflight.RobotHasPoseCheck], pose: false);
+        var row = Assert.Single(checks.Checks, c => c.Id == TourStartPreflight.RobotHasPoseCheck);
+        Assert.Equal("TELEMETRY", row.Source);
+        Assert.Equal(TourStartPreflight.RobotNoPoseMessage, row.Detail);
+
+        await w.Report(pose: false);
+        var refused = await w.StartRefused();
+        Assert.Equal("ROBOT_NO_POSE", refused.Code);
+        Assert.Equal(TourStartPreflight.RobotNoPoseMessage, refused.Message);
+
+        // A pose on another map is not judged: the map row is the root cause.
+        await w.AssertTelemetry(["mapContextMatches"], mapKey: "other-map", pose: false);
+        await w.Report();
+        Assert.Contains((await w.Checks()).Checks, c => c is { Id: TourStartPreflight.RobotHasPoseCheck, Passed: true });
     }
 
     [SchemaV11Fact]
@@ -414,13 +435,14 @@ public sealed class TourStartPreflightSqlTests
         }
 
         public Task Report(bool? localized = true, bool? motionReady = true, string? mapKey = null, string? frameId = null,
-            string status = "IDLE", double? battery = 80)
+            string status = "IDLE", double? battery = 80, bool pose = true)
         {
             var now = clock.GetUtcNow();
             seq++;
             tick++;
             var report = new FleetTelemetryReport(TourReadySqlTests.Robot, Stream, seq, DateTimeOffset.UnixEpoch.AddSeconds(tick),
-                mapKey ?? this.mapKey, frameId ?? this.frameId, null, status, null, localized, motionReady, null, battery);
+                mapKey ?? this.mapKey, frameId ?? this.frameId, pose ? new FleetPose(1.0, 1.0, 0.0, now) : null, status, null,
+                localized, motionReady, null, battery);
             return harness.Service<IFleetTelemetryStore>().ApplyAsync(new(new(TourReadySqlTests.Robot, "PHYSICAL", null, false,
                 this.mapKey, this.frameId), report, now), CancellationToken.None);
         }
@@ -471,9 +493,9 @@ public sealed class TourStartPreflightSqlTests
         /// read and from Start, then reports the passing values again.
         /// </summary>
         public async Task<TourStartChecks> AssertTelemetry(string[] ids, bool? localized = true, bool? motionReady = true, string? mapKey = null,
-            string? frameId = null, string status = "IDLE", double? battery = 80)
+            string? frameId = null, string status = "IDLE", double? battery = 80, bool pose = true)
         {
-            await Report(localized, motionReady, mapKey, frameId, status, battery);
+            await Report(localized, motionReady, mapKey, frameId, status, battery, pose);
             var checks = await AssertBlocked(ids);
             await Report();
             return checks;
@@ -495,7 +517,8 @@ public sealed class TourStartPreflightSqlTests
 
             var before = await State();
             var refused = await StartRefused();
-            Assert.Equal(ids.Length == 0 ? "COMMAND_TRANSPORT_DISABLED" : "START_PRECONDITION_FAILED", refused.Code);
+            Assert.Equal(ids.Length == 0 ? "COMMAND_TRANSPORT_DISABLED"
+                : ids is [TourStartPreflight.RobotHasPoseCheck] ? TourStartPreflight.RobotNoPoseCode : "START_PRECONDITION_FAILED", refused.Code);
             Assert.Equal(expected, refused.BlockedBy);
             Assert.Equal(before, await State());
             if (restoreSql is not null) await harness.Database.ExecuteAsync(restoreSql);

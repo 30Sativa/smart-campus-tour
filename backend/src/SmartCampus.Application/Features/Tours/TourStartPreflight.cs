@@ -25,6 +25,13 @@ public sealed class TourStartPreflight(ITourManagementRepository repository, IRe
     public const string TransportCheck = "commandTransportEnabled";
     public const string AllViewersJoinedCheck = "allViewersJoined";
     public const string HasAcceptedRowsCheck = "hasAcceptedRows";
+    /// <summary>ADR-0100 update (17/12/2026): a machine check, never an Operator tick.</summary>
+    public const string RobotHasPoseCheck = "robotHasPoseOnRouteMap";
+    public const string RobotNoPoseCode = "ROBOT_NO_POSE";
+    public const string RobotNoPoseMessage =
+        "Robot chưa có vị trí trên bản đồ. Technical Staff bật dẫn đường và đặt vị trí ban đầu ở trang Robot.";
+    /// <summary>How recent the robot's map pose must be for Start.</summary>
+    public static readonly TimeSpan PoseMaxAge = TimeSpan.FromSeconds(30);
 
     /// <summary>
     /// <paramref name="viewer"/> adds <c>callerIsOperator</c> (the read only; Start answers 403 instead).
@@ -125,13 +132,14 @@ public sealed class TourStartPreflight(ITourManagementRepository repository, IRe
         if (robot is null)
         {
             list.Skip("reservationActive", "DB", ["noOpenIncident", "noUnresolvedCommand"]);
-            list.Skip("reservationActive", "TELEMETRY", ["telemetryFresh", "mapContextMatches", "executionIdle", "robotLocalized", "motionReady"]);
+            list.Skip("reservationActive", "TELEMETRY", ["telemetryFresh", "mapContextMatches", RobotHasPoseCheck, "executionIdle",
+                "robotLocalized", "motionReady"]);
         }
         else
         {
             AddIncident(list, incident);
             AddOpenCommand(list, openCommand);
-            EvaluateTelemetry(list, snapshot, map, now, readinessShownOnly: holdAtStart);
+            EvaluateTelemetry(list, snapshot, map, now, readinessShownOnly: holdAtStart, requirePose: true);
         }
 
         AddConsole(list, tour);
@@ -165,8 +173,10 @@ public sealed class TourStartPreflight(ITourManagementRepository repository, IRe
             robot.IsDispatchEnabled ? "Robot được phép điều phối." : "Robot chưa được bật điều phối (IsDispatchEnabled = 0).");
         AddIncident(list, incident);
         AddOpenCommand(list, openCommand);
+        // ADR-0100 update: the departure from the start, where the four on-site confirmations are asked, also needs a map pose.
         EvaluateTelemetry(list, telemetry.GetLatest().FirstOrDefault(item =>
-            string.Equals(item.Robot.RobotCode, robot.RobotCode, StringComparison.Ordinal)), map, clock.GetUtcNow());
+            string.Equals(item.Robot.RobotCode, robot.RobotCode, StringComparison.Ordinal)), map, clock.GetUtcNow(),
+            requirePose: tour.CurrentStep == TourRuntime.Initializing);
         AddConsole(list, tour);
         if (includeConfirmation) AddConfirmations(list, confirmation);
         AddTransport(list);
@@ -227,7 +237,7 @@ public sealed class TourStartPreflight(ITourManagementRepository repository, IRe
     }
 
     private void EvaluateTelemetry(Checklist list, FleetTelemetrySnapshot? snapshot, MapVersion? map, DateTimeOffset now,
-        bool readinessShownOnly = false)
+        bool readinessShownOnly = false, bool requirePose = false)
     {
         var age = snapshot is null ? (TimeSpan?)null : now - snapshot.ReceivedAt;
         var fresh = age is { } value && value <= settings.MaxTelemetryAge;
@@ -237,17 +247,29 @@ public sealed class TourStartPreflight(ITourManagementRepository repository, IRe
             : $"Telemetry nhận cách đây {age.Value.TotalSeconds:0.#} giây, quá {settings.MaxTelemetryAge.TotalSeconds:0} giây.");
         if (!fresh)
         {
-            list.Skip("telemetryFresh", "TELEMETRY", ["mapContextMatches", "executionIdle", "robotLocalized", "motionReady"]);
+            list.Skip("telemetryFresh", "TELEMETRY", requirePose
+                ? ["mapContextMatches", RobotHasPoseCheck, "executionIdle", "robotLocalized", "motionReady"]
+                : ["mapContextMatches", "executionIdle", "robotLocalized", "motionReady"]);
             return;
         }
         var report = snapshot!.Report;
         if (map is null)
-            list.Skip("revisionStillSchedulable", "TELEMETRY", ["mapContextMatches"]);
+            list.Skip("revisionStillSchedulable", "TELEMETRY", requirePose ? ["mapContextMatches", RobotHasPoseCheck] : ["mapContextMatches"]);
         else
         {
             var matches = report.MapKey == map.MapKey && report.FrameId == map.FrameId;
             list.Add("mapContextMatches", "TELEMETRY", matches,
                 matches ? "Robot báo đúng bản đồ của tuyến." : "Robot báo bản đồ hoặc frame khác bản đồ của tuyến.");
+            if (requirePose && !matches)
+                list.Skip("mapContextMatches", "TELEMETRY", [RobotHasPoseCheck]);
+            else if (requirePose)
+            {
+                // ADR-0100 update: AMCL gives no map pose until someone places the robot, so a pose on the route's map
+                // in the last 30 s says a person did since navigation came on. Covariance is not judged here.
+                var hasPose = HasRecentPose(snapshot, now);
+                list.Add(RobotHasPoseCheck, "TELEMETRY", hasPose,
+                    hasPose ? "Robot đang báo vị trí trên bản đồ của tuyến." : RobotNoPoseMessage);
+            }
         }
         list.Add("executionIdle", "TELEMETRY", report.Status == "IDLE",
             report.Status == "IDLE" ? "Robot đang rảnh." : $"Robot đang {report.Status}, chưa rảnh.");
@@ -260,6 +282,18 @@ public sealed class TourStartPreflight(ITourManagementRepository repository, IRe
         Reported(list, "robotLocalized", report.Localized, "Robot đã định vị.", "Robot báo chưa định vị.");
         Reported(list, "motionReady", report.MotionReady, "Robot sẵn sàng di chuyển.", "Robot báo chưa sẵn sàng di chuyển.");
     }
+
+    /// <summary>ADR-0100 update: the robot reported a map pose, received and sampled within <see cref="PoseMaxAge"/>.</summary>
+    public static bool HasRecentPose(FleetTelemetrySnapshot snapshot, DateTimeOffset now) =>
+        snapshot.Report.Pose is { } pose && now - snapshot.ReceivedAt <= PoseMaxAge && now - pose.CapturedAt <= PoseMaxAge;
+
+    /// <summary>
+    /// The refusal code of a Start: <see cref="RobotNoPoseCode"/> when the missing map pose is the only precondition that
+    /// failed, <see cref="TransportDisabledCode"/> when only the transport did, otherwise <see cref="FailedCode"/>.
+    /// </summary>
+    public static string StartRefusalCode(IReadOnlyCollection<string> blockedBy) =>
+        blockedBy.Contains(RobotHasPoseCheck) && blockedBy.All(id => id is RobotHasPoseCheck or TransportCheck) ? RobotNoPoseCode
+        : blockedBy.Any(id => id != TransportCheck) ? FailedCode : TransportDisabledCode;
 
     private static string Shown(bool? value, string yes, string no) =>
         $"{(value is null ? "Robot chưa báo." : value.Value ? yes : no)} Kiểm tra trước khi khởi hành; chưa chặn mở Tour.";

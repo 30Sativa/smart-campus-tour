@@ -118,6 +118,7 @@ class ReportState:
             nav_active=snapshot.get('nav_active'),
             bridge_commit=self.config.bridge_commit if include_host_identity else None,
             bridge_build=self.config.bridge_build if include_host_identity else None,
+            last_saved_pose=snapshot.get('last_saved_pose'),
         )
         self.pending_body = serialize_report(report)
         self.pending_path_facts = (status, leg_id, planned_path)

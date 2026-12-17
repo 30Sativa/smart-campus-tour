@@ -12,3 +12,18 @@ export const CONFIRMATIONS: Array<{ key: keyof StartConfirmation; label: string;
 ]
 export const NO_CONFIRMATION: StartConfirmation = { robotPlaced: false, areaClear: false, attendantPresent: false, previewChecked: false }
 export const isConfirmed = (value: StartConfirmation) => CONFIRMATIONS.every(({ key }) => value[key])
+
+/** ADR-0100 update: the machine check shown with the four ticks; the server's id in `TourStartPreflight`. */
+export const ROBOT_POSE_CHECK = 'robotHasPoseOnRouteMap'
+/**
+ * Refusals behind which the pose was not judged: the server skips the pose row after a stale or wrong-map report, and
+ * answers these before it runs the movement checks at all.
+ */
+const POSE_PREREQUISITES = ['telemetryFresh', 'mapContextMatches', 'callerIsOperator', 'noUnresolvedCommand', 'TOUR_STATE_INVALID']
+
+/** How the departure gate judged the robot's pose: passed, failed, or not judged because the robot has not reported. */
+export function robotPoseVerdict(gate: { allowed: boolean; blockedBy: readonly string[] } | null): 'passed' | 'failed' | 'notRun' {
+  if (!gate) return 'notRun'
+  if (gate.blockedBy.includes(ROBOT_POSE_CHECK)) return 'failed'
+  return gate.blockedBy.some(id => POSE_PREREQUISITES.includes(id)) ? 'notRun' : 'passed'
+}

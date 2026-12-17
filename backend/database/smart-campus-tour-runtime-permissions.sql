@@ -55,6 +55,8 @@ GRANT UPDATE (NavActive, NavChangedAt, LastNavErrorCode, LastNavErrorMessage, La
 GRANT UPDATE (BridgeCommit, BridgeBuild, BridgeSeenAt) ON OBJECT::dbo.Robots TO campus_tour_app;
 -- v1.38 (ADR-0100): server time when AMCL last confirmed the web initial-pose request.
 GRANT UPDATE (LastInitialPoseAt) ON OBJECT::dbo.Robots TO campus_tour_app;
+-- v1.40 (ADR-0100 update): the last map pose the robot saved while navigation ran, cleared when its map changes.
+GRANT UPDATE (LastSavedPoseJson, LastSavedPoseAt) ON OBJECT::dbo.Robots TO campus_tour_app;
 GRANT SELECT, INSERT ON OBJECT::dbo.PoiCheckRuns TO campus_tour_app;
 GRANT UPDATE (Status, ArrivedX, ArrivedY, ArrivedYawDeg, DistanceErrorM, YawErrorDeg, FailureCode, FailureMessage,
     CameraConfirmedAt, CameraConfirmedByUserId, CameraNote, Result, FinishedAt) ON OBJECT::dbo.PoiCheckRuns TO campus_tour_app;

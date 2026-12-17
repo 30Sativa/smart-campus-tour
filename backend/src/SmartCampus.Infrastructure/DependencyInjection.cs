@@ -109,6 +109,7 @@ public static class DependencyInjection
         services.AddScoped<IFleetRobotConnectionConfirmationStore>(sp => sp.GetRequiredService<EfFleetRobotConnectionConfirmationStore>());
         services.AddScoped<IFleetRobotPollConfirmationStore>(sp => sp.GetRequiredService<EfFleetRobotConnectionConfirmationStore>());
         services.AddScoped<IFleetRobotNavStateStore, EfFleetRobotNavStateStore>();
+        services.AddScoped<IFleetRobotSavedPoseStore, EfFleetRobotSavedPoseStore>();
         services.AddScoped<IRobotMapAssignmentManager, EfRobotMapAssignmentManager>();
         services.AddScoped<IPhysicalRobotCredentialManager, EfPhysicalRobotCredentialManager>();
         services.AddScoped<IRobotLifecycleManager, EfRobotLifecycleManager>();

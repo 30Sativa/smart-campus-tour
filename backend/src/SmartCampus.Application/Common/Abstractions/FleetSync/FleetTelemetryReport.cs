@@ -20,4 +20,6 @@ public sealed record FleetTelemetryReport(
     bool? NavActive = null,
     // ADR-0096: the fleet_bridge runtime's short commit and its build (commits since robot-baseline-20261102).
     string? BridgeCommit = null,
-    int? BridgeBuild = null);
+    int? BridgeBuild = null,
+    // ADR-0100 update: the pose saved before the last power-off, only for the map version the robot has loaded.
+    FleetSavedPose? LastSavedPose = null);

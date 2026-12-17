@@ -98,7 +98,7 @@ public sealed class PhysicalRobotsController(ISender sender) : ControllerBase
     public async Task<ActionResult<BaseResponse<SetRobotInitialPoseResult>>> SetRobotInitialPose(
         Guid id, [FromBody] SetRobotInitialPoseRequest request, CancellationToken ct) =>
         Ok(BaseResponse.Ok(await sender.Send(
-            new SetRobotInitialPoseCommand(id, request.X, request.Y, request.YawDeg, User.GetRequiredUserId()), ct),
+            new SetRobotInitialPoseCommand(id, request.X, request.Y, request.YawDeg, User.GetRequiredUserId(), request.Source), ct),
             "SetInitialPose command queued."));
 
     [HttpPost("{id:guid}/credential")]

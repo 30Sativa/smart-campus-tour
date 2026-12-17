@@ -8,7 +8,7 @@ import { Modal } from '../../components/ui/Drawer'
 import { Notice } from '../../components/ui/Notice'
 import { buttonClass, inputClass, labelClass } from '../../components/ui/ui-classes'
 import { useNow } from '../staff/use-now'
-import type { PhysicalRobotOption, RobotCredentialSecret, RobotCredentialView, RobotReadinessNextStep } from './api/technical'
+import type { MapVersion, PhysicalRobotOption, RobotCredentialSecret, RobotCredentialView, RobotReadinessNextStep } from './api/technical'
 import { DeploymentCheckForm } from './DeploymentCheckForm'
 import { CopyValue, KeyLeaveDialog, MiniPcSetupScript } from './MiniPcSetupScript'
 import { ReadinessBadge } from './ReadinessBadge'
@@ -69,6 +69,9 @@ import {
   useSetRobotDispatch,
 } from './technical-hooks'
 import { navErrorReason, useRobotNav } from './use-robot-nav'
+import { useInitialPosePlacement } from './use-initial-pose-placement'
+import { InitialPoseButton, RobotMapPose } from './RobotMapPose'
+import { poseStatusText } from './robot-pose-status'
 import { mappingSessionPath } from './technical-nav'
 import { PillTabPanel, PillTabs } from './TechnicalDialogParts'
 import { LiveDot, SetupSteps, ToneBadge, type SetupStep } from './TechnicalUi'
@@ -479,7 +482,7 @@ function RobotSetupSteps({ robot, allRobots, keyStatus, credential, next, titled
           ['MapKey', <CopyValue key="map" label="MapKey" value={setup.mapKey} />],
           ['FrameId', <CopyValue key="frame" label="FrameId" value={setup.frameId} />],
         ]} />}
-        <div className="rounded-lg border border-[#e2e8f0] p-2.5"><RobotNavControls robot={robot} /></div>
+        <div className="rounded-lg border border-[#e2e8f0] p-2.5">{map ? <RobotMapNavPose robot={robot} map={map} /> : <RobotNavControls robot={robot} />}</div>
         {keyStatus !== 'missing' && <ConnectionDetails robot={robot} />}
       </>,
     action: !assigned
@@ -515,7 +518,20 @@ function RobotSetupSteps({ robot, allRobots, keyStatus, credential, next, titled
   </>
 }
 
-function RobotNavControls({ robot }: { robot: PhysicalRobotOption }) {
+/** A1/A2/B3 (ADR-0100 update): the Map section's navigation line also says whether the robot has a pose, and places it. */
+function RobotMapNavPose({ robot, map }: { robot: PhysicalRobotOption; map: MapVersion }) {
+  const placement = useInitialPosePlacement(robot)
+  const detail = placement.diagnostics.data
+  const pose = !detail?.assignedMapKey || detail.assignedMapKey === map.mapKey ? detail?.pose : null
+  return (
+    <RobotNavControls robot={robot} poseText={robot.navActive ? poseStatusText(robot, pose, Boolean(detail?.telemetryFresh)) : undefined}
+      poseAction={<InitialPoseButton robot={robot} placement={placement} />}>
+      <RobotMapPose robot={robot} map={map} placement={placement} />
+    </RobotNavControls>
+  )
+}
+
+function RobotNavControls({ robot, poseText, poseAction, children }: { robot: PhysicalRobotOption; poseText?: string; poseAction?: ReactNode; children?: ReactNode }) {
   const { setNav, active409, disabledReason, busy, error, startNav, stopNav } = useRobotNav(robot)
   const [confirmStop, setConfirmStop] = useState(false)
 
@@ -530,7 +546,8 @@ function RobotNavControls({ robot }: { robot: PhysicalRobotOption }) {
   let statusText = 'Tắt'
   if (robot.openNavCommandKind === 'StartNav') statusText = 'Đang bật...'
   else if (robot.openNavCommandKind === 'StopNav') statusText = 'Đang tắt...'
-  else if (robot.navActive) statusText = robot.navChangedAt ? `Đang chạy từ ${formatTime(robot.navChangedAt)}` : 'Đang chạy'
+  // A2: beside the pose status the line reads "Đang chạy · Vị trí: …"; alone it keeps the start time.
+  else if (robot.navActive) statusText = robot.navChangedAt && !poseText ? `Đang chạy từ ${formatTime(robot.navChangedAt)}` : 'Đang chạy'
   else if (hasNewerError) statusText = `Bật thất bại: ${navErrorReason(robot.lastNavErrorCode, robot.lastNavErrorMessage)}`
 
   return (
@@ -539,7 +556,10 @@ function RobotNavControls({ robot }: { robot: PhysicalRobotOption }) {
         <p className="text-[13px] text-[#334155]">
           <span className="font-medium text-[#0f172a]">Dẫn đường: </span>
           <span className={hasNewerError && !robot.navActive && !robot.openNavCommandKind ? 'font-medium text-[#b23e31]' : undefined}>{statusText}</span>
+          {poseText && <span data-testid="nav-pose-status"> · {poseText}</span>}
         </p>
+        <div className="flex flex-wrap items-center gap-2">
+        {poseAction}
         {robot.navActive ? (
           <button type="button" className={buttonClass('secondary', 'sm')} disabled={busy} onClick={() => setConfirmStop(true)}>
             Tắt dẫn đường
@@ -549,8 +569,10 @@ function RobotNavControls({ robot }: { robot: PhysicalRobotOption }) {
             Bật dẫn đường
           </button>
         )}
+        </div>
       </div>
       {disabledReason && <p className="text-xs text-[#64748b]">{disabledReason}</p>}
+      {children}
       {hasNewerError && !robot.navActive && !robot.openNavCommandKind && hasMultilineLog && (
         <details className="rounded-lg border border-[#f5c8c2] bg-[#fff4f2] px-2.5 py-1.5 text-xs text-[#b23e31]">
           <summary className="cursor-pointer font-medium">Xem chi tiết lỗi</summary>

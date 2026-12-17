@@ -122,6 +122,8 @@ public sealed class StartMappingSessionCommandHandler(IMappingSessionRepository 
                     lockedRobot.AssignedAreaKey = null;
                     lockedRobot.MapAssignedAt = null;
                     lockedRobot.MapAssignedByUserId = null;
+                    lockedRobot.LastSavedPoseJson = null;
+                    lockedRobot.LastSavedPoseAt = null;
                     lockedRobot.IsDispatchEnabled = false;
                     if (lockedRobot.NavActive)
                     {

@@ -30,7 +30,8 @@ public sealed record FleetSyncRequest(
     string? Hostname = null,
     bool? NavActive = null,
     string? BridgeCommit = null,
-    int? BridgeBuild = null)
+    int? BridgeBuild = null,
+    FleetSavedPoseRequest? LastSavedPose = null)
 {
     public FleetTelemetryReport ToReport() => new(
         RobotId, StreamId, Seq, ReportedAt, MapKey, FrameId,
@@ -38,5 +39,7 @@ public sealed record FleetSyncRequest(
         Status, LegId, Localized, MotionReady, FaultCode, BatteryPercent,
         PlannedPath is null ? null : new FleetPlannedPath(PlannedPath.CapturedAt,
             PlannedPath.Points?.Select(point => new FleetPathPoint(point.X, point.Y)).ToArray() ?? []),
-        HostId, Hostname, NavActive, BridgeCommit, BridgeBuild);
+        HostId, Hostname, NavActive, BridgeCommit, BridgeBuild,
+        LastSavedPose is null ? null : new FleetSavedPose(LastSavedPose.X, LastSavedPose.Y, LastSavedPose.YawDeg,
+            LastSavedPose.MapVersionId, LastSavedPose.SavedAt));
 }

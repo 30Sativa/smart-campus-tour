@@ -72,4 +72,6 @@ public sealed record PhysicalRobotStatus(
     BridgeVersionView? Bridge = null,
     // Rule A2 (ADR-0099): lets the scan picker allow a robot holding an unchecked version of the chosen area.
     string? AssignedAreaKey = null,
-    bool? AssignedMapVersionChecked = null);
+    bool? AssignedMapVersionChecked = null,
+    // ADR-0100 update: the pose the robot saved before its last restart, only on the assigned map version.
+    FleetSavedPose? LastSavedPose = null);

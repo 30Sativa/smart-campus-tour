@@ -27,6 +27,7 @@ from .credentials import read_credential
 from .bridge_version import read_bridge_version
 from .host_identity import read_host_identity
 from .http_client import FleetCommandsHttpClient, FleetSyncHttpClient, commands_url_from_sync_url
+from .last_pose import LastPoseRecorder, LastPoseStore
 from .lifecycle import spin_until_worker_fatal
 from .protocol import pose_from_transform
 from .worker import FleetSyncWorker, ReportState, WorkerConfig, awaiting_map_message
@@ -174,6 +175,14 @@ class FleetBridgeNode(Node):
         self._amcl_received_ns = None
         self._amcl_condition = threading.Condition(self._observation_lock)
         self._map_version_id = str(self.get_parameter('map_version_id').value).strip() or None
+        # ADR-0100 update: the last map pose, saved every 5 s while nav runs and offered back to the web after a restart.
+        self._last_pose = LastPoseStore(on_log=self.get_logger().warning)
+        self._last_pose_recorder = LastPoseRecorder(self._last_pose)
+        self._mapping_active = False
+        self._nav_was_active = False
+        self._nav_active_since_ns = None
+        self._last_pose_map_version_id = None
+        self._last_pose_map_seen = False
         nav_start_timeout_sec = float(self.get_parameter('nav_start_timeout_sec').value)
         if nav_start_timeout_sec <= 0:
             raise RuntimeError('nav_start_timeout_sec must be positive.')
@@ -203,6 +212,7 @@ class FleetBridgeNode(Node):
         self._nav_activity = NavActivity()
         self._nav_state_clients = {name: self.create_client(GetState, f'{name}/get_state') for name in NAV_ACTIVE_NODES}
         self._nav_lifecycle_timer = self.create_timer(1.0, self._poll_nav_lifecycle)
+        self._last_pose_timer = self.create_timer(1.0, self._tick_last_pose)
         self._nav_controller = NavLifecycleController(
             self._nav_launcher,
             self._lifecycle_active,
@@ -487,6 +497,8 @@ class FleetBridgeNode(Node):
         return controller, preview
 
     def _on_mapping(self, active: bool) -> None:
+        with self._observation_lock:
+            self._mapping_active = active
         if self._worker is not None:
             self._worker.set_mapping(active)
 
@@ -706,6 +718,32 @@ class FleetBridgeNode(Node):
         for name, client in self._nav_state_clients.items():
             query(name, client)
 
+    def _loaded_map_version_id(self) -> str | None:
+        return self._commands.map_version_id if self._commands is not None else self._map_version_id
+
+    def _tick_last_pose(self) -> None:
+        """Every second: note when nav came on, forget the pose when the map changes, and save it (every 5 s)."""
+        map_version_id = self._loaded_map_version_id()
+        # LoadMap of another version, or an unload: the saved pose belongs to the old map (B4). Not at startup.
+        if self._last_pose_map_seen and map_version_id != self._last_pose_map_version_id:
+            if self._last_pose.forget_unless(map_version_id):
+                self.get_logger().info('Map changed; the saved last pose of the previous map was deleted.')
+        self._last_pose_map_version_id = map_version_id
+        self._last_pose_map_seen = True
+        with self._observation_lock:
+            nav_active = self._nav_activity.value
+            if nav_active is True and not self._nav_was_active:
+                self._nav_active_since_ns = self.get_clock().now().nanoseconds
+            self._nav_was_active = nav_active is True
+            amcl_pose = self._amcl_pose
+            amcl_received_ns = self._amcl_received_ns
+            mapping = self._mapping_active
+            since_ns = self._nav_active_since_ns
+        self._last_pose_recorder.tick(
+            monotonic_now=time.monotonic(), now=datetime.now(timezone.utc), nav_active=nav_active, mapping=mapping,
+            amcl_pose=amcl_pose, amcl_received_ns=amcl_received_ns, nav_active_since_ns=since_ns,
+            map_frame=self._map_frame, map_version_id=map_version_id)
+
     def _lifecycle_active(self) -> bool:
         with self._observation_lock:
             return self._nav_activity.value is True
@@ -715,10 +753,13 @@ class FleetBridgeNode(Node):
             pose = dict(self._pose) if self._pose is not None else None
             nav_active = self._nav_activity.value
         planned_path = self._planned_path.current() if self._planned_path is not None else None
+        last_saved_pose = self._last_pose.for_report(self._loaded_map_version_id())
         # Without the full command+readiness path there is no authoritative execution-state source or backend legId.
         if self._commands is None or self._readiness is None:
-            return {'pose': pose, 'status': 'UNKNOWN', 'planned_path': planned_path, 'nav_active': nav_active}
-        snapshot = {'pose': pose, 'planned_path': planned_path, 'nav_active': nav_active, **self._commands.snapshot()}
+            return {'pose': pose, 'status': 'UNKNOWN', 'planned_path': planned_path, 'nav_active': nav_active,
+                    'last_saved_pose': last_saved_pose}
+        snapshot = {'pose': pose, 'planned_path': planned_path, 'nav_active': nav_active,
+                    'last_saved_pose': last_saved_pose, **self._commands.snapshot()}
         readiness = self._readiness.view()
         # A goal nobody here owns may be moving the robot, so this bridge cannot claim to be idle.
         if snapshot['status'] == 'IDLE' and readiness.unowned_goal is not None:
