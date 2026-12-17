@@ -647,7 +647,7 @@ describe('Technical Staff API integration', () => {
       // ADR-0092: the same without a map: the connection still comes before the map.
       [{ firstAcceptedSyncAt: null, connectionStatus: 'UNCONFIRMED', assignedMapVersionId: null, readiness: notSetUp('Robot amr-01 chưa được gán bản đồ.') }, 'ACTIVE', 'Kết nối', ['Cập nhật trạng thái', 'Cấp lại khóa'], []],
       // Round 3 W3: the server's nextStep; no Kiểm tra triển khai before the robot reports on its map.
-      [{ readiness: notReady('Robot amr-01 chưa kiểm tra triển khai trên Library · v1.', { reportingOnAssignedMap: false, nextStep: 'CONFIGURE_MINIPC' }) }, 'ACTIVE', 'Bản đồ', ['Sao chép MapKey', 'Sao chép FrameId', 'Tắt dẫn đường', 'Đổi bản đồ', 'Gỡ gán', 'Nạp lại', 'Cập nhật trạng thái'], []],
+      [{ readiness: notReady('Robot amr-01 chưa kiểm tra triển khai trên Library · v1.', { reportingOnAssignedMap: false, nextStep: 'CONFIGURE_MINIPC' }) }, 'ACTIVE', 'Bản đồ', ['Sao chép MapKey', 'Sao chép FrameId', 'Đặt vị trí ban đầu', 'Tắt dẫn đường', 'Đổi bản đồ', 'Gỡ gán', 'Nạp lại', 'Cập nhật trạng thái'], []],
       [{ latestDeploymentPassed: null, readiness: notReady('Robot amr-01 chưa có kiểm tra triển khai đạt trên bản đồ đang gán.') }, 'ACTIVE', DEPLOY_STEP, ['Kiểm tra triển khai'], ['Kiểm tra triển khai']],
       // Held after a Tour is not a setup step: its one button is in Vận hành.
       [{ needsInspection: true }, 'ACTIVE', null, [], []],
