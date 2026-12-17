@@ -107,6 +107,7 @@ def build_report(
     nav_active: bool | None = None,
     bridge_commit: str | None = None,
     bridge_build: int | None = None,
+    last_saved_pose: dict[str, object] | None = None,
 ) -> dict[str, object]:
     if not ROBOT_CODE_PATTERN.fullmatch(robot_code):
         raise ValueError('robot code is not valid for Fleet Sync v1')
@@ -153,6 +154,9 @@ def build_report(
         report['bridgeCommit'] = bridge_commit
         if bridge_build is not None:
             report['bridgeBuild'] = bridge_build
+    # Optional (ADR-0100 update): the pose saved before the last power-off, only for the map version now loaded.
+    if last_saved_pose is not None:
+        report['lastSavedPose'] = last_saved_pose
     return report
 
 
