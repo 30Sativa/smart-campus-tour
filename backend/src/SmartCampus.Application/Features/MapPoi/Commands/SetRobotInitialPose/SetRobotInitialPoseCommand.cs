@@ -9,14 +9,22 @@ using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.Application.Features.MapPoi;
 
-public sealed record SetRobotInitialPoseRequest(decimal X, decimal Y, decimal YawDeg);
+/// <summary><paramref name="Source"/> (ADR-0100 update): "manual" (default, picked on the map) or "lastSaved" ("Dùng lại").</summary>
+public sealed record SetRobotInitialPoseRequest(decimal X, decimal Y, decimal YawDeg, string? Source = null);
+
+public static class InitialPoseSources
+{
+    public const string Manual = "manual";
+    public const string LastSaved = "lastSaved";
+}
 
 public sealed record SetRobotInitialPoseCommand(
     Guid RobotId,
     decimal X,
     decimal Y,
     decimal YawDeg,
-    Guid ActorUserId) : ITourMutationCommand<SetRobotInitialPoseResult>;
+    Guid ActorUserId,
+    string? Source = null) : ITourMutationCommand<SetRobotInitialPoseResult>;
 
 public sealed record SetRobotInitialPoseResult(
     Guid CommandId,
@@ -36,6 +44,8 @@ public sealed class SetRobotInitialPoseCommandValidator : AbstractValidator<SetR
         RuleFor(c => c.RobotId).NotEmpty();
         RuleFor(c => c.YawDeg).InclusiveBetween(-360m, 360m)
             .WithMessage("Góc hướng (yawDeg) phải nằm trong khoảng -360 đến 360 độ.");
+        RuleFor(c => c.Source).Must(source => source is null or InitialPoseSources.Manual or InitialPoseSources.LastSaved)
+            .WithMessage("Nguồn vị trí (source) chỉ nhận manual hoặc lastSaved.");
     }
 }
 
@@ -55,6 +65,7 @@ public sealed class SetRobotInitialPoseCommandHandler(
     public const string PoiCheckActiveCode = "POI_CHECK_ACTIVE";
     public const string RouteTestActiveCode = "ROUTE_TEST_ACTIVE";
     public const string RobotBusyCode = "ROBOT_BUSY";
+    public const string NoSavedPoseCode = "NO_SAVED_POSE";
     public const string DeactivatedCode = RobotLifecycleRules.DeactivatedCode;
 
     public async Task<SetRobotInitialPoseResult> Handle(SetRobotInitialPoseCommand command, CancellationToken ct)
@@ -98,13 +109,24 @@ public sealed class SetRobotInitialPoseCommandHandler(
         var map = robot.AssignedMapVersion ?? await mapVersions.FindMapVersionAsync(mapVersionId, includePackage: false, ct)
             ?? throw new ConflictException("Không tìm thấy bản đồ đang gán cho robot.", NavNoMapCode);
 
-        EnsureInsideMapBounds(map, command.X, command.Y);
+        // ADR-0100 update: "Dùng lại" sends the pose the robot saved on this map; the stored value is what is published,
+        // so a stale page cannot replay a pose of another map. A person always presses the button; nothing calls this alone.
+        var source = command.Source ?? InitialPoseSources.Manual;
+        var (x, y, yawDeg) = (command.X, command.Y, command.YawDeg);
+        if (source == InitialPoseSources.LastSaved)
+        {
+            var saved = FleetSync.RobotSavedPose.ForAssignedMap(robot)
+                ?? throw new ConflictException("Robot chưa có vị trí đã lưu trên bản đồ đang gán. Đặt lại vị trí trên bản đồ.", NoSavedPoseCode);
+            (x, y, yawDeg) = (Math.Round((decimal)saved.X, 4), Math.Round((decimal)saved.Y, 4), Math.Round((decimal)saved.YawDeg, 3));
+        }
 
-        var yawRad = NormalizeDegreesToRadians(command.YawDeg);
-        var yawDegNormalized = NormalizeDegrees(command.YawDeg);
+        EnsureInsideMapBounds(map, x, y);
+
+        var yawRad = NormalizeDegreesToRadians(yawDeg);
+        var yawDegNormalized = NormalizeDegrees(yawDeg);
 
         var cmd = RobotCommand.SetInitialPose(
-            robot.Id, map.MapKey, map.FrameId, command.X, command.Y, yawRad, now, command.ActorUserId);
+            robot.Id, map.MapKey, map.FrameId, x, y, yawRad, now, command.ActorUserId);
         poiCheckRuns.Add(cmd);
         poiCheckRuns.AddAuditLog(new AuditLog
         {
@@ -120,16 +142,17 @@ public sealed class SetRobotInitialPoseCommandHandler(
                 robot.RobotCode,
                 map.MapKey,
                 map.FrameId,
-                x = command.X,
-                y = command.Y,
+                x,
+                y,
                 yaw = yawRad,
-                yawDeg = yawDegNormalized
+                yawDeg = yawDegNormalized,
+                source
             })
         });
         await poiCheckRuns.FlushAsync(ct);
 
         return new SetRobotInitialPoseResult(
-            cmd.Id, robot.Id, map.MapKey, map.FrameId, command.X, command.Y, yawRad, yawDegNormalized, cmd.State);
+            cmd.Id, robot.Id, map.MapKey, map.FrameId, x, y, yawRad, yawDegNormalized, cmd.State);
     }
 
     public static void EnsureInsideMapBounds(MapVersion map, decimal x, decimal y)

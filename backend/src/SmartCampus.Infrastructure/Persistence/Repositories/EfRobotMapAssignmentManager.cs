@@ -98,6 +98,9 @@ public sealed class EfRobotMapAssignmentManager(ApplicationDbContext db, TimePro
             robot.AssignedAreaKey = target?.AreaKey;
             robot.MapAssignedAt = target is null ? null : now;
             robot.MapAssignedByUserId = target is null ? null : actorUserId;
+            // ADR-0100 update: the pose the robot saved belongs to the old map.
+            robot.LastSavedPoseJson = null;
+            robot.LastSavedPoseAt = null;
 
             await EnqueueLoadMapAsync(robot.Id, target, now, actorUserId, cancellationToken);
         }

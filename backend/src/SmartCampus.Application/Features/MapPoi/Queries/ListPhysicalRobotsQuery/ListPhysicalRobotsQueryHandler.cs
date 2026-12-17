@@ -120,7 +120,8 @@ public sealed class ListPhysicalRobotsQueryHandler(
                 navStartGate,
                 BridgeVersion.View(robot, bridgeSettings ?? new BridgeVersionSettings()),
                 robot.AssignedMapVersion?.AreaKey,
-                robot.AssignedMapVersionId is { } assignedId ? checkedVersionIds.Contains(assignedId) : null);
+                robot.AssignedMapVersionId is { } assignedId ? checkedVersionIds.Contains(assignedId) : null,
+                RobotSavedPose.ForAssignedMap(robot));
         }).ToArray();
     }
 

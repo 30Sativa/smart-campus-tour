@@ -15,7 +15,9 @@ public sealed class SyncFleetTelemetryHandler(
     IFleetRobotHostTracker? hostTracker = null,
     IFleetRobotNavStateStore? navStateStore = null,
     ITechnicalNavAndPoiCheckNotifier? navNotifier = null,
-    IRobotBridgeVersionRecorder? bridgeVersions = null) : IRequestHandler<SyncFleetTelemetry, SyncFleetTelemetryResult>
+    IRobotBridgeVersionRecorder? bridgeVersions = null,
+    IFleetRobotSavedPoseStore? savedPoses = null,
+    FleetSyncSettings? syncSettings = null) : IRequestHandler<SyncFleetTelemetry, SyncFleetTelemetryResult>
 {
     public async Task<SyncFleetTelemetryResult> Handle(
         SyncFleetTelemetry request,
@@ -69,6 +71,8 @@ public sealed class SyncFleetTelemetryHandler(
             await TryRecordBridgeVersionAsync(request.Robot.RobotCode, request.Report, now, cancellationToken);
             if (request.Report.NavActive is { } navActive)
                 await TrySyncNavActiveAsync(request.Robot.RobotCode, navActive, now, cancellationToken);
+            if (request.Report.LastSavedPose is { } savedPose)
+                await TrySyncSavedPoseAsync(request.Robot.RobotCode, savedPose, now, cancellationToken);
         }
         return new SyncFleetTelemetryResult(!result.Applied, now, result.Current);
     }
@@ -92,6 +96,24 @@ public sealed class SyncFleetTelemetryHandler(
             logger.LogError(exception,
                 "Fleet Sync report could not persist navActive state for robot {RobotCode}; telemetry processing continues.",
                 robotCode);
+        }
+    }
+
+    /// <summary>ADR-0100 update: a malformed or future pose is ignored rather than refusing telemetry.</summary>
+    private async Task TrySyncSavedPoseAsync(string robotCode, FleetSavedPose pose, DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        if (savedPoses is null ||
+            !RobotSavedPose.IsValid(pose, now, syncSettings?.MaximumFutureSkew ?? TimeSpan.FromSeconds(5)))
+            return;
+        try
+        {
+            await savedPoses.TrySyncAsync(robotCode, pose, cancellationToken);
+        }
+        catch (Exception exception)
+        {
+            logger.LogError(exception,
+                "Fleet Sync report could not persist the last saved pose for robot {RobotCode}; telemetry processing continues.", robotCode);
         }
     }
 

@@ -3,6 +3,7 @@ using SmartCampus.Application.Common.Abstractions.FleetSync;
 using SmartCampus.Application.Common.Abstractions.Mapping;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
+using SmartCampus.Application.Features.FleetSync;
 using SmartCampus.Application.Features.MapPoi;
 using SmartCampus.Application.Features.Mapping;
 using SmartCampus.Application.Features.Mapping.Commands;
@@ -219,6 +220,54 @@ public sealed class MapsFlowAfterScanTests
     }
 
     [Fact]
+    public async Task InitialPose_FromLastSaved_PublishesTheStoredPose_AndAuditsTheSource()
+    {
+        // ADR-0100 update (17/12/2026): "Dùng lại" sends source = lastSaved; the stored pose on the assigned map is
+        // what is published, and the audit names the source. Without a stored pose on that map it is refused.
+        var now = new DateTimeOffset(2026, 12, 17, 1, 30, 0, TimeSpan.Zero);
+        var map = new MapVersion
+        {
+            Id = Guid.NewGuid(), AreaKey = "room-a", VersionNumber = 1, MapKey = "room-a-v1", FrameId = "map",
+            OriginX = -2.0m, OriginY = -1.0m, OriginYaw = 0m, Resolution = 0.05m, ImageWidth = 100, ImageHeight = 80
+        };
+        var robot = new Robot
+        {
+            Id = Guid.NewGuid(), RobotCode = "amr_02", SourceType = "PHYSICAL", NavActive = true,
+            AssignedMapVersionId = map.Id, AssignedMapVersion = map, RowVersion = [1]
+        };
+        var poiRepo = new StubPoiCheckRunRepo(robot);
+        var handler = new SetRobotInitialPoseCommandHandler(poiRepo,
+            new SimpleMapRepo(new MapArea { AreaKey = "room-a", DisplayName = "Room A" }, map, isChecked: true), new FixedTime(now),
+            new StubRouteTestRepo());
+
+        var none = await Assert.ThrowsAsync<ConflictException>(() => handler.Handle(
+            new SetRobotInitialPoseCommand(robot.Id, 0m, 0m, 0m, Guid.NewGuid(), InitialPoseSources.LastSaved), CancellationToken.None));
+        Assert.Equal(SetRobotInitialPoseCommandHandler.NoSavedPoseCode, none.Code);
+
+        // A pose saved on another map version is never offered back.
+        robot.LastSavedPoseJson = RobotSavedPose.Serialize(new FleetSavedPose(1.5, 2.0, 90, Guid.NewGuid(), now.AddMinutes(-5)));
+        robot.LastSavedPoseAt = now.AddMinutes(-5);
+        Assert.Null(RobotSavedPose.ForAssignedMap(robot));
+        Assert.Equal(SetRobotInitialPoseCommandHandler.NoSavedPoseCode, (await Assert.ThrowsAsync<ConflictException>(() => handler.Handle(
+            new SetRobotInitialPoseCommand(robot.Id, 0m, 0m, 0m, Guid.NewGuid(), InitialPoseSources.LastSaved), CancellationToken.None))).Code);
+
+        robot.LastSavedPoseJson = RobotSavedPose.Serialize(new FleetSavedPose(1.5, 2.0, 90, map.Id, now.AddMinutes(-5)));
+        var result = await handler.Handle(
+            new SetRobotInitialPoseCommand(robot.Id, 0m, 0m, 0m, Guid.NewGuid(), InitialPoseSources.LastSaved), CancellationToken.None);
+        Assert.Equal((1.5m, 2.0m, 90m), (result.X, result.Y, result.YawDeg));
+        var audit = Assert.Single(poiRepo.Audits);
+        Assert.Equal("ROBOT_INITIAL_POSE_SET", audit.Action);
+        using var data = System.Text.Json.JsonDocument.Parse(audit.DataJson!);
+        Assert.Equal("lastSaved", data.RootElement.GetProperty("source").GetString());
+        Assert.Equal(1.5m, data.RootElement.GetProperty("x").GetDecimal());
+
+        // A pose picked on the map is audited as manual.
+        await handler.Handle(new SetRobotInitialPoseCommand(robot.Id, 0.5m, 1.0m, 0m, Guid.NewGuid()), CancellationToken.None);
+        using var manual = System.Text.Json.JsonDocument.Parse(poiRepo.Audits[^1].DataJson!);
+        Assert.Equal("manual", manual.RootElement.GetProperty("source").GetString());
+    }
+
+    [Fact]
     public void A3_PixelToMapConversion_FlipsYAxis_MatchesVerifiedPoiSample()
     {
         // Known sample map: origin=(-2.0, -1.0), resolution=0.05, width=100, height=80
@@ -387,7 +436,8 @@ public sealed class MapsFlowAfterScanTests
         public void Add(PoiCheckRun r) { }
         public void Add(RobotCommand c) => Commands.Add(c);
         public void Add(PoiVerificationRecord v) { }
-        public void AddAuditLog(AuditLog l) { }
+        public List<AuditLog> Audits { get; } = [];
+        public void AddAuditLog(AuditLog l) => Audits.Add(l);
     }
 
     private sealed class StubRouteTestRepo : IRouteRobotTestRepository
