@@ -46,6 +46,15 @@ CPU temperature, sensor topic rates and the `stm32_bridge` IMU diagnostic) to
 default, observation only and independent of Fleet Sync retries; sources and
 parameters are in `robot/ros2_ws/src/fleet_bridge/README.md`.
 
+## Last saved pose (ADR-0100 update, 17/12/2026)
+
+While navigation runs (not mapping) and AMCL has a `map` pose received since nav came on, the bridge writes
+`{x, y, yawDeg, mapVersionId, savedAt}` to `~/.config/campustour/last_pose.json` every 5 s (temp file, `fsync`, rename;
+`XDG_CONFIG_HOME` is honoured). Fleet Sync carries it as `lastSavedPose` only when `mapVersionId` is the loaded map
+version; LoadMap of another version or an unload deletes the file. The bridge never publishes it: the web's "Dùng lại"
+sends it back as an ordinary `SetInitialPose`. A corrupt file is ignored. Code: `fleet_bridge/last_pose.py`,
+tests: `test/test_last_pose.py`.
+
 ## Runtime and retry behavior
 
 - A ROS timer samples TF every 0.2 seconds by default. A lock-protected latest
