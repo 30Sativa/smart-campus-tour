@@ -164,6 +164,20 @@ public sealed class RouteDeleteAndReturnSqlTests
         Assert.True(validator.Validate(new ReturnRouteRevisionCommand(Guid.NewGuid(), Guid.NewGuid(), new("Sai điểm dừng"))).IsValid);
     }
 
+    [SchemaV11Fact]
+    public async Task ANewerSubmittedRevision_ReplacesTheOlderOneInTheQueue()
+    {
+        await using var h = await Harness();
+        var first = await NewSubmittedRouteAsync(h, "Tuyến sửa hai lần");
+        Assert.Contains(await h.Send(new ListRouteRevisionQueueQuery()), item => item.RevisionId == first.RevisionId);
+
+        // Staff edit and submit again before any run: Technical sees only the newest revision of the route, once.
+        var second = await ResubmitAsync(h, first);
+        var third = await ResubmitAsync(h, second);
+        var queued = (await h.Send(new ListRouteRevisionQueueQuery())).Where(item => item.RouteId == first.RouteId).ToArray();
+        Assert.Equal(third.RevisionId, Assert.Single(queued).RevisionId);
+    }
+
     private static ReturnRouteRevisionCommand Return(TourReadySqlTests.Harness h, Guid revisionId) =>
         new(h.TechnicalId, revisionId, new("Điểm dừng thứ hai đặt sai phòng."));
 

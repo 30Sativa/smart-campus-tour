@@ -227,7 +227,10 @@ public sealed class EfRouteRevisionRepository(ApplicationDbContext db) : IRouteR
     public async Task<IReadOnlyList<RouteRevision>> ListSubmittedPendingAsync(CancellationToken ct) =>
         await db.RouteRevisions.AsNoTracking().Where(r => db.RouteRevisionSubmissions.Any(s => s.RouteRevisionId == r.Id) &&
             // ADR-0065: a voting route stays while its runs still miss legs; the handler drops it once PASS or FAIL.
-            (r.ViewerChoosesNextStop || !db.RouteTestRuns.Any(test => test.RouteRevisionId == r.Id)))
+            (r.ViewerChoosesNextStop || !db.RouteTestRuns.Any(test => test.RouteRevisionId == r.Id)) &&
+            // 18/12/2026: Staff submitted a newer revision of the same route, so this one is no longer waiting for a run.
+            !db.RouteRevisions.Any(newer => newer.RouteId == r.RouteId && newer.RevisionNumber > r.RevisionNumber &&
+                db.RouteRevisionSubmissions.Any(s => s.RouteRevisionId == newer.Id)))
             .OrderBy(r => r.CreatedAt).ThenBy(r => r.Id).Take(100).ToArrayAsync(ct);
 
     public Task<string?> GetRobotCodeAsync(Guid robotId, CancellationToken ct) =>
