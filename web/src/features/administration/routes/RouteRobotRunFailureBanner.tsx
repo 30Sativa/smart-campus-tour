@@ -1,19 +1,7 @@
 import { CircleAlert } from 'lucide-react'
 import { campusShortStamp } from '../tours/tour-calendar'
-import type { RouteRobotRunFailedPoint, VersionedRoute } from './versioned-api'
-
-const meters = (value: number | null) => (value == null ? '-' : value.toFixed(2).replace('.', ','))
-
-/** How the robot missed the point, in Staff words. */
-export function robotRunFailedPointText(point: Pick<RouteRobotRunFailedPoint, 'reason' | 'offsetM'>) {
-  return point.reason === 'DEVIATED' ? `dừng lệch ${meters(point.offsetM)} m` : 'robot không tới được'
-}
-
-/** The failed points of the revision's latest robot run, in route order; empty when the run passed or there is none. */
-export function robotRunFailedPoints(route: Pick<VersionedRoute, 'latestRobotRunFailure' | 'verificationStatus'>) {
-  if (route.verificationStatus === 'PASS') return []
-  return [...(route.latestRobotRunFailure?.failedPoints ?? [])].sort((a, b) => a.legIndex - b.legIndex)
-}
+import type { VersionedRoute } from './versioned-api'
+import { robotRunFailedPoints, robotRunFailedPointText } from './route-robot-run-failure'
 
 /**
  * 18/12/2026: the robot test run drove the whole route but missed these points. The POIs keep their own verification;

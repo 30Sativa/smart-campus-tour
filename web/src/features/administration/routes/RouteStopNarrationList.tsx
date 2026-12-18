@@ -3,7 +3,7 @@ import { ChevronDown, Square, Volume2 } from 'lucide-react'
 import { buttonClass } from '../../../components/ui/ui-classes'
 import { formatMinutesSeconds } from '../../../components/ui/date-time'
 import { canPreviewNarration, previewNarration } from '../../student/use-narration-voice'
-import { robotRunFailedPointText } from './RouteRobotRunFailureBanner'
+import { robotRunFailedPointText } from './route-robot-run-failure'
 
 export type RouteStopNarrationItem = { poiRevisionId: string; stopOrder: number; name: string; dwellSeconds: number; narrationText?: string | null }
 
