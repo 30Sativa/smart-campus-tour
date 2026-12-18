@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import { Activity, Bot, CircleCheck, CircleX, Clock3, Map, Play, RotateCcw, Route as RouteIcon, Undo2 } from 'lucide-react'
+import { Activity, Bot, CircleCheck, CircleStop, CircleX, Clock3, Map, Play, RotateCcw, Route as RouteIcon, TriangleAlert, Undo2 } from 'lucide-react'
 import { ConfirmationDialog } from '../../components/ui/ConfirmationDialog'
 import { Notice } from '../../components/ui/Notice'
 import { formatDateTime } from '../../components/ui/date-time'
@@ -11,8 +11,8 @@ import { ReadyRobotField } from './ReadyRobotField'
 import { poiReturnPath, robotSetupPath, robotsReturnPath, routeReturnPath } from './robot-readiness'
 import { RouteTestMap } from './RouteTestMap'
 import {
-  formatMeters, isRouteTestBlockerCode, largestDeviation, legStateText, refusalMessage, refusalPoiNames, routeNodeName, routeTestBlockerText,
-  runStatusBadge, runSummaryText, sortedLegs,
+  abortReasonText, failedStopReasonText, failedStopsOf, formatMeters, isRouteTestBlockerCode, largestDeviation, legStateText, refusalMessage,
+  refusalPoiNames, routeNodeName, routeTestBlockerText, runResultText, runStatusBadge, runSummaryText, sortedLegs,
 } from './route-robot-test'
 import { ToneBadge } from './TechnicalUi'
 import { apiErrorCode, cancelRunText, errorText } from './technical-format'
@@ -22,6 +22,7 @@ import {
 } from './technical-hooks'
 
 type PanelRoute = Pick<VersionedRoute, 'revisionId' | 'name' | 'mapVersionId' | 'mapKey' | 'startX' | 'startY' | 'stops' | 'verificationStatus'>
+type Rerun = { disabled: boolean; pending: boolean; onClick: () => void }
 type Blocker = { code: string | null; message: string | null; pois: Array<Pick<RouteUnverifiedPoi, 'name'> & { proposalId?: string }> }
 
 const subheading = 'text-sm font-semibold text-[#0f172a]'
@@ -83,6 +84,9 @@ export function RouteRobotTestPanel({ route, showLegEvidence = true, readOnly = 
   const startLabel = latest ? 'Chạy lại' : 'Chạy thử tuyến'
   // ADR-0102: a revision still waiting for its run can go back to Staff; never one that passed, is returned or is being run.
   const canReturn = showStart && route.verificationStatus !== 'RETURNED' && data?.blockerCode !== 'ROUTE_RETURNED'
+  // A run that failed on some points or was stopped offers Chạy lại inside its own result block, beside the reasons.
+  const rerunInBlock = showStart && Boolean(latest && (latest.status === 'Aborted' || (latest.status === 'Failed' && failedStopsOf(latest).length > 0)))
+  const rerun: Rerun | undefined = rerunInBlock ? { disabled: Boolean(blocker) || start.isPending, pending: start.isPending, onClick: () => start.mutate() } : undefined
 
   // A passed revision with nothing driven yet has nothing to show here.
   if (data && !showStart && !olderRevision && !runs.length && !evidenceLegs.length) return null
@@ -103,10 +107,10 @@ export function RouteRobotTestPanel({ route, showLegEvidence = true, readOnly = 
       {!latest && <p className="text-[13px] leading-relaxed text-[#516477]">Robot đi qua {route.stops.length} điểm theo thứ tự của tuyến rồi về điểm xuất phát. Hệ thống đo độ lệch khi robot tới từng điểm.</p>}
       {blocker && <BlockerNotice blocker={blocker} data={data} route={route} />}
       {start.isError && !refused && <Notice tone="danger">{errorText(start.error)}</Notice>}
-      <button type="button" className={`${buttonClass('primary')} w-full`} disabled={Boolean(blocker) || start.isPending} onClick={() => start.mutate()}>
+      {!rerunInBlock && <button type="button" className={`${buttonClass('primary')} w-full`} disabled={Boolean(blocker) || start.isPending} onClick={() => start.mutate()}>
         {latest ? <RotateCcw size={15} aria-hidden="true" /> : <Play size={15} aria-hidden="true" />}
         {start.isPending ? 'Đang gửi lệnh…' : startLabel}
-      </button>
+      </button>}
       {canReturn && <button type="button" className={`${buttonClass('secondary')} w-full`} onClick={() => { returnToStaff.reset(); setReturning(true) }}>
         <Undo2 size={15} aria-hidden="true" />Trả lại Staff
       </button>}
@@ -139,7 +143,7 @@ export function RouteRobotTestPanel({ route, showLegEvidence = true, readOnly = 
       {data && <div className={`grid items-start gap-3 ${latest || showStart ? 'lg:grid-cols-[minmax(0,1fr)_minmax(300px,0.62fr)]' : ''}`}>
         {(latest || showStart) && <div className="min-w-0 space-y-3">
           {latest
-            ? <RunBlock run={latest} action={preparation} cancelBusy={cancel.isPending} onCancel={readOnly || olderRevision ? undefined : () => { cancel.reset(); setCancelling(latest) }} />
+            ? <RunBlock run={latest} action={preparation} rerun={rerun} cancelBusy={cancel.isPending} onCancel={readOnly || olderRevision ? undefined : () => { cancel.reset(); setCancelling(latest) }} />
             : preparation}
           {!readOnly && !olderRevision && running && cancel.isError && !cancelling && <p role="alert" className="text-xs font-semibold text-[#b23e31]">{errorText(cancel.error)}</p>}
         </div>}
@@ -226,12 +230,14 @@ function NoReadyRobotHelp({ mapVersionId, returnTo }: { mapVersionId: string; re
 }
 
 /** The newest run: one summary line, the point sequence with each leg's state, and Hủy while the robot is on it. */
-function RunBlock({ run, action, cancelBusy, onCancel }: { run: RouteRobotTestRunView; action?: ReactNode; cancelBusy: boolean; onCancel?: () => void }) {
+function RunBlock({ run, action, rerun, cancelBusy, onCancel }: { run: RouteRobotTestRunView; action?: ReactNode; rerun?: Rerun; cancelBusy: boolean; onCancel?: () => void }) {
   const open = isOpenRouteTestRun(run.status)
   const passed = run.status === 'Passed'
   const failed = run.status === 'Failed' || run.status === 'TimedOut'
-  const Icon = open ? Activity : passed ? CircleCheck : failed ? CircleX : Clock3
-  const theme = open ? 'bg-[#eaf4fd] text-[#20577d]' : passed ? 'bg-[#eaf7ef] text-[#14603c]' : failed ? 'bg-[#fff0ee] text-[#a53228]' : 'bg-[#eef2f6] text-[#475569]'
+  const aborted = run.status === 'Aborted'
+  const Icon = open ? Activity : passed ? CircleCheck : failed ? CircleX : aborted ? CircleStop : Clock3
+  const theme = open ? 'bg-[#eaf4fd] text-[#20577d]' : passed ? 'bg-[#eaf7ef] text-[#14603c]' : failed ? 'bg-[#fff0ee] text-[#a53228]' : aborted ? 'bg-[#fff7e6] text-[#8a4b0f]' : 'bg-[#eef2f6] text-[#475569]'
+  const failedStops = run.status === 'Failed' ? failedStopsOf(run) : []
   const badge = runStatusBadge(run.status)
   const scored = run.legs.filter(leg => !leg.isApproach)
   const arrived = scored.filter(leg => leg.status === 'Arrived').length
@@ -262,6 +268,8 @@ function RunBlock({ run, action, cancelBusy, onCancel }: { run: RouteRobotTestRu
         <h3 className="flex items-center gap-2 text-sm font-semibold text-[#0f172a]"><RouteIcon size={15} className="text-[#2d719e]" aria-hidden="true" />Các điểm theo thứ tự chạy</h3>
         <PointSequence run={run} />
       </div>
+      {failedStops.length > 0 && <FailedStops stops={failedStops} rerun={rerun} />}
+      {aborted && <AbortedRun run={run} rerun={rerun} />}
       {action && <div className="border-t border-[#e6eef4] bg-[#f8fbfd] p-3">{action}</div>}
     </section>
   )
@@ -295,9 +303,10 @@ function PointSequence({ run }: { run: RouteRobotTestRunView }) {
       {scored.map((leg, index) => {
         const home = leg.toNode === 'S'
         const current = leg.status === 'Running'
+        const missed = leg.status === 'Deviated' || leg.status === 'Failed'
         return <li key={leg.legIndex} className={`${item}${current ? ' rounded-lg bg-[#eff7fd]' : ''}`} aria-current={current ? 'step' : undefined}>
           {index < scored.length - 1 && rail}
-          <span aria-hidden="true" className={`${marker} ${current ? 'bg-[#2563eb] text-white' : leg.status === 'Arrived' ? 'bg-[#ddf3e7] text-[#14603c]' : home ? 'bg-[#eef2f6] text-[#475569]' : 'border border-[#c5d8e7] bg-white text-[#285c7d]'}`}>{home ? 'S' : numbers[index]}</span>
+          <span aria-hidden="true" className={`${marker} ${current ? 'bg-[#2563eb] text-white' : missed ? 'bg-[#fde2df] text-[#a53228]' : leg.status === 'Arrived' ? 'bg-[#ddf3e7] text-[#14603c]' : home ? 'bg-[#eef2f6] text-[#475569]' : 'border border-[#c5d8e7] bg-white text-[#285c7d]'}`}>{home ? 'S' : numbers[index]}</span>
           <span className={`min-w-0 flex-1 ${home ? 'text-[#475569]' : 'font-medium text-[#0f172a]'}`}>{routeNodeName(leg.toNode, leg.toName)}</span>
           <LegBadge leg={leg} run={run} />
         </li>
@@ -309,9 +318,54 @@ function PointSequence({ run }: { run: RouteRobotTestRunView }) {
 /** A leg's state; a failure carries the server's reason, which may be long, so it wraps instead of sitting in a chip. */
 function LegBadge({ leg, run }: { leg: RouteRobotTestRunView['legs'][number]; run: RouteRobotTestRunView }) {
   const state = legStateText(leg, run)
-  return <span className={leg.status === 'Failed' ? 'max-sm:basis-full max-sm:pl-9' : 'shrink-0'}>
-    {leg.status === 'Failed' ? <span className="text-[12px] font-semibold text-[#b23e31]">{state.label}</span> : <ToneBadge tone={state.tone}>{state.label}</ToneBadge>}
+  // A pre-v1.41 failure carries the server's sentence, which may be long; the short ✕ states stay a chip.
+  const sentence = leg.status === 'Failed' && state.label.startsWith('Thất bại')
+  return <span className={sentence ? 'max-sm:basis-full max-sm:pl-9' : 'shrink-0'}>
+    {sentence ? <span className="text-[12px] font-semibold text-[#b23e31]">{state.label}</span> : <ToneBadge tone={state.tone}>{state.label}</ToneBadge>}
   </span>
+}
+
+/** The button of a failed or stopped run's block, the same start as the preparation's. */
+function RerunButton({ rerun }: { rerun: Rerun }) {
+  return <button type="button" className={buttonClass('primary', 'sm')} disabled={rerun.disabled} onClick={rerun.onClick}>
+    <RotateCcw size={14} aria-hidden="true" />{rerun.pending ? 'Đang gửi lệnh…' : 'Chạy lại'}
+  </button>
+}
+
+/**
+ * The points a run that drove to the end did not reach within the threshold (light errors). Each names where the
+ * robot came from, since a point is checked again in that direction; the route passes only in one run with none.
+ */
+function FailedStops({ stops, rerun }: { stops: RouteRobotTestRunView['failedStops']; rerun?: Rerun }) {
+  return (
+    <section aria-label="Điểm lỗi của lần chạy" className="space-y-2.5 border-t border-[#f3d3cf] bg-[#fff8f7] px-4 py-3">
+      <h3 className="flex items-center gap-2 text-sm font-semibold text-[#a53228]"><TriangleAlert size={15} aria-hidden="true" />Tuyến chưa đạt · {stops.length} điểm lỗi</h3>
+      <ul className="space-y-2">
+        {stops.map(stop => <li key={stop.legIndex} className="rounded-lg border border-[#f3d3cf] bg-white px-3 py-2 text-[13px] text-[#334155]">
+          <p className="flex flex-wrap items-baseline gap-x-2">
+            {stop.proposalId
+              ? <Link className="font-semibold text-[#1d4ed8] underline underline-offset-2 hover:text-[#1e40af]" to={poiReturnPath(stop.proposalId)}>{stop.poiName}</Link>
+              : <span className="font-semibold text-[#0f172a]">{stop.poiName}</span>}
+            <span className="font-semibold text-[#b23e31]">✕ {failedStopReasonText(stop)}</span>
+            <span className="text-xs text-[#516477]">từ {stop.fromPoiName}</span>
+          </p>
+          <p className="mt-1 text-xs text-[#516477]">Kiểm lại POI {stop.poiName} theo hướng {stop.fromPoiName} → {stop.poiName}</p>
+        </li>)}
+      </ul>
+      {rerun && <div className="flex justify-end"><RerunButton rerun={rerun} /></div>}
+    </section>
+  )
+}
+
+/** A run a heavy error stopped: why (quá giờ, mất kết nối, đã hủy, e-stop), the server's sentence, and Chạy lại. */
+function AbortedRun({ run, rerun }: { run: RouteRobotTestRunView; rerun?: Rerun }) {
+  return (
+    <section aria-label="Lý do dừng" className="space-y-2 border-t border-[#f3e1c4] bg-[#fffaf0] px-4 py-3 text-[13px] text-[#5b3a12]">
+      <p className="font-semibold">Đã dừng: {abortReasonText(run.abortReason)}</p>
+      {run.failureMessage?.trim() && <p className="text-xs">{run.failureMessage.trim()}</p>}
+      {rerun && <div className="flex justify-end"><RerunButton rerun={rerun} /></div>}
+    </section>
+  )
 }
 
 /** Every robot run of this revision, newest first, with the largest deviation of its scored legs. */
@@ -332,7 +386,7 @@ function RunHistory({ runs }: { runs: RouteRobotTestRunView[] }) {
                 <td className="px-3 py-2 whitespace-nowrap tabular-nums">{formatDateTime(run.startedAt)}</td>
                 <td className="px-3 py-2 font-mono">{run.robotCode}</td>
                 <td className="px-3 py-2">{run.startedByName ?? '-'}</td>
-                <td className="px-3 py-2"><ToneBadge tone={badge.tone}>{badge.label}</ToneBadge></td>
+                <td className="px-3 py-2"><ToneBadge tone={badge.tone}>{runResultText(run)}</ToneBadge></td>
                 <td className="px-3 py-2 whitespace-nowrap tabular-nums">{largest == null ? '-' : `${formatMeters(largest)} m`}</td>
               </tr>
             })}

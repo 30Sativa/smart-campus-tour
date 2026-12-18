@@ -1,4 +1,4 @@
--- SQLCMD input: SchemaHash is the current v1.40 snapshot hash; prior hashes are used only for controlled upgrades.
+-- SQLCMD input: SchemaHash is the current v1.41 snapshot hash; prior hashes are used only for controlled upgrades.
 -- Upgrade paths preserve the original bootstrap hash and advance only CampusTourSchemaVersion.
 SET NOCOUNT ON;
 DECLARE @hash nvarchar(64) = (
@@ -13,6 +13,7 @@ DECLARE @v18 nvarchar(64) = N'$(SchemaHashV18)';
 DECLARE @v110 nvarchar(64) = N'$(SchemaHashV110)';
 DECLARE @v111 nvarchar(64) = N'$(SchemaHashV111)';
 DECLARE @v112 nvarchar(64) = N'$(SchemaHashV112)';
+DECLARE @v140 nvarchar(64) = N'$(SchemaHashV140)';
 DECLARE @v139 nvarchar(64) = N'$(SchemaHashV139)';
 DECLARE @v138 nvarchar(64) = N'$(SchemaHashV138)';
 DECLARE @v137 nvarchar(64) = N'$(SchemaHashV137)';
@@ -89,6 +90,7 @@ DECLARE @knownPriorHash bit = CASE WHEN @hash IN (
     @v115,
     @v116,
     @v117,
+    @v140,
     @v139,
     @v138,
     @v137,
@@ -479,8 +481,22 @@ DECLARE @v140ObjectsPresent bit = CASE WHEN @v139ObjectsPresent = 1 AND
     COL_LENGTH(N'dbo.Robots', N'LastSavedPoseAt') IS NOT NULL
     THEN 1 ELSE 0 END;
 
-IF @schemaVersion = N'1.40' AND @v140ObjectsPresent = 1 AND (@hash = @current OR @knownPriorHash = 1)
+DECLARE @v141ObjectsPresent bit = CASE WHEN @v140ObjectsPresent = 1 AND
+    COL_LENGTH(N'dbo.RouteRobotTestRuns', N'AbortReason') IS NOT NULL AND
+    COL_LENGTH(N'dbo.RouteRobotTestLegs', N'FailureCode') IS NOT NULL AND
+    EXISTS (SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'dbo.RouteRobotTestRuns')
+        AND name=N'CK_RouteRobotTestRuns_Status' AND is_disabled=0 AND is_not_trusted=0
+        AND definition LIKE N'%''Aborted''%') AND
+    EXISTS (SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'dbo.RouteRobotTestRuns')
+        AND name=N'CK_RouteRobotTestRuns_AbortReason' AND is_disabled=0 AND is_not_trusted=0)
+    THEN 1 ELSE 0 END;
+
+IF @schemaVersion = N'1.41' AND @v141ObjectsPresent = 1 AND (@hash = @current OR @knownPriorHash = 1)
     SELECT 'READY';
+ELSE IF @schemaVersion = N'1.41'
+    THROW 51001, 'Database schema version marker is 1.41 but the snapshot marker or required structure is invalid; inspect and repair from a verified backup.', 1;
+ELSE IF @schemaVersion = N'1.40' AND @v140ObjectsPresent = 1 AND (@hash = @v140 OR @knownPriorHash = 1)
+    SELECT 'UPGRADE_REQUIRED';
 ELSE IF @schemaVersion = N'1.40'
     THROW 51001, 'Database schema version marker is 1.40 but the snapshot marker or required structure is invalid; inspect and repair from a verified backup.', 1;
 ELSE IF @schemaVersion = N'1.39' AND @v139ObjectsPresent = 1 AND (@hash = @v139 OR @knownPriorHash = 1)

@@ -21,12 +21,12 @@ const route: MapRoute = {
 }
 
 const leg = (legIndex: number, fromNode: string, toNode: string, status: RouteRobotTestLegView['status']): RouteRobotTestLegView =>
-  ({ legIndex, fromNode, toNode, fromName: fromNode, toName: toNode, isApproach: false, status, distanceErrorM: null, startedAt: null, finishedAt: null })
+  ({ legIndex, fromNode, toNode, fromName: fromNode, toName: toNode, isApproach: false, status, distanceErrorM: null, failureCode: null, startedAt: null, finishedAt: null })
 
 const run: RouteRobotTestRunView = {
   id: 'run-1', routeRevisionId: 'rev-1', mapVersionId: 'map-v1', robotId: 'robot-1', robotCode: 'amr-01', robotDisplayName: 'AMR 01',
   startedByUserId: 'tech-1', startedByName: 'Nguyễn Kỹ Thuật', startedAt: '2026-12-10T02:50:00Z', status: 'Running', currentLegIndex: 2, legCount: 4,
-  failureCode: null, failureMessage: null, finishedAt: null, passedRouteTestRunId: null,
+  failureCode: null, failureMessage: null, abortReason: null, finishedAt: null, passedRouteTestRunId: null, failedStops: [],
   legs: [leg(0, 'S', 'poi-a', 'Arrived'), leg(1, 'poi-a', 'poi-b', 'Arrived'), leg(2, 'poi-b', 'poi-c', 'Running'), leg(3, 'poi-c', 'S', 'Pending')],
 }
 

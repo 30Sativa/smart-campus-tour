@@ -9,7 +9,7 @@ using SmartCampus.Domain.Entities;
 namespace SmartCampus.Application.Features.Tours.Commands.SweepRobotCommand;
 
 public sealed class ListDueRobotCommandsQueryHandler(ITourManagementRepository repository, IRouteRevisionRepository revisions,
-    IFleetTelemetryStore telemetry, FleetCommandSettings settings, TimeProvider clock)
+    IFleetTelemetryStore telemetry, FleetCommandSettings settings, TimeProvider clock, IRobotCommandPollTracker? polls = null)
     : IRequestHandler<ListDueRobotCommandsQuery, IReadOnlyList<Guid>>
 {
     public async Task<IReadOnlyList<Guid>> Handle(ListDueRobotCommandsQuery query, CancellationToken ct)
@@ -19,7 +19,9 @@ public sealed class ListDueRobotCommandsQueryHandler(ITourManagementRepository r
         foreach (var command in await repository.ListOpenCommandsAsync(ct))
         {
             var snapshot = RobotTelemetry.Latest(telemetry, await revisions.GetRobotCodeAsync(command.RobotId, ct));
-            if (RobotCommandTimeouts.Decide(command, snapshot?.Report.StreamId, now, settings) is not null) due.Add(command.Id);
+            if (RobotCommandTimeouts.Decide(command, snapshot?.Report.StreamId, now, settings) is not null ||
+                RouteRobotTestProgress.Disconnected(command, polls?.LastPollAt(command.RobotId), now) is not null)
+                due.Add(command.Id);
         }
         return due;
     }

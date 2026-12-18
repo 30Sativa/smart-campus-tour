@@ -61,7 +61,7 @@ Legs already arrived stay `Arrived`. After the last leg the run is `Passed` and 
 so it keeps that role and gains `VerificationMethod` (`NULL` = old manual record, `ROBOT_RUN`). The run by the robot gets its own
 tables, named so they cannot be confused with it:
 
-- `dbo.RouteRobotTestRuns` (status `Queued | Running | Passed | Failed | Cancelled | TimedOut`, current leg, failure, the
+- `dbo.RouteRobotTestRuns` (status `Queued | Running | Passed | Failed | Cancelled | TimedOut`, and `Aborted` since v1.41 (§7), current leg, failure, the
   `RouteTestRunId` written on PASS; one open run per robot);
 - `dbo.RouteRobotTestLegs` (one row per leg: nodes, target, its `RobotCommandId`, `Pending | Running | Arrived | Deviated | Failed`,
   arrived x/y and distance);
@@ -102,6 +102,35 @@ route test run). The POI check returns the same codes and messages from the same
   sends the POI itself back to "chờ kiểm"; the same comparison makes the route `NOT_TESTED` with eligibility issue
   `POI_MOVED:{poiRevisionId}`, so no new Tour is created on it, and the route cannot be tested until Staff saves a revision on
   the new POI revision.
+
+### 7. A light leg error fails the leg and the robot drives on (rule of 18/12/2026, schema v1.41)
+
+This updates §2. A run now drives to the end and collects its errors; only a heavy error stops it.
+
+| What the robot reports | Kind | Leg | Run |
+|---|---|---|---|
+| `ARRIVED` within 0.7 m | - | `Arrived` | next leg |
+| `ARRIVED` beyond 0.7 m | light | `Deviated`, `DistanceErrorM`, `FailureCode = DEVIATED`, evidence `Within = false` | next leg, its target unchanged, from where the robot stands |
+| `FAILED` with a Nav2 code (e.g. `NAV2_ABORTED`) | light | `Failed`, `FailureCode` = the robot's code | next leg |
+| no result within `FleetCommands:LegResultTimeout` | heavy | `Failed` | `Aborted`, `AbortReason = TIMEOUT`; a delivered `GoTo` gets a `Cancel` |
+| robot silent for 30 s on a delivered leg (in-memory last poll) or a new command stream (`STREAM_CHANGED`), or `LOCAL_LINK_LOSS` | heavy | `Failed` | `Aborted`, `DISCONNECTED` |
+| Technical Staff presses Hủy | heavy | `Failed` (`CANCELLED_BY_STAFF`) | `Aborted`, `CANCELLED` |
+| `FAILED`/`REJECTED` with an e-stop or safety code (contains `ESTOP`, `E_STOP`, `EMERGENCY` or `SAFETY`, e.g. `ESTOP_ENGAGED`) | heavy | `Failed` | `Aborted`, `ESTOP` |
+
+After the last leg the run is `Passed` (and the route PASS is written, §3) only when every leg is `Arrived`; otherwise it is
+`Failed` with `FailureCode = LEGS_FAILED` and "Tuyến chưa đạt · N điểm lỗi". The approach leg counts as a leg here: a robot
+that reached S off the threshold drives on, but the run cannot pass. Two runs are never merged into a PASS; reruns are not
+limited. A route that did not pass does not change the POIs' check state, and the threshold does not change.
+
+Kept as before: a wrong frame or map version, a missing `arrivedPose` and a non-safety `REJECTED` still end the run `Failed`
+at once, since the next leg would be measured on a wrong basis or the robot refuses the command itself.
+
+Schema v1.41: `RouteRobotTestRuns.AbortReason` (`TIMEOUT | DISCONNECTED | CANCELLED | ESTOP`, `NULL` otherwise), status
+`Aborted` (old `Cancelled`/`TimedOut` rows stay readable), `RouteRobotTestLegs.FailureCode`. The run view returns
+`abortReason`, each leg's `failureCode`, and `failedStops` (the `Deviated` legs and the `Failed` legs the robot drove on from;
+not the leg an `Aborted` run stopped on): `{ legIndex, poiRevisionId, proposalId, poiName, fromPoiName, reason, offsetM }`.
+Every leg change is pushed as `RouteTestRunUpdated` to `TechnicalStaffHub`. Audit: `ROUTE_TEST_RUN_LEG_ARRIVED` /
+`ROUTE_TEST_RUN_LEG_FAILED` per leg, `ROUTE_TEST_RUN_ABORTED` (or `ROUTE_TEST_RUN_CANCELLED` for Hủy) with the reason.
 
 ## Consequences
 

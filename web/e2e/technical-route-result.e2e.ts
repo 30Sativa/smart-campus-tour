@@ -72,11 +72,11 @@ test('technical: opens a route, starts a robot run and shows the measured result
     testRuns: [{ ...runs[1], id: 'run-f', routeRevisionId: 'rev-f', checkedByName: 'Trần Minh' }] }
   // The robot left from where it stood, reached S, Sảnh chính and Thư viện, and is driving to Khu thực hành.
   const leg = (legIndex: number, fromNode: string, toNode: string, fromName: string, toName: string, status: RouteRobotTestLegView['status'], distanceErrorM: number | null, isApproach = false): RouteRobotTestLegView =>
-    ({ legIndex, fromNode, toNode, fromName, toName, isApproach, status, distanceErrorM, startedAt: at(-10 + legIndex), finishedAt: status === 'Arrived' ? at(-9 + legIndex) : null })
+    ({ legIndex, fromNode, toNode, fromName, toName, isApproach, status, distanceErrorM, failureCode: null, startedAt: at(-10 + legIndex), finishedAt: status === 'Arrived' ? at(-9 + legIndex) : null })
   const running: RouteRobotTestRunView = {
     id: 'run-e2e', routeRevisionId: 'rev-w', mapVersionId: route.mapVersionId, robotId: 'robot-1', robotCode: 'AMR-01', robotDisplayName: 'Robot số 1',
     startedByUserId: 'e2e-technical', startedByName: 'Đỗ Kỹ Thuật', startedAt: at(-10), status: 'Running', currentLegIndex: 3, legCount: 5,
-    failureCode: null, failureMessage: null, finishedAt: null, passedRouteTestRunId: null,
+    failureCode: null, failureMessage: null, abortReason: null, finishedAt: null, passedRouteTestRunId: null, failedStops: [],
     legs: [
       leg(0, 'CURRENT', 'S', 'Vị trí hiện tại', 'Điểm xuất phát', 'Arrived', 0.41, true),
       leg(1, 'S', 'poi-r1', 'Điểm xuất phát', 'Sảnh chính', 'Arrived', 0.12),
@@ -152,9 +152,9 @@ test('technical: opens a route, starts a robot run and shows the measured result
   await expect(robot.getByRole('progressbar', { name: 'Số chặng đạt' })).toHaveAttribute('aria-valuenow', '2')
   const points = robot.getByRole('list', { name: 'Các điểm của lần chạy' }).getByRole('listitem')
   await expect(points).toHaveText([
-    'SVị trí hiện tại về điểm xuất phátĐã tới · lệch 0,41 m',
-    '1Sảnh chínhĐã tới · lệch 0,12 m',
-    '2Thư việnĐã tới · lệch 0,28 m',
+    'SVị trí hiện tại về điểm xuất phát✓ Đã tới · lệch 0,41 m',
+    '1Sảnh chính✓ Đã tới · lệch 0,12 m',
+    '2Thư viện✓ Đã tới · lệch 0,28 m',
     '3Khu thực hànhĐang đi',
     'SĐiểm xuất phátChưa đi',
   ])

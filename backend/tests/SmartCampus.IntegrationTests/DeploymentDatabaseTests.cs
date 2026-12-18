@@ -334,7 +334,8 @@ public sealed class DeploymentDatabaseTests
         Assert.Equal("UPGRADE_REQUIRED", await RunCurrentGuardAsync("snapshot-v1.37.sql", "1.37"));
         Assert.Equal("UPGRADE_REQUIRED", await RunCurrentGuardAsync("snapshot-v1.38.sql", "1.38"));
         Assert.Equal("UPGRADE_REQUIRED", await RunCurrentGuardAsync("snapshot-v1.39.sql", "1.39"));
-        Assert.Equal("READY", await RunCurrentGuardAsync("snapshot-v1.40.sql", "1.40"));
+        Assert.Equal("UPGRADE_REQUIRED", await RunCurrentGuardAsync("snapshot-v1.40.sql", "1.40"));
+        Assert.Equal("READY", await RunCurrentGuardAsync("snapshot-v1.41.sql", "1.41"));
     }
 
     [SchemaV11Fact]
@@ -605,7 +606,8 @@ public sealed class DeploymentDatabaseTests
             .Replace("$(SchemaHashV137)", await SnapshotHashAsync("snapshot-v1.37.sql"))
             .Replace("$(SchemaHashV138)", await SnapshotHashAsync("snapshot-v1.38.sql"))
             .Replace("$(SchemaHashV139)", await SnapshotHashAsync("snapshot-v1.39.sql"))
-            .Replace("$(SchemaHash)", await SnapshotHashAsync("snapshot-v1.40.sql"));
+            .Replace("$(SchemaHashV140)", await SnapshotHashAsync("snapshot-v1.40.sql"))
+            .Replace("$(SchemaHash)", await SnapshotHashAsync("snapshot-v1.41.sql"));
         await using var command = new SqlCommand(guard, connection);
         return await command.ExecuteScalarAsync();
     }
@@ -677,6 +679,8 @@ public sealed class DeploymentDatabaseTests
             "REVOKE INSERT ON OBJECT::dbo.RouteRobotTestRuns FROM campus_tour_app;",
             "REVOKE UPDATE (RouteTestRunId) ON OBJECT::dbo.RouteRobotTestRuns FROM campus_tour_app;",
             "REVOKE UPDATE (RobotCommandId) ON OBJECT::dbo.RouteRobotTestLegs FROM campus_tour_app;",
+            "REVOKE UPDATE (AbortReason) ON OBJECT::dbo.RouteRobotTestRuns FROM campus_tour_app;",
+            "REVOKE UPDATE (FailureCode) ON OBJECT::dbo.RouteRobotTestLegs FROM campus_tour_app;",
             "REVOKE SELECT ON OBJECT::dbo.RobotLegEvidence FROM campus_tour_app;",
             "GRANT UPDATE (RobotId) ON OBJECT::dbo.RouteRobotTestRuns TO campus_tour_app;",
             "GRANT UPDATE (StartedByUserId) ON OBJECT::dbo.RouteRobotTestRuns TO smartcampus_api;",

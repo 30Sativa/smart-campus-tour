@@ -70,6 +70,9 @@ GRANT UPDATE (Status, CurrentLegIndex, FailureCode, FailureMessage, FinishedAt, 
 GRANT SELECT, INSERT ON OBJECT::dbo.RouteRobotTestLegs TO campus_tour_app;
 GRANT UPDATE (RobotCommandId, Status, ArrivedX, ArrivedY, DistanceErrorM, StartedAt, FinishedAt)
     ON OBJECT::dbo.RouteRobotTestLegs TO campus_tour_app;
+-- v1.41 (ADR-0098 update): why a run was stopped on a heavy failure, and each leg's own failure code (column-limited UPDATE).
+GRANT UPDATE (AbortReason) ON OBJECT::dbo.RouteRobotTestRuns TO campus_tour_app;
+GRANT UPDATE (FailureCode) ON OBJECT::dbo.RouteRobotTestLegs TO campus_tour_app;
 GRANT SELECT, INSERT ON OBJECT::dbo.RobotLegEvidence TO campus_tour_app;
 GRANT SELECT, INSERT ON OBJECT::dbo.RobotCommands TO campus_tour_app;
 GRANT UPDATE (State, IsOpen, Outcome, DeliveredAt, DeliveredStreamId, AcceptedAt, CompletedAt, ReasonCode,

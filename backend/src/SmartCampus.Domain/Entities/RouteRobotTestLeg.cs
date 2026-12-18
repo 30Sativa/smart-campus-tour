@@ -31,6 +31,8 @@ public partial class RouteRobotTestLeg
 
     public double? DistanceErrorM { get; set; }
 
+    public string? FailureCode { get; set; }
+
     public DateTimeOffset? StartedAt { get; set; }
 
     public DateTimeOffset? FinishedAt { get; set; }

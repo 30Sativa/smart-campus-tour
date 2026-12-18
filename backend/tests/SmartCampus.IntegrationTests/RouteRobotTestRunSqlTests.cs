@@ -11,12 +11,13 @@ using SmartCampus.Application.Features.Routes;
 using SmartCampus.Application.Features.Tours.Commands.CreateTour;
 using SmartCampus.Application.Features.Tours.Commands.PollRobotCommand;
 using SmartCampus.Application.Features.Tours.Commands.ReportCommandResult;
+using SmartCampus.Application.Features.Tours.Commands.SweepRobotCommand;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.IntegrationTests;
 
 /// <summary>
-/// ADR-0098 on SQL Server (schema v1.34): a route test run by the robot through the Fleet Commands poll/result path, the PASS
+/// ADR-0098 on SQL Server (schema v1.34; v1.41 adds Aborted, AbortReason and the leg FailureCode): a route test run by the robot through the Fleet Commands poll/result path, the PASS
 /// it writes into dbo.RouteTestRuns, and the cumulative leg evidence a TOUR GoTo adds.
 /// </summary>
 public sealed class RouteRobotTestRunSqlTests
@@ -103,40 +104,116 @@ public sealed class RouteRobotTestRunSqlTests
         Assert.Equal("ROUTE_ALREADY_PASSED", again.Code);
     }
 
+    // 18/12/2026 rule: a light error (deviation, FAILED from Nav2) fails that leg and the robot drives on; a heavy one
+    // (timeout, e-stop) stops the run Aborted. The harness route has four legs: CURRENT->S, S->stop 1, stop 1->stop 2, stop 2->S.
+
     [SchemaV11Fact]
-    public async Task ALegThatDeviates_FailsTheRun_KeepsTheEarlierLegs_AndWritesNoPass()
+    public async Task ALegThatDeviates_TheRobotDrivesOn_TheRunFailsWithOneFailedStop_AndWritesNoPass()
     {
         await using var h = await Harness();
-        var revision = await UntestedRevisionAsync(h);
-        await RobotReadyAsync(h);
-        var started = await h.Send(new StartRouteRobotTestRunCommand(revision.RevisionId, h.TechnicalId));
-        var stream = Guid.NewGuid();
-        await PushTelemetryAsync(h, revision.MapKey, stream);
+        var (revision, started, stream) = await StartedAsync(h);
 
-        for (var leg = 0; leg < 3; leg++)
+        for (var leg = 0; leg < 4; leg++)
         {
-            var command = (await h.Send(new PollRobotCommandCommand(Robot, stream))).Command!;
-            // Legs 0 and 1 arrive on target; leg 2 (first stop -> second stop) stops 1 m off.
-            var offset = leg == 2 ? 1.0 : 0.0;
+            var command = (await h.Send(new PollRobotCommandCommand(Robot, stream))).Command
+                ?? throw new Xunit.Sdk.XunitException($"No command for leg {leg}.");
+            // Leg 1 (S -> first stop) stops 1 m off; the robot is still sent on to legs 2 and 3.
+            var offset = leg == 1 ? 1.0 : 0.0;
             await h.Send(new ReportCommandResultCommand(Robot, command.Id, null, stream, CommandResultPhases.Terminal,
                 RobotCommandStates.Arrived, null, DateTimeOffset.UtcNow,
                 ArrivedPose: new CommandArrivedPose((double)command.X!.Value + offset, (double)command.Y!.Value, 0.0, "map", h.MapId)));
         }
 
         var failed = await h.Send(new GetRouteRobotTestRunQuery(started.Id));
-        Assert.Equal(RouteRobotTestRunStatuses.Failed, failed.Status);
-        Assert.Equal(RouteRobotTestProgress.DeviatedCode, failed.FailureCode);
-        Assert.StartsWith("Lệch 1,00 m (ngưỡng 0,70 m)", failed.FailureMessage);
-        Assert.Equal([RouteRobotTestLegStatuses.Arrived, RouteRobotTestLegStatuses.Arrived, RouteRobotTestLegStatuses.Deviated,
-            RouteRobotTestLegStatuses.Pending], failed.Legs.Select(leg => leg.Status));
+        Assert.Equal((RouteRobotTestRunStatuses.Failed, RouteRobotTestProgress.LegsFailedCode, (string?)null),
+            (failed.Status, failed.FailureCode, failed.AbortReason));
+        Assert.Equal("Tuyến chưa đạt · 1 điểm lỗi.", failed.FailureMessage);
+        Assert.Equal([RouteRobotTestLegStatuses.Arrived, RouteRobotTestLegStatuses.Deviated, RouteRobotTestLegStatuses.Arrived,
+            RouteRobotTestLegStatuses.Arrived], failed.Legs.Select(leg => leg.Status));
+        var stop = Assert.Single(failed.FailedStops);
+        Assert.Equal((1, h.Route.Stops[0].Name, "DEVIATED"), (stop.LegIndex, stop.PoiName, stop.Reason));
+        Assert.Equal(1.0, stop.OffsetM!.Value, 3);
         Assert.Null(failed.PassedRouteTestRunId);
         Assert.Null((await h.Send(new PollRobotCommandCommand(Robot, stream))).Command);
+        var listed = Assert.Single((await h.Send(new ListRouteRevisionRobotTestRunsQuery(revision.RevisionId))).Runs);
+        Assert.NotNull(Assert.Single(listed.FailedStops).ProposalId);
         var view = await h.Send(new GetRouteRevisionQuery(revision.RouteId, revision.RevisionId, false));
         Assert.Equal(RouteLegCoverage.NotTested, view.VerificationStatus);
         await using var db = h.Context();
         Assert.False(await db.RouteTestRuns.AsNoTracking().AnyAsync(run => run.RouteRevisionId == revision.RevisionId));
-        Assert.Equal([true, false], (await db.RobotLegEvidences.AsNoTracking().Where(row => row.RouteRobotTestRunId == started.Id)
-            .OrderBy(row => row.ArrivedAt).ThenBy(row => row.Within ? 0 : 1).ToArrayAsync()).Select(row => row.Within));
+        var legs = await db.RouteRobotTestLegs.AsNoTracking().Where(leg => leg.RunId == started.Id)
+            .OrderBy(leg => leg.LegIndex).ToArrayAsync();
+        Assert.Equal([null, "DEVIATED", null, null], legs.Select(leg => leg.FailureCode));
+        // Every route leg driven is evidence, the deviated one outside the threshold.
+        Assert.Equal([false, true, true], (await db.RobotLegEvidences.AsNoTracking().Where(row => row.RouteRobotTestRunId == started.Id)
+            .ToArrayAsync()).OrderBy(row => legs.Single(leg => leg.RobotCommandId == row.RobotCommandId).LegIndex).Select(row => row.Within));
+    }
+
+    [SchemaV11Fact]
+    public async Task ANav2Failure_TheRobotDrivesOn_TheRunFailsWithOneFailedStop()
+    {
+        await using var h = await Harness();
+        var (_, started, stream) = await StartedAsync(h);
+
+        for (var leg = 0; leg < 4; leg++)
+        {
+            var command = (await h.Send(new PollRobotCommandCommand(Robot, stream))).Command!;
+            if (leg == 1)
+                await h.Send(new ReportCommandResultCommand(Robot, command.Id, null, stream, CommandResultPhases.Terminal,
+                    RobotCommandStates.Failed, "NAV2_ABORTED", DateTimeOffset.UtcNow));
+            else
+                await h.Send(new ReportCommandResultCommand(Robot, command.Id, null, stream, CommandResultPhases.Terminal,
+                    RobotCommandStates.Arrived, null, DateTimeOffset.UtcNow,
+                    ArrivedPose: new CommandArrivedPose((double)command.X!.Value, (double)command.Y!.Value, 0.0, "map", h.MapId)));
+        }
+
+        var failed = await h.Send(new GetRouteRobotTestRunQuery(started.Id));
+        Assert.Equal((RouteRobotTestRunStatuses.Failed, RouteRobotTestProgress.LegsFailedCode), (failed.Status, failed.FailureCode));
+        Assert.Equal([RouteRobotTestLegStatuses.Arrived, RouteRobotTestLegStatuses.Failed, RouteRobotTestLegStatuses.Arrived,
+            RouteRobotTestLegStatuses.Arrived], failed.Legs.Select(leg => leg.Status));
+        var stop = Assert.Single(failed.FailedStops);
+        Assert.Equal(("NAV2_ABORTED", (double?)null), (stop.Reason, stop.OffsetM));
+    }
+
+    [SchemaV11Fact]
+    public async Task ALegPastItsTime_AbortsTheRun_TheLaterLegsStayPending()
+    {
+        await using var h = await Harness();
+        var (_, started, stream) = await StartedAsync(h);
+        var first = (await h.Send(new PollRobotCommandCommand(Robot, stream))).Command!;
+        await h.Send(new ReportCommandResultCommand(Robot, first.Id, null, stream, CommandResultPhases.Terminal,
+            RobotCommandStates.Arrived, null, DateTimeOffset.UtcNow,
+            ArrivedPose: new CommandArrivedPose((double)first.X!.Value, (double)first.Y!.Value, 0.0, "map", h.MapId)));
+        var late = (await h.Send(new PollRobotCommandCommand(Robot, stream))).Command!;
+        // The robot never acknowledges leg 1: its accept window is already over when the sweeper looks.
+        await h.Database.ExecuteAsync($"UPDATE dbo.RobotCommands SET AcceptBy = DATEADD(MINUTE, -5, SYSUTCDATETIME()) WHERE Id = '{late.Id}';");
+        Assert.True(await h.Send(new SweepRobotCommandCommand(late.Id)));
+
+        var aborted = await h.Send(new GetRouteRobotTestRunQuery(started.Id));
+        Assert.Equal((RouteRobotTestRunStatuses.Aborted, RouteRobotTestAbortReasons.Timeout), (aborted.Status, aborted.AbortReason));
+        Assert.Equal([RouteRobotTestLegStatuses.Arrived, RouteRobotTestLegStatuses.Failed, RouteRobotTestLegStatuses.Pending,
+            RouteRobotTestLegStatuses.Pending], aborted.Legs.Select(leg => leg.Status));
+        Assert.Empty(aborted.FailedStops);
+        await using var db = h.Context();
+        var row = await db.RouteRobotTestRuns.AsNoTracking().SingleAsync(run => run.Id == started.Id);
+        Assert.Equal(("Aborted", "TIMEOUT"), (row.Status, row.AbortReason));
+    }
+
+    [SchemaV11Fact]
+    public async Task AnEStop_AbortsTheRun_WithReasonEStop()
+    {
+        await using var h = await Harness();
+        var (_, started, stream) = await StartedAsync(h);
+        var command = (await h.Send(new PollRobotCommandCommand(Robot, stream))).Command!;
+        await h.Send(new ReportCommandResultCommand(Robot, command.Id, null, stream, CommandResultPhases.Terminal,
+            RobotCommandStates.Failed, "ESTOP_TRIGGERED", DateTimeOffset.UtcNow));
+
+        var aborted = await h.Send(new GetRouteRobotTestRunQuery(started.Id));
+        Assert.Equal((RouteRobotTestRunStatuses.Aborted, RouteRobotTestAbortReasons.EStop, "ESTOP_TRIGGERED"),
+            (aborted.Status, aborted.AbortReason, aborted.FailureCode));
+        Assert.Equal([RouteRobotTestLegStatuses.Failed, RouteRobotTestLegStatuses.Pending, RouteRobotTestLegStatuses.Pending,
+            RouteRobotTestLegStatuses.Pending], aborted.Legs.Select(leg => leg.Status));
+        Assert.Null((await h.Send(new PollRobotCommandCommand(Robot, stream))).Command);
     }
 
     [SchemaV11Fact]
@@ -189,6 +266,17 @@ public sealed class RouteRobotTestRunSqlTests
             route.Stops.Select(stop => new RouteRevisionStopInput(stop.PoiRevisionId, stop.DwellSeconds, stop.HeadSteps)).ToArray())));
         await h.Send(new SubmitRouteRevisionCommand(h.StaffId, saved.RouteId, saved.RevisionId, new(Guid.NewGuid(), saved.RevisionNumber)));
         return await h.Send(new GetRouteRevisionQuery(saved.RouteId, saved.RevisionId, false));
+    }
+
+    /// <summary>An untested revision, its robot ready, a run started and telemetry on a new stream.</summary>
+    private static async Task<(RouteRevisionView Revision, RouteRobotTestRunView Run, Guid Stream)> StartedAsync(TourReadySqlTests.Harness h)
+    {
+        var revision = await UntestedRevisionAsync(h);
+        await RobotReadyAsync(h);
+        var started = await h.Send(new StartRouteRobotTestRunCommand(revision.RevisionId, h.TechnicalId));
+        var stream = Guid.NewGuid();
+        await PushTelemetryAsync(h, revision.MapKey, stream);
+        return (revision, started, stream);
     }
 
     /// <summary>The harness robot has loaded its map and runs Nav2 (the route test conditions beyond readiness).</summary>
