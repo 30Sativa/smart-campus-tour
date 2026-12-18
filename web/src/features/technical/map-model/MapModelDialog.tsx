@@ -1,15 +1,15 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { Box, Download, Upload, WandSparkles } from 'lucide-react'
+import { Box, Download, RotateCcw, RotateCw, Upload, WandSparkles } from 'lucide-react'
 import { Modal } from '../../../components/ui/Drawer'
-import { buttonClass } from '../../../components/ui/ui-classes'
+import { buttonClass, inputClass } from '../../../components/ui/ui-classes'
 import { formatDateTime } from '../../../components/ui/date-time'
 import { useMapRaster } from '../../administration/pois/map/use-map-raster'
 import type { MapVersionItem, MapVersionModel } from '../api/technical'
 import { useRemoveMapVersionModel, useSaveMapVersionModel } from '../technical-hooks'
 import { Note } from '../TechnicalUi'
 import {
-  IDENTITY_FIT, MAP_MODEL_ACCEPT, MAP_MODEL_BUDGET_BYTES, glbProblem, mapModelErrorText, uploadMapModel, type MapModelFit,
-  type UploadedMapModel,
+  IDENTITY_FIT, MANUAL_SCALE_MAX, MANUAL_SCALE_MIN, MAP_MODEL_ACCEPT, MAP_MODEL_BUDGET_BYTES, glbProblem, isManualLandmarks,
+  manualLandmarks, mapModelErrorText, sameFit, turnFitAbout, uploadMapModel, type MapModelFit, type UploadedMapModel,
 } from './map-model-file'
 import type { PreviewSource } from './MapModelPreview'
 import type { ScanModelStats } from './scan-model'
@@ -23,12 +23,15 @@ type Source =
   | { kind: 'file'; file: File; bytes: ArrayBuffer; problem: string | null; generated?: ScanModelStats }
 
 const countText = (value: number) => value.toLocaleString('vi-VN')
+const DEGREE = Math.PI / 180
+const round = (value: number, digits: number) => Math.round(value * 10 ** digits) / 10 ** digits
 const sizeText = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MB`
 /**
  * ADR-0100: "Mô hình 3D" of one map version. Technical picks a .glb (checked here before anything is sent), or reuses
  * the model of another version of the same area, checks it in the preview with the scan on and off, then saves. A new
- * model is always built 1:1 on the scan (IDENTITY); the page no longer offers a landmark fit, but a model saved with one
- * keeps it. The file goes straight to Cloudinary; only its address, checksum and fit reach the server.
+ * model starts 1:1 on the scan (IDENTITY); if it sits off, "Căn chỉnh" turns, moves and scales the scan on it by hand and
+ * the result is saved as four generated landmark pairs (ADR-0100, update 18/12/2026). A model saved with landmarks keeps
+ * its fit. The file goes straight to Cloudinary; only its address, checksum and fit reach the server.
  */
 export function MapModelDialog({ item, versions, onClose }: { item: MapVersionItem; versions: MapVersionItem[]; onClose: () => void }) {
   const { map, model: current } = item
@@ -44,6 +47,8 @@ export function MapModelDialog({ item, versions, onClose }: { item: MapVersionIt
   const [progress, setProgress] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [confirmRemove, setConfirmRemove] = useState(false)
+  // A hand alignment belongs to the model it was made on; picking another model drops it.
+  const [manual, setManual] = useState<{ source: Source; fit: MapModelFit } | null>(null)
   // ADR-0103: "Tạo từ bản quét" waits for this version's scan, then builds the model from it.
   const [generating, setGenerating] = useState(false)
   // The file is uploaded once; a save refused after it does not upload it again.
@@ -77,9 +82,20 @@ export function MapModelDialog({ item, versions, onClose }: { item: MapVersionIt
 
   // A model saved earlier with landmark pairs keeps its own fit, so reopening or reusing it does not move it.
   const kept = source?.kind === 'model' && source.model.fitMethod === 'LANDMARKS' ? source.model : null
-  const fit: MapModelFit = kept
+  const baseFit: MapModelFit = kept
     ? { theta: kept.theta, scale: kept.scale, x0: kept.x0, y0: kept.y0, medianResidualMeters: kept.medianResidualMeters, maxResidualMeters: kept.maxResidualMeters }
     : IDENTITY_FIT
+  const adjusted = manual && manual.source === source ? manual.fit : null
+  const fit = adjusted ?? baseFit
+  // Turning and scaling keep the middle of the scan where it is on the model; without the scan, the map origin.
+  const pivot = scanMap
+    ? { x: scanMap.origin[0] + scanMap.width * scanMap.resolution / 2, y: scanMap.origin[1] + scanMap.height * scanMap.resolution / 2 }
+    : { x: 0, y: 0 }
+  const adjust = (next: MapModelFit) => { if (source) setManual({ source, fit: next }) }
+  const turnTo = (degrees: number) => adjust(turnFitAbout(fit, pivot, degrees * DEGREE, fit.scale))
+  const scaleTo = (scale: number) => adjust(turnFitAbout(fit, pivot, fit.theta, scale))
+  const moveTo = (x0: number, y0: number) => adjust({ ...fit, x0, y0, medianResidualMeters: null, maxResidualMeters: null })
+  const degrees = round(fit.theta / DEGREE, 2)
   const busy = progress !== null || save.isPending || building
   const fileProblem = source?.kind === 'file' ? source.problem : null
   const shownError = error ?? (scanFailed ? scanError : null)
@@ -132,7 +148,11 @@ export function MapModelDialog({ item, versions, onClose }: { item: MapVersionIt
         stored = uploaded.current.result
       } else stored = source.model
       setProgress(null)
-      const payload = { modelUrl: stored.url, sha256: stored.sha256, sizeBytes: stored.sizeBytes, fitMethod: kept ? kept.fitMethod : 'IDENTITY' as const, landmarks: kept ? kept.landmarks : null }
+      // A hand alignment back on the scan 1:1 is IDENTITY; any other is saved as its generated landmark pairs.
+      const placement = adjusted
+        ? sameFit(adjusted, IDENTITY_FIT) ? { fitMethod: 'IDENTITY' as const, landmarks: null } : { fitMethod: 'LANDMARKS' as const, landmarks: manualLandmarks(adjusted) }
+        : { fitMethod: kept ? kept.fitMethod : 'IDENTITY' as const, landmarks: kept ? kept.landmarks : null }
+      const payload = { modelUrl: stored.url, sha256: stored.sha256, sizeBytes: stored.sizeBytes, ...placement }
       const key = JSON.stringify(payload)
       const requestId = requestIds.current.get(key) ?? crypto.randomUUID()
       requestIds.current.set(key, requestId)
@@ -183,7 +203,9 @@ export function MapModelDialog({ item, versions, onClose }: { item: MapVersionIt
               Dùng lại mô hình của phiên bản {reusable.map.versionNumber}
             </button>}
           </div>
-          {kept && <Note tone="info">Mô hình này được đặt lên bản quét bằng điểm mốc khi lưu trước đây và giữ nguyên cách đặt đó.</Note>}
+          {kept && <Note tone="info">{isManualLandmarks(kept.landmarks)
+            ? 'Mô hình này được căn chỉnh tay trên bản quét khi lưu trước đây và giữ nguyên cách đặt đó.'
+            : 'Mô hình này được đặt lên bản quét bằng điểm mốc khi lưu trước đây và giữ nguyên cách đặt đó.'}</Note>}
           {source?.kind === 'model' && source.versionNumber !== null && <Note tone="warn">Phiên bản mới có thể đã quét lại với gốc tọa độ khác. Mở xem trước và kiểm lại bản quét trên mô hình trước khi lưu.</Note>}
         </section>
 
@@ -202,6 +224,36 @@ export function MapModelDialog({ item, versions, onClose }: { item: MapVersionIt
               <MapModelPreview source={previewSource} fit={fit} scan={scan.map} showScan={showScan} />
             </Suspense>
           </div>}
+          {preview && previewSource && <fieldset className="grid gap-2.5 rounded-xl border border-[#e2e8f0] px-3.5 py-3" disabled={busy}>
+            <legend className="px-1 text-[13px] font-semibold text-[#0f172a]">Căn chỉnh bản quét trên mô hình</legend>
+            <p className="text-xs text-[#5b6b7f]">Nếu bản quét lệch khỏi mô hình, xoay, dời hoặc đổi tỉ lệ cho tới khi tường trùng nhau. Xoay và đổi tỉ lệ giữ nguyên tâm bản quét.</p>
+            <div className="flex flex-wrap items-end gap-2">
+              <label className="grid w-24 gap-1 text-xs font-medium text-[#334155]">Xoay (độ)
+                <input type="number" step={0.1} className={inputClass} value={degrees}
+                  onChange={event => { const value = event.target.valueAsNumber; if (Number.isFinite(value)) turnTo(value) }} />
+              </label>
+              <button type="button" className={buttonClass('secondary', 'sm')} aria-label="Xoay trái 90 độ" onClick={() => turnTo(degrees + 90)}><RotateCcw size={14} aria-hidden="true" />90°</button>
+              <button type="button" className={buttonClass('secondary', 'sm')} aria-label="Xoay trái 1 độ" onClick={() => turnTo(degrees + 1)}><RotateCcw size={14} aria-hidden="true" />1°</button>
+              <button type="button" className={buttonClass('secondary', 'sm')} aria-label="Xoay phải 1 độ" onClick={() => turnTo(degrees - 1)}><RotateCw size={14} aria-hidden="true" />1°</button>
+              <button type="button" className={buttonClass('secondary', 'sm')} aria-label="Xoay phải 90 độ" onClick={() => turnTo(degrees - 90)}><RotateCw size={14} aria-hidden="true" />90°</button>
+            </div>
+            <div className="flex flex-wrap items-end gap-2">
+              <label className="grid w-24 gap-1 text-xs font-medium text-[#334155]">Dời X (m)
+                <input type="number" step={0.1} className={inputClass} value={round(fit.x0, 3)}
+                  onChange={event => { const value = event.target.valueAsNumber; if (Number.isFinite(value)) moveTo(value, fit.y0) }} />
+              </label>
+              <label className="grid w-24 gap-1 text-xs font-medium text-[#334155]">Dời Y (m)
+                <input type="number" step={0.1} className={inputClass} value={round(fit.y0, 3)}
+                  onChange={event => { const value = event.target.valueAsNumber; if (Number.isFinite(value)) moveTo(fit.x0, value) }} />
+              </label>
+              <label className="grid w-24 gap-1 text-xs font-medium text-[#334155]">Tỉ lệ
+                <input type="number" step={0.01} min={MANUAL_SCALE_MIN} max={MANUAL_SCALE_MAX} className={inputClass} value={round(fit.scale, 4)}
+                  onChange={event => { const value = event.target.valueAsNumber; if (Number.isFinite(value) && value > 0) scaleTo(value) }} />
+              </label>
+              {adjusted && <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => setManual(null)}>Đặt lại</button>}
+            </div>
+            {adjusted && <p className="text-xs text-[#5b6b7f]">Đã chỉnh tay, chưa lưu. Bấm “Lưu mô hình 3D” để giữ cách đặt này.</p>}
+          </fieldset>}
         </section>
 
         {progress !== null && <p role="status" className="text-[13px] text-[#334155]">Đang tải mô hình lên: {progress}%</p>}

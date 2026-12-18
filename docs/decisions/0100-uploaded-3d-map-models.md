@@ -146,3 +146,18 @@ scan already sit 1:1 on it, so every new or picked model is saved as `IDENTITY`.
 keeps its fit: reopening or reusing it previews and saves the stored pairs unchanged, and the read-only 3D view still
 names the fit. Web only: the API, the server-side fit and `MAP_MODEL_LANDMARKS_INVALID` are unchanged, so restoring
 the page choice needs no backend work.
+
+## Update 18/12/2026: hand alignment in the preview
+
+At the request of team member Thanh ("làm theo cách làm mà khi add map 3d lên nếu sai lệch có thể chỉnh sửa luôn"),
+the "Mô hình 3D" popup gains a "Căn chỉnh bản quét trên mô hình" panel under the open preview: an angle in degrees
+(with ±1° and ±90° buttons), "Dời X/Y" in metres and a scale from 0.5 to 2, plus "Đặt lại". Turning and scaling keep
+the middle of the loaded scan where it is on the model, so the scan does not swing around a far map origin.
+
+The adjusted fit is saved without a new fit method or schema change: as `LANDMARKS` with four generated pairs, the
+corners of a 10 m square of the map frame, `(0,0) (10,0) (10,10) (0,10)`, and where the fit puts them on the model
+(model point `(x, z)` = plan `(x, -y)`, rounded to 0.1 mm). The server solves the same similarity back from them, its
+residual is only rounding, and the scale stays inside its 0.5..2 check. An alignment turned back to 1:1, or undone with
+"Đặt lại", saves `IDENTITY` again. Those exact map points mark a model as aligned by hand: the popup and the read-only
+3D view name it "căn chỉnh tay" and print no residual, while pairs measured on both sides keep "khớp bằng điểm mốc".
+Web only: the API, the server-side fit and `MAP_MODEL_LANDMARKS_INVALID` are unchanged.

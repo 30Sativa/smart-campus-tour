@@ -1,6 +1,6 @@
 import { ApiError } from '../../../api/client'
 import { CloudinaryUploadError, megabytes, uploadToCloudinary } from '../../../api/cloudinary-upload'
-import { technicalApi } from '../api/technical'
+import { technicalApi, type MapModelLandmark } from '../api/technical'
 import { errorText } from '../technical-format'
 
 /**
@@ -76,3 +76,59 @@ export function mapModelErrorText(error: unknown) {
 export type MapModelFit = { theta: number; scale: number; x0: number; y0: number; medianResidualMeters: number | null; maxResidualMeters: number | null }
 
 export const IDENTITY_FIT: MapModelFit = { theta: 0, scale: 1, x0: 0, y0: 0, medianResidualMeters: null, maxResidualMeters: null }
+
+/**
+ * A hand alignment is saved as `LANDMARKS` (ADR-0100, update 18/12/2026): four corners of a 10 m square of the ROS map
+ * frame and where the adjusted fit puts them on the model. The server solves the same fit back from them, so no new fit
+ * method or schema is needed, and these exact map points mark the record as aligned by hand.
+ */
+export const MANUAL_REFERENCE_POINTS: ReadonlyArray<readonly [number, number]> = [[0, 0], [10, 0], [10, 10], [0, 10]]
+
+/** Where a map point (metres) lands on the model plan: `plan = s·R(θ)·(x, y) + (x0, y0)`. */
+export function planPoint(fit: Pick<MapModelFit, 'theta' | 'scale' | 'x0' | 'y0'>, x: number, y: number) {
+  const cos = Math.cos(fit.theta), sin = Math.sin(fit.theta)
+  return { x: fit.scale * (cos * x - sin * y) + fit.x0, y: fit.scale * (sin * x + cos * y) + fit.y0 }
+}
+
+const round4 = (value: number) => Math.round(value * 10000) / 10000
+
+/** The landmark pairs that record a hand alignment; a model point (x, z) is plan (x, −y). */
+export function manualLandmarks(fit: MapModelFit): MapModelLandmark[] {
+  return MANUAL_REFERENCE_POINTS.map(([mapX, mapY]) => {
+    const plan = planPoint(fit, mapX, mapY)
+    return { mapX, mapY, modelX: round4(plan.x), modelZ: round4(-plan.y) || 0 }
+  })
+}
+
+/** Whether saved landmarks are the reference square of a hand alignment rather than points picked on both sides. */
+export function isManualLandmarks(landmarks: MapModelLandmark[] | null | undefined) {
+  return !!landmarks && landmarks.length === MANUAL_REFERENCE_POINTS.length
+    && landmarks.every((pair, index) => pair.mapX === MANUAL_REFERENCE_POINTS[index][0] && pair.mapY === MANUAL_REFERENCE_POINTS[index][1])
+}
+
+/** The server accepts a solved scale from 0.5 to 2; the hand controls stay inside it. */
+export const MANUAL_SCALE_MIN = 0.5
+export const MANUAL_SCALE_MAX = 2
+
+/** Angle in radians folded into (−π, π]. */
+export function foldAngle(theta: number) {
+  const folded = theta - 2 * Math.PI * Math.floor((theta + Math.PI) / (2 * Math.PI))
+  return folded === -Math.PI ? Math.PI : folded
+}
+
+/**
+ * The fit turned to `theta` and scaled to `scale` about `pivot` (a map point, the scan centre): the pivot stays where it
+ * was on the model, so turning does not swing the scan away around a far map origin.
+ */
+export function turnFitAbout(fit: MapModelFit, pivot: { x: number; y: number }, theta: number, scale: number): MapModelFit {
+  const anchor = planPoint(fit, pivot.x, pivot.y)
+  const next = { theta: foldAngle(theta), scale: Math.min(MANUAL_SCALE_MAX, Math.max(MANUAL_SCALE_MIN, scale)), x0: 0, y0: 0 }
+  const moved = planPoint(next, pivot.x, pivot.y)
+  return { ...next, x0: anchor.x - moved.x, y0: anchor.y - moved.y, medianResidualMeters: null, maxResidualMeters: null }
+}
+
+/** Whether two fits place the scan the same (to 0.1 mm and 0.0001 rad). */
+export function sameFit(a: MapModelFit, b: MapModelFit) {
+  return Math.abs(foldAngle(a.theta - b.theta)) < 1e-4 && Math.abs(a.scale - b.scale) < 1e-4
+    && Math.abs(a.x0 - b.x0) < 1e-4 && Math.abs(a.y0 - b.y0) < 1e-4
+}
