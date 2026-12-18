@@ -53,8 +53,7 @@ describe('live Tour map', () => {
     expect(screen.getByTestId('scene-trails')).toHaveTextContent(/^trails$/)
     // A running Tour has no simulation: the scene draws only on a change.
     expect(screen.getByTestId('live-twin-stage')).toHaveAttribute('data-frameloop', 'demand')
-    // The Staff Digital Twin page is gone: the map links nowhere else.
-    expect(screen.queryByRole('link', { name: 'Mở Digital Twin' })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Mở Digital Twin' })).toHaveAttribute('href', '/staff/digital-twin?robot=amr_01')
     fireEvent.click(screen.getByRole('button', { name: 'Thôi bám theo robot' }))
     expect(screen.getByTestId('scene-follow')).toHaveTextContent('none')
   })
@@ -85,7 +84,7 @@ describe('live Tour map', () => {
     renderTwin(detail('tang-6-v1'), [robot()])
     expect(await screen.findByText('Không tải được bản đồ.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '3D' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('group', { name: 'Kiểu bản đồ' })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Mở Digital Twin' })).toHaveAttribute('href', '/staff/digital-twin?robot=amr_01')
   })
 
   it('says when the Tour robot has not reported a position', async () => {
