@@ -144,7 +144,15 @@ describe('Map version retirement', () => {
     expect(within(dialog).getByRole('button', { name: 'Ngừng sử dụng' })).toBeDisabled()
   })
 
-  it('reopens a retired version from the Ngừng sử dụng tab', async () => {
+  it('offers only Khôi phục when the area has a single retired version', async () => {
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Ngừng sử dụng (1)' }))
+    expect(screen.getByRole('button', { name: 'Khôi phục khu vực Thư viện' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Mở lại/ })).not.toBeInTheDocument()
+  })
+
+  it('reopens one chosen version when the area has several retired versions', async () => {
+    maps = [...maps, item(mapVersion('thu-vien', 'Thư viện', 2, { status: 'RETIRED', retiredAt: '2026-11-09T03:00:00Z', retirementReason: 'Quét lại' }))]
     renderPage()
     fireEvent.click(await screen.findByRole('button', { name: 'Ngừng sử dụng (1)' }))
     fireEvent.click(screen.getByRole('button', { name: 'Mở lại Thư viện · v3' }))
