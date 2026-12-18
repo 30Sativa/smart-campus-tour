@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
-import { ArrowRight, ChevronLeft, CircleCheck, CircleX, Clock3, LoaderCircle, MapPin, Route as RouteIcon, Undo2, type LucideIcon } from 'lucide-react'
+import { ArrowRight, Check, ChevronLeft, CircleCheck, CircleX, FilePenLine, Hourglass, LoaderCircle, MapPin, Route as RouteIcon, X, type LucideIcon } from 'lucide-react'
 import { PageHeader, PanelHead, SearchField, Segmented, panelClass } from '../../components/ui/ConsolePrimitives'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { buttonClass, rowClass, tdClass, thClass } from '../../components/ui/ui-classes'
@@ -31,11 +31,12 @@ const filterText: Record<RouteFilter, { title: string; empty: string }> = {
   returned: { title: 'Tuyến bị trả lại', empty: 'Chưa có tuyến bị trả lại cho Staff' },
 }
 
+// Bare marks, no ring around them: an hourglass, a tick, a cross and a page to correct read apart without their colour.
 const routeFilters: { id: RouteFilter; label: string; icon: LucideIcon; tint: string }[] = [
-  { id: 'pending', label: 'Chờ chạy thử', icon: Clock3, tint: 'bg-amber-50 text-amber-800' },
-  { id: 'passed', label: 'Đã đạt', icon: CircleCheck, tint: 'bg-emerald-50 text-emerald-800' },
-  { id: 'failed', label: 'Không đạt', icon: CircleX, tint: 'bg-rose-50 text-rose-800' },
-  { id: 'returned', label: 'Bị trả lại', icon: Undo2, tint: 'bg-slate-100 text-slate-700' },
+  { id: 'pending', label: 'Chờ chạy thử', icon: Hourglass, tint: 'bg-amber-50 text-amber-800' },
+  { id: 'passed', label: 'Đã đạt', icon: Check, tint: 'bg-emerald-50 text-emerald-800' },
+  { id: 'failed', label: 'Không đạt', icon: X, tint: 'bg-rose-50 text-rose-800' },
+  { id: 'returned', label: 'Bị trả lại', icon: FilePenLine, tint: 'bg-slate-100 text-slate-700' },
 ]
 
 function RouteFilterTile({ label, value, hint, icon: Icon, tint, pressed, dot, onClick }: {
@@ -44,11 +45,11 @@ function RouteFilterTile({ label, value, hint, icon: Icon, tint, pressed, dot, o
 }) {
   return (
     <button type="button" aria-label={`${label}: ${value}`} aria-pressed={pressed} onClick={onClick}
-      className={`relative grid min-w-0 grid-cols-[auto_minmax(0,1fr)] content-center items-center gap-x-2 gap-y-1 rounded-xl border px-2.5 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700 sm:gap-x-3 sm:gap-y-0.5 sm:px-3.5 sm:py-2.5 ${pressed ? 'border-[#518aab] bg-[#f2f9fd] ring-1 ring-inset ring-[#518aab]' : 'border-[#dbe5ee] bg-white hover:border-[#83b0cb] hover:bg-[#f8fbfd]'}`}>
-      <span className={`grid size-6 place-items-center rounded-md sm:row-span-2 sm:size-8 sm:rounded-lg ${tint}`}><Icon size={15} aria-hidden="true" /></span>
-      <span className={`contents sm:flex sm:min-w-0 sm:flex-nowrap sm:items-baseline sm:gap-x-2 ${dot ? 'sm:pr-4' : ''}`}>
+      className={`relative grid min-w-0 grid-cols-[auto_minmax(0,1fr)] content-start items-center gap-x-2 gap-y-1 rounded-xl border px-2.5 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700 sm:content-center sm:gap-x-2.5 lg:gap-x-3 sm:gap-y-0.5 sm:px-3.5 sm:py-2.5 ${pressed ? 'border-[#518aab] bg-[#f2f9fd] ring-1 ring-inset ring-[#518aab]' : 'border-[#dbe5ee] bg-white hover:border-[#83b0cb] hover:bg-[#f8fbfd]'}`}>
+      <span className={`grid size-6 place-items-center rounded-md sm:row-span-2 sm:size-8 sm:rounded-lg lg:size-9 lg:rounded-xl ${tint}`}><Icon className="size-4 sm:size-[18px]" strokeWidth={2.25} aria-hidden="true" /></span>
+      <span className={`contents sm:flex sm:min-w-0 sm:flex-nowrap sm:items-baseline sm:gap-x-2 ${dot ? 'sm:pr-2 lg:pr-4' : ''}`}>
         <span className={`text-lg leading-none font-bold tabular-nums text-[#122a40] sm:text-[22px] ${dot ? 'max-sm:pr-2' : ''}`}>{value}</span>
-        <span className="col-span-2 text-xs leading-tight font-semibold text-[#233c54] truncate sm:text-sm" title={label}>{label}</span>
+        <span className="col-span-2 text-xs leading-tight font-semibold text-[#233c54] sm:truncate sm:text-[13px] lg:text-sm" title={label}>{label}</span>
       </span>
       {dot && <span data-testid="stat-dot" aria-hidden="true" className="absolute top-2 right-2 size-1.5 rounded-full bg-[#d14343] sm:top-3 sm:right-3 sm:size-2" />}
       {hint && <span className="hidden truncate text-xs text-[#516477] sm:col-start-2 sm:block" title={hint}>{hint}</span>}
@@ -229,6 +230,12 @@ export default function TechnicalRouteTestsPage() {
     () => effectiveArea === 'all' ? scopeRows : scopeRows.filter(row => visibility.areaKeyOf(row.route.mapVersionId, row.route.mapKey) === effectiveArea),
     [effectiveArea, scopeRows, visibility],
   )
+  /** The area alone, without the map version the result view prints; the map's own name until the map list is in. */
+  const areaOf = (route: VersionedRoute) => {
+    const areaKey = visibility.areaKeyOf(route.mapVersionId, route.mapKey)
+    const meta = areaKey ? visibility.areaMeta(areaKey) : undefined
+    return meta && areaKey ? areaLabel(meta.areaName, areaKey, duplicates) : mapLabelOf(route.mapVersionId) ?? route.mapKey
+  }
   const needle = fold(search.trim())
   // A route Staff stopped using stays listed with its result, below the routes still in use; within each, newest first.
   const inFilter = rows.filter(row => row.filter === filter).sort((a, b) =>
@@ -291,6 +298,7 @@ export default function TechnicalRouteTestsPage() {
                   const shared = sharedResultLine(route)
                   const retired = route.isActive === false
                   const last = latestRunOnPath(route)
+                  const area = areaOf(route)
                   return <tr key={route.revisionId} className={`${rowClass} align-top @max-[790px]:grid @max-[790px]:grid-cols-[minmax(0,1fr)_auto] @max-[790px]:gap-x-3 @max-[790px]:gap-y-2 @max-[790px]:px-4 @max-[790px]:py-4`}>
                   <td className={`${cellClass} @max-[790px]:col-span-2`}>
                     <div className="flex items-start gap-2.5">
@@ -300,7 +308,11 @@ export default function TechnicalRouteTestsPage() {
                           <span className="text-sm font-semibold break-words text-[#0f172a]">{route.name}</span>
                           {retired && <ToneBadge tone="muted">Đã ngừng sử dụng</ToneBadge>}
                         </p>
-                        <p className="mt-0.5 text-[11.5px] text-[#64748b]">Phiên bản {route.revisionNumber} · {mapLabelOf(route.mapVersionId) ?? route.mapKey} · {route.viewerChoosesNextStop ? 'bầu chọn' : 'cố định'} · {route.stops.length} điểm · dừng {formatMinutesSeconds(route.dwellDurationSeconds)}</p>
+                        {/* Only what tells routes apart; revision, map version, order and dwell are in the result view. */}
+                        <p className="mt-0.5 flex text-xs text-[#64748b]">
+                          <span className="line-clamp-1 min-w-0 [overflow-wrap:anywhere]" title={area}>{area}</span>
+                          <span className="shrink-0 whitespace-pre"> · {route.stops.length} điểm</span>
+                        </p>
                         {shared && <p className="mt-0.5 max-w-md text-[11.5px] text-[#8a5a06]">{shared}</p>}
                       </div>
                     </div>
