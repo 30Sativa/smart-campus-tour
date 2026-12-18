@@ -30,6 +30,7 @@ const makeRobot = (overrides: Partial<PhysicalRobotOption> = {}): PhysicalRobotO
   connectionStatus: 'CONNECTED',
   lastSyncReceivedAt: '2026-12-09T07:30:00Z',
   rowVersion: 'AAAAAAAAAAA=',
+  configVersion: 1,
   assignedMapVersionId: 'map-betea',
   assignedAreaName: 'Betea',
   assignedVersionNumber: 1,
@@ -69,7 +70,7 @@ const makeCredential = (robotCode: string, hint = 'ab12'): RobotCredentialView =
   revokedAt: null,
   revokedByUserId: null,
   revokedByName: null,
-  rowVersion: 'AAAAAAAAAAA=',
+  configVersion: 1,
   history: [],
 })
 

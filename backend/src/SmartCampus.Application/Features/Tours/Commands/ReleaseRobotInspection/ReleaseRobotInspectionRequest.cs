@@ -11,4 +11,4 @@ using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.Application.Features.Tours.Commands.ReleaseRobotInspection;
 
-public sealed record ReleaseRobotInspectionRequest(Guid RequestId, string ExpectedRowVersion, string Reason);
+public sealed record ReleaseRobotInspectionRequest(Guid RequestId, int ExpectedConfigVersion, string Reason);

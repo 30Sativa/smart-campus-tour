@@ -186,7 +186,7 @@ export function RobotMapAssignmentModal({
   const reloadBlocks = Boolean(reloadedLine) && reloadedLine !== robotMapReloadedText.reloaded
   const confirm = () => {
     if (!activeRobot || busy) return
-    const input = { id: activeRobot.id, requestId: crypto.randomUUID(), expectedRowVersion: activeRobot.rowVersion }
+    const input = { id: activeRobot.id, requestId: crypto.randomUUID(), expectedConfigVersion: activeRobot.configVersion }
     setReloaded(false)
     if (confirming === 'assign') {
       const robot = activeRobot

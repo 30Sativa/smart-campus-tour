@@ -51,6 +51,7 @@ export type TechnicalRobotSummary = {
   currentTourName: string | null
   currentTourState: string | null
   rowVersion: string
+  configVersion: number
   hasDiagnostics: boolean
   diagnosticsFresh: boolean
   cpuPercent: number | null

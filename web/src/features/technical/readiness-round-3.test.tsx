@@ -22,7 +22,7 @@ const test123 = map('map-test123', 'test123', 'test123-v1')
 const mapItem = (m: typeof tang6) => ({ map: m, runningRobot: null, latestDeployment: null, technicalCheckStatus: 'PASSED', canUseForPoiPreparation: true, preparationBlockReasonCode: null, preparationBlockReason: null, preparationEvidence: null, currentlyDeployedOn: [] })
 const baseRobot: PhysicalRobotOption = {
   id: 'robot-1', robotCode: 'amr_01', displayName: 'Robot tham quan tầng 6', firstAcceptedSyncAt: '2026-11-20T08:00:00Z', firstAcceptedMapKey: 'test123-v1', firstAcceptedFrameId: 'map',
-  connectionStatus: 'CONNECTED', lastSyncReceivedAt: '2026-11-23T09:05:00Z', rowVersion: 'AAAAAAAAAAA=',
+  connectionStatus: 'CONNECTED', lastSyncReceivedAt: '2026-11-23T09:05:00Z', rowVersion: 'AAAAAAAAAAA=', configVersion: 1,
   assignedMapVersionId: 'map-test123', assignedAreaName: 'Tầng 6', assignedVersionNumber: 1, assignedMapKey: 'test123-v1', assignedFrameId: 'map', mapAssignedAt: '2026-11-20T08:00:00Z', mapAssignedByName: 'Technical',
   latestDeployedMapKey: 'betea-v1', latestDeployedFrameId: 'map', latestDeploymentPassed: true,
   needsInspection: false, currentTourId: null, currentTourName: null, currentTourState: null, isDispatchEnabled: false,
@@ -74,7 +74,7 @@ function api(url: URL) {
     case '/api/technical/poi-proposals': return ok([])
     case '/api/technical/route-verifications/queue': return ok([route])
     case '/api/technical/route-verifications/participants': return ok([])
-    case '/api/robots/amr_01/credential': return ok({ robotCode: 'amr_01', status: 'ACTIVE', issuedAt: null, issuedByUserId: null, issuedByName: null, hint: 'ab12', revokedAt: null, revokedByUserId: null, revokedByName: null, rowVersion: 'AAAAAAAAAAA=', history: [] })
+    case '/api/robots/amr_01/credential': return ok({ robotCode: 'amr_01', status: 'ACTIVE', issuedAt: null, issuedByUserId: null, issuedByName: null, hint: 'ab12', revokedAt: null, revokedByUserId: null, revokedByName: null, configVersion: 1, history: [] })
     default: return ok([])
   }
 }

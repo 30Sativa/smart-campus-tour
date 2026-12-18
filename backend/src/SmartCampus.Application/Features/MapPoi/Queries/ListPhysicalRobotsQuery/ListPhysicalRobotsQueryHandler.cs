@@ -85,7 +85,7 @@ public sealed class ListPhysicalRobotsQueryHandler(
                 robot.CredentialIssuedByUser?.FullName, robot.CredentialHint,
                 robot.CredentialRevokedAt, robot.CredentialRevokedByUserId,
                 robot.CredentialRevokedByUser?.FullName,
-                Convert.ToBase64String(robot.RowVersion), robot.AssignedMapVersionId,
+                Convert.ToBase64String(robot.RowVersion), robot.ConfigVersion, robot.AssignedMapVersionId,
                 robot.AssignedMapVersion?.AreaKeyNavigation.DisplayName,
                 robot.AssignedMapVersion?.VersionNumber, robot.AssignedMapVersion?.MapKey,
                 robot.AssignedMapVersion?.FrameId, robot.MapAssignedAt, robot.MapAssignedByUser?.FullName,

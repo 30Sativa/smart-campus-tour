@@ -14,7 +14,7 @@ const betea = {
 const mapItem = { map: betea, runningRobot: null, latestDeployment: null, technicalCheckStatus: 'PASSED', canUseForPoiPreparation: true, preparationBlockReasonCode: null, preparationBlockReason: null, preparationEvidence: null, currentlyDeployedOn: [] }
 const amr01: PhysicalRobotOption = {
   id: 'robot-1', robotCode: 'amr_01', displayName: 'Robot tham quan', firstAcceptedSyncAt: '2026-10-30T08:00:00Z', firstAcceptedMapKey: 'test123-v1', firstAcceptedFrameId: 'map',
-  connectionStatus: 'CONNECTED', lastSyncReceivedAt: '2026-11-27T02:00:00Z', rowVersion: 'AAAAAAAAAAA=',
+  connectionStatus: 'CONNECTED', lastSyncReceivedAt: '2026-11-27T02:00:00Z', rowVersion: 'AAAAAAAAAAA=', configVersion: 1,
   assignedMapVersionId: 'map-betea', assignedAreaName: 'Betea', assignedVersionNumber: 1, assignedMapKey: 'betea-v1', assignedFrameId: 'map',
   mapAssignedAt: '2026-11-26T07:31:00Z', mapAssignedByName: 'technicalStaff',
   latestDeployedMapKey: 'betea-v1', latestDeployedFrameId: 'map', latestDeploymentPassed: true,
@@ -39,7 +39,7 @@ function api(url: URL, init?: RequestInit) {
     case '/api/maps/versions': return ok([mapItem])
     case '/api/maps/areas': return ok([{ areaKey: 'betea', displayName: 'Betea' }])
     case '/api/technical/physical-robots': return ok(robots)
-    case '/api/robots/amr_01/credential': return ok({ robotCode: 'amr_01', status: 'ACTIVE', issuedAt: null, issuedByUserId: null, issuedByName: null, hint: 'ab12', revokedAt: null, revokedByUserId: null, revokedByName: null, rowVersion: 'AAAAAAAAAAA=', history: [] })
+    case '/api/robots/amr_01/credential': return ok({ robotCode: 'amr_01', status: 'ACTIVE', issuedAt: null, issuedByUserId: null, issuedByName: null, hint: 'ab12', revokedAt: null, revokedByUserId: null, revokedByName: null, configVersion: 1, history: [] })
     default: return ok([])
   }
 }

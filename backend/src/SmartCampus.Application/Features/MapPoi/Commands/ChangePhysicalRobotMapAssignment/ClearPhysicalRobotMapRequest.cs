@@ -6,4 +6,4 @@ using SmartCampus.Application.Common.Models;
 
 namespace SmartCampus.Application.Features.MapPoi;
 
-public sealed record ClearPhysicalRobotMapRequest(Guid RequestId, string ExpectedRowVersion);
+public sealed record ClearPhysicalRobotMapRequest(Guid RequestId, int ExpectedConfigVersion);

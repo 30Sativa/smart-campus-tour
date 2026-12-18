@@ -12,4 +12,4 @@ using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.Application.Features.Tours.Commands.SetRobotDispatch;
 
-public sealed record SetRobotDispatchRequest(Guid RequestId, string ExpectedRowVersion, bool? Enabled, string Reason, string? EvidenceRef);
+public sealed record SetRobotDispatchRequest(Guid RequestId, int ExpectedConfigVersion, bool? Enabled, string Reason, string? EvidenceRef);

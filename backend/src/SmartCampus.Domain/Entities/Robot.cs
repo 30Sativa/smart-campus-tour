@@ -77,6 +77,8 @@ public partial class Robot
 
     public DateTimeOffset? BridgeSeenAt { get; set; }
 
+    public int ConfigVersion { get; set; }
+
     public bool IsDispatchEnabled { get; set; }
 
     public bool NeedsInspection { get; set; }

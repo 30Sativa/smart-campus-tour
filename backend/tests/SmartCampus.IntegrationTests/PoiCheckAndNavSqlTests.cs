@@ -278,7 +278,7 @@ public sealed class PoiCheckAndNavSqlTests
             var map = await SendInScope(new CreateMapVersionCommand(techId, new CreateMapVersionRequest("main", "Khu A", Guid.NewGuid(), zipBytes)));
 
             var assignRobot = await SendInScope(new ListPhysicalRobotsQuery(true));
-            var rv = assignRobot.Single(r => r.Id == actualRobotId).RowVersion;
+            var rv = assignRobot.Single(r => r.Id == actualRobotId).ConfigVersion;
             await SendInScope(new ChangePhysicalRobotMapAssignmentCommand(actualRobotId, techId, Guid.NewGuid(), rv, map.Id));
             var loadStream = Guid.NewGuid();
             var loadPoll = await SendInScope(new PollRobotCommandCommand(RobotCode, loadStream));

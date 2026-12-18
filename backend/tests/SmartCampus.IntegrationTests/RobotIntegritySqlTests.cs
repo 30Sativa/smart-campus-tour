@@ -47,8 +47,8 @@ public sealed partial class RobotIntegritySqlTests
         var second = await h.Robot(Second);
 
         var results = await Task.WhenAll(
-            Capture(h.Send(new ChangePhysicalRobotMapAssignmentCommand(first.Id, h.TechnicalId, Guid.NewGuid(), Convert.ToBase64String(first.RowVersion), h.PilotMap.Id))),
-            Capture(h.Send(new ChangePhysicalRobotMapAssignmentCommand(second.Id, h.TechnicalId, Guid.NewGuid(), Convert.ToBase64String(second.RowVersion), h.PilotMap.Id))));
+            Capture(h.Send(new ChangePhysicalRobotMapAssignmentCommand(first.Id, h.TechnicalId, Guid.NewGuid(), first.ConfigVersion, h.PilotMap.Id))),
+            Capture(h.Send(new ChangePhysicalRobotMapAssignmentCommand(second.Id, h.TechnicalId, Guid.NewGuid(), second.ConfigVersion, h.PilotMap.Id))));
 
         Assert.Single(results, error => error is null);
         Assert.Equal("MAP_AREA_ALREADY_ASSIGNED", Assert.IsType<ConflictException>(Assert.Single(results, error => error is not null)).Code);
@@ -286,7 +286,7 @@ public sealed partial class RobotIntegritySqlTests
         Assert.Equal("ROBOT_DEACTIVATED", (await Refused(() => h.RecordDeployment(h.PilotMap, First, passed: true))).Code);
         Assert.Equal("ROBOT_DEACTIVATED", (await Refused(() => h.Assign(First, h.PilotMap.Id))).Code);
         Assert.Equal("ROBOT_DEACTIVATED", (await Refused(() => h.Send(new ChangeRobotCredentialCommand(First, h.TechnicalId, Guid.NewGuid(),
-            Convert.ToBase64String((h.Robot(First).Result).RowVersion), null, RobotCredentialOperation.Issue)))).Code);
+            (h.Robot(First).Result).ConfigVersion, null, RobotCredentialOperation.Issue)))).Code);
         Assert.Equal("ROBOT_DEACTIVATED", (await Refused(() => h.Send(new PreviewPoiImportQuery(new(h.PilotMap.Id, First, [new("a.yaml", [1])]))))).Code);
     }
 
@@ -297,7 +297,7 @@ public sealed partial class RobotIntegritySqlTests
         await h.Deactivate(First);
         var before = await h.Robot(First);
 
-        var result = await h.Send(new ActivatePhysicalRobotCommand(before.Id, h.TechnicalId, new(Guid.NewGuid(), Convert.ToBase64String(before.RowVersion))));
+        var result = await h.Send(new ActivatePhysicalRobotCommand(before.Id, h.TechnicalId, new(Guid.NewGuid(), before.ConfigVersion)));
 
         Assert.Null(result.DeactivatedAt);
         var robot = await h.Robot(First);
@@ -316,7 +316,7 @@ public sealed partial class RobotIntegritySqlTests
     {
         await using var h = await Harness.Create();
         var robot = await h.Robot(First);
-        var request = new DeactivatePhysicalRobotRequest(Guid.NewGuid(), Convert.ToBase64String(robot.RowVersion), "Bảo trì");
+        var request = new DeactivatePhysicalRobotRequest(Guid.NewGuid(), robot.ConfigVersion, "Bảo trì");
 
         await h.Send(new DeactivatePhysicalRobotCommand(robot.Id, h.TechnicalId, request));
         var retry = await h.Send(new DeactivatePhysicalRobotCommand(robot.Id, h.TechnicalId, request));
@@ -325,15 +325,15 @@ public sealed partial class RobotIntegritySqlTests
         await using (var db = h.Context())
             Assert.Equal(1, await db.AuditLogs.CountAsync(audit => audit.Action == "ROBOT_DEACTIVATED"));
         var stale = await Assert.ThrowsAsync<ConflictException>(() => h.Send(new DeactivatePhysicalRobotCommand(robot.Id, h.TechnicalId,
-            new(Guid.NewGuid(), request.ExpectedRowVersion, "Lần nữa"))));
+            new(Guid.NewGuid(), request.ExpectedConfigVersion, "Lần nữa"))));
         Assert.Equal("ROBOT_CONCURRENCY_CONFLICT", stale.Code);
         var current = await h.Robot(First);
         var repeated = await Assert.ThrowsAsync<ConflictException>(() => h.Send(new DeactivatePhysicalRobotCommand(robot.Id, h.TechnicalId,
-            new(Guid.NewGuid(), Convert.ToBase64String(current.RowVersion), "Lần nữa"))));
+            new(Guid.NewGuid(), current.ConfigVersion, "Lần nữa"))));
         Assert.Equal("ROBOT_ALREADY_DEACTIVATED", repeated.Code);
         var active = await h.Robot(Second);
         var notStopped = await Assert.ThrowsAsync<ConflictException>(() => h.Send(new ActivatePhysicalRobotCommand(active.Id, h.TechnicalId,
-            new(Guid.NewGuid(), Convert.ToBase64String(active.RowVersion)))));
+            new(Guid.NewGuid(), active.ConfigVersion))));
         Assert.Equal("ROBOT_NOT_DEACTIVATED", notStopped.Code);
     }
 
@@ -431,13 +431,13 @@ public sealed partial class RobotIntegritySqlTests
         public async Task<RobotMapAssignmentView> Assign(string code, Guid? mapVersionId)
         {
             var robot = await Robot(code);
-            return await Send(new ChangePhysicalRobotMapAssignmentCommand(robot.Id, technicalId, Guid.NewGuid(), Convert.ToBase64String(robot.RowVersion), mapVersionId));
+            return await Send(new ChangePhysicalRobotMapAssignmentCommand(robot.Id, technicalId, Guid.NewGuid(), robot.ConfigVersion, mapVersionId));
         }
 
         public async Task<RobotLifecycleResult> Deactivate(string code)
         {
             var robot = await Robot(code);
-            return await Send(new DeactivatePhysicalRobotCommand(robot.Id, technicalId, new(Guid.NewGuid(), Convert.ToBase64String(robot.RowVersion), "Hỏng động cơ")));
+            return await Send(new DeactivatePhysicalRobotCommand(robot.Id, technicalId, new(Guid.NewGuid(), robot.ConfigVersion, "Hỏng động cơ")));
         }
 
         // ADR-0066: a check needs the robot to hold the map, and a PASS needs a report on it since.

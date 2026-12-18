@@ -827,6 +827,8 @@ public sealed class SchemaV11Tests
         await db.ApplyFileAsync("upgrade-v1.39-to-v1.40-last-saved-pose.sql");
         await db.ApplyFileAsync("upgrade-v1.40-to-v1.41-route-test-continue.sql");
         await db.ApplyFileAsync("upgrade-v1.40-to-v1.41-route-test-continue.sql");
+        await db.ApplyFileAsync("upgrade-v1.41-to-v1.42-robot-config-version.sql");
+        await db.ApplyFileAsync("upgrade-v1.41-to-v1.42-robot-config-version.sql");
         await db.ApplyFileAsync("runtime-permissions.sql");
         await db.ApplyFileAsync("fleet-credential-provisioning-permissions.sql");
         await db.ExecuteAsync("ALTER ROLE campus_tour_app ADD MEMBER smartcampus_api;");
@@ -837,11 +839,15 @@ public sealed class SchemaV11Tests
         Assert.Equal(1, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.tables WHERE name='RosterEmailChangeRequests';"));
         Assert.Equal(1, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.columns WHERE object_id=OBJECT_ID(N'dbo.Pois') AND name='RowVersion';"));
         Assert.Equal(1, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.columns WHERE object_id=OBJECT_ID(N'dbo.RosterRows') AND name='ParticipationState';"));
-        Assert.Equal("1.41", await db.ScalarAsync<string>("SELECT CONVERT(nvarchar(32),value) FROM sys.extended_properties WHERE class=0 AND name=N'CampusTourSchemaVersion';"));
+        Assert.Equal("1.42", await db.ScalarAsync<string>("SELECT CONVERT(nvarchar(32),value) FROM sys.extended_properties WHERE class=0 AND name=N'CampusTourSchemaVersion';"));
         Assert.Equal(1, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.columns WHERE object_id=OBJECT_ID(N'dbo.Robots') AND name=N'LastInitialPoseAt' AND is_nullable=1;"));
         Assert.Equal(2, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.columns WHERE object_id=OBJECT_ID(N'dbo.Robots') AND name IN (N'LastSavedPoseJson', N'LastSavedPoseAt') AND is_nullable=1;"));
         Assert.Equal(1, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.columns WHERE object_id=OBJECT_ID(N'dbo.RouteRobotTestRuns') AND name=N'AbortReason' AND is_nullable=1;"));
         Assert.Equal(1, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.columns WHERE object_id=OBJECT_ID(N'dbo.RouteRobotTestLegs') AND name=N'FailureCode' AND is_nullable=1;"));
+        // ADR-0104: existing robots start at ConfigVersion 1, and the CHECK refuses anything below.
+        Assert.Equal(1, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.columns WHERE object_id=OBJECT_ID(N'dbo.Robots') AND name=N'ConfigVersion' AND is_nullable=0;"));
+        Assert.Equal(0, await db.ScalarAsync<int>("SELECT COUNT(*) FROM dbo.Robots WHERE ConfigVersion <> 1;"));
+        Assert.Equal(1, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'dbo.Robots') AND name=N'CK_Robots_ConfigVersion' AND is_disabled=0 AND is_not_trusted=0;"));
         Assert.Equal(1, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.columns WHERE object_id=OBJECT_ID(N'dbo.MapAreas') AND name='ActiveVersionIdAtRetire' AND is_nullable=1;"));
         Assert.Equal(1, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.foreign_keys WHERE parent_object_id=OBJECT_ID(N'dbo.MapAreas') AND name=N'FK_MapAreas_ActiveVersionIdAtRetire' AND is_disabled=0 AND is_not_trusted=0;"));
         Assert.Equal(1, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.indexes WHERE object_id=OBJECT_ID(N'dbo.MapVersionModels') AND name=N'UX_MapVersionModels_ActiveVersion' AND is_unique=1 AND has_filter=1;"));
@@ -1538,6 +1544,44 @@ public sealed class SchemaV11Tests
     }
 
     [SchemaV17Fact]
+    public async Task RobotConfigVersionUpgrade_MatchesTheSnapshot_StartsAtOne_AndRejectsBadState()
+    {
+        // ADR-0104: a v1.41 database gains Robots.ConfigVersion = 1 on every row; nothing else changes.
+        await using var db = await TestDatabase.CreateAsync("snapshot-v1.41.sql");
+        await db.ExecuteAsync("EXEC sys.sp_addextendedproperty @name=N'CampusTourSchemaVersion', @value=N'1.41';");
+        await db.ExecuteAsync($"""
+            INSERT dbo.Robots(Id, RobotCode, SourceType, CredentialHash, IsDispatchEnabled, NeedsInspection, CreatedAt)
+            VALUES('{Id(41)}', N'config-version-robot', 'PHYSICAL', 0x01, 0, 0, SYSDATETIMEOFFSET());
+            """);
+
+        await db.ApplyFileAsync("upgrade-v1.41-to-v1.42-robot-config-version.sql");
+        await db.ApplyFileAsync("upgrade-v1.41-to-v1.42-robot-config-version.sql");
+
+        Assert.Equal("1.42", await db.ScalarAsync<string>("SELECT CONVERT(nvarchar(32),value) FROM sys.extended_properties WHERE class=0 AND name=N'CampusTourSchemaVersion';"));
+        Assert.Equal(1, await db.ScalarAsync<int>($"SELECT ConfigVersion FROM dbo.Robots WHERE Id='{Id(41)}';"));
+        await using var snapshot = await TestDatabase.CreateAsync("snapshot-v1.42.sql");
+        var shapes = new[]
+        {
+            // A database upgraded by the patch must scaffold exactly like the snapshot.
+            "SELECT CONCAT(column_id,':',TYPE_NAME(system_type_id),':',is_nullable,':',OBJECT_DEFINITION(default_object_id)) FROM sys.columns WHERE object_id=OBJECT_ID(N'dbo.Robots') AND name=N'ConfigVersion';",
+            "SELECT CONCAT(name,':',definition,':',is_not_trusted,':',is_disabled) FROM sys.check_constraints WHERE name=N'CK_Robots_ConfigVersion';",
+            "SELECT name FROM sys.default_constraints WHERE parent_object_id=OBJECT_ID(N'dbo.Robots') AND name=N'DF_Robots_ConfigVersion';"
+        };
+        foreach (var shape in shapes)
+            Assert.Equal(await snapshot.ScalarAsync<string>(shape), await db.ScalarAsync<string>(shape));
+
+        await using var wrongVersion = await TestDatabase.CreateAsync("snapshot-v1.40.sql");
+        await wrongVersion.ExecuteAsync("EXEC sys.sp_addextendedproperty @name=N'CampusTourSchemaVersion', @value=N'1.40';");
+        var wrongErr = await Assert.ThrowsAsync<SqlException>(() => wrongVersion.ApplyFileAsync("upgrade-v1.41-to-v1.42-robot-config-version.sql"));
+        Assert.Equal(51420, wrongErr.Number);
+
+        await using var missingColumn = await TestDatabase.CreateAsync("snapshot-v1.41.sql");
+        await missingColumn.ExecuteAsync("EXEC sys.sp_addextendedproperty @name=N'CampusTourSchemaVersion', @value=N'1.42';");
+        var missingErr = await Assert.ThrowsAsync<SqlException>(() => missingColumn.ApplyFileAsync("upgrade-v1.41-to-v1.42-robot-config-version.sql"));
+        Assert.Equal(51421, missingErr.Number);
+    }
+
+    [SchemaV17Fact]
     public async Task RouteTestContinueSchema_AllowsAborted_ChecksAbortReason_AndStoresLegFailureCode()
     {
         await using var db = await TestDatabase.CreateAsync();
@@ -1596,7 +1640,9 @@ public sealed class SchemaV11Tests
         await db.ApplyFileAsync("upgrade-v1.39-to-v1.40-last-saved-pose.sql");
         await db.ApplyFileAsync("upgrade-v1.40-to-v1.41-route-test-continue.sql");
         await db.ApplyFileAsync("upgrade-v1.40-to-v1.41-route-test-continue.sql");
-        Assert.Equal("1.41", await db.ScalarAsync<string>("SELECT CONVERT(nvarchar(32),value) FROM sys.extended_properties WHERE class=0 AND name=N'CampusTourSchemaVersion';"));
+        await db.ApplyFileAsync("upgrade-v1.41-to-v1.42-robot-config-version.sql");
+        await db.ApplyFileAsync("upgrade-v1.41-to-v1.42-robot-config-version.sql");
+        Assert.Equal("1.42", await db.ScalarAsync<string>("SELECT CONVERT(nvarchar(32),value) FROM sys.extended_properties WHERE class=0 AND name=N'CampusTourSchemaVersion';"));
         Assert.Equal(4, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'dbo.MapVersionModels') AND is_disabled=0 AND is_not_trusted=0;"));
         Assert.Equal(3, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.foreign_keys WHERE parent_object_id=OBJECT_ID(N'dbo.MapVersionModels') AND is_disabled=0 AND is_not_trusted=0;"));
         Assert.Equal(1, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.indexes WHERE object_id=OBJECT_ID(N'dbo.MapVersionModels') AND name=N'UX_MapVersionModels_ActiveVersion' AND is_unique=1 AND has_filter=1;"));
@@ -2373,7 +2419,7 @@ public sealed class SchemaV11Tests
         public string ConnectionString => settings.ConnectionString;
         private bool created;
 
-        public static async Task<TestDatabase> CreateAsync(string snapshot = "snapshot-v1.41.sql")
+        public static async Task<TestDatabase> CreateAsync(string snapshot = "snapshot-v1.42.sql")
         {
             var db = new TestDatabase();
             var watch = System.Diagnostics.Stopwatch.StartNew();

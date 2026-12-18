@@ -6,4 +6,4 @@ using SmartCampus.Application.Common.Models;
 
 namespace SmartCampus.Application.Features.MapPoi;
 
-public sealed record AssignPhysicalRobotMapRequest(Guid RequestId, string ExpectedRowVersion, Guid MapVersionId);
+public sealed record AssignPhysicalRobotMapRequest(Guid RequestId, int ExpectedConfigVersion, Guid MapVersionId);

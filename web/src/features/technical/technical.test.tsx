@@ -32,7 +32,7 @@ const response = (data: unknown) => new Response(JSON.stringify({ success: true,
 let requests: Array<{ url: URL; init?: RequestInit }> = []
 const makePhysicalRobot = (overrides: Partial<PhysicalRobotOption> = {}): PhysicalRobotOption => ({
   id: 'robot-1', robotCode: 'amr-01', displayName: 'AMR 01', firstAcceptedSyncAt: '2026-10-27T10:00:00Z', firstAcceptedMapKey: 'library-v1', firstAcceptedFrameId: 'map',
-  connectionStatus: 'CONNECTED', lastSyncReceivedAt: '2026-10-27T10:01:00Z', rowVersion: 'AAAAAAAAAAA=', assignedMapVersionId: 'map-v1', assignedAreaName: 'Library', assignedVersionNumber: 1, assignedMapKey: 'library-v1', assignedFrameId: 'map', mapAssignedAt: '2026-10-27T10:00:00Z', mapAssignedByName: 'Technical', latestDeployedMapKey: 'library-v1', latestDeployedFrameId: 'map', latestDeploymentPassed: true,
+  connectionStatus: 'CONNECTED', lastSyncReceivedAt: '2026-10-27T10:01:00Z', rowVersion: 'AAAAAAAAAAA=', configVersion: 1, assignedMapVersionId: 'map-v1', assignedAreaName: 'Library', assignedVersionNumber: 1, assignedMapKey: 'library-v1', assignedFrameId: 'map', mapAssignedAt: '2026-10-27T10:00:00Z', mapAssignedByName: 'Technical', latestDeployedMapKey: 'library-v1', latestDeployedFrameId: 'map', latestDeploymentPassed: true,
   needsInspection: false, currentTourId: null, currentTourName: null, currentTourState: null, isDispatchEnabled: false, navActive: true,
   readiness: readyOnLibrary,
   ...overrides,
@@ -59,7 +59,7 @@ let routeDetail: unknown = null
 let releaseRefusals: Array<{ status: number; body: unknown }> = []
 let dispatchRefusals: Array<{ status: number; body: unknown }> = []
 const routeFixture = { routeId: 'route-1', revisionId: 'rev-1', revisionNumber: 2, name: 'Tuyến thư viện', mapVersionId: 'map-v1', mapKey: 'library-v1', stops: [{}, {}], dwellDurationSeconds: 60, expectedDurationSeconds: 410, verificationStatus: 'NOT_TESTED', isSubmitted: true, testRuns: [], effectiveTestRunId: null, revisionHistory: [] }
-let credentialStatus: RobotCredentialView = { robotCode: 'amr-01', status: 'NOT_ISSUED', issuedAt: null, issuedByUserId: null, issuedByName: null, hint: null, revokedAt: null, revokedByUserId: null, revokedByName: null, rowVersion: 'AAAAAAAAAAA=', history: [] }
+let credentialStatus: RobotCredentialView = { robotCode: 'amr-01', status: 'NOT_ISSUED', issuedAt: null, issuedByUserId: null, issuedByName: null, hint: null, revokedAt: null, revokedByUserId: null, revokedByName: null, configVersion: 1, history: [] }
 
 const openRobotDetail = async () => fireEvent.click(await screen.findByRole('button', { name: 'Thiết lập · Bản đồ amr-01' }))
 const DEPLOY_STEP = 'Kiểm tra triển khai'
@@ -132,7 +132,7 @@ describe('Technical Staff API integration', () => {
     robotRegistrationDelayMs = 0
     renameRefusals = []
     failCredentialMutation = false
-    credentialStatus = { robotCode: 'amr-01', status: 'NOT_ISSUED', issuedAt: null, issuedByUserId: null, issuedByName: null, hint: null, revokedAt: null, revokedByUserId: null, revokedByName: null, rowVersion: 'AAAAAAAAAAA=', history: [] }
+    credentialStatus = { robotCode: 'amr-01', status: 'NOT_ISSUED', issuedAt: null, issuedByUserId: null, issuedByName: null, hint: null, revokedAt: null, revokedByUserId: null, revokedByName: null, configVersion: 1, history: [] }
     mapCheckStatus = 'PASSED'
     runningRobot = mapItem.runningRobot
     poiProposals = []
@@ -155,7 +155,7 @@ describe('Technical Staff API integration', () => {
           failCredentialMutation = false
           return new Response(JSON.stringify({ success: false, message: 'Credential update failed.' }), { status: 503 })
         }
-        credentialStatus = { ...credentialStatus, status: 'ACTIVE', hint: 'abcd', issuedAt: '2026-10-29T10:00:00Z', rowVersion: 'BBBBBBBBBBB=' }
+        credentialStatus = { ...credentialStatus, status: 'ACTIVE', hint: 'abcd', issuedAt: '2026-10-29T10:00:00Z', configVersion: 2 }
         return response({ secret: 'secret-value-once', hint: 'abcd', issuedAt: credentialStatus.issuedAt })
       }
       if (url.pathname === '/api/maps/versions' && init?.method !== 'POST') return response([{ ...mapItem, technicalCheckStatus: mapCheckStatus, preparationEvidence: mapCheckStatus === 'PASSED' ? mapItem.preparationEvidence : null, runningRobot }])
@@ -163,14 +163,14 @@ describe('Technical Staff API integration', () => {
         const robot = physicalRobots.find(item => item.id === url.pathname.split('/')[4])!
         const body = JSON.parse(String(init.body))
         // As the server: the MiniPC has yet to report on the new assignment.
-        const updated = { ...robot, assignedMapVersionId: body.mapVersionId, assignedAreaName: 'Library', assignedVersionNumber: 1, assignedMapKey: 'library-v1', assignedFrameId: 'map', mapAssignedAt: '2026-10-30T10:00:00Z', mapAssignedByName: 'Technical', rowVersion: 'BBBBBBBBBBB=',
+        const updated = { ...robot, assignedMapVersionId: body.mapVersionId, assignedAreaName: 'Library', assignedVersionNumber: 1, assignedMapKey: 'library-v1', assignedFrameId: 'map', mapAssignedAt: '2026-10-30T10:00:00Z', mapAssignedByName: 'Technical', rowVersion: 'BBBBBBBBBBB=', configVersion: robot.configVersion + 1,
           readiness: notReady('Robot amr-01 chưa báo về theo Library · v1.', { reportingOnAssignedMap: false, nextStep: robot.firstAcceptedSyncAt ? 'CONFIGURE_MINIPC' : 'CONFIRM_CONNECTION' }) }
         physicalRobots = physicalRobots.map(item => item.id === robot.id ? updated : item)
         return response(updated)
       }
       if (url.pathname.match(/\/api\/technical\/physical-robots\/[^/]+\/map-assignment$/) && init?.method === 'DELETE') {
         const robot = physicalRobots.find(item => item.id === url.pathname.split('/')[4])!
-        const updated = { ...robot, assignedMapVersionId: null, assignedAreaName: null, assignedVersionNumber: null, assignedMapKey: null, assignedFrameId: null, mapAssignedAt: null, mapAssignedByName: null, rowVersion: 'CCCCCCCCCCC=' }
+        const updated = { ...robot, assignedMapVersionId: null, assignedAreaName: null, assignedVersionNumber: null, assignedMapKey: null, assignedFrameId: null, mapAssignedAt: null, mapAssignedByName: null, rowVersion: 'CCCCCCCCCCC=', configVersion: robot.configVersion + 1 }
         physicalRobots = physicalRobots.map(item => item.id === robot.id ? updated : item)
         return response(updated)
       }
@@ -192,30 +192,30 @@ describe('Technical Staff API integration', () => {
         const refusal = renameRefusals.shift()
         if (refusal) return new Response(JSON.stringify(refusal.body), { status: refusal.status, headers: { 'Content-Type': 'application/json' } })
         const robot = physicalRobots.find(item => item.id === url.pathname.split('/')[4])!
-        const updated = { ...robot, displayName: JSON.parse(String(init.body)).displayName, rowVersion: 'AAAAAAAAAAU=' }
+        const updated = { ...robot, displayName: JSON.parse(String(init.body)).displayName, rowVersion: 'AAAAAAAAAAU=', configVersion: robot.configVersion + 1 }
         physicalRobots = physicalRobots.map(item => item.id === robot.id ? updated : item)
-        return response({ id: updated.id, robotCode: updated.robotCode, displayName: updated.displayName, rowVersion: updated.rowVersion })
+        return response({ id: updated.id, robotCode: updated.robotCode, displayName: updated.displayName, configVersion: updated.configVersion })
       }
       if (url.pathname.endsWith('/affected-tours')) return response(affectedTours)
       if (url.pathname.endsWith('/deactivate') && init?.method === 'POST') {
         physicalRobots = physicalRobots.map(robot => ({ ...robot, deactivatedAt: '2026-11-01T00:00:00Z', deactivationReason: 'Hỏng động cơ' }))
-        return response({ id: 'robot-1', robotCode: 'amr-01', deactivatedAt: '2026-11-01T00:00:00Z', deactivationReason: 'Hỏng động cơ', rowVersion: 'AAAAAAAAAAE=', affectedTours })
+        return response({ id: 'robot-1', robotCode: 'amr-01', deactivatedAt: '2026-11-01T00:00:00Z', deactivationReason: 'Hỏng động cơ', configVersion: 2, affectedTours })
       }
       if (url.pathname.endsWith('/activate') && init?.method === 'POST') {
         physicalRobots = physicalRobots.map(robot => ({ ...robot, deactivatedAt: null, deactivationReason: null }))
-        return response({ id: 'robot-1', robotCode: 'amr-01', deactivatedAt: null, deactivationReason: null, rowVersion: 'AAAAAAAAAAI=', affectedTours: [] })
+        return response({ id: 'robot-1', robotCode: 'amr-01', deactivatedAt: null, deactivationReason: null, configVersion: 2, affectedTours: [] })
       }
       if (url.pathname.endsWith('/release-inspection') && init?.method === 'POST') {
         const refusal = releaseRefusals.shift()
         if (refusal) return new Response(JSON.stringify(refusal.body), { status: refusal.status, headers: { 'Content-Type': 'application/json' } })
-        physicalRobots = physicalRobots.map(robot => ({ ...robot, needsInspection: false, currentTourId: null, currentTourName: null, currentTourState: null, rowVersion: 'AAAAAAAAAAM=' }))
+        physicalRobots = physicalRobots.map(robot => ({ ...robot, needsInspection: false, currentTourId: null, currentTourName: null, currentTourState: null, rowVersion: 'AAAAAAAAAAM=', configVersion: robot.configVersion + 1 }))
         return response({ robotId: 'robot-1' })
       }
       if (url.pathname.endsWith('/dispatch') && init?.method === 'POST') {
         const refusal = dispatchRefusals.shift()
         if (refusal) return new Response(JSON.stringify(refusal.body), { status: refusal.status, headers: { 'Content-Type': 'application/json' } })
         const enabled = Boolean(JSON.parse(String(init.body)).enabled)
-        physicalRobots = physicalRobots.map(robot => ({ ...robot, isDispatchEnabled: enabled, rowVersion: 'AAAAAAAAAAQ=' }))
+        physicalRobots = physicalRobots.map(robot => ({ ...robot, isDispatchEnabled: enabled, rowVersion: 'AAAAAAAAAAQ=', configVersion: robot.configVersion + 1 }))
         return response({ robotId: 'robot-1', isDispatchEnabled: enabled })
       }
       if (url.pathname === '/api/technical/physical-robots') return failRobotLookup
@@ -774,7 +774,7 @@ describe('Technical Staff API integration', () => {
     fireEvent.click(confirmation.getByRole('button', { name: 'Gán bản đồ' }))
     await waitFor(() => expect(requests.some(item => item.url.pathname.endsWith('/map-assignment') && item.init?.method === 'PUT')).toBe(true))
     const request = requests.find(item => item.url.pathname.endsWith('/map-assignment') && item.init?.method === 'PUT')!
-    expect(JSON.parse(String(request.init?.body))).toMatchObject({ mapVersionId: map.id, expectedRowVersion: 'AAAAAAAAAAA=' })
+    expect(JSON.parse(String(request.init?.body))).toMatchObject({ mapVersionId: map.id, expectedConfigVersion: 1 })
     // The robot is online, so its deployment check on the new version opens at once; closing it returns to the setup.
     const check = await screen.findByRole('dialog', { name: 'Kiểm tra triển khai · amr-01' })
     fireEvent.click(within(check).getByRole('button', { name: 'Đóng' }))
@@ -820,10 +820,10 @@ describe('Technical Staff API integration', () => {
     expect(screen.queryByRole('dialog', { name: /^Kiểm tra triển khai/ })).not.toBeInTheDocument()
   })
 
-  it('reloads the robot after a stale map save, keeps the choice and sends the new row version on the next Lưu', async () => {
+  it('reloads the robot after a stale map save, keeps the choice and sends the new config version on the next Lưu', async () => {
     credentialStatus = { ...credentialStatus, status: 'ACTIVE', hint: 'ab12' }
     physicalRobots = [makePhysicalRobot({ assignedMapVersionId: null, assignedAreaName: null, assignedVersionNumber: null, assignedMapKey: null, assignedFrameId: null, mapAssignedAt: null, mapAssignedByName: null, readiness: notSetUp('Robot amr-01 chưa được gán bản đồ.') })]
-    // As the server when the MiniPC connected with a new key while the dialog was open: the row moved, the save is refused.
+    // As the server when the robot got a new key while the dialog was open: the config version moved, the save is refused.
     const base = vi.mocked(fetch).getMockImplementation()!
     let refused = false
     vi.mocked(fetch).mockImplementation(async (input, init) => {
@@ -831,7 +831,7 @@ describe('Technical Staff API integration', () => {
       if (!refused && url.pathname.endsWith('/map-assignment') && init?.method === 'PUT') {
         refused = true
         requests.push({ url, init })
-        physicalRobots = physicalRobots.map(robot => ({ ...robot, rowVersion: 'DDDDDDDDDDD=' }))
+        physicalRobots = physicalRobots.map(robot => ({ ...robot, rowVersion: 'DDDDDDDDDDD=', configVersion: 7 }))
         return new Response(JSON.stringify({ success: false, message: 'Robot or assignment changed since it was loaded. Refresh and try again.', errors: { code: 'ROBOT_MAP_ASSIGNMENT_STALE' } }), { status: 409, headers: { 'Content-Type': 'application/json' } })
       }
       return base(input, init)
@@ -858,7 +858,7 @@ describe('Technical Staff API integration', () => {
     fireEvent.click(within(screen.getByRole('dialog', { name: 'Gán bản đồ cho amr-01?' })).getByRole('button', { name: 'Gán bản đồ' }))
     await waitFor(() => expect(requests.filter(item => item.url.pathname.endsWith('/map-assignment')).length).toBe(2))
     const second = requests.filter(item => item.url.pathname.endsWith('/map-assignment'))[1]
-    expect(JSON.parse(String(second.init?.body))).toMatchObject({ mapVersionId: map.id, expectedRowVersion: 'DDDDDDDDDDD=' })
+    expect(JSON.parse(String(second.init?.body))).toMatchObject({ mapVersionId: map.id, expectedConfigVersion: 7 })
   })
 
   it('says why a stale map save cannot be repeated when the chosen version is gone after the reload', async () => {
@@ -975,7 +975,7 @@ describe('Technical Staff API integration', () => {
 
     await waitFor(() => expect(requests.some(item => item.url.pathname.endsWith('/deactivate'))).toBe(true))
     const sent = requests.find(item => item.url.pathname.endsWith('/deactivate'))!
-    expect(JSON.parse(String(sent.init?.body))).toMatchObject({ reason: 'Hỏng động cơ', expectedRowVersion: 'AAAAAAAAAAA=' })
+    expect(JSON.parse(String(sent.init?.body))).toMatchObject({ reason: 'Hỏng động cơ', expectedConfigVersion: 1 })
     expect(await screen.findByRole('button', { name: 'Kích hoạt lại' })).toBeInTheDocument()
     fireEvent.click(within(screen.getByRole('dialog')).getAllByRole('button', { name: 'Đóng' }).at(-1)!)
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Thiết lập · Bản đồ amr-01' })).not.toBeInTheDocument())
@@ -1004,7 +1004,7 @@ describe('Technical Staff API integration', () => {
 
     await waitFor(() => expect(requests.some(item => item.url.pathname === '/api/technical/physical-robots/robot-1/release-inspection')).toBe(true))
     const sent = requests.find(item => item.url.pathname.endsWith('/release-inspection'))!
-    expect(JSON.parse(String(sent.init?.body))).toEqual({ reason: 'Robot đứng yên ở sảnh A', expectedRowVersion: 'AAAAAAAAAAA=', requestId: expect.any(String) })
+    expect(JSON.parse(String(sent.init?.body))).toEqual({ reason: 'Robot đứng yên ở sảnh A', expectedConfigVersion: 1, requestId: expect.any(String) })
     await waitFor(() => expect(useToastStore.getState().toasts.some(toast => toast.title === 'Đã trả amr-01 về sử dụng')).toBe(true))
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Trả robot' })).not.toBeInTheDocument())
     expect(screen.queryByText('Chờ kiểm tra tại chỗ')).not.toBeInTheDocument()
@@ -1077,7 +1077,7 @@ describe('Technical Staff API integration', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cho phép' }))
     await waitFor(() => expect(requests.some(item => item.url.pathname === '/api/technical/physical-robots/robot-1/dispatch')).toBe(true))
     const body = JSON.parse(String(requests.find(item => item.url.pathname.endsWith('/dispatch'))!.init?.body))
-    expect(body).toMatchObject({ enabled: true, expectedRowVersion: 'AAAAAAAAAAA=', reason: 'Demo đồ án, khu vực trống, có người ở nút dừng.', evidenceRef: 'Demo đồ án, khu vực trống, có người ở nút dừng.' })
+    expect(body).toMatchObject({ enabled: true, expectedConfigVersion: 1, reason: 'Demo đồ án, khu vực trống, có người ở nút dừng.', evidenceRef: 'Demo đồ án, khu vực trống, có người ở nút dừng.' })
     expect(typeof body.requestId).toBe('string')
     expect(await within(await screen.findByRole('region', { name: 'Điều phối Tour' })).findByText(/Đang cho phép/)).toBeInTheDocument()
     expect(screen.getAllByText('Đã cho phép điều phối').length).toBeGreaterThan(0)
@@ -1364,7 +1364,7 @@ describe('Technical Staff API integration', () => {
     expect(await screen.findByRole('dialog', { name: 'Betea' })).toBeInTheDocument()
     const put = requests.find(item => item.url.pathname === '/api/technical/physical-robots/robot-1/display-name' && item.init?.method === 'PUT')!
     const body = JSON.parse(String(put.init?.body))
-    expect(body).toEqual({ requestId: expect.any(String), expectedRowVersion: 'AAAAAAAAAAA=', displayName: 'Betea' })
+    expect(body).toEqual({ requestId: expect.any(String), expectedConfigVersion: 1, displayName: 'Betea' })
     expect(within(screen.getByRole('dialog', { name: 'Betea' })).getByText('Mã robot amr-01.')).toBeInTheDocument()
     expect(within(screen.getByRole('region', { name: 'Danh sách robot vật lý' })).getByText('Betea')).toBeInTheDocument()
     expect(useToastStore.getState().toasts.at(-1)?.title).toBe('Đã đổi tên amr-01')
@@ -1379,7 +1379,7 @@ describe('Technical Staff API integration', () => {
     const form = within(setup.getByRole('form', { name: 'Đổi tên robot' }))
     fireEvent.change(form.getByLabelText('Tên robot'), { target: { value: 'Betea' } })
     // Someone else changed the robot meanwhile; the reload brings their name and the new version.
-    physicalRobots = [makePhysicalRobot({ displayName: 'AMR 01 sảnh', rowVersion: 'AAAAAAAAAAk=' })]
+    physicalRobots = [makePhysicalRobot({ displayName: 'AMR 01 sảnh', rowVersion: 'AAAAAAAAAAk=', configVersion: 9 })]
     fireEvent.click(form.getByRole('button', { name: 'Lưu' }))
 
     expect(await form.findByRole('alert')).toHaveTextContent('Robot vừa được người khác cập nhật. Tải lại rồi thử lại.')
@@ -1391,7 +1391,7 @@ describe('Technical Staff API integration', () => {
     expect(await screen.findByRole('dialog', { name: 'Betea' })).toBeInTheDocument()
     const puts = requests.filter(item => item.url.pathname.endsWith('/display-name') && item.init?.method === 'PUT')
     expect(puts).toHaveLength(2)
-    expect(JSON.parse(String(puts[1].init?.body)).expectedRowVersion).toBe('AAAAAAAAAAk=')
+    expect(JSON.parse(String(puts[1].init?.body)).expectedConfigVersion).toBe(9)
   })
 
   it('cancels a rename without sending anything', async () => {

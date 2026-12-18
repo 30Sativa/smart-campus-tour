@@ -57,7 +57,7 @@ public sealed class DatabaseScaffoldMappingTests
 
         foreach (var entityType in new[]
                  {
-                     typeof(Robot), typeof(Tour), typeof(GroupRegistration),
+                     typeof(Tour), typeof(GroupRegistration),
                      typeof(RosterRow), typeof(Invitation), typeof(BranchRequest),
                      typeof(TourAllowedBranch), typeof(Poi), typeof(RobotCommand)
                  })
@@ -68,6 +68,17 @@ public sealed class DatabaseScaffoldMappingTests
             Assert.True(rowVersion.IsConcurrencyToken);
             Assert.Equal(ValueGenerated.OnAddOrUpdate, rowVersion.ValueGenerated);
         }
+
+        // ADR-0104: telemetry rewrites a robot row every few seconds, so its rowversion is still generated but is not a
+        // write condition; configuration writes compare ConfigVersion, which the database starts at 1.
+        var robot = context.Model.FindEntityType(typeof(Robot))!;
+        var robotRowVersion = robot.FindProperty(nameof(Robot.RowVersion))!;
+        Assert.Equal(typeof(byte[]), robotRowVersion.ClrType);
+        Assert.False(robotRowVersion.IsConcurrencyToken);
+        Assert.Equal(ValueGenerated.OnAddOrUpdate, robotRowVersion.ValueGenerated);
+        var configVersion = robot.FindProperty(nameof(Robot.ConfigVersion))!;
+        Assert.False(configVersion.IsConcurrencyToken);
+        Assert.Equal(1, configVersion.GetDefaultValue());
     }
 
     [Fact]

@@ -41,11 +41,11 @@ public sealed class SetRobotDispatchCommandHandler(ITourManagementRepository rep
             ?? throw new NotFoundException("Không tìm thấy robot.");
         if (enabled)
         {
-            RowVersionToken.EnsureCurrent(robot.RowVersion, command.Request.ExpectedRowVersion);
+            RobotConfigVersion.EnsureCurrent(robot.ConfigVersion, command.Request.ExpectedConfigVersion);
             await EnsureCanEnableAsync(robot, ct);
         }
-        if (!await repository.SetDispatchEnabledAsync(robot.Id, enabled ? robot.RowVersion : null, enabled, ct))
-            throw new ConflictException("Robot đã thay đổi. Tải lại rồi thử lại.", RowVersionToken.StaleCode);
+        if (!await repository.SetDispatchEnabledAsync(robot.Id, enabled ? robot.ConfigVersion : null, enabled, ct))
+            throw RobotConfigVersion.Stale();
 
         repository.AddAudit(new AuditLog
         {

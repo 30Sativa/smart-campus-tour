@@ -293,7 +293,7 @@ public sealed class TourFailurePathsSqlTests
         Assert.Equal("ROBOT_COMMAND_OPEN", (await Assert.ThrowsAsync<ConflictException>(() => Release(w))).Code);
         await Result(w, goTo, "TERMINAL", "CANCELLED");
 
-        var stale = new ReleaseRobotInspectionRequest(Guid.NewGuid(), Convert.ToBase64String(new byte[8]), "Đã kiểm tra");
+        var stale = new ReleaseRobotInspectionRequest(Guid.NewGuid(), 999, "Đã kiểm tra");
         var robotId = await RobotId(w);
         Assert.Equal("STALE_VERSION", (await Assert.ThrowsAsync<ConflictException>(() => w.H.Send(new ReleaseRobotInspectionCommand(robotId, w.H.TechnicalId, stale)))).Code);
 
@@ -523,6 +523,6 @@ public sealed class TourFailurePathsSqlTests
     {
         await using var db = w.H.Context();
         var robot = await db.Robots.AsNoTracking().SingleAsync();
-        await w.H.Send(new ReleaseRobotInspectionCommand(robot.Id, w.H.TechnicalId, new(Guid.NewGuid(), Convert.ToBase64String(robot.RowVersion), "Đã kiểm tra tại chỗ")));
+        await w.H.Send(new ReleaseRobotInspectionCommand(robot.Id, w.H.TechnicalId, new(Guid.NewGuid(), robot.ConfigVersion, "Đã kiểm tra tại chỗ")));
     }
 }

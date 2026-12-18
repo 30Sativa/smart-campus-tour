@@ -13,7 +13,7 @@ public sealed class StaffNoticeSignalTests
     private readonly CountingNotifier notifier = new();
 
     private static ReleaseRobotInspectionCommand Release() =>
-        new(Guid.NewGuid(), Guid.NewGuid(), new(Guid.NewGuid(), "AAAA", "Đã kiểm tra pin và cảm biến."));
+        new(Guid.NewGuid(), Guid.NewGuid(), new(Guid.NewGuid(), 1, "Đã kiểm tra pin và cảm biến."));
 
     [Fact]
     public async Task ATechnicalOutcome_TellsTheBellsAfterItSucceeded()

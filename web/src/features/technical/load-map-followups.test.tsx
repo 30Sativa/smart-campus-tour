@@ -15,7 +15,7 @@ const betea = {
 const mapItem = { map: betea, runningRobot: null, latestDeployment: null, technicalCheckStatus: 'PASSED', canUseForPoiPreparation: true, preparationBlockReasonCode: null, preparationBlockReason: null, preparationEvidence: null, currentlyDeployedOn: [] }
 const unconfirmed: PhysicalRobotOption = {
   id: 'robot-7', robotCode: 'amr_07', displayName: 'Robot 7', firstAcceptedSyncAt: null, firstAcceptedMapKey: null, firstAcceptedFrameId: null,
-  connectionStatus: 'UNCONFIRMED', lastSyncReceivedAt: null, rowVersion: 'AAAAAAAAAAA=',
+  connectionStatus: 'UNCONFIRMED', lastSyncReceivedAt: null, rowVersion: 'AAAAAAAAAAA=', configVersion: 1,
   assignedMapVersionId: 'map-betea', assignedAreaName: 'Betea', assignedVersionNumber: 2, assignedMapKey: 'betea-v2', assignedFrameId: 'map',
   mapAssignedAt: '2026-12-08T09:05:00Z', mapAssignedByName: 'technicalStaff',
   latestDeployedMapKey: null, latestDeployedFrameId: null, latestDeploymentPassed: null,
@@ -31,7 +31,7 @@ const connected: PhysicalRobotOption = {
   readiness: { ...unconfirmed.readiness, state: 'NOT_READY', reasonCode: 'MAP_LOAD_PENDING', reason: 'Robot amr_07 đang nạp bản đồ.', nextStep: 'CONFIGURE_MINIPC' },
 }
 const active: RobotCredentialView = { robotCode: 'amr_07', status: 'ACTIVE', issuedAt: '2026-12-08T09:06:00Z', issuedByUserId: 'tech-1', issuedByName: 'Thành',
-  hint: 'HoMc', revokedAt: null, revokedByUserId: null, revokedByName: null, rowVersion: 'AAAAAAAAAAA=', history: [] }
+  hint: 'HoMc', revokedAt: null, revokedByUserId: null, revokedByName: null, configVersion: 1, history: [] }
 const ok = (data: unknown) => new Response(JSON.stringify({ success: true, message: 'OK', data, errors: null }), { status: 200, headers: { 'Content-Type': 'application/json' } })
 
 let robots: PhysicalRobotOption[] = []

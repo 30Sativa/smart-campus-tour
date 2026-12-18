@@ -35,15 +35,15 @@ public sealed class ReleaseRobotInspectionCommandHandler(ITourManagementReposito
             ?? throw new NotFoundException("Không tìm thấy robot.");
         // Tour writers own this root lock, so the Tour cannot leave or enter a running state during the check.
         var tour = robot.CurrentTourId is { } tourId ? await registrations.LockTourAsync(tourId, ct) : null;
-        RowVersionToken.EnsureCurrent(robot.RowVersion, command.Request.ExpectedRowVersion);
+        RobotConfigVersion.EnsureCurrent(robot.ConfigVersion, command.Request.ExpectedConfigVersion);
         if (robot.CurrentTourId is null && !robot.NeedsInspection)
             throw new ConflictException("Robot không bị giữ và không chờ kiểm tra.", "ROBOT_NOT_HELD");
         if (tour is not null && tour.State is not (TourRuntime.Completed or TourRuntime.Cancelled))
             throw new ConflictException("Tour đang giữ robot chưa kết thúc.", "ROBOT_TOUR_ACTIVE");
         if (await repository.HasOpenCommandAsync(robot.Id, ct))
             throw new ConflictException("Robot còn lệnh đang mở hoặc chưa đối soát.", "ROBOT_COMMAND_OPEN");
-        if (!await repository.ReleaseInspectionAsync(robot.Id, robot.RowVersion, ct))
-            throw new ConflictException("Robot đã thay đổi. Tải lại rồi thử lại.", RowVersionToken.StaleCode);
+        if (!await repository.ReleaseInspectionAsync(robot.Id, robot.ConfigVersion, robot.CurrentTourId, ct))
+            throw RobotConfigVersion.Stale();
 
         repository.AddAudit(new AuditLog
         {

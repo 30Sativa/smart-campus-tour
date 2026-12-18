@@ -73,6 +73,8 @@ GRANT UPDATE (RobotCommandId, Status, ArrivedX, ArrivedY, DistanceErrorM, Starte
 -- v1.41 (ADR-0098 update): why a run was stopped on a heavy failure, and each leg's own failure code (column-limited UPDATE).
 GRANT UPDATE (AbortReason) ON OBJECT::dbo.RouteRobotTestRuns TO campus_tour_app;
 GRANT UPDATE (FailureCode) ON OBJECT::dbo.RouteRobotTestLegs TO campus_tour_app;
+-- v1.42 (ADR-0104): the configuration version the web compares; config handlers raise it, telemetry never writes it.
+GRANT UPDATE (ConfigVersion) ON OBJECT::dbo.Robots TO campus_tour_app;
 GRANT SELECT, INSERT ON OBJECT::dbo.RobotLegEvidence TO campus_tour_app;
 GRANT SELECT, INSERT ON OBJECT::dbo.RobotCommands TO campus_tour_app;
 GRANT UPDATE (State, IsOpen, Outcome, DeliveredAt, DeliveredStreamId, AcceptedAt, CompletedAt, ReasonCode,

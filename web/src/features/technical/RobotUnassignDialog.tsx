@@ -13,7 +13,7 @@ export function RobotUnassignDialog({
   onDone,
   onCancel,
 }: {
-  robot: Pick<PhysicalRobotOption, 'id' | 'robotCode' | 'rowVersion' | 'isDispatchEnabled'>
+  robot: Pick<PhysicalRobotOption, 'id' | 'robotCode' | 'configVersion' | 'isDispatchEnabled'>
   onDone: () => void
   onCancel: () => void
 }) {
@@ -32,7 +32,7 @@ export function RobotUnassignDialog({
       error={clearMap.isError ? errorText(clearMap.error) : undefined}
       onConfirm={() =>
         clearMap.mutate(
-          { id: robot.id, requestId: crypto.randomUUID(), expectedRowVersion: robot.rowVersion },
+          { id: robot.id, requestId: crypto.randomUUID(), expectedConfigVersion: robot.configVersion },
           { onSuccess: onDone },
         )
       }

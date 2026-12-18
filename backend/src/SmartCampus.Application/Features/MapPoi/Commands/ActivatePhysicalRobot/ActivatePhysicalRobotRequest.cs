@@ -7,4 +7,4 @@ using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.Application.Features.MapPoi;
 
-public sealed record ActivatePhysicalRobotRequest(Guid RequestId, string ExpectedRowVersion);
+public sealed record ActivatePhysicalRobotRequest(Guid RequestId, int ExpectedConfigVersion);

@@ -14,5 +14,5 @@ public sealed class RenamePhysicalRobotHandler(IRobotLifecycleManager manager)
 {
     public Task<RobotRenameResult> Handle(RenamePhysicalRobotCommand command, CancellationToken ct) =>
         manager.RenameAsync(command.RobotId, command.ActorUserId, command.Request.RequestId,
-            command.Request.ExpectedRowVersion, command.Request.DisplayName.Trim(), ct);
+            command.Request.ExpectedConfigVersion, command.Request.DisplayName.Trim(), ct);
 }

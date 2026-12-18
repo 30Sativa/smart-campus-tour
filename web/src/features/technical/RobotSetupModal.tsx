@@ -306,7 +306,7 @@ function RobotNameSection({ robot, refreshing, onRefresh }: { robot: PhysicalRob
     event.preventDefault()
     const displayName = draft?.trim() ?? ''
     if (!displayName || rename.isPending) return
-    rename.mutate({ id: robot.id, requestId: crypto.randomUUID(), expectedRowVersion: robot.rowVersion, displayName }, { onSuccess: () => setDraft(null) })
+    rename.mutate({ id: robot.id, requestId: crypto.randomUUID(), expectedConfigVersion: robot.configVersion, displayName }, { onSuccess: () => setDraft(null) })
   }
   const stale = rename.isError && apiErrorCode(rename.error) === 'ROBOT_CONCURRENCY_CONFLICT'
   if (draft === null) return (
@@ -635,7 +635,7 @@ function RobotLifecycleSection({ robot }: { robot: PhysicalRobotOption }) {
   const activate = useActivateRobot()
   const [confirming, setConfirming] = useState(false)
   const tours = useRobotAffectedTours(robot.id, undefined, confirming && !robot.deactivatedAt)
-  const input = { id: robot.id, requestId: crypto.randomUUID(), expectedRowVersion: robot.rowVersion }
+  const input = { id: robot.id, requestId: crypto.randomUUID(), expectedConfigVersion: robot.configVersion }
   const runningLine = robot.deactivatedAt ? null : runningTourLine(robot)
   return <>
     <DetailSection title="Trạng thái sử dụng" subject={robot.deactivatedAt ? 'Ngừng sử dụng' : 'Đang sử dụng'}
@@ -668,10 +668,10 @@ function RobotDispatchSection({ robot, isNext }: { robot: PhysicalRobotOption; i
   const enabled = robot.isDispatchEnabled
   const confirm = (note: string) => {
     const on = confirming === 'on'
-    const key = `${robot.rowVersion}:${on}:${note}`
+    const key = `${robot.configVersion}:${on}:${note}`
     const requestId = attempt?.key === key ? attempt.requestId : crypto.randomUUID()
     if (attempt?.key !== key) setAttempt({ key, requestId })
-    setDispatch.mutate({ id: robot.id, robotCode: robot.robotCode, requestId, expectedRowVersion: robot.rowVersion, enabled: on,
+    setDispatch.mutate({ id: robot.id, robotCode: robot.robotCode, requestId, expectedConfigVersion: robot.configVersion, enabled: on,
       reason: note, evidenceRef: on ? note.slice(0, 500) : undefined },
     { onSuccess: () => { setConfirming(null); setAttempt(null) } })
   }
@@ -710,10 +710,10 @@ function RobotInspectionSection({ robot, isNext, confirming, onConfirming: setCo
   const [attempt, setAttempt] = useState<{ key: string; requestId: string } | null>(null)
   const tourEnded = holdingTourEnded(robot)
   const confirm = (reason: string) => {
-    const key = `${robot.rowVersion}:${reason}`
+    const key = `${robot.configVersion}:${reason}`
     const requestId = attempt?.key === key ? attempt.requestId : crypto.randomUUID()
     if (attempt?.key !== key) setAttempt({ key, requestId })
-    release.mutate({ id: robot.id, robotCode: robot.robotCode, requestId, expectedRowVersion: robot.rowVersion, reason },
+    release.mutate({ id: robot.id, robotCode: robot.robotCode, requestId, expectedConfigVersion: robot.configVersion, reason },
       { onSuccess: () => { setConfirming(false); setAttempt(null) } })
   }
   return <>

@@ -59,6 +59,7 @@ const makeRobot = (overrides: Partial<PhysicalRobotOption> = {}): PhysicalRobotO
   connectionStatus: 'CONNECTED',
   lastSyncReceivedAt: '2026-10-27T10:01:00Z',
   rowVersion: 'AAAAAAAAAAA=',
+  configVersion: 1,
   assignedMapVersionId: 'map-v1',
   assignedAreaName: 'Library',
   assignedVersionNumber: 1,
@@ -175,7 +176,7 @@ const credential: RobotCredentialView = {
   revokedAt: null,
   revokedByUserId: null,
   revokedByName: null,
-  rowVersion: 'AAAAAAAAAAA=',
+  configVersion: 1,
   history: [],
 }
 

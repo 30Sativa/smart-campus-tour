@@ -60,7 +60,7 @@ export default function AdminRobotCredentialsPage() {
   })
   const revoke = useMutation({
     mutationFn: () => apiClient<ApiResponse<unknown>>(`/api/robots/${encodeURIComponent(selectedRobot)}/credential/revoke`, {
-      method: 'POST', json: { requestId: crypto.randomUUID(), expectedRowVersion: credential.data!.rowVersion, reason: reason.trim() },
+      method: 'POST', json: { requestId: crypto.randomUUID(), expectedConfigVersion: credential.data!.configVersion, reason: reason.trim() },
     }),
     onSuccess: async () => {
       setReason(''); setActionError(null)

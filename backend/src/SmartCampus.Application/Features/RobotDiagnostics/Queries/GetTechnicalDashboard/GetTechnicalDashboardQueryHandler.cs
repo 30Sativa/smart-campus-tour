@@ -175,6 +175,7 @@ public sealed class GetTechnicalDashboardQueryHandler(
                 robot.CurrentTour?.Name,
                 robot.CurrentTour?.State,
                 RowVersionToken.Encode(robot.RowVersion),
+                robot.ConfigVersion,
                 diagnostics is not null,
                 diagFresh,
                 diagnostics?.MiniPc?.CpuPercent,

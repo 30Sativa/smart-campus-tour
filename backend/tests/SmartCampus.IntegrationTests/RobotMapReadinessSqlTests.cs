@@ -242,7 +242,7 @@ public sealed partial class RobotIntegritySqlTests
             var robot = await h.Robot(First);
 
             var move = Capture(h.Send(new ChangePhysicalRobotMapAssignmentCommand(robot.Id, h.TechnicalId, Guid.NewGuid(),
-                Convert.ToBase64String(robot.RowVersion), h.OtherMap.Id)));
+                robot.ConfigVersion, h.OtherMap.Id)));
             var check = Capture(Deploy(h, h.PilotMap, First, passed: true));
             await Task.WhenAll(move, check);
 
@@ -308,7 +308,7 @@ public sealed partial class RobotIntegritySqlTests
     {
         var robot = await h.Robot(code);
         return await h.Send(new SetRobotDispatchCommand(robot.Id, h.TechnicalId,
-            new(Guid.NewGuid(), Convert.ToBase64String(robot.RowVersion), true, "Biên bản GATE A", "robot/docs/m2-3-gate-a-evidence.md")));
+            new(Guid.NewGuid(), robot.ConfigVersion, true, "Biên bản GATE A", "robot/docs/m2-3-gate-a-evidence.md")));
     }
 
     private static async Task<PhysicalRobotStatus> RobotStatus(Harness h, string code) =>

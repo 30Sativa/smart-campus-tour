@@ -6,11 +6,11 @@ namespace SmartCampus.Application.Common.Abstractions.FleetSync;
 public interface IRobotLifecycleManager
 {
     Task<RobotLifecycleResult> DeactivateAsync(Guid robotId, Guid actorUserId, Guid requestId,
-        string expectedRowVersion, string reason, CancellationToken cancellationToken);
+        int expectedConfigVersion, string reason, CancellationToken cancellationToken);
     Task<RobotLifecycleResult> ActivateAsync(Guid robotId, Guid actorUserId, Guid requestId,
-        string expectedRowVersion, CancellationToken cancellationToken);
+        int expectedConfigVersion, CancellationToken cancellationToken);
     /// <summary>Saves a new display name with its audit; a name equal to the current one writes nothing.</summary>
     Task<RobotRenameResult> RenameAsync(Guid robotId, Guid actorUserId, Guid requestId,
-        string expectedRowVersion, string displayName, CancellationToken cancellationToken);
+        int expectedConfigVersion, string displayName, CancellationToken cancellationToken);
     Task<IReadOnlyList<RobotAffectedTour>> ListAffectedToursAsync(Guid robotId, Guid? mapVersionId, CancellationToken cancellationToken);
 }

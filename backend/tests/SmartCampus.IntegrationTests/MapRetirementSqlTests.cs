@@ -332,7 +332,7 @@ public sealed class MapRetirementSqlTests
         public async Task<RobotMapAssignmentView> Assign(string code, Guid? mapVersionId)
         {
             var robot = await Robot(code);
-            return await Send(new ChangePhysicalRobotMapAssignmentCommand(robot.Id, technicalId, Guid.NewGuid(), Convert.ToBase64String(robot.RowVersion), mapVersionId));
+            return await Send(new ChangePhysicalRobotMapAssignmentCommand(robot.Id, technicalId, Guid.NewGuid(), robot.ConfigVersion, mapVersionId));
         }
 
         // ADR-0066: a check needs the robot to hold the map, and a PASS needs a report on it since.

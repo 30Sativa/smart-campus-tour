@@ -12,5 +12,5 @@ public sealed class DeactivatePhysicalRobotHandler(IRobotLifecycleManager manage
 {
     public Task<RobotLifecycleResult> Handle(DeactivatePhysicalRobotCommand command, CancellationToken ct) =>
         manager.DeactivateAsync(command.RobotId, command.ActorUserId, command.Request.RequestId,
-            command.Request.ExpectedRowVersion, command.Request.Reason.Trim(), ct);
+            command.Request.ExpectedConfigVersion, command.Request.Reason.Trim(), ct);
 }

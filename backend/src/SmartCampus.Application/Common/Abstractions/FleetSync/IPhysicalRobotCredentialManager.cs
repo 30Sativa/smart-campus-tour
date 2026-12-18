@@ -6,7 +6,7 @@ public interface IPhysicalRobotCredentialManager
 {
     Task<RobotCredentialChangeResult> ChangeAsync(
         string robotCode, RobotCredentialOperation operation, Guid requestId, Guid? actorUserId,
-        string source, string? expectedRowVersion, string? reason, CancellationToken cancellationToken);
+        string source, int? expectedConfigVersion, string? reason, CancellationToken cancellationToken);
 
     Task<RobotCredentialView?> GetAsync(string robotCode, CancellationToken cancellationToken);
 

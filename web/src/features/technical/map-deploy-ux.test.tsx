@@ -68,6 +68,7 @@ const makeRobot = (overrides: Partial<PhysicalRobotOption> = {}): PhysicalRobotO
   connectionStatus: 'CONNECTED',
   lastSyncReceivedAt: '2026-12-11T12:28:00Z',
   rowVersion: 'AAAAAAAAAAA=',
+  configVersion: 1,
   assignedMapVersionId: 'map-pch',
   assignedAreaName: 'phòng Cô Hương',
   assignedVersionNumber: 1,
@@ -119,7 +120,7 @@ const activeCredential: RobotCredentialView = {
   revokedAt: null,
   revokedByUserId: null,
   revokedByName: null,
-  rowVersion: 'AAAAAAAAAAA=',
+  configVersion: 1,
   history: [],
 }
 
@@ -315,7 +316,7 @@ describe('Maps & Robots UX improvements (13/12)', () => {
       if (url.pathname === '/api/technical/map-areas') return ok([{ areaKey: 'testbeata', displayName: 'testbeata' }])
       if (url.pathname === '/api/technical/physical-robots') return ok([freeRobot])
       if (url.pathname === '/api/technical/physical-robots/robot-6/map-assignment' && init?.method === 'PUT') {
-        return ok({ id: 'robot-6', robotCode: 'amr_06', assignedMapVersionId: 'map-tb', assignedAreaName: 'testbeata', assignedVersionNumber: 2, assignedMapKey: 'testbeata-v2', assignedFrameId: 'map', mapAssignedAt: '2026-12-13T07:00:00Z', mapAssignedByName: 'technical', rowVersion: 'BBBBBBBBBBB=' })
+        return ok({ id: 'robot-6', robotCode: 'amr_06', assignedMapVersionId: 'map-tb', assignedAreaName: 'testbeata', assignedVersionNumber: 2, assignedMapKey: 'testbeata-v2', assignedFrameId: 'map', mapAssignedAt: '2026-12-13T07:00:00Z', mapAssignedByName: 'technical', configVersion: 2 })
       }
       if (url.pathname === '/api/robots/amr_06/credential') return ok({ ...activeCredential, robotCode: 'amr_06' })
       return ok([])
@@ -350,8 +351,8 @@ describe('Maps & Robots UX improvements (13/12)', () => {
       if (url.pathname === '/api/technical/map-areas') return ok([{ areaKey: 'testbeata', displayName: 'testbeata' }])
       if (url.pathname === '/api/technical/physical-robots') return ok([freeRobot])
       if (url.pathname === '/api/technical/physical-robots/robot-6/map-assignment' && init?.method === 'PUT') {
-        freeRobot = { ...freeRobot, assignedMapVersionId: 'map-tb', assignedAreaName: 'testbeata', assignedVersionNumber: 2, assignedMapKey: 'testbeata-v2', rowVersion: 'BBBBBBBBBBB=' }
-        return ok({ id: 'robot-6', robotCode: 'amr_06', assignedMapVersionId: 'map-tb', assignedAreaName: 'testbeata', assignedVersionNumber: 2, assignedMapKey: 'testbeata-v2', assignedFrameId: 'map', mapAssignedAt: '2026-12-13T07:00:00Z', mapAssignedByName: 'technical', rowVersion: 'BBBBBBBBBBB=' })
+        freeRobot = { ...freeRobot, assignedMapVersionId: 'map-tb', assignedAreaName: 'testbeata', assignedVersionNumber: 2, assignedMapKey: 'testbeata-v2', rowVersion: 'BBBBBBBBBBB=', configVersion: 2 }
+        return ok({ id: 'robot-6', robotCode: 'amr_06', assignedMapVersionId: 'map-tb', assignedAreaName: 'testbeata', assignedVersionNumber: 2, assignedMapKey: 'testbeata-v2', assignedFrameId: 'map', mapAssignedAt: '2026-12-13T07:00:00Z', mapAssignedByName: 'technical', configVersion: 2 })
       }
       if (url.pathname === '/api/robots/amr_06/credential') return ok({ ...activeCredential, robotCode: 'amr_06' })
       return ok([])
@@ -426,7 +427,7 @@ describe('Maps & Robots UX improvements (13/12)', () => {
         return ok({ commandId: 'cmd-nav-1', robotId: 'robot-2', kind: 'StartNav', state: 'PENDING' })
       }
       if (url.pathname === '/api/technical/physical-robots/robot-2/map-assignment' && init?.method === 'DELETE') {
-        return ok({ id: 'robot-2', robotCode: 'amr_02', assignedMapVersionId: null, assignedAreaName: null, assignedVersionNumber: null, assignedMapKey: null, assignedFrameId: null, mapAssignedAt: null, mapAssignedByName: null, rowVersion: 'CCCCCCCCCCC=' })
+        return ok({ id: 'robot-2', robotCode: 'amr_02', assignedMapVersionId: null, assignedAreaName: null, assignedVersionNumber: null, assignedMapKey: null, assignedFrameId: null, mapAssignedAt: null, mapAssignedByName: null, configVersion: 2 })
       }
       return ok([])
     }))

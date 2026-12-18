@@ -484,18 +484,18 @@ public sealed class TourManagementEndpointTests
                 else Assert.Equal(HttpStatusCode.Forbidden, await f.SendStatus(HttpMethod.Post, path, body));
             }
 
-            var release = new { requestId = Guid.NewGuid(), expectedRowVersion = version, reason = "Đã kiểm tra" };
+            var release = new { requestId = Guid.NewGuid(), expectedConfigVersion = 1, reason = "Đã kiểm tra" };
             var robot = $"/api/technical/physical-robots/{Guid.NewGuid()}/release-inspection";
             Assert.Equal(HttpStatusCode.Forbidden, await f.SendStatus(HttpMethod.Post, robot, release));
             Assert.Equal(HttpStatusCode.NotFound, await f.SendStatus(HttpMethod.Post, robot, release, f.Technical));
 
             var dispatch = $"/api/technical/physical-robots/{Guid.NewGuid()}/dispatch";
-            var turnOn = new { requestId = Guid.NewGuid(), expectedRowVersion = version, enabled = true, reason = "GATE A đạt", evidenceRef = "robot/docs/gate-a.md" };
+            var turnOn = new { requestId = Guid.NewGuid(), expectedConfigVersion = 1, enabled = true, reason = "GATE A đạt", evidenceRef = "robot/docs/gate-a.md" };
             foreach (var token in new[] { f.SystemAdmin, f.Representative })
                 Assert.Equal(HttpStatusCode.Forbidden, await f.SendStatus(HttpMethod.Post, dispatch, turnOn, token));
             Assert.Equal(HttpStatusCode.Forbidden, await f.SendStatus(HttpMethod.Post, dispatch, turnOn));
             Assert.Equal(HttpStatusCode.NotFound, await f.SendStatus(HttpMethod.Post, dispatch, turnOn, f.Technical));
-            var noEvidence = new { requestId = Guid.NewGuid(), expectedRowVersion = version, enabled = true, reason = "GATE A đạt" };
+            var noEvidence = new { requestId = Guid.NewGuid(), expectedConfigVersion = 1, enabled = true, reason = "GATE A đạt" };
             Assert.Equal(HttpStatusCode.BadRequest, await f.SendStatus(HttpMethod.Post, dispatch, noEvidence, f.Technical));
         }
 

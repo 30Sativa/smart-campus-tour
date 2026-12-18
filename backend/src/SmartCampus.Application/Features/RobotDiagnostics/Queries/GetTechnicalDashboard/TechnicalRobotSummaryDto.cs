@@ -34,6 +34,7 @@ public sealed record TechnicalRobotSummaryDto(
     string? CurrentTourName,
     string? CurrentTourState,
     string RowVersion,
+    int ConfigVersion,
     bool HasDiagnostics,
     bool DiagnosticsFresh,
     double? CpuPercent,

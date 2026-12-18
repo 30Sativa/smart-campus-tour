@@ -70,14 +70,14 @@ public sealed class PhysicalRobotsController(ISender sender) : ControllerBase
     public async Task<ActionResult<BaseResponse<RobotMapAssignmentView>>> AssignRobotMap(
         Guid id, [FromBody] AssignPhysicalRobotMapRequest request, CancellationToken ct) =>
         Ok(BaseResponse.Ok(await sender.Send(new ChangePhysicalRobotMapAssignmentCommand(id, User.GetRequiredUserId(),
-            request.RequestId, request.ExpectedRowVersion, request.MapVersionId), ct), "Robot map assigned."));
+            request.RequestId, request.ExpectedConfigVersion, request.MapVersionId), ct), "Robot map assigned."));
 
     [HttpDelete("{id:guid}/map-assignment")]
     [Authorize(Roles = ApplicationRoles.TechnicalStaff)]
     public async Task<ActionResult<BaseResponse<RobotMapAssignmentView>>> ClearRobotMap(
         Guid id, [FromBody] ClearPhysicalRobotMapRequest request, CancellationToken ct) =>
         Ok(BaseResponse.Ok(await sender.Send(new ChangePhysicalRobotMapAssignmentCommand(id, User.GetRequiredUserId(),
-            request.RequestId, request.ExpectedRowVersion, null), ct), "Robot map assignment cleared."));
+            request.RequestId, request.ExpectedConfigVersion, null), ct), "Robot map assignment cleared."));
 
     [HttpPost("{id:guid}/reload-map")]
     [Authorize(Roles = ApplicationRoles.TechnicalStaff)]
@@ -121,7 +121,7 @@ public sealed class PhysicalRobotsController(ISender sender) : ControllerBase
         var robot = (await sender.Send(new ListPhysicalRobotsQuery(IncludeDeactivated: true), ct)).SingleOrDefault(item => item.Id == id)
             ?? throw new NotFoundException("Physical robot", id);
         var result = await sender.Send(new ChangeRobotCredentialCommand(robot.RobotCode,
-            User.GetRequiredUserId(), request.RequestId, request.ExpectedRowVersion, request.Reason,
+            User.GetRequiredUserId(), request.RequestId, request.ExpectedConfigVersion, request.Reason,
             rotate ? RobotCredentialOperation.Rotate : RobotCredentialOperation.Issue), ct);
         var message = rotate
             ? "Robot credential rotated. Store this credential now; it cannot be retrieved again."

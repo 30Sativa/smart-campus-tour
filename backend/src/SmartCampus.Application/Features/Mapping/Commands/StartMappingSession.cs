@@ -125,6 +125,8 @@ public sealed class StartMappingSessionCommandHandler(IMappingSessionRepository 
                     lockedRobot.LastSavedPoseJson = null;
                     lockedRobot.LastSavedPoseAt = null;
                     lockedRobot.IsDispatchEnabled = false;
+                    // ADR-0104: the assignment changed (read under UPDLOCK until commit), so raise the config version.
+                    lockedRobot.ConfigVersion++;
                     if (lockedRobot.NavActive)
                     {
                         lockedRobot.NavActive = false;

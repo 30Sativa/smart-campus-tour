@@ -5,4 +5,4 @@ using SmartCampus.Application.Common.Abstractions.Messaging;
 
 namespace SmartCampus.Application.Features.RobotCredentials;
 
-public sealed record ChangeRobotCredentialRequest(Guid RequestId, string ExpectedRowVersion, string? Reason = null);
+public sealed record ChangeRobotCredentialRequest(Guid RequestId, int ExpectedConfigVersion, string? Reason = null);

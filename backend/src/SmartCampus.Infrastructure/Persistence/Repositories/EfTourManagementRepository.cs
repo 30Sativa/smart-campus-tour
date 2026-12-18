@@ -321,15 +321,22 @@ public sealed class EfTourManagementRepository(ApplicationDbContext db) : ITourM
     public Task MarkRobotNeedsInspectionAsync(Guid robotId, CancellationToken ct) =>
         db.Robots.Where(r => r.Id == robotId).ExecuteUpdateAsync(set => set.SetProperty(r => r.NeedsInspection, true), ct);
 
-    public async Task<bool> ReleaseInspectionAsync(Guid robotId, byte[] expectedRowVersion, CancellationToken ct) =>
-        await db.Robots.Where(r => r.Id == robotId && r.RowVersion == expectedRowVersion)
-            .ExecuteUpdateAsync(set => set.SetProperty(r => r.CurrentTourId, (Guid?)null).SetProperty(r => r.NeedsInspection, false), ct) == 1;
+    // ADR-0104: the configuration version, not the row version, plus the hold the handler checked: telemetry rewrites the
+    // row every few seconds, and a Tour claim (a separate conditional UPDATE) changes CurrentTourId without a config change.
+    public async Task<bool> ReleaseInspectionAsync(Guid robotId, int expectedConfigVersion, Guid? heldTourId, CancellationToken ct) =>
+        await db.Robots.Where(r => r.Id == robotId && r.ConfigVersion == expectedConfigVersion && r.CurrentTourId == heldTourId)
+            .ExecuteUpdateAsync(set => set
+                .SetProperty(r => r.ConfigVersion, r => r.ConfigVersion + 1)
+                .SetProperty(r => r.CurrentTourId, (Guid?)null)
+                .SetProperty(r => r.NeedsInspection, false), ct) == 1;
 
-    public async Task<bool> SetDispatchEnabledAsync(Guid robotId, byte[]? expectedRowVersion, bool enabled, CancellationToken ct)
+    public async Task<bool> SetDispatchEnabledAsync(Guid robotId, int? expectedConfigVersion, bool enabled, CancellationToken ct)
     {
         var target = db.Robots.Where(r => r.Id == robotId);
-        if (expectedRowVersion is not null) target = target.Where(r => r.RowVersion == expectedRowVersion);
-        return await target.ExecuteUpdateAsync(set => set.SetProperty(r => r.IsDispatchEnabled, enabled), ct) == 1;
+        if (expectedConfigVersion is { } expected) target = target.Where(r => r.ConfigVersion == expected);
+        return await target.ExecuteUpdateAsync(set => set
+            .SetProperty(r => r.ConfigVersion, r => r.ConfigVersion + 1)
+            .SetProperty(r => r.IsDispatchEnabled, enabled), ct) == 1;
     }
 
     public Task<AuditLog?> FindRobotRequestAsync(Guid actor, Guid requestId, CancellationToken ct) =>

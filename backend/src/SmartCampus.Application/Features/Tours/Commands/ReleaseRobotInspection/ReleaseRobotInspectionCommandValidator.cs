@@ -21,7 +21,7 @@ public sealed class ReleaseRobotInspectionCommandValidator : AbstractValidator<R
         When(c => c.Request is not null, () =>
         {
             RuleFor(c => c.Request.RequestId).NotEmpty();
-            RuleFor(c => c.Request.ExpectedRowVersion).Must(RowVersionToken.IsValid);
+            RuleFor(c => c.Request.ExpectedConfigVersion).GreaterThanOrEqualTo(1);
             RuleFor(c => c.Request.Reason).NotEmpty().Must(v => !string.IsNullOrWhiteSpace(v)).MaximumLength(1000);
         });
     }
