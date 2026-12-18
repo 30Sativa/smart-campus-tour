@@ -83,6 +83,12 @@ function latestRunOnPath(route: VersionedRoute) {
   return [...(route.testRuns ?? [])].filter(run => runOnPath(route, run)).sort((a, b) => b.checkedAt.localeCompare(a.checkedAt))[0]
 }
 
+/** Sort key for the list: the latest run on this path, else when this revision was saved. */
+function newestAt(route: VersionedRoute) {
+  const at = latestRunOnPath(route)?.checkedAt ?? route.revisionHistory?.find(item => item.revisionId === route.revisionId)?.createdAt
+  return at ? Date.parse(at) || 0 : 0
+}
+
 /** The one line under each figure: what the routes behind it have in common. */
 function tileHints(rows: RouteRow[]) {
   const of = (value: RouteFilter) => rows.filter(row => row.filter === value).map(row => row.route)
@@ -224,8 +230,9 @@ export default function TechnicalRouteTestsPage() {
     [effectiveArea, scopeRows, visibility],
   )
   const needle = fold(search.trim())
-  // A route Staff stopped using stays listed with its result, below the routes still in use.
-  const inFilter = rows.filter(row => row.filter === filter).sort((a, b) => Number(a.route.isActive === false) - Number(b.route.isActive === false))
+  // A route Staff stopped using stays listed with its result, below the routes still in use; within each, newest first.
+  const inFilter = rows.filter(row => row.filter === filter).sort((a, b) =>
+    Number(a.route.isActive === false) - Number(b.route.isActive === false) || newestAt(b.route) - newestAt(a.route))
   const visible = needle ? inFilter.filter(({ route }) => fold(`${route.name} ${mapLabelOf(route.mapVersionId) ?? route.mapKey}`).includes(needle)) : inFilter
   const count = (value: RouteFilter) => rows.filter(row => row.filter === value).length
   const recordedCount = (value: RouteFilter) => routes.isPending ? '…' : routes.isError ? '-' : count(value)
