@@ -153,7 +153,9 @@ function TourConsole({ tourId }: { tourId: string }) {
             <ControlTabs label="Bảng điều khiển trong Tour" tabs={tabs} />
             <section className={panelClass} aria-label="Robot"><RobotStatusCard robotCode={reservation?.robotCode} /></section>
             {/* End Early stays apart from the forward step, beside the robot; the web page is not an Emergency Stop. */}
-            {running && isOperator && <section id="ket-thuc-som" className="ct-panel scroll-mt-4 overflow-hidden rounded-xl border border-[#f5c8c2] bg-[#fffafa] p-4" aria-label="Kết thúc sớm">
+            {/* ADR-0073: another Staff may use it once the server says so, never by a timer here. It stays on screen,
+                locked with the server's reason, so an open dialog can say the Operator is back. */}
+            {running && (isOperator || actionGate(detail, 'endEarly')) && <section id="ket-thuc-som" className="ct-panel scroll-mt-4 overflow-hidden rounded-xl border border-[#f5c8c2] bg-[#fffafa] p-4" aria-label="Kết thúc sớm">
               <h2 className="text-[15px] font-semibold text-[#9a3329]">Kết thúc sớm</h2>
               <p className="mt-0.5 text-[12.5px] leading-5 text-muted">Khi Tour không thể hoặc không nên đi tiếp.</p>
               <div className="mt-3"><EndEarlyAction detail={detail} /></div>
@@ -233,7 +235,7 @@ function dwellText(deadline: string | null | undefined, now: number): string | n
 /**
  * What is happening and the one step it calls for, then the smaller ways forward
  * (Skip). Only the Tour's Operator gets buttons; anyone else reads the same
- * situation and is told who acts.
+ * situation and is told who acts, and when the server lets them End Early (ADR-0073).
  */
 function SituationCard({ detail, isOperator, stale, now }: { detail: TourDetails; isOperator: boolean; stale: boolean; now: number }) {
   const { robot } = useFleetRobot(detail.reservation?.robotCode)
@@ -263,6 +265,8 @@ function SituationCard({ detail, isOperator, stale, now }: { detail: TourDetails
 
   const hasControls = actions.length > 0 || secondary.length > 0 || consoleOffline || (!isOperator && (running || situation.action))
   const endEarlyOnly = situation.onlyEndEarly && actions.length === 0 && running && isOperator
+  const backupEndEarly = running && !isOperator && actionGate(detail, 'endEarly')?.allowed === true
+  const operatorName = detail.operator?.fullName ?? 'người vận hành được giao'
   // The departure's four on-site confirmations are too tall for a side column: they go in one row under the message.
   const departing = isOperator && actions[0] === 'depart'
   // One band across the page: what is happening, and the step it calls for on the right (stacked below 1024px).
@@ -289,7 +293,8 @@ function SituationCard({ detail, isOperator, stale, now }: { detail: TourDetails
       </div>
       {hasControls && <div className={`w-full min-w-0 space-y-3 ${departing ? 'px-1' : 'sm:max-w-md lg:w-[380px] lg:max-w-none lg:shrink-0'}`}>
         {!isOperator ? <p className="flex gap-2 px-1 text-[13px] leading-5 text-[#475569]"><UserRound size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
-          Bạn đang xem Tour này. Chỉ {detail.operator?.fullName ?? 'người vận hành được giao'} mới thao tác được.</p>
+          {backupEndEarly ? `Bạn đang xem Tour này. Trang điều hành của ${operatorName} đang mất kết nối, nên bạn kết thúc sớm được Tour; các thao tác khác vẫn chỉ ${operatorName} làm được.`
+            : `Bạn đang xem Tour này. Chỉ ${operatorName} mới thao tác được.`}</p>
           : <>
             {consoleOffline && <p className="text-[13px] leading-5 font-semibold text-[#7d5310]">Trang điều hành của bạn chưa kết nối với máy chủ, nên máy chủ chặn lệnh di chuyển mới cho tới khi kết nối lại.</p>}
             {/* One filled button: the first forward step. Any other the server also opens is drawn as secondary. */}
