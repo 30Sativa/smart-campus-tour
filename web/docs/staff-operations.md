@@ -233,8 +233,39 @@ src/features/staff/operations/situation.ts       what is happening and the one s
 src/features/staff/operations/TourActions.tsx    Next/Retry/Reconcile/End Early behind server gates and confirmations
 ```
 
-The separate Staff Digital Twin page (`/staff/digital-twin`, with
-`features/staff/components/FleetTwin.tsx`) was removed on 2026-12-10, with its
-Vận hành entry and the "Mở Digital Twin" links on the live map and on Robot &
-thiết bị. The old address and `/admin/digital-twin` redirect to `/staff/live`;
-the Tour's 3D map stays in the live console (`LiveTwin`).
+`/staff/digital-twin` ("Digital Twin", in Vận hành right after Điều hành trực
+tiếp; `features/staff/components/FleetTwin.tsx`) was removed on 2026-12-10 and
+restored on 2026-12-18 as a fleet control room around one 3D scene, so Staff can
+see where every robot is once there are several. `/admin/digital-twin` redirects
+here again, and the live mini map and each row of Robot & thiết bị link here with
+`?robot=<code>`. Layout (three columns from 1280px; below that the map first,
+then the robot in view, then the fleet):
+
+- top bar: the real-robot summary ("2 robot thật · amr_01 đang chờ"), the 3D model
+  picker (NVH tầng 6, ĐH FPT HCM tầng 1, Quán Cafe Beta), the "Robot mô phỏng"
+  switch and full screen (Escape closes it);
+- left: counts by state ("Đang chạy Tour", "Sẵn sàng", "Cần chú ý", "Mất tín
+  hiệu"; a robot without a fresh pose is always the last), the robot list (select,
+  "Bay tới" while it is on the model shown), the system card (hub connection,
+  robots reporting a pose, robots on this model, simulation on/off) and the alerts
+  (fault code, Tour needs help, needs a Technical check, no pose, stale pose, not
+  localized; danger first, a click selects the robot);
+- centre: the 3D view with "Bản đồ 3D | Nhìn từ trên | Giao thông | Mật độ di
+  chuyển" (the last two only with the NVH simulation, labelled as simulation
+  data), follow, trail and stop-label buttons, the Tour progress card and, on the
+  FPT/Beta models, the camera spots; under it the running Tours (link, robot,
+  situation, "Xem trên bản đồ") and the status donut;
+- right: the robot in view (map, pose age, battery, Tour link, stop it is heading
+  to, the uncalibrated-map note, ROS pose under "Chi tiết kỹ thuật"), its camera
+  ("Xem camera robot", off by default because it takes the Staff camera lease,
+  ADR-0055) and the event log.
+
+Everything counted or alerted on comes from `/hubs/operations` and the running
+Tour list; simulated robots (dimmed S1–S6, off by default, locked off while a
+Tour is `RUNNING`) are never counted. The event log
+(`features/staff/components/fleet-dashboard.ts`) only lists the changes this page
+saw while open (first report, Tour taken or finished, state change, stopped
+reporting); it is not the Tour event log and nothing is stored. Pure helpers are
+in `fleet-dashboard.ts`, the panels in `FleetTwinPanels.tsx`. Staff-only, as
+`/hubs/operations` is. See `web/docs/physical-digital-twin.md` and
+[local patrol fleet](patrol-demo.md).

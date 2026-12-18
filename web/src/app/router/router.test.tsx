@@ -208,17 +208,19 @@ describe('route table', () => {
       expect(await screen.findByRole('heading', { name: /^Tổng quan$/, level: 1 })).toBeInTheDocument()
     })
 
-    it('sends an old Staff Digital Twin link to the live console, the page being removed', async () => {
+    it('opens the Digital Twin for Staff with the simulation off', async () => {
       signIn('Staff')
       vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ success: false }), { status: 404 })))
       const router = renderAt('/staff/digital-twin?robot=amr_01')
-      await settled(router, '/staff/live')
+      await settled(router, '/staff/digital-twin')
+      expect(await screen.findByRole('heading', { name: 'Digital Twin', level: 1 }, { timeout: 15_000 })).toBeInTheDocument()
+      expect(screen.getByRole('switch', { name: 'Robot mô phỏng' })).not.toBeChecked()
     })
 
-    it.each(['Representative', 'TechnicalStaff'])('keeps %s out of the old Digital Twin address', async role => {
+    it.each(['Representative', 'TechnicalStaff'])('keeps %s out of the Digital Twin', async role => {
       signIn(role)
       const router = renderAt('/staff/digital-twin')
-      await waitFor(() => expect(router.state.location.pathname).not.toMatch(/^\/staff/))
+      await waitFor(() => expect(router.state.location.pathname).not.toBe('/staff/digital-twin'))
     })
 
     it('keeps Admin out of the Staff workspace', async () => {
@@ -388,7 +390,7 @@ describe('route table', () => {
       ['/admin/schedule', '/staff/schedule'],
       ['/admin/amr', '/staff/robot'],
       ['/admin/alerts', '/staff'],
-      ['/admin/digital-twin', '/staff/live'],
+      ['/admin/digital-twin', '/staff/digital-twin'],
       ['/admin/reports', '/staff/history'],
       ['/staff/amr', '/staff/robot'],
       ['/staff/alerts', '/staff'],

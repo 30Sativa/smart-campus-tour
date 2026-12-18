@@ -1,3 +1,5 @@
+import { Cpu } from 'lucide-react'
+import { Link } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { apiClient } from '../../api/client'
 import type { ApiResponse } from '../../api/contracts/shared'
@@ -5,7 +7,7 @@ import { LoadingPanel, PageHeader, panelClass } from '../../components/ui/Consol
 import { formatDateTime } from '../../components/ui/date-time'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { dotClass, toneClass, type StatusTone } from '../../components/ui/status-tone'
-import { tdClass, thClass } from '../../components/ui/ui-classes'
+import { buttonClass, tdClass, thClass } from '../../components/ui/ui-classes'
 import { ErrorPanel, StaffPage } from '../../features/staff/StaffUi'
 import type { PhysicalRobotConnectionStatus } from '../../features/technical/api/technical'
 import { connectionStatusLabel, errorText } from '../../features/technical/technical-format'
@@ -31,7 +33,7 @@ function ConnectionBadge({ status }: { status: PhysicalRobotConnectionStatus }) 
 
 /**
  * The physical robots and their connection, as the backend reports them. Telemetry has no read API here yet.
- * Staff has no robot detail page (diagnostics are Technical Staff's).
+ * Staff has no robot detail page (diagnostics are Technical Staff's); the header's one link opens the Digital Twin.
  */
 export default function RobotPage() {
   const robots = useQuery({ queryKey: ['staff', 'physical-robots'], refetchInterval: REFETCH_MS,
@@ -40,7 +42,8 @@ export default function RobotPage() {
 
   return (
     <StaffPage>
-      <PageHeader eyebrow="Vận hành" title="Robot & thiết bị" description="Robot chưa kết nối thì báo Kỹ thuật kiểm tra." />
+      <PageHeader eyebrow="Vận hành" title="Robot & thiết bị" description="Robot chưa kết nối thì báo Kỹ thuật kiểm tra."
+        action={<Link to="/staff/digital-twin" className={buttonClass('secondary', 'md')}><Cpu size={15} aria-hidden="true" />Mở Digital Twin</Link>} />
       <section className={panelClass} aria-label="Danh sách robot">
         {robots.isPending ? <div className="p-4"><LoadingPanel /></div>
           : robots.isError ? <div className="p-4"><ErrorPanel error={new Error(errorText(robots.error))} onRetry={() => void robots.refetch()} /></div>
