@@ -142,7 +142,7 @@ describe('Map version 3D model', () => {
     const { onClose, dialog } = showDialog(item(2))
     fireEvent.click(within(dialog).getByRole('button', { name: 'Tạo từ bản quét' }))
     expect(await within(dialog).findByText('Mô hình tạo từ bản quét', {}, { timeout: 5000 })).toBeInTheDocument()
-    expect(dialog).toHaveTextContent(/tường cao 1,2 m · \d+ đoạn tường thẳng · \d+ khối tường · bỏ 0 ô nhiễu/)
+    expect(dialog).toHaveTextContent(/tường cao 1,2 m · \d+ đoạn tường thẳng · \d+ khối tường · \d+ khối bàn ghế · bỏ 0 ô nhiễu/)
     expect(dialog).toHaveTextContent('không có cửa kính hay đồ đạc')
     expect(await within(dialog).findByTestId('model-preview')).toBeInTheDocument()
     fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu mô hình 3D' }))
@@ -152,7 +152,7 @@ describe('Map version 3D model', () => {
   })
 
   it('lets the built model be downloaded to finish in a 3D tool', async () => {
-    raster.map = scanOf(['###', '#.#', '###'])
+    raster.map = scanOf(['######', '#....#', '#....#', '######'])
     const createObjectURL = vi.fn(() => 'blob:mo-hinh'), revokeObjectURL = vi.fn()
     const saved = { createObjectURL: URL.createObjectURL, revokeObjectURL: URL.revokeObjectURL }
     Object.assign(URL, { createObjectURL, revokeObjectURL })
