@@ -3,6 +3,19 @@ import { cleanup } from '@testing-library/react'
 import { afterEach } from 'vitest'
 import { useToastStore } from '../components/ui/toast-store'
 
+// Keep jsdom's Blob (FileReader needs it), while supporting Node's Response
+// body reader, which consumes Blob.stream().
+if (!Blob.prototype.stream) {
+  Blob.prototype.stream = function () {
+    return new ReadableStream<Uint8Array<ArrayBuffer>>({
+      start: async (controller) => {
+        controller.enqueue(new Uint8Array(await this.arrayBuffer()))
+        controller.close()
+      },
+    })
+  }
+}
+
 // Mock window.matchMedia for GSAP and responsive tests in jsdom
 Object.defineProperty(window, 'matchMedia', {
   writable: true,

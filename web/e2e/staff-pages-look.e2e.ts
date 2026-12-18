@@ -47,5 +47,20 @@ test('staff look: POI management', async ({ page }) => {
   await mockApi(page, 'Staff', [...poiHandlers, ...staffHandlers()], { fleet })
   await page.goto('/staff/manage/pois')
   await expect(page.getByRole('list', { name: 'Điểm tham quan' })).toBeVisible()
+  const map = page.getByRole('region', { name: 'Bản đồ POI' })
+  await expect(map.getByRole('combobox', { name: 'Bản đồ' })).toBeVisible()
+  await expect(page.getByRole('checkbox', { name: 'Chỉ bản đồ đang chạy trên robot' })).toBeHidden()
   await capturePage(page, 'staff', 'pois', { title: 'Quản lý POI' })
+  await page.getByRole('button', { name: /^Lọc/ }).click()
+  await expect(page.getByRole('checkbox', { name: 'Chỉ bản đồ đang chạy trên robot' })).toBeVisible()
+  await expect(map.getByRole('combobox', { name: 'Bản đồ' })).toBeVisible()
+  await capturePage(page, 'staff', 'pois-filter', {
+    title: 'Quản lý POI',
+    ready: async page => {
+      const condition = page.getByRole('checkbox', { name: 'Chỉ bản đồ đang chạy trên robot' })
+      if (!await condition.isVisible()) await page.getByRole('button', { name: /^Lọc/ }).click()
+      await expect(condition).toBeVisible()
+      await page.waitForTimeout(500)
+    },
+  })
 })
