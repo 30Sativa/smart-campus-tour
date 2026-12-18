@@ -80,6 +80,8 @@ function SessionBody({ session }: { session: MappingSessionView }) {
   const cancel = useCancelMappingSession()
   const [confirmCancel, setConfirmCancel] = useState(false)
   const [modal, setModal] = useState<'assign' | 'deploy' | null>(null)
+  // The robot the scan's map was just assigned to, whose deployment check opens next (it may not be the scanning one).
+  const [assignedTo, setAssignedTo] = useState<string | null>(null)
   const invalidatedCompleted = useRef<string | null>(null)
   useEffect(() => {
     if (session.state !== 'COMPLETED' || invalidatedCompleted.current === session.id) return
@@ -114,14 +116,15 @@ function SessionBody({ session }: { session: MappingSessionView }) {
       {modal === 'assign' && session.resultMapVersionId && (
         <RobotMapAssignmentModal
           initialMapVersionId={session.resultMapVersionId}
+          onDeployCheck={robot => { setAssignedTo(robot.robotCode); setModal('deploy') }}
           onClose={() => setModal(null)}
         />
       )}
       {modal === 'deploy' && session.resultMapVersionId && (
         <DeploymentCheckModal
-          robotCode={session.reassignedRobotCode || session.robotCode}
+          robotCode={assignedTo || session.reassignedRobotCode || session.robotCode}
           mapVersionId={session.resultMapVersionId}
-          onClose={() => setModal(null)}
+          onClose={() => { setModal(null); setAssignedTo(null) }}
         />
       )}
       {confirmCancel && <ConfirmationDialog open tone="danger" requireReason reasonLabel={mappingText.cancelReasonLabel} reasonPlaceholder="Ví dụ: Robot đi lệch, cần quét lại"

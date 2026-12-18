@@ -332,6 +332,40 @@ describe('Maps & Robots UX improvements (13/12)', () => {
     await waitFor(() => {
       expect(requests.some(r => r.path === '/api/technical/physical-robots/robot-6/map-assignment' && r.method === 'PUT')).toBe(true)
     })
+    // The robot is online, so its deployment check on that version opens in place of the picker.
+    expect(await screen.findByRole('dialog', { name: 'Kiểm tra triển khai · amr_06' })).toBeInTheDocument()
+  })
+
+  it('opens the deployment check of the robot right after assigning it from the Maps page', async () => {
+    const testbeata = makeMap('map-tb', 'testbeata', 'testbeata', 2)
+    let freeRobot = makeRobot({ id: 'robot-6', robotCode: 'amr_06', displayName: 'Robot tầng 2', assignedMapVersionId: null, assignedAreaName: null, assignedVersionNumber: null, assignedMapKey: null })
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), 'http://localhost')
+      if (url.pathname === '/api/maps/versions') {
+        return ok([{
+          map: testbeata, latestDeployment: null, latestPassedDeployment: null, technicalCheckStatus: 'PENDING', canUseForPoiPreparation: false,
+          preparationBlockReasonCode: null, preparationBlockReason: null, preparationEvidence: null, currentlyDeployedOn: [], runningRobot: null,
+        }])
+      }
+      if (url.pathname === '/api/technical/map-areas') return ok([{ areaKey: 'testbeata', displayName: 'testbeata' }])
+      if (url.pathname === '/api/technical/physical-robots') return ok([freeRobot])
+      if (url.pathname === '/api/technical/physical-robots/robot-6/map-assignment' && init?.method === 'PUT') {
+        freeRobot = { ...freeRobot, assignedMapVersionId: 'map-tb', assignedAreaName: 'testbeata', assignedVersionNumber: 2, assignedMapKey: 'testbeata-v2', rowVersion: 'BBBBBBBBBBB=' }
+        return ok({ id: 'robot-6', robotCode: 'amr_06', assignedMapVersionId: 'map-tb', assignedAreaName: 'testbeata', assignedVersionNumber: 2, assignedMapKey: 'testbeata-v2', assignedFrameId: 'map', mapAssignedAt: '2026-12-13T07:00:00Z', mapAssignedByName: 'technical', rowVersion: 'BBBBBBBBBBB=' })
+      }
+      if (url.pathname === '/api/robots/amr_06/credential') return ok({ ...activeCredential, robotCode: 'amr_06' })
+      return ok([])
+    }))
+
+    renderRoutes('/technical/maps')
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Gán robot' }))[0])
+    const dialog = within(await screen.findByRole('dialog', { name: 'Gán bản đồ cho robot' }))
+    fireEvent.click(within(await dialog.findByRole('radiogroup', { name: 'Chọn robot' })).getByRole('radio', { name: /amr_06/ }))
+    fireEvent.click(dialog.getByRole('button', { name: 'Lưu bản đồ' }))
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Gán bản đồ cho amr_06?' })).getByRole('button', { name: 'Gán bản đồ' }))
+
+    expect(await screen.findByRole('dialog', { name: 'Kiểm tra triển khai · amr_06' })).toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: 'Gán bản đồ cho robot' })).not.toBeInTheDocument()
   })
 
   it('supports inline Gỡ gán in Bản đồ step and inline Bật dẫn đường (online & offline) + mini-map in DeploymentCheckForm', async () => {

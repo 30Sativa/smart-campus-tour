@@ -3,7 +3,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { notify, type ToastInput } from '../../components/ui/toast-store'
 import { versionedRoutesApi } from '../administration/routes/versioned-api'
 import { tourKeys } from '../administration/tours/hooks'
-import { technicalApi, type InitialPoseSource, type MapAreaRestoreResult, type MapVersionItem, type RobotCredentialSecret, type RobotCredentialView, type ReleaseRobotInspectionInput, type SetRobotDispatchInput } from './api/technical'
+import { technicalApi, type InitialPoseSource, type MapAreaRestoreResult, type MapVersionItem, type PhysicalRobotOption, type RobotCredentialSecret, type RobotCredentialView, type ReleaseRobotInspectionInput, type SetRobotDispatchInput } from './api/technical'
 import { routeRobotTestApi, type RouteRobotTestRunStatus, type RouteRobotTestRunView } from './api/technical'
 import { diagnosticsApi } from './api/diagnostics-api'
 import { mappingSessionsApi, type MappingSessionView } from './api/mapping-sessions'
@@ -414,11 +414,21 @@ export function useAssignRobotMap() {
   const client = useQueryClient()
   return useMutation({
     mutationFn: ({ id, ...input }: { id: string; requestId: string; expectedRowVersion: string; mapVersionId: string }) => technicalApi.assignRobotMap(id, input),
-    onSuccess: async result => {
-      notify({ title: `Đã gán ${result.assignedMapKey} cho ${result.robotCode}`, detail: 'Robot sẽ tự tải gói bản đồ, kiểm checksum và nạp lại điều hướng.' })
+    // The toast is left to the caller: what it says depends on whether the robot is online to load the map now.
+    onSuccess: async () => {
       await Promise.all([client.invalidateQueries({ queryKey: keys.physicalRobots }), client.invalidateQueries({ queryKey: keys.maps })])
     },
   })
+}
+
+/** The freshest cached row of one robot across every robot list, read once (e.g. right after a save refetched them). */
+export function useCachedPhysicalRobot() {
+  const client = useQueryClient()
+  return (id: string): PhysicalRobotOption | undefined => client.getQueryCache()
+    .findAll({ queryKey: keys.physicalRobots })
+    .sort((a, b) => b.state.dataUpdatedAt - a.state.dataUpdatedAt)
+    .map(query => (Array.isArray(query.state.data) ? (query.state.data as PhysicalRobotOption[]).find(robot => robot.id === id) : undefined))
+    .find(Boolean)
 }
 
 /**

@@ -11,6 +11,7 @@ import { buttonClass, inputClass, labelClass } from '../../components/ui/ui-clas
 import type { PhysicalRobotOption, PhysicalRobotRegistration } from '../../features/technical/api/technical'
 import { RobotCredentialPanel } from '../../features/technical/RobotCredentialPanel'
 import { RobotMapAssignmentModal } from '../../features/technical/RobotMapAssignmentModal'
+import { DeploymentCheckModal } from '../../features/technical/DeploymentCheckForm'
 import { BridgeLine, ConnectionLine, RobotDetailModal, RobotReadinessCell, WrongMapLine } from '../../features/technical/RobotSetupModal'
 import { onlineRobotsFirst } from '../../features/technical/robot-order'
 import { isBusy, isHeld, isReady, runsTour, SETUP_REFRESH_MS, SETUP_STEP } from '../../features/technical/robot-setup-helpers'
@@ -35,6 +36,7 @@ const filterCountText: Record<RobotFilter, string> = { active: 'đang dùng', de
 
 type Dialog =
   | { view: 'detail' | 'map' | 'credential'; robotId: string; mapVersionId?: string }
+  | { view: 'deployCheck'; robotId: string; mapVersionId: string }
   | { view: 'pickRobotForMap'; mapVersionId: string }
 
 /**
@@ -111,8 +113,9 @@ export default function TechnicalRobotsPage() {
         onOpenSetup={robotId => { setRegistering(false); setFilter('active'); setDialog({ view: 'detail', robotId }) }} />
       {selected && dialog?.view === 'detail' && <RobotDetailModal robot={selected} allRobots={robots.data} strip={strip} refreshing={robots.isFetching} onRefresh={() => void robots.refetch()} onAssignMap={() => setDialog({ view: 'map', robotId: selected.id })} onManageKey={() => setDialog({ view: 'credential', robotId: selected.id })} onClose={closeDialog} />}
       {selected && dialog?.view === 'credential' && <RobotCredentialPanel robotCode={selected.robotCode} step={SETUP_STEP.identity} runningTour={runsTour(selected) ? { name: selected.currentTourName } : null} onClose={showDetail} />}
-      {selected && dialog?.view === 'map' && <RobotMapAssignmentModal robot={selected} strip={strip} otherRobots={robots.data ?? []} initialMapVersionId={dialog.mapVersionId} stepNote={`${SETUP_STEP.map} trong thiết lập.`} onClose={showDetail} />}
-      {dialog?.view === 'pickRobotForMap' && <RobotMapAssignmentModal otherRobots={robots.data ?? []} initialMapVersionId={dialog.mapVersionId} onAssigned={robotId => { clearLink(); setDialog({ view: 'detail', robotId }) }} onClose={closeDialog} />}
+      {selected && dialog?.view === 'map' && <RobotMapAssignmentModal robot={selected} strip={strip} otherRobots={robots.data ?? []} initialMapVersionId={dialog.mapVersionId} stepNote={`${SETUP_STEP.map} trong thiết lập.`} onDeployCheck={(robot, mapVersionId) => setDialog({ view: 'deployCheck', robotId: robot.id, mapVersionId })} onClose={showDetail} />}
+      {dialog?.view === 'pickRobotForMap' && <RobotMapAssignmentModal otherRobots={robots.data ?? []} initialMapVersionId={dialog.mapVersionId} onAssigned={robotId => { clearLink(); setDialog({ view: 'detail', robotId }) }} onDeployCheck={(robot, mapVersionId) => { clearLink(); setDialog({ view: 'deployCheck', robotId: robot.id, mapVersionId }) }} onClose={closeDialog} />}
+      {selected && dialog?.view === 'deployCheck' && <DeploymentCheckModal robotCode={selected.robotCode} mapVersionId={dialog.mapVersionId} onClose={showDetail} />}
     </TechnicalPage>
   )
 }
