@@ -45,13 +45,13 @@ function RouteFilterTile({ label, value, hint, icon: Icon, tint, pressed, dot, o
 }) {
   return (
     <button type="button" aria-label={`${label}: ${value}`} aria-pressed={pressed} onClick={onClick}
-      className={`relative grid min-w-0 grid-cols-[auto_minmax(0,1fr)] content-start items-center gap-x-2 gap-y-1 rounded-xl border px-2.5 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700 sm:content-center sm:gap-x-2.5 lg:gap-x-3 sm:gap-y-0.5 sm:px-3.5 sm:py-2.5 ${pressed ? 'border-[#518aab] bg-[#f2f9fd] ring-1 ring-inset ring-[#518aab]' : 'border-[#dbe5ee] bg-white hover:border-[#83b0cb] hover:bg-[#f8fbfd]'}`}>
+      className={`relative grid min-w-0 grid-cols-[auto_minmax(0,1fr)] content-start items-center gap-x-1.5 gap-y-1 rounded-xl border px-1.5 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700 sm:content-center sm:gap-x-2 sm:gap-y-0.5 sm:px-2.5 sm:py-2.5 lg:gap-x-3 lg:px-3.5 ${pressed ? 'border-[#518aab] bg-[#f2f9fd] ring-1 ring-inset ring-[#518aab]' : 'border-[#dbe5ee] bg-white hover:border-[#83b0cb] hover:bg-[#f8fbfd]'}`}>
       <span className={`grid size-6 place-items-center rounded-md sm:row-span-2 sm:size-8 sm:rounded-lg lg:size-9 lg:rounded-xl ${tint}`}><Icon className="size-4 sm:size-[18px]" strokeWidth={2.25} aria-hidden="true" /></span>
-      <span className={`contents sm:flex sm:min-w-0 sm:flex-nowrap sm:items-baseline sm:gap-x-2 ${dot ? 'sm:pr-2 lg:pr-4' : ''}`}>
+      <span className={`contents sm:flex sm:min-w-0 sm:flex-nowrap sm:items-baseline sm:gap-x-1.5 lg:gap-x-2 ${dot ? 'lg:pr-4' : ''}`}>
         <span className={`text-lg leading-none font-bold tabular-nums text-[#122a40] sm:text-[22px] ${dot ? 'max-sm:pr-2' : ''}`}>{value}</span>
-        <span className="col-span-2 text-xs leading-tight font-semibold text-[#233c54] sm:truncate sm:text-[13px] lg:text-sm" title={label}>{label}</span>
+        <span className="col-span-2 line-clamp-2 text-[11px] leading-tight font-semibold text-[#233c54] sm:block sm:truncate sm:text-xs lg:text-sm" title={label}>{label}</span>
       </span>
-      {dot && <span data-testid="stat-dot" aria-hidden="true" className="absolute top-2 right-2 size-1.5 rounded-full bg-[#d14343] sm:top-3 sm:right-3 sm:size-2" />}
+      {dot && <span data-testid="stat-dot" aria-hidden="true" className="absolute top-2 right-2 size-1.5 rounded-full bg-[#d14343] lg:top-3 lg:right-3 lg:size-2" />}
       {hint && <span className="hidden truncate text-xs text-[#516477] sm:col-start-2 sm:block" title={hint}>{hint}</span>}
     </button>
   )
