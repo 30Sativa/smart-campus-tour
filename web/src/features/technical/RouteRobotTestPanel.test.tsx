@@ -21,13 +21,13 @@ const route = {
 }
 
 const leg = (legIndex: number, fromNode: string, toNode: string, fromName: string, toName: string, status: RouteRobotTestLegView['status'], distanceErrorM: number | null = null, isApproach = false): RouteRobotTestLegView =>
-  ({ legIndex, fromNode, toNode, fromName, toName, isApproach, status, distanceErrorM, startedAt: null, finishedAt: null })
+  ({ legIndex, fromNode, toNode, fromName, toName, isApproach, status, distanceErrorM, failureCode: null, startedAt: null, finishedAt: null })
 
 /** S → Sảnh A → Phòng B → Phòng C → S, after the approach leg from where the robot stood. */
 const makeRun = (overrides: Partial<RouteRobotTestRunView> = {}): RouteRobotTestRunView => ({
   id: 'run-1', routeRevisionId: 'rev-1', mapVersionId: 'map-v1', robotId: 'robot-1', robotCode: 'amr-01', robotDisplayName: 'AMR 01',
   startedByUserId: 'tech-1', startedByName: 'Nguyễn Kỹ Thuật', startedAt: '2026-12-10T02:50:00Z', status: 'Running', currentLegIndex: 3, legCount: 5,
-  failureCode: null, failureMessage: null, finishedAt: null, passedRouteTestRunId: null,
+  failureCode: null, failureMessage: null, abortReason: null, finishedAt: null, passedRouteTestRunId: null, failedStops: [],
   legs: [
     leg(0, 'CURRENT', 'S', 'Vị trí hiện tại', 'Điểm xuất phát', 'Arrived', 1.5, true),
     leg(1, 'S', 'poi-a', 'Điểm xuất phát', 'Sảnh A', 'Arrived', 0.123),
@@ -88,7 +88,8 @@ beforeEach(() => {
     if (url.pathname === '/api/technical/route-revisions/rev-1/test-runs') return ok(viewAfterPost ?? view)
     if (url.pathname === '/api/technical/route-revisions/rev-1/leg-evidence') return ok(evidence)
     if (url.pathname.match(/^\/api\/technical\/route-test-runs\/[^/]+\/cancel$/) && init?.method === 'POST') {
-      const cancelled = { ...view.runs[0], status: 'Cancelled' as const, finishedAt: '2026-12-10T03:00:00Z' }
+      // Since v1.41 a cancel is a heavy stop: the run ends Aborted with reason CANCELLED.
+      const cancelled = { ...view.runs[0], status: 'Aborted' as const, abortReason: 'CANCELLED' as const, finishedAt: '2026-12-10T03:00:00Z' }
       viewAfterPost = { ...view, runs: [cancelled] }
       return ok(cancelled)
     }
@@ -115,9 +116,9 @@ describe('RouteRobotTestPanel', () => {
     expect(await block.findByText('Chặng 3/4 · đang đi Phòng B → Phòng C')).toBeInTheDocument()
     const items = points()
     expect(items.map(item => item.textContent)).toEqual([
-      'SVị trí hiện tại về điểm xuất phátĐã tới · lệch 1,50 m',
-      '1Sảnh AĐã tới · lệch 0,12 m',
-      '2Phòng BĐã tới · lệch 0,30 m',
+      'SVị trí hiện tại về điểm xuất phát✓ Đã tới · lệch 1,50 m',
+      '1Sảnh A✓ Đã tới · lệch 0,12 m',
+      '2Phòng B✓ Đã tới · lệch 0,30 m',
       '3Phòng CĐang đi',
       'SĐiểm xuất phátChưa đi',
     ])
@@ -205,7 +206,80 @@ describe('RouteRobotTestPanel', () => {
     renderPanel({ verificationStatus: 'FAIL' })
     expect(await screen.findByText('Tuyến FAIL: lệch quá ngưỡng ở Sảnh A (0,85 m)')).toBeInTheDocument()
     // No approach leg: the sequence starts at S without a state.
-    expect(points().map(item => item.textContent)).toEqual(['SĐiểm xuất phát', '1Sảnh ALệch quá ngưỡng · 0,85 m', 'SĐiểm xuất phátChưa đi'])
+    expect(points().map(item => item.textContent)).toEqual(['SĐiểm xuất phát', '1Sảnh A✕ lệch · 0,85 m', 'SĐiểm xuất phátChưa đi'])
+  })
+
+  describe('a light error fails its point and the robot drives on (18/12)', () => {
+    const deviatedB = { ...leg(2, 'poi-a', 'poi-b', 'Sảnh A', 'Phòng B', 'Deviated', 0.9), failureCode: 'DEVIATED' }
+    const stopB = { legIndex: 2, poiRevisionId: 'poi-b', proposalId: 'proposal-b', poiName: 'Phòng B', fromPoiName: 'Sảnh A', reason: 'DEVIATED', offsetM: 0.9 }
+
+    it('shows ✕ in the middle of the sequence and keeps following the robot on the next leg', async () => {
+      view = { ...baseView, runs: [makeRun({ legs: [...makeRun().legs.slice(0, 2), deviatedB, ...makeRun().legs.slice(3)], failedStops: [stopB] })] }
+      renderPanel()
+      expect(await screen.findByText('Chặng 3/4 · đang đi Phòng B → Phòng C')).toBeInTheDocument()
+      const items = points()
+      expect(items[2]).toHaveTextContent('2Phòng B✕ lệch · 0,90 m')
+      expect(items[3]).toHaveTextContent('3Phòng CĐang đi')
+      expect(items[3]).toHaveAttribute('aria-current', 'step')
+      expect(items[4]).toHaveTextContent('Chưa đi')
+      // Still on the run: no result block and no new run yet.
+      expect(screen.queryByRole('region', { name: 'Điểm lỗi của lần chạy' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Chạy lại' })).not.toBeInTheDocument()
+    })
+
+    it('ends Failed with a block of the failed points, each with where the robot came from, a POI link, the hint and Chạy lại', async () => {
+      const notReachedC = { ...leg(3, 'poi-b', 'poi-c', 'Phòng B', 'Phòng C', 'Failed'), failureCode: 'NAV2_ABORTED' }
+      const stopC = { legIndex: 3, poiRevisionId: 'poi-c', proposalId: null, poiName: 'Phòng C', fromPoiName: 'Phòng B', reason: 'NAV2_ABORTED', offsetM: null }
+      const failed = makeRun({ status: 'Failed', finishedAt: '2026-12-10T03:00:00Z', failureCode: 'LEGS_FAILED', failureMessage: 'Tuyến chưa đạt · 2 điểm lỗi.',
+        legs: [...makeRun().legs.slice(0, 2), deviatedB, notReachedC, leg(4, 'poi-c', 'S', 'Phòng C', 'Điểm xuất phát', 'Arrived', 0.2)], failedStops: [stopC, stopB] })
+      view = { ...baseView, runs: [failed] }
+      renderPanel({ verificationStatus: 'FAIL' })
+      expect(await screen.findByText('Tuyến chưa đạt · 2 điểm lỗi', { selector: 'p' })).toBeInTheDocument()
+      expect(points().map(item => item.textContent)).toEqual([
+        'SVị trí hiện tại về điểm xuất phát✓ Đã tới · lệch 1,50 m',
+        '1Sảnh A✓ Đã tới · lệch 0,12 m',
+        '2Phòng B✕ lệch · 0,90 m',
+        '3Phòng C✕ không tới được',
+        'SĐiểm xuất phát✓ Đã tới · lệch 0,20 m',
+      ])
+      const block = within(screen.getByRole('region', { name: 'Điểm lỗi của lần chạy' }))
+      expect(block.getByRole('heading', { name: 'Tuyến chưa đạt · 2 điểm lỗi' })).toBeInTheDocument()
+      const rows = block.getAllByRole('listitem')
+      expect(rows[0]).toHaveTextContent('Phòng B✕ lệch · 0,90 mtừ Sảnh AKiểm lại POI Phòng B theo hướng Sảnh A → Phòng B')
+      expect(rows[1]).toHaveTextContent('Phòng C✕ không tới đượctừ Phòng BKiểm lại POI Phòng C theo hướng Phòng B → Phòng C')
+      expect(within(rows[0]).getByRole('link', { name: 'Phòng B' })).toHaveAttribute('href', '/technical/pois?poi=proposal-b')
+      expect(within(rows[1]).queryByRole('link')).not.toBeInTheDocument()
+      // One Chạy lại, in the block; it starts a new run (the two runs are never merged into a PASS).
+      expect(screen.getAllByRole('button', { name: 'Chạy lại' })).toHaveLength(1)
+      fireEvent.click(block.getByRole('button', { name: 'Chạy lại' }))
+      await waitFor(() => expect(posts('/api/technical/route-revisions/rev-1/test-runs')).toHaveLength(1))
+      const history = within(screen.getByRole('region', { name: 'Các lần chạy thử' }))
+      expect(await history.findByText('Không đạt (2 điểm lỗi)')).toBeInTheDocument()
+    })
+
+    it.each([
+      ['TIMEOUT', 'quá giờ'],
+      ['DISCONNECTED', 'mất kết nối'],
+      ['CANCELLED', 'đã hủy'],
+      ['ESTOP', 'e-stop'],
+    ] as const)('shows an Aborted run (%s) with its stop reason, the later legs not driven, and Chạy lại', async (abortReason, text) => {
+      const aborted = makeRun({ status: 'Aborted', abortReason, currentLegIndex: 3, finishedAt: '2026-12-10T03:00:00Z', failureMessage: 'Robot dừng ở chặng Phòng B → Phòng C.',
+        legs: [...makeRun().legs.slice(0, 2), deviatedB, { ...leg(3, 'poi-b', 'poi-c', 'Phòng B', 'Phòng C', 'Failed'), failureCode: abortReason }, leg(4, 'poi-c', 'S', 'Phòng C', 'Điểm xuất phát', 'Pending')],
+        failedStops: [stopB] })
+      view = { ...baseView, runs: [aborted] }
+      renderPanel({ verificationStatus: 'FAIL' })
+      expect(await screen.findByText(`Lần chạy đã dừng · ${text}`)).toBeInTheDocument()
+      expect(points()[3]).toHaveTextContent(`Phòng CDừng: ${text}`)
+      expect(points()[4]).toHaveTextContent('Chưa đi')
+      const reason = within(screen.getByRole('region', { name: 'Lý do dừng' }))
+      expect(reason.getByText(`Đã dừng: ${text}`)).toBeInTheDocument()
+      expect(reason.getByText('Robot dừng ở chặng Phòng B → Phòng C.')).toBeInTheDocument()
+      expect(reason.getByRole('button', { name: 'Chạy lại' })).toBeEnabled()
+      // An aborted run is not the "N điểm lỗi" result: the run did not drive to the end.
+      expect(screen.queryByRole('region', { name: 'Điểm lỗi của lần chạy' })).not.toBeInTheDocument()
+      const history = within(screen.getByRole('region', { name: 'Các lần chạy thử' }))
+      expect(history.getByText(`Đã dừng (${text})`)).toBeInTheDocument()
+    })
   })
 
   describe('a run that cannot start', () => {
@@ -306,7 +380,7 @@ describe('RouteRobotTestPanel', () => {
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Hủy lần chạy' }))
     await waitFor(() => expect(posts('/api/technical/route-test-runs/run-1/cancel')).toHaveLength(1))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-    expect(await screen.findByText('Đã hủy lần chạy này')).toBeInTheDocument()
+    expect(await screen.findByText('Lần chạy đã dừng · đã hủy')).toBeInTheDocument()
     expect(useToastStore.getState().toasts.map(toast => toast.title)).toEqual(['Đã hủy lần chạy thử tuyến'])
   })
 

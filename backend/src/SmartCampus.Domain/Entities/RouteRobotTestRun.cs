@@ -25,6 +25,8 @@ public partial class RouteRobotTestRun
 
     public string? FailureMessage { get; set; }
 
+    public string? AbortReason { get; set; }
+
     public DateTimeOffset? FinishedAt { get; set; }
 
     public Guid? RouteTestRunId { get; set; }

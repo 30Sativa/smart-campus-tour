@@ -3,7 +3,7 @@
 - **Status:** Proposed and implemented 18/12/2026 at the request of team member Thanh ("Sửa backend, không vá web",
   robot `ConfigVersion`). **Pending the repository owner's acceptance.**
 - **Date:** 2026-12-18
-- **Related / updates:** Schema v1.40 → v1.41 (`backend/database/patches/upgrade-v1.40-to-v1.41-robot-config-version.sql`).
+- **Related / updates:** Schema v1.41 → v1.42 (`backend/database/patches/upgrade-v1.41-to-v1.42-robot-config-version.sql`).
   Changes the optimistic-concurrency token of every robot configuration endpoint (ADR-0039 assignment and deactivation,
   ADR-0049 dispatch, ADR-0043 D13 inspection release, ADR-0085 rename, the credential lifecycle). Keeps the Tour claim of
   ADR-0042/ADR-0066 as it is.

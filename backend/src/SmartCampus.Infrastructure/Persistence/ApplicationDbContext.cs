@@ -1770,6 +1770,7 @@ public partial class ApplicationDbContext : DbContext
                 .IsUnicode(false);
             entity.Property(e => e.FailureCode).HasMaxLength(100);
             entity.Property(e => e.FailureMessage).HasMaxLength(1000);
+            entity.Property(e => e.AbortReason).HasMaxLength(20);
             entity.Property(e => e.FinishedAt).HasPrecision(3);
 
             entity.HasOne(d => d.RouteRevision).WithMany(p => p.RouteRobotTestRuns)
@@ -1817,6 +1818,7 @@ public partial class ApplicationDbContext : DbContext
             entity.Property(e => e.Status)
                 .HasMaxLength(20)
                 .IsUnicode(false);
+            entity.Property(e => e.FailureCode).HasMaxLength(100);
             entity.Property(e => e.StartedAt).HasPrecision(3);
             entity.Property(e => e.FinishedAt).HasPrecision(3);
 

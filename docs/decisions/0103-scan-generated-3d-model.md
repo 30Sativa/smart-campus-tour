@@ -91,3 +91,34 @@ step (still no AI); it is on by default and the popup reports how many straight 
 
   The largest map now takes about 2 s; a Web Worker stays the remedy if that becomes a problem.
 - No API, schema or `docs/architecture.md` change.
+
+## Update 18/12/2026: thick walls, pillars, furniture
+
+At the request of team member Thanh ("Làm luôn", after asking how to clean jagged scans where tables and chairs appear
+only as legs). Still a fixed algorithm, no AI; on by default.
+
+- **Thick walls.** A wall band may grow sideways up to **0.3 m** while the neighbouring bins still hold at least a quarter
+  of the run; the wall box keeps that thickness (at least 0.1 m), so a jagged wall becomes one straight box.
+- **Absorb.** Cells left over within **0.15 m** of a straight wall's scanned edge are taken into the wall (spikes and
+  jitter beside walls).
+- **Pillars and boxes.** A cluster (judged on the scan grown by 0.15 m, so a broken ring counts as one) that fits within
+  **1.2 m** and is roughly round (principal-axes ratio ≥ 0.6) is not straightened: the robot cannot have driven inside,
+  so it is a pillar or box and keeps its scanned shape.
+- **Furniture.** Specks of at most **0.25 m** (legs) closer than **1.2 m** to each other are grouped; a group of at
+  least **3** specks becomes one low box **0.75 m** high over its minimum-area rectangle. Groups longer than **3 m** or
+  wider than 1.5 m (classroom rows) are tiled by 1.5 m, keeping tiles with at least 2 specks. These boxes are a separate
+  `ScanFurniture` mesh with their own colour, and the popup reports how many were made.
+- **Lone specks.** Specks that join no group are dropped as noise and counted with the dropped cells.
+- **Measured** on the same maps (Node, one core):
+
+  | Map | Straight walls | Furniture | Boxes | Build | `.glb` |
+  |---|---|---|---|---|---|
+  | campus_map | 254 | 2 | 387 | 343 ms | 0.09 MB |
+  | map2 | 169 | 119 | 3 593 | 2 125 ms | 0.78 MB |
+  | map4 | 264 | 131 | 2 578 | 1 215 ms | 0.56 MB |
+  | map3 | 666 | 309 | 6 464 | 2 086 ms | 1.40 MB |
+
+- **Limits.** A group of people or a row of posts scanned during mapping can become a "table"; on the synthetic
+  `campus_map` (0.1 m cells) some small round pillars still come out as short dashes. The model remains a starting
+  point to finish in a 3D tool. The navigation map itself is unchanged.
+- No API, schema or `docs/architecture.md` change.

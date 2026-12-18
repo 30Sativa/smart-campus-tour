@@ -338,10 +338,14 @@ IF OBJECT_ID(N'dbo.RosterEmailChangeRequests', N'U') IS NULL
     OR OBJECT_ID(N'dbo.DeletePoiProposal',N'P') IS NULL
     OR COL_LENGTH(N'dbo.Robots',N'LastSavedPoseJson') IS NULL
     OR COL_LENGTH(N'dbo.Robots',N'LastSavedPoseAt') IS NULL
+    OR COL_LENGTH(N'dbo.RouteRobotTestRuns',N'AbortReason') IS NULL
+    OR COL_LENGTH(N'dbo.RouteRobotTestLegs',N'FailureCode') IS NULL
+    OR NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'dbo.RouteRobotTestRuns')
+        AND name=N'CK_RouteRobotTestRuns_AbortReason' AND is_disabled=0 AND is_not_trusted=0)
     OR COL_LENGTH(N'dbo.Robots',N'ConfigVersion') IS NULL
     OR NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'dbo.MapVersionModels')
         AND name=N'UX_MapVersionModels_ActiveVersion' AND has_filter=1 AND is_unique=1)
-    THROW 51001, 'Expected v1.41 registration, map/POI narration, route, robot confirmation, credential lifecycle, map assignment and Tour reservation, robot command, schedule block and system reservation release, POI discard, map retirement, POI narration approval, POI retirement, account avatar, viewer vote, evidence photo, robot self-load map, robot map scan, robot host identity, mapping first preview, nav control, POI check run, robot bridge version, route robot test and map area restore version and map version model schema.', 1;
+    THROW 51001, 'Expected v1.42 registration, map/POI narration, route, robot confirmation, credential lifecycle, map assignment and Tour reservation, robot command, schedule block and system reservation release, POI discard, map retirement, POI narration approval, POI retirement, account avatar, viewer vote, evidence photo, robot self-load map, robot map scan, robot host identity, mapping first preview, nav control, POI check run, robot bridge version, route robot test and map area restore version and map version model schema.', 1;
 IF (SELECT COUNT(*) FROM dbo.Users WHERE NormalizedUsername=N'DEPLOYMENT.ADMIN') <> 1
     THROW 51002, 'Seed must be idempotent.', 1;
 IF HAS_PERMS_BY_NAME('dbo.AuditLogs', 'OBJECT', 'INSERT') <> 1
@@ -381,12 +385,14 @@ IF HAS_PERMS_BY_NAME('dbo.PoiCheckRuns', 'OBJECT', 'UPDATE', 'PhotoRef', 'COLUMN
     OR HAS_PERMS_BY_NAME('dbo.RouteRobotTestRuns', 'OBJECT', 'INSERT') <> 1
     OR HAS_PERMS_BY_NAME('dbo.RouteRobotTestRuns', 'OBJECT', 'UPDATE', 'Status', 'COLUMN') <> 1
     OR HAS_PERMS_BY_NAME('dbo.RouteRobotTestRuns', 'OBJECT', 'UPDATE', 'RouteTestRunId', 'COLUMN') <> 1
+    OR HAS_PERMS_BY_NAME('dbo.RouteRobotTestRuns', 'OBJECT', 'UPDATE', 'AbortReason', 'COLUMN') <> 1
     OR HAS_PERMS_BY_NAME('dbo.RouteRobotTestRuns', 'OBJECT', 'UPDATE') <> 0
     OR HAS_PERMS_BY_NAME('dbo.RouteRobotTestRuns', 'OBJECT', 'DELETE') <> 0
     OR HAS_PERMS_BY_NAME('dbo.RouteRobotTestLegs', 'OBJECT', 'SELECT') <> 1
     OR HAS_PERMS_BY_NAME('dbo.RouteRobotTestLegs', 'OBJECT', 'INSERT') <> 1
     OR HAS_PERMS_BY_NAME('dbo.RouteRobotTestLegs', 'OBJECT', 'UPDATE', 'RobotCommandId', 'COLUMN') <> 1
     OR HAS_PERMS_BY_NAME('dbo.RouteRobotTestLegs', 'OBJECT', 'UPDATE', 'Status', 'COLUMN') <> 1
+    OR HAS_PERMS_BY_NAME('dbo.RouteRobotTestLegs', 'OBJECT', 'UPDATE', 'FailureCode', 'COLUMN') <> 1
     OR HAS_PERMS_BY_NAME('dbo.RouteRobotTestLegs', 'OBJECT', 'UPDATE') <> 0
     OR HAS_PERMS_BY_NAME('dbo.RouteRobotTestLegs', 'OBJECT', 'DELETE') <> 0
     OR HAS_PERMS_BY_NAME('dbo.RobotLegEvidence', 'OBJECT', 'SELECT') <> 1

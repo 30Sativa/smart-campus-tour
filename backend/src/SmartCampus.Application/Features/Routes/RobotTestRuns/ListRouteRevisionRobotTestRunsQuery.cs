@@ -31,6 +31,6 @@ public sealed class ListRouteRevisionRobotTestRunsQueryHandler(
         var history = await runs.ListRunsForRevisionAsync(revision.Id, ct);
         return new RouteRevisionRobotTestRunsView(revision.Id, ready.CanStart, ready.BlockerCode, ready.BlockerMessage, ready.UnverifiedPois,
             ready.Robot?.Id, ready.Robot?.RobotCode, ready.Robot?.DisplayName, ready.MapAreaName, ready.Map.VersionNumber,
-            history.Select(run => RouteRobotTestRunMapper.ToView(run, ready.Stops)).ToArray());
+            history.Select(run => RouteRobotTestRunMapper.ToView(run, ready.Stops, proposalByPoiRevision: ready.ProposalByPoiRevision)).ToArray());
     }
 }

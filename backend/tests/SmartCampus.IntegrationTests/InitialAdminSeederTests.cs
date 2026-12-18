@@ -413,7 +413,7 @@ public sealed class InitialAdminSeederTests
 
         public string ConnectionString => settings.ConnectionString;
 
-        public static async Task<EmptySchemaDatabase> CreateAsync(string snapshot = "snapshot-v1.41.sql", bool demo = false)
+        public static async Task<EmptySchemaDatabase> CreateAsync(string snapshot = "snapshot-v1.42.sql", bool demo = false)
         {
             var database = new EmptySchemaDatabase(demo);
             var watch = Stopwatch.StartNew();

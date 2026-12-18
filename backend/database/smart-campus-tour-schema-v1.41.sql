@@ -243,8 +243,6 @@ CREATE TABLE dbo.Robots
     BridgeCommit             VARCHAR(40)               NULL,     -- v1.33 (ADR-0096 bridge version): git sha rút gọn (hex thường, 7..40 ký tự) của runtime fleet_bridge robot báo gần nhất; NULL khi chưa báo.
     BridgeBuild              INT                       NULL,     -- v1.33: số commit kể từ tag robot-baseline-20261102 dọc main (từ git describe), tăng dần; NULL khi không xác định.
     BridgeSeenAt             DATETIMEOFFSET(3)         NULL,     -- v1.33: giờ server lần đầu nhận cặp commit/build này; chỉ ghi khi cặp đổi.
-    ConfigVersion            INT                       NOT NULL CONSTRAINT DF_Robots_ConfigVersion DEFAULT (1), -- v1.41 (ADR-0104): tăng 1 mỗi lần đổi cấu hình (bản đồ, khóa, tên, ngừng/dùng lại, dispatch, trả kiểm tra); telemetry không ghi. Web gửi kèm để chống ghi đè thay cho RowVersion.
-    CONSTRAINT CK_Robots_ConfigVersion CHECK (ConfigVersion >= 1),
     CONSTRAINT FK_Robots_HostMovedToRobotId FOREIGN KEY (HostMovedToRobotId) REFERENCES dbo.Robots(Id),
     CONSTRAINT CK_Robots_HostMoved_Complete CHECK
         ((HostMovedToRobotId IS NULL AND HostMovedAt IS NULL)
@@ -1612,12 +1610,13 @@ CREATE TABLE dbo.RouteRobotTestRuns
     RobotId                  UNIQUEIDENTIFIER          NOT NULL, -- FK tới Robots.Id; robot thật chạy thử.
     StartedByUserId          UNIQUEIDENTIFIER          NOT NULL, -- FK tới Users.Id; TechnicalStaff bấm chạy thử.
     StartedAt                DATETIMEOFFSET(3)         NOT NULL,
-    Status                   VARCHAR(20)               NOT NULL, -- Queued | Running | Passed | Failed | Cancelled | TimedOut.
+    Status                   VARCHAR(20)               NOT NULL, -- Queued | Running | Passed | Failed | Aborted (v1.41) | Cancelled | TimedOut (dữ liệu cũ).
     CurrentLegIndex          INT                       NOT NULL, -- Chặng đang chạy (0 = chặng tiếp cận từ vị trí hiện tại).
     FailureCode              NVARCHAR(100)             NULL,
     FailureMessage           NVARCHAR(1000)            NULL,
     FinishedAt               DATETIMEOFFSET(3)         NULL,
     RouteTestRunId           UNIQUEIDENTIFIER          NULL,     -- FK tới RouteTestRuns.Id; bản PASS được ghi khi lượt chạy Passed.
+    AbortReason              NVARCHAR(20)              NULL,     -- v1.41 (ADR-0098): lý do dừng lượt khi lỗi nặng (TIMEOUT | DISCONNECTED | CANCELLED | ESTOP); NULL khi lượt không bị dừng.
 
     CONSTRAINT PK_RouteRobotTestRuns PRIMARY KEY (Id),
     CONSTRAINT FK_RouteRobotTestRuns_RouteRevisionId FOREIGN KEY (RouteRevisionId) REFERENCES dbo.RouteRevisions(Id),
@@ -1625,7 +1624,8 @@ CREATE TABLE dbo.RouteRobotTestRuns
     CONSTRAINT FK_RouteRobotTestRuns_RobotId FOREIGN KEY (RobotId) REFERENCES dbo.Robots(Id),
     CONSTRAINT FK_RouteRobotTestRuns_StartedByUserId FOREIGN KEY (StartedByUserId) REFERENCES dbo.Users(Id),
     CONSTRAINT FK_RouteRobotTestRuns_RouteTestRunId FOREIGN KEY (RouteTestRunId) REFERENCES dbo.RouteTestRuns(Id),
-    CONSTRAINT CK_RouteRobotTestRuns_Status CHECK (Status IN ('Queued','Running','Passed','Failed','Cancelled','TimedOut')),
+    CONSTRAINT CK_RouteRobotTestRuns_Status CHECK (Status IN ('Queued','Running','Passed','Failed','Aborted','Cancelled','TimedOut')),
+    CONSTRAINT CK_RouteRobotTestRuns_AbortReason CHECK (AbortReason IS NULL OR AbortReason IN ('TIMEOUT','DISCONNECTED','CANCELLED','ESTOP')),
     CONSTRAINT CK_RouteRobotTestRuns_CurrentLegIndex CHECK (CurrentLegIndex >= 0)
 );
 GO
@@ -1653,6 +1653,7 @@ CREATE TABLE dbo.RouteRobotTestLegs
     DistanceErrorM           FLOAT                     NULL,
     StartedAt                DATETIMEOFFSET(3)         NULL,
     FinishedAt               DATETIMEOFFSET(3)         NULL,
+    FailureCode              NVARCHAR(100)             NULL,     -- v1.41 (ADR-0098): mã lỗi của chặng (NAV2_ABORTED, DEVIATED, TIMEOUT...); chặng lỗi nhẹ thì lượt vẫn đi tiếp.
 
     CONSTRAINT PK_RouteRobotTestLegs PRIMARY KEY (Id),
     CONSTRAINT FK_RouteRobotTestLegs_RunId FOREIGN KEY (RunId) REFERENCES dbo.RouteRobotTestRuns(Id),

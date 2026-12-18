@@ -15,7 +15,8 @@ public sealed record RouteRobotTestPreconditionResult(
     Robot? Robot,
     string? BlockerCode,
     string? BlockerMessage,
-    IReadOnlyList<RouteUnverifiedPoiView> UnverifiedPois)
+    IReadOnlyList<RouteUnverifiedPoiView> UnverifiedPois,
+    IReadOnlyDictionary<Guid, Guid>? ProposalByPoiRevision = null)
 {
     public bool CanStart => Robot is not null && BlockerCode is null;
 }
@@ -49,8 +50,11 @@ public static class RouteRobotTestPreconditions
         var pois = await RoutePoiStatus.EvaluateAsync(revisions, stops, ct);
         var unverified = pois.UnverifiedStops.Select(stop => new RouteUnverifiedPoiView(
             pois.ProposalByStop.TryGetValue(stop.Id, out var proposalId) ? proposalId : null, stop.PoiProposalRevisionId, stop.Name)).ToArray();
+        var proposalByPoiRevision = stops.Where(stop => pois.ProposalByStop.ContainsKey(stop.Id))
+            .GroupBy(stop => stop.PoiProposalRevisionId)
+            .ToDictionary(group => group.Key, group => pois.ProposalByStop[group.First().Id]);
         RouteRobotTestPreconditionResult Blocked(string code, string message) =>
-            new(revision, stops, map, area, null, code, message, unverified);
+            new(revision, stops, map, area, null, code, message, unverified, proposalByPoiRevision);
 
         if (await revisions.GetSubmissionsAsync(revision.Id, ct) is not { Count: > 0 })
             return Blocked(NotSubmittedCode, "Phiên bản tuyến chưa được gửi kiểm tra nên chưa chạy thử được.");
@@ -84,7 +88,7 @@ public static class RouteRobotTestPreconditions
         if (choice.Robot is null)
             return Blocked(choice.Blocker?.Code ?? RobotRunEligibility.NoReadyRobotCode,
                 choice.Blocker?.Message ?? RobotRunEligibility.NoReadyRobotMessage(area, map.VersionNumber));
-        return new(revision, stops, map, area, choice.Robot, null, null, unverified);
+        return new(revision, stops, map, area, choice.Robot, null, null, unverified, proposalByPoiRevision);
     }
 
     /// <summary>The 409 of a blocked start; POI_NOT_VERIFIED lists the POI names in <c>errors.blockers</c>.</summary>

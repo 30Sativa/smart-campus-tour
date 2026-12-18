@@ -57,8 +57,6 @@ GRANT UPDATE (BridgeCommit, BridgeBuild, BridgeSeenAt) ON OBJECT::dbo.Robots TO 
 GRANT UPDATE (LastInitialPoseAt) ON OBJECT::dbo.Robots TO campus_tour_app;
 -- v1.40 (ADR-0100 update): the last map pose the robot saved while navigation ran, cleared when its map changes.
 GRANT UPDATE (LastSavedPoseJson, LastSavedPoseAt) ON OBJECT::dbo.Robots TO campus_tour_app;
--- v1.41 (ADR-0104): the configuration version the web compares; config handlers raise it, telemetry never writes it.
-GRANT UPDATE (ConfigVersion) ON OBJECT::dbo.Robots TO campus_tour_app;
 GRANT SELECT, INSERT ON OBJECT::dbo.PoiCheckRuns TO campus_tour_app;
 GRANT UPDATE (Status, ArrivedX, ArrivedY, ArrivedYawDeg, DistanceErrorM, YawErrorDeg, FailureCode, FailureMessage,
     CameraConfirmedAt, CameraConfirmedByUserId, CameraNote, Result, FinishedAt) ON OBJECT::dbo.PoiCheckRuns TO campus_tour_app;
@@ -72,6 +70,11 @@ GRANT UPDATE (Status, CurrentLegIndex, FailureCode, FailureMessage, FinishedAt, 
 GRANT SELECT, INSERT ON OBJECT::dbo.RouteRobotTestLegs TO campus_tour_app;
 GRANT UPDATE (RobotCommandId, Status, ArrivedX, ArrivedY, DistanceErrorM, StartedAt, FinishedAt)
     ON OBJECT::dbo.RouteRobotTestLegs TO campus_tour_app;
+-- v1.41 (ADR-0098 update): why a run was stopped on a heavy failure, and each leg's own failure code (column-limited UPDATE).
+GRANT UPDATE (AbortReason) ON OBJECT::dbo.RouteRobotTestRuns TO campus_tour_app;
+GRANT UPDATE (FailureCode) ON OBJECT::dbo.RouteRobotTestLegs TO campus_tour_app;
+-- v1.42 (ADR-0104): the configuration version the web compares; config handlers raise it, telemetry never writes it.
+GRANT UPDATE (ConfigVersion) ON OBJECT::dbo.Robots TO campus_tour_app;
 GRANT SELECT, INSERT ON OBJECT::dbo.RobotLegEvidence TO campus_tour_app;
 GRANT SELECT, INSERT ON OBJECT::dbo.RobotCommands TO campus_tour_app;
 GRANT UPDATE (State, IsOpen, Outcome, DeliveredAt, DeliveredStreamId, AcceptedAt, CompletedAt, ReasonCode,

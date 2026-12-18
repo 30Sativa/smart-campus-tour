@@ -160,58 +160,181 @@ public sealed class RouteRobotTestRunTests
         Assert.DoesNotContain(w.Runs.Evidence, row => row.FromNode == RouteLegNodes.Current);
     }
 
+    // 18/12/2026 rule: a light error (deviation past the threshold, or FAILED from Nav2) fails that leg only and the robot drives
+    // on to the next leg from where it stands; a heavy one (timeout, lost link, cancel, e-stop) stops the run Aborted. The four
+    // legs of the World are 1 CURRENT->S, 2 S->Thư viện, 3 Thư viện->Phòng lab, 4 Phòng lab->S (LegIndex 0..3).
+
     [Fact]
-    public async Task DeviationAtAMiddleLeg_FailsTheRun_EarlierLegsStayArrived_AndNoPassIsWritten()
+    public async Task LegTwoDeviated_LegsThreeAndFourStillRun_TheRunFails_WithOneFailedStop()
     {
         var w = new World();
         var run = await w.Start();
         var progress = w.Progress();
-        await w.ArriveOnTarget(progress);   // CURRENT -> S
-        await w.ArriveOnTarget(progress);   // S -> p1
-        var goTo = w.OpenGoTo();            // p1 -> p2, arrives 0.85 m off
+        await w.ArriveOnTarget(progress);   // 1: CURRENT -> S
+        var goTo = w.OpenGoTo();            // 2: S -> Thư viện, arrives 0.85 m off
         var leg = run.RouteRobotTestLegs.Single(item => item.RobotCommandId == goTo.Id);
         await w.Arrive(progress, goTo, (double)leg.TargetX + 0.85, (double)leg.TargetY);
 
+        // The run goes on to leg 3 with that leg's own target, not corrected by the deviation.
+        Assert.True(RouteRobotTestRunStatuses.IsOpen(run.Status));
+        var third = w.OpenGoTo();
+        var thirdLeg = run.RouteRobotTestLegs.Single(item => item.LegIndex == 2);
+        Assert.Equal((2, third.Id), (run.CurrentLegIndex, thirdLeg.RobotCommandId!.Value));
+        Assert.Equal((thirdLeg.TargetX, thirdLeg.TargetY), (third.X!.Value, third.Y!.Value));
+        Assert.Equal((w.Stops[1].X, w.Stops[1].Y), (third.X!.Value, third.Y!.Value));
+        await w.ArriveOnTarget(progress);   // 3: Thư viện -> Phòng lab
+        await w.ArriveOnTarget(progress);   // 4: Phòng lab -> S
+
         Assert.Equal(RouteRobotTestRunStatuses.Failed, run.Status);
-        Assert.Equal(RouteRobotTestProgress.DeviatedCode, run.FailureCode);
-        Assert.StartsWith("Lệch 0,85 m (ngưỡng 0,70 m)", run.FailureMessage);
-        Assert.Equal([RouteRobotTestLegStatuses.Arrived, RouteRobotTestLegStatuses.Arrived, RouteRobotTestLegStatuses.Deviated,
-            RouteRobotTestLegStatuses.Pending], run.RouteRobotTestLegs.OrderBy(item => item.LegIndex).Select(item => item.Status));
-        Assert.Equal(0.85, leg.DistanceErrorM!.Value, 6);
+        Assert.Equal(RouteRobotTestProgress.LegsFailedCode, run.FailureCode);
+        Assert.Equal("Tuyến chưa đạt · 1 điểm lỗi.", run.FailureMessage);
+        Assert.Null(run.AbortReason);
+        Assert.Equal([RouteRobotTestLegStatuses.Arrived, RouteRobotTestLegStatuses.Deviated, RouteRobotTestLegStatuses.Arrived,
+            RouteRobotTestLegStatuses.Arrived], run.RouteRobotTestLegs.OrderBy(item => item.LegIndex).Select(item => item.Status));
+        Assert.Equal((0.85, "DEVIATED"), (Math.Round(leg.DistanceErrorM!.Value, 6), leg.FailureCode));
         Assert.Empty(w.AddedRouteRuns);
         Assert.Null(w.Runs.Commands.SingleOrDefault(command => command.IsOpen && command.Kind == RobotCommandKinds.GoTo));
-        // The deviated leg is evidence too, outside the threshold.
-        Assert.Equal([true, false], w.Runs.Evidence.Select(row => row.Within));
+        // Every route leg driven is evidence, the deviated one outside the threshold.
+        Assert.Equal([false, true, true], w.Runs.Evidence.Select(row => row.Within));
+        Assert.Contains(w.Runs.Audits, audit => audit.Action == "ROUTE_TEST_RUN_LEG_FAILED" && audit.ResultCode == "DEVIATED");
+        Assert.Contains(w.Notifier.Updates, update => update.Status == RouteRobotTestRunStatuses.Failed);
+
+        var view = Assert.Single((await w.ListHandler().Handle(new ListRouteRevisionRobotTestRunsQuery(w.Revision.Id), CancellationToken.None)).Runs);
+        var stop = Assert.Single(view.FailedStops);
+        Assert.Equal((1, "Thư viện", "Điểm bắt đầu", "DEVIATED"), (stop.LegIndex, stop.PoiName, stop.FromPoiName, stop.Reason));
+        Assert.Equal(0.85, stop.OffsetM!.Value, 6);
+        Assert.Equal((w.Stops[0].PoiProposalRevisionId, w.ProposalOf(w.Stops[0])), (stop.PoiRevisionId!.Value, stop.ProposalId!.Value));
+        Assert.Equal("DEVIATED", view.Legs[1].FailureCode);
     }
 
     [Fact]
-    public async Task DeviationOnTheApproach_FailsTheRun_RobotDidNotReachS()
+    public async Task LegTwoFailedByNav2_LegsThreeAndFourStillRun_TheRunFails_WithOneFailedStop()
     {
         var w = new World();
         var run = await w.Start();
-        var goTo = w.OpenGoTo();
-        await w.Arrive(w.Progress(), goTo, (double)w.Revision.StartX + 1.0, (double)w.Revision.StartY);
-        Assert.Equal(RouteRobotTestRunStatuses.Failed, run.Status);
-        Assert.Equal("DEVIATED", run.FailureCode);
-        Assert.Equal(RouteRobotTestLegStatuses.Deviated, run.RouteRobotTestLegs.Single(leg => leg.LegIndex == 0).Status);
-        Assert.Empty(w.Runs.Evidence);
+        var progress = w.Progress();
+        await w.ArriveOnTarget(progress);
+        await w.Fail(progress, w.OpenGoTo(), "NAV2_ABORTED");
+
+        Assert.Equal((true, 2), (RouteRobotTestRunStatuses.IsOpen(run.Status), run.CurrentLegIndex));
+        await w.ArriveOnTarget(progress);
+        await w.ArriveOnTarget(progress);
+
+        Assert.Equal((RouteRobotTestRunStatuses.Failed, RouteRobotTestProgress.LegsFailedCode), (run.Status, run.FailureCode));
+        var legs = run.RouteRobotTestLegs.OrderBy(item => item.LegIndex).ToArray();
+        Assert.Equal([RouteRobotTestLegStatuses.Arrived, RouteRobotTestLegStatuses.Failed, RouteRobotTestLegStatuses.Arrived,
+            RouteRobotTestLegStatuses.Arrived], legs.Select(item => item.Status));
+        Assert.Equal("NAV2_ABORTED", legs[1].FailureCode);
+        // Nav2 did not get there: no pose, so no evidence for that leg.
+        Assert.Equal(2, w.Runs.Evidence.Count);
+        Assert.Empty(w.AddedRouteRuns);
+        var stop = Assert.Single(RouteRobotTestRunMapper.ToView(run, w.Stops).FailedStops);
+        Assert.Equal(("Thư viện", "NAV2_ABORTED", (double?)null), (stop.PoiName, stop.Reason, stop.OffsetM));
     }
 
     [Fact]
-    public async Task FailedMapMismatchAndTimeout_EndTheRun()
+    public async Task LegTwoTimedOut_AbortsTheRun_LaterLegsStayPending_AndCancelsTheGoTo()
     {
-        // FAILED from the robot: the run takes the robot's code.
-        var failed = new World();
-        var failedRun = await failed.Start();
-        var goTo = failed.OpenGoTo();
-        goTo.Deliver(Guid.NewGuid(), Now);
-        goTo.Finish(RobotCommandStates.Failed, Now, "NAV2_ABORTED");
-        await failed.Progress().OnGoToFinishedAsync(goTo, null, Now, CancellationToken.None);
-        Assert.Equal(RouteRobotTestRunStatuses.Failed, failedRun.Status);
-        Assert.Equal("NAV2_ABORTED", failedRun.FailureCode);
-        Assert.Equal(RouteRobotTestLegStatuses.Failed, failedRun.RouteRobotTestLegs.Single(leg => leg.LegIndex == 0).Status);
+        var w = new World();
+        var run = await w.Start();
+        var progress = w.Progress();
+        await w.ArriveOnTarget(progress);
+        var late = w.OpenGoTo();
+        late.Deliver(Guid.NewGuid(), Now);
+        late.Accept(Now);
+        await progress.TimeOutAsync(late, new RobotCommandTimeout(RobotCommandStates.Unknown, "LEG_RESULT_TIMEOUT"), Now, CancellationToken.None);
 
-        // MAP_MISMATCH like the POI check.
+        Assert.Equal((RouteRobotTestRunStatuses.Aborted, RouteRobotTestAbortReasons.Timeout, "LEG_RESULT_TIMEOUT"),
+            (run.Status, run.AbortReason, run.FailureCode));
+        Assert.StartsWith("Quá thời gian chờ robot ở chặng 1", run.FailureMessage);
+        Assert.Equal([RouteRobotTestLegStatuses.Arrived, RouteRobotTestLegStatuses.Failed, RouteRobotTestLegStatuses.Pending,
+            RouteRobotTestLegStatuses.Pending], run.RouteRobotTestLegs.OrderBy(item => item.LegIndex).Select(item => item.Status));
+        Assert.Equal("LEG_RESULT_TIMEOUT", run.RouteRobotTestLegs.Single(item => item.LegIndex == 1).FailureCode);
+        Assert.Equal(RobotCommandStates.Failed, late.State);
+        var cancel = Assert.Single(w.Runs.Commands, command => command.Kind == RobotCommandKinds.Cancel);
+        Assert.Equal((RobotCommandPurposes.RouteTest, (Guid?)late.Id), (cancel.Purpose, cancel.TargetCommandId));
+        Assert.Null(w.Runs.Commands.SingleOrDefault(command => command.IsOpen && command.Kind == RobotCommandKinds.GoTo));
+        Assert.Contains(w.Runs.Audits, audit => audit.Action == "ROUTE_TEST_RUN_ABORTED");
+        // The leg the run stopped on is the stop reason, not a failed point.
+        var view = RouteRobotTestRunMapper.ToView(run, w.Stops);
+        Assert.Empty(view.FailedStops);
+        Assert.Equal(RouteRobotTestAbortReasons.Timeout, view.AbortReason);
+    }
+
+    [Fact]
+    public async Task EStop_AbortsTheRun_WithReasonEStop_AfterEarlierLightErrors()
+    {
+        var w = new World();
+        var run = await w.Start();
+        var progress = w.Progress();
+        await w.Fail(progress, w.OpenGoTo(), "NAV2_ABORTED");   // 1: light, goes on
+        await w.Fail(progress, w.OpenGoTo(), "ESTOP_TRIGGERED"); // 2: heavy, stops
+
+        Assert.Equal((RouteRobotTestRunStatuses.Aborted, RouteRobotTestAbortReasons.EStop, "ESTOP_TRIGGERED"),
+            (run.Status, run.AbortReason, run.FailureCode));
+        Assert.StartsWith("Robot dừng khẩn cấp", run.FailureMessage);
+        Assert.Equal([RouteRobotTestLegStatuses.Failed, RouteRobotTestLegStatuses.Failed, RouteRobotTestLegStatuses.Pending,
+            RouteRobotTestLegStatuses.Pending], run.RouteRobotTestLegs.OrderBy(item => item.LegIndex).Select(item => item.Status));
+        Assert.Equal(0, Assert.Single(RouteRobotTestRunMapper.ToView(run, w.Stops).FailedStops).LegIndex);
+
+        // A GoTo REJECTED because the e-stop is engaged is the same heavy stop.
+        var rejected = new World();
+        var rejectedRun = await rejected.Start();
+        var goTo = rejected.OpenGoTo();
+        goTo.Deliver(Guid.NewGuid(), Now);
+        goTo.Reject(Now, "ESTOP_ENGAGED");
+        await rejected.Progress().OnGoToFinishedAsync(goTo, null, Now, CancellationToken.None);
+        Assert.Equal((RouteRobotTestRunStatuses.Aborted, RouteRobotTestAbortReasons.EStop), (rejectedRun.Status, rejectedRun.AbortReason));
+    }
+
+    [Fact]
+    public async Task ASilentRobotOrANewStream_AbortsTheRun_Disconnected()
+    {
+        var w = new World();
+        var goTo = await StartedAndDelivered(w);
+        // No poll for 30 s while the leg is delivered: lost connection. Less, or no poll known (API restarted), proves nothing.
+        Assert.Null(RouteRobotTestProgress.Disconnected(goTo, Now.AddSeconds(-29), Now));
+        Assert.Null(RouteRobotTestProgress.Disconnected(goTo, null, Now));
+        var silent = RouteRobotTestProgress.Disconnected(goTo, Now.AddSeconds(-31), Now);
+        Assert.Equal((RobotCommandStates.Failed, RouteRobotTestProgress.DisconnectedCode), (silent!.State, silent.Reason));
+        await w.Progress().TimeOutAsync(goTo, silent, Now, CancellationToken.None);
+        var run = w.Runs.Runs.Single();
+        Assert.Equal((RouteRobotTestRunStatuses.Aborted, RouteRobotTestAbortReasons.Disconnected), (run.Status, run.AbortReason));
+        Assert.StartsWith("Mất kết nối với robot", run.FailureMessage);
+
+        var restarted = new World();
+        var streamGoTo = await StartedAndDelivered(restarted);
+        await restarted.Progress().TimeOutAsync(streamGoTo, new RobotCommandTimeout(RobotCommandStates.Failed, RobotCommandTimeouts.StreamChanged), Now,
+            CancellationToken.None);
+        Assert.Equal(RouteRobotTestAbortReasons.Disconnected, restarted.Runs.Runs.Single().AbortReason);
+
+        // The robot's own local link loss is the same heavy stop.
+        var lost = new World();
+        var lostRun = await lost.Start();
+        await lost.Fail(lost.Progress(), lost.OpenGoTo(), "LOCAL_LINK_LOSS");
+        Assert.Equal((RouteRobotTestRunStatuses.Aborted, RouteRobotTestAbortReasons.Disconnected), (lostRun.Status, lostRun.AbortReason));
+    }
+
+    [Fact]
+    public async Task DeviationOnTheApproach_IsALightError_TheRunGoesOnAndFails()
+    {
+        var w = new World();
+        var run = await w.Start();
+        var progress = w.Progress();
+        var goTo = w.OpenGoTo();
+        await w.Arrive(progress, goTo, (double)w.Revision.StartX + 1.0, (double)w.Revision.StartY);
+        Assert.Equal((true, 1), (RouteRobotTestRunStatuses.IsOpen(run.Status), run.CurrentLegIndex));
+        Assert.Equal(RouteRobotTestLegStatuses.Deviated, run.RouteRobotTestLegs.Single(leg => leg.LegIndex == 0).Status);
+        Assert.Empty(w.Runs.Evidence);
+        for (var index = 1; index < 4; index++) await w.ArriveOnTarget(progress);
+        Assert.Equal((RouteRobotTestRunStatuses.Failed, "Tuyến chưa đạt · 1 điểm lỗi."), (run.Status, run.FailureMessage));
+        Assert.Empty(w.AddedRouteRuns);
+    }
+
+    [Fact]
+    public async Task MapMismatch_StillEndsTheRunFailedAtOnce()
+    {
+        // The robot is on another map: the next legs would be measured against the wrong map.
         var mismatch = new World();
         var mismatchRun = await mismatch.Start();
         var mismatchGoTo = mismatch.OpenGoTo();
@@ -221,25 +344,11 @@ public sealed class RouteRobotTestRunTests
             new CommandArrivedPose((double)mismatch.Revision.StartX, (double)mismatch.Revision.StartY, 0, "odom", mismatch.Map.Id), Now, CancellationToken.None);
         Assert.Equal(RouteRobotTestRunStatuses.Failed, mismatchRun.Status);
         Assert.Equal(PoiArrivalEvaluator.MapMismatchCode, mismatchRun.FailureCode);
-
-        // Timeout: TimedOut, the delivered GoTo closes FAILED and a Cancel by targetCommandId is queued.
-        var late = new World();
-        var lateRun = await late.Start();
-        var lateGoTo = late.OpenGoTo();
-        lateGoTo.Deliver(Guid.NewGuid(), Now);
-        lateGoTo.Accept(Now);
-        await late.Progress().TimeOutAsync(lateGoTo, new RobotCommandTimeout(RobotCommandStates.Unknown, "LEG_RESULT_TIMEOUT"), Now,
-            CancellationToken.None);
-        Assert.Equal(RouteRobotTestRunStatuses.TimedOut, lateRun.Status);
-        Assert.Equal("LEG_RESULT_TIMEOUT", lateRun.FailureCode);
-        Assert.Equal(RobotCommandStates.Failed, lateGoTo.State);
-        var cancel = Assert.Single(late.Runs.Commands, command => command.Kind == RobotCommandKinds.Cancel);
-        Assert.Equal(RobotCommandPurposes.RouteTest, cancel.Purpose);
-        Assert.Equal(lateGoTo.Id, cancel.TargetCommandId);
+        Assert.Null(mismatch.Runs.Commands.SingleOrDefault(command => command.IsOpen && command.Kind == RobotCommandKinds.GoTo));
     }
 
     [Fact]
-    public async Task Cancel_StopsAnOpenRun_WithACancelByTarget_AndRefusesAClosedOne()
+    public async Task Cancel_AbortsAnOpenRun_WithACancelByTarget_AndRefusesAClosedOne()
     {
         var w = new World();
         var run = await w.Start();
@@ -248,8 +357,10 @@ public sealed class RouteRobotTestRunTests
         var handler = new CancelRouteRobotTestRunCommandHandler(w.Runs, w.RevisionRepository(), w.TourRepository(), new FixedClock(Now), w.Notifier);
 
         var cancelled = await handler.Handle(new CancelRouteRobotTestRunCommand(run.Id, w.TechnicalId), CancellationToken.None);
-        Assert.Equal(RouteRobotTestRunStatuses.Cancelled, cancelled.Status);
+        Assert.Equal((RouteRobotTestRunStatuses.Aborted, RouteRobotTestAbortReasons.Cancelled), (cancelled.Status, cancelled.AbortReason));
         Assert.Equal("CANCELLED_BY_STAFF", cancelled.FailureCode);
+        Assert.Equal("CANCELLED_BY_STAFF", cancelled.Legs[0].FailureCode);
+        Assert.Empty(cancelled.FailedStops);
         Assert.Contains(w.Runs.Commands, command => command.Kind == RobotCommandKinds.Cancel && command.TargetCommandId == goTo.Id &&
             command.Purpose == RobotCommandPurposes.RouteTest);
         Assert.Contains(w.Runs.Audits, audit => audit.Action == "ROUTE_TEST_RUN_CANCELLED" && audit.ActorUserId == w.TechnicalId);
@@ -257,6 +368,15 @@ public sealed class RouteRobotTestRunTests
         var again = await Assert.ThrowsAsync<ConflictException>(() =>
             handler.Handle(new CancelRouteRobotTestRunCommand(run.Id, w.TechnicalId), CancellationToken.None));
         Assert.Equal("RUN_NOT_ACTIVE", again.Code);
+    }
+
+    private static async Task<RobotCommand> StartedAndDelivered(World w)
+    {
+        await w.Start();
+        var goTo = w.OpenGoTo();
+        goTo.Deliver(Guid.NewGuid(), Now);
+        goTo.Accept(Now);
+        return goTo;
     }
 
     [Fact]
@@ -490,6 +610,16 @@ public sealed class RouteRobotTestRunTests
             goTo.Finish(RobotCommandStates.Arrived, Now, null);
             await progress.OnGoToFinishedAsync(goTo, new CommandArrivedPose(x, y, 30, "map", Map.Id), Now, CancellationToken.None);
         }
+
+        /// <summary>The robot reports the GoTo FAILED with <paramref name="reason"/> (no pose).</summary>
+        public async Task Fail(RouteRobotTestProgress progress, RobotCommand goTo, string reason)
+        {
+            goTo.Deliver(Guid.NewGuid(), Now);
+            goTo.Finish(RobotCommandStates.Failed, Now, reason);
+            await progress.OnGoToFinishedAsync(goTo, null, Now, CancellationToken.None);
+        }
+
+        public Guid ProposalOf(RouteRevisionStop stop) => pois[stop.PoiProposalRevisionId].ProposalId;
 
         public Task ArriveOnTarget(RouteRobotTestProgress progress)
         {

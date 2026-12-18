@@ -3,7 +3,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { describe, expect, it } from 'vitest'
 import { glbProblem } from './map-model-file'
 import {
-  DEFAULT_SCAN_MODEL_OPTIONS, ScanModelError, buildScanModel, cleanMask, exportScanModelGlb, mergeRectangles, occupiedMask, straightenWalls,
+  DEFAULT_SCAN_MODEL_OPTIONS, ScanModelError, absorbNearWalls, buildScanModel, cleanMask, exportScanModelGlb, findFurniture, mergeRectangles,
+  occupiedMask, straightenWalls,
   wallGeometry, type ScanRaster, type WallSegment,
 } from './scan-model'
 
@@ -17,7 +18,7 @@ function raster(rows: string[], { resolution = 0.05, origin = [0, 0, 0] as [numb
   }))
   return { width, height, resolution, origin, pixels }
 }
-const noCleaning = { ...DEFAULT_SCAN_MODEL_OPTIONS, closeCells: 0, minClusterCells: 0, straighten: false }
+const noCleaning = { ...DEFAULT_SCAN_MODEL_OPTIONS, closeCells: 0, minClusterCells: 0, straighten: false, furniture: false }
 
 function trianglesOf(geometry: BufferGeometry) {
   const position = geometry.getAttribute('position'), index = geometry.getIndex()!
@@ -37,7 +38,7 @@ function drawLine(mask: Uint8Array, width: number, [x0, y0]: number[], [x1, y1]:
   const steps = Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 5)
   for (let i = 0; i <= steps; i++) mask[Math.floor(y0 + (y1 - y0) * i / steps) * width + Math.floor(x0 + (x1 - x0) * i / steps)] = 1
 }
-const lengthOf = ({ from, to }: WallSegment) => Math.hypot(to[0] - from[0], to[1] - from[1])
+const lengthOf = ({ from, to }: Pick<WallSegment, 'from' | 'to'>) => Math.hypot(to[0] - from[0], to[1] - from[1])
 const directionOf = ({ from, to }: WallSegment) => Math.atan2(to[1] - from[1], to[0] - from[0])
 /** Distance from a point to the infinite line through a segment. */
 const offLine = ([x, y]: [number, number], { from, to }: WallSegment) =>
@@ -105,7 +106,7 @@ describe('scan model (ADR-0103)', () => {
     const box = new Box3().setFromBufferAttribute(floor.geometry.getAttribute('position') as never)
     expect([box.min.x, box.max.x, box.min.z, box.max.z]).toEqual([1, 3, -3, -1])
     expect(normalOf(trianglesOf(floor.geometry)[0]).y).toBeCloseTo(1)
-    expect(stats).toEqual({ wallCells: 1, droppedCells: 0, straightWalls: 0, boxes: 1, triangles: 12 })
+    expect(stats).toEqual({ wallCells: 1, droppedCells: 0, straightWalls: 0, furniture: 0, boxes: 1, triangles: 12 })
   })
 
   it('turns a wobbly scanned wall into straight walls on its middle line, and keeps a doorway open', () => {
@@ -157,6 +158,15 @@ describe('scan model (ADR-0103)', () => {
     expect([...rest]).toEqual([...mask])
   })
 
+  it('leaves a round pillar, scanned as a hollow ring, as it is', () => {
+    // A 0.5 m ring: each of its sides is 10 cells, as long as the shortest wall.
+    const width = 30, height = 30
+    const mask = maskOf(width, height, (c, r) => Math.abs(Math.hypot(c - 14.5, r - 14.5) - 4.7) < 0.6)
+    const { segments, rest } = straightenWalls(mask, width, 0.05)
+    expect(segments).toEqual([])
+    expect([...rest]).toEqual([...mask])
+  })
+
   it('builds straight walls into the model and counts them', () => {
     const rows = Array.from({ length: 12 }, (_, r) => r === 5 ? '#'.repeat(30) : r === 6 ? '#.'.repeat(15) : '.'.repeat(30))
     const { scene, stats } = buildScanModel(raster(rows))
@@ -166,6 +176,74 @@ describe('scan model (ADR-0103)', () => {
     // 30 cells of 0.05 m along x, one straight wall 0.1 m thick.
     expect(box.max.x - box.min.x).toBeCloseTo(1.5)
     expect(box.max.z - box.min.z).toBeCloseTo(0.1)
+  })
+
+  it('still straightens a short wall standing alone', () => {
+    const width = 30, height = 30
+    const mask = maskOf(width, height, (c, r) => r === 15 && c >= 5 && c < 21)
+    expect(straightenWalls(mask, width, 0.05).segments).toHaveLength(1)
+  })
+
+  it('takes a wall scanned thick and jagged in several passes as one straight wall', () => {
+    // Rows 10 to 14 (0.25 m) along the whole wall, with a spike out to row 16 every 9 cells.
+    const width = 80, height = 30
+    const mask = maskOf(width, height, (c, r) => c >= 5 && c < 75 && ((r >= 10 && r <= 14 && (c + r) % 5 !== 0) || (c % 9 === 0 && r <= 16 && r >= 10)))
+    const { segments, rest } = straightenWalls(mask, width, 0.05)
+    expect(segments).toHaveLength(1)
+    expect(segments[0].from[1]).toBeGreaterThan(11)
+    expect(segments[0].from[1]).toBeLessThan(14)
+    expect(lengthOf(segments[0])).toBeCloseTo(70, 0)
+    absorbNearWalls(rest, width, height, segments, 3)
+    expect(rest.reduce((sum, v) => sum + v, 0)).toBe(0)
+  })
+
+  it('absorbs only cells close to a wall line, not a thing standing off it', () => {
+    const width = 40, height = 20
+    const mask = maskOf(width, height, (c, r) => (r === 8 && c === 10) || (r === 13 && c === 20) || (r === 17 && c === 30))
+    const wall: WallSegment = { from: [0, 10.5], to: [40, 10.5], halfWidth: 0.5 }
+    expect(absorbNearWalls(mask, width, height, [wall], 3)).toBe(2)
+    expect(mask[17 * width + 30]).toBe(1)
+  })
+
+  it('turns the legs of a table into one low box over them and drops a lone speck', () => {
+    // A 1.2 m × 0.6 m table: four 2 × 2 cell legs at its corners; a stray speck far off; a 0.5 m pillar.
+    const width = 80, height = 60
+    const leg = (c: number, r: number, c0: number, r0: number) => c >= c0 && c < c0 + 2 && r >= r0 && r < r0 + 2
+    const mask = maskOf(width, height, (c, r) => leg(c, r, 10, 10) || leg(c, r, 32, 10) || leg(c, r, 10, 20) || leg(c, r, 32, 20)
+      || leg(c, r, 60, 50) || (c >= 60 && c < 70 && r >= 10 && r < 20))
+    const { footprints, rest, dropped } = findFurniture(mask, width, height, 0.05)
+    expect(footprints).toHaveLength(1)
+    const xs = footprints[0].map(p => p[0]), ys = footprints[0].map(p => p[1])
+    expect(Math.min(...xs)).toBeCloseTo(10); expect(Math.max(...xs)).toBeCloseTo(34)
+    expect(Math.min(...ys)).toBeCloseTo(10); expect(Math.max(...ys)).toBeCloseTo(22)
+    expect(dropped).toBe(4)
+    expect(rest.reduce((sum, v) => sum + v, 0)).toBe(100)
+  })
+
+  it('cuts a classroom of desk legs into tiles instead of one huge box', () => {
+    // Legs every 0.5 m over 5 m × 3 m: one linked group, far bigger than a table.
+    const width = 120, height = 80
+    const mask = maskOf(width, height, (c, r) => c >= 10 && c < 110 && r >= 10 && r < 70 && (c - 10) % 10 < 2 && (r - 10) % 10 < 2)
+    const { footprints, dropped } = findFurniture(mask, width, height, 0.05)
+    expect(footprints.length).toBeGreaterThan(4)
+    expect(dropped).toBe(0)
+    for (const box of footprints) {
+      const xs = box.map(p => p[0]), ys = box.map(p => p[1])
+      expect(Math.max(...xs) - Math.min(...xs)).toBeLessThanOrEqual(31)
+      expect(Math.max(...ys) - Math.min(...ys)).toBeLessThanOrEqual(31)
+    }
+  })
+
+  it('builds furniture into the model as its own low mesh and counts it', () => {
+    const rows = Array.from({ length: 40 }, (_, r) => Array.from({ length: 60 }, (_, c) =>
+      r === 2 ? '#' : [10, 11, 20, 21].includes(r) && [10, 11, 32, 33].includes(c) ? '#' : '.').join(''))
+    const { scene, stats } = buildScanModel(raster(rows))
+    expect(stats).toMatchObject({ straightWalls: 1, furniture: 1, boxes: 2 })
+    const table = scene.getObjectByName('ScanFurniture') as Mesh
+    const box = new Box3().setFromBufferAttribute(table.geometry.getAttribute('position') as never)
+    expect(box.max.y).toBeCloseTo(0.75)
+    expect(box.max.x - box.min.x).toBeCloseTo(1.2)
+    expect(box.max.z - box.min.z).toBeCloseTo(0.6)
   })
 
   it('refuses a scan with no wall at all', () => {

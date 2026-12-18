@@ -14,19 +14,19 @@ BEGIN TRY
     BEGIN TRANSACTION;
     DECLARE @version nvarchar(32) = (SELECT CONVERT(nvarchar(32), value)
         FROM sys.extended_properties WHERE class=0 AND name=N'CampusTourSchemaVersion');
-    IF ISNULL(@version, N'') NOT IN (N'1.40', N'1.41')
-        THROW 51410, 'Expected a v1.40 schema before the v1.41 robot config version patch.', 1;
+    IF ISNULL(@version, N'') NOT IN (N'1.41', N'1.42')
+        THROW 51420, 'Expected a v1.41 schema before the v1.42 robot config version patch.', 1;
 
-    IF @version = N'1.40' AND COL_LENGTH(N'dbo.Robots', N'ConfigVersion') IS NULL
+    IF @version = N'1.41' AND COL_LENGTH(N'dbo.Robots', N'ConfigVersion') IS NULL
         ALTER TABLE dbo.Robots ADD ConfigVersion INT NOT NULL CONSTRAINT DF_Robots_ConfigVersion DEFAULT (1);
-    IF @version = N'1.40' AND OBJECT_ID(N'dbo.CK_Robots_ConfigVersion', N'C') IS NULL
+    IF @version = N'1.41' AND OBJECT_ID(N'dbo.CK_Robots_ConfigVersion', N'C') IS NULL
         EXEC (N'ALTER TABLE dbo.Robots ADD CONSTRAINT CK_Robots_ConfigVersion CHECK (ConfigVersion >= 1);');
 
     IF COL_LENGTH(N'dbo.Robots', N'ConfigVersion') IS NULL OR OBJECT_ID(N'dbo.CK_Robots_ConfigVersion', N'C') IS NULL
-        THROW 51411, 'The ConfigVersion column and CK_Robots_ConfigVersion are required.', 1;
+        THROW 51421, 'The ConfigVersion column and CK_Robots_ConfigVersion are required.', 1;
 
-    IF @version = N'1.40'
-        EXEC sys.sp_updateextendedproperty @name=N'CampusTourSchemaVersion', @value=N'1.41';
+    IF @version = N'1.41'
+        EXEC sys.sp_updateextendedproperty @name=N'CampusTourSchemaVersion', @value=N'1.42';
     COMMIT TRANSACTION;
 END TRY
 BEGIN CATCH
