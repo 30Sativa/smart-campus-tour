@@ -3,6 +3,7 @@ import { ChevronDown, Square, Volume2 } from 'lucide-react'
 import { buttonClass } from '../../../components/ui/ui-classes'
 import { formatMinutesSeconds } from '../../../components/ui/date-time'
 import { canPreviewNarration, previewNarration } from '../../student/use-narration-voice'
+import { robotRunFailedPointText } from './route-robot-run-failure'
 
 export type RouteStopNarrationItem = { poiRevisionId: string; stopOrder: number; name: string; dwellSeconds: number; narrationText?: string | null }
 
@@ -11,7 +12,11 @@ export type RouteStopNarrationItem = { poiRevisionId: string; stopOrder: number;
  * the words a Tour on this revision reads at that POI. A newer approved narration of the POI is not here until a Tour
  * takes it from its detail page (ADR-0067) or the route is saved again.
  */
-export function RouteStopNarrationList({ stops }: { stops: RouteStopNarrationItem[] }) {
+export function RouteStopNarrationList({ stops, failed = [] }: {
+  stops: RouteStopNarrationItem[]
+  /** The points the latest robot test run missed; their stops are marked red. */
+  failed?: ReadonlyArray<{ poiRevisionId: string | null; reason: string; offsetM: number | null }>
+}) {
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set())
   const [playing, setPlaying] = useState<string | null>(null)
   const stopPreview = useRef<(() => void) | null>(null)
@@ -40,10 +45,13 @@ export function RouteStopNarrationList({ stops }: { stops: RouteStopNarrationIte
       const expanded = open.has(stop.poiRevisionId)
       const text = stop.narrationText?.trim() ?? ''
       const panelId = `route-stop-narration-${stop.poiRevisionId}`
+      const miss = failed.find(point => point.poiRevisionId === stop.poiRevisionId)
       return <li key={stop.poiRevisionId} className="py-2.5">
         <div className="flex items-center gap-3">
-          <span className="grid size-6 shrink-0 place-items-center rounded-full bg-[#173b5f] text-xs font-semibold text-white">{stop.stopOrder}</span>
-          <span className="min-w-0 flex-1 break-words font-medium text-[#0f172a]">{stop.name}</span>
+          <span className={`grid size-6 shrink-0 place-items-center rounded-full text-xs font-semibold text-white ${miss ? 'bg-[#b42318]' : 'bg-[#173b5f]'}`}>{stop.stopOrder}</span>
+          <span className="min-w-0 flex-1 break-words font-medium text-[#0f172a]">{stop.name}
+            {miss && <span className="ml-2 inline-flex rounded-full border border-[#f1c9c3] bg-[#fbeeec] px-2 py-px text-[11px] font-bold whitespace-nowrap text-[#b42318]">
+              Lỗi chạy thử · {robotRunFailedPointText(miss)}</span>}</span>
           <span className="shrink-0 text-[13px] text-[#64748b]">Dừng {formatMinutesSeconds(stop.dwellSeconds)}</span>
           <button type="button" aria-expanded={expanded} aria-controls={panelId} aria-label={`${expanded ? 'Ẩn' : 'Xem'} lời thuyết minh ${stop.name}`}
             className={`${buttonClass('secondary', 'sm')} shrink-0`} onClick={() => toggle(stop.poiRevisionId)}>
