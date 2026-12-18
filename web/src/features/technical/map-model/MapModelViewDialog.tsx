@@ -5,7 +5,7 @@ import { buttonClass } from '../../../components/ui/ui-classes'
 import { formatDateTime } from '../../../components/ui/date-time'
 import { useMapRaster } from '../../administration/pois/map/use-map-raster'
 import type { MapVersionItem, MapVersionModel } from '../api/technical'
-import type { MapModelFit } from './map-model-file'
+import { isManualLandmarks, type MapModelFit } from './map-model-file'
 import type { PreviewSource } from './MapModelPreview'
 
 const MapModelPreview = lazy(() => import('./MapModelPreview'))
@@ -27,7 +27,9 @@ export function MapModelViewDialog({ item, onEdit, onClose }: { item: MapVersion
     theta: model.theta, scale: model.scale, x0: model.x0, y0: model.y0,
     medianResidualMeters: model.medianResidualMeters, maxResidualMeters: model.maxResidualMeters,
   }), [model])
-  const fitText = model.fitMethod === 'LANDMARKS' ? 'khớp bằng điểm mốc' : 'dựng trùng bản quét'
+  // A hand alignment is stored as generated landmark pairs; their residual is only rounding, so it is not printed.
+  const manual = model.fitMethod === 'LANDMARKS' && isManualLandmarks(model.landmarks)
+  const fitText = manual ? 'căn chỉnh tay' : model.fitMethod === 'LANDMARKS' ? 'khớp bằng điểm mốc' : 'dựng trùng bản quét'
 
   return (
     <Drawer open wide="xl" title="Xem mô hình 3D" description={`${map.areaName} · phiên bản ${map.versionNumber}`} onClose={onClose}
@@ -39,7 +41,7 @@ export function MapModelViewDialog({ item, onEdit, onClose }: { item: MapVersion
       </div>}>
       <div className="grid gap-3">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px] text-[#475569]">
-          <span>{sizeText(model.sizeBytes)} · {fitText}{model.maxResidualMeters !== null ? ` · sai lệch lớn nhất ${model.maxResidualMeters.toFixed(2)} m` : ''}</span>
+          <span>{sizeText(model.sizeBytes)} · {fitText}{!manual && model.maxResidualMeters !== null ? ` · sai lệch lớn nhất ${model.maxResidualMeters.toFixed(2)} m` : ''}</span>
           <span>Tải lên {formatDateTime(model.uploadedAt)}</span>
           <label className="flex items-center gap-2 text-[#334155] sm:ml-auto">
             <input type="checkbox" checked={showScan} onChange={event => setShowScan(event.target.checked)} />Hiện bản quét 2D

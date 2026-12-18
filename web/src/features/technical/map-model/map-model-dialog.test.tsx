@@ -19,8 +19,9 @@ vi.mock('../../../api/cloudinary-upload', async importOriginal => ({
   },
 }))
 vi.mock('./MapModelPreview', () => ({
-  default: ({ source, fit, showScan }: { source: { url?: string }; fit: { x0: number }; showScan: boolean }) =>
-    <div data-testid="model-preview" data-url={source.url} data-x0={fit.x0} data-scan={String(showScan)} />,
+  default: ({ source, fit, showScan }: { source: { url?: string }; fit: { theta: number; scale: number; x0: number; y0: number }; showScan: boolean }) =>
+    <div data-testid="model-preview" data-url={source.url} data-x0={fit.x0} data-y0={fit.y0} data-theta={fit.theta} data-scale={fit.scale}
+      data-scan={String(showScan)} />,
 }))
 // The decoded scan: '#' wall, '.' free. Kept as one stable object, as the real hook keeps its result between renders.
 const raster = vi.hoisted(() => ({ map: null as unknown, error: null as string | null, retry: () => {} }))
@@ -205,6 +206,71 @@ describe('Map version 3D model', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu mô hình 3D' }))
     await waitFor(() => expect(onClose).toHaveBeenCalled())
     expect(bodyOf('/api/technical/map-versions/tang-6-2/model', 'POST')).toMatchObject({ modelUrl: model(2).url, fitMethod: 'LANDMARKS', landmarks })
+  })
+
+  it('turns, moves and scales the scan on a new model by hand and saves it as generated landmark pairs', async () => {
+    // A 1 m x 0.5 m scan from the map origin: turning keeps its middle (0.5, 0.25) in place.
+    raster.map = scanOf(['.'.repeat(20), ...Array(9).fill('.'.repeat(20))])
+    const { onClose, dialog } = showDialog(item(2))
+    fireEvent.change(within(dialog).getByLabelText('Tệp mô hình .glb'), { target: { files: [glbFile('tang6.glb')] } })
+    await within(dialog).findByText('tang6.glb')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Xem trước trên bản quét' }))
+    const preview = await within(dialog).findByTestId('model-preview')
+    const panel = within(dialog).getByRole('group', { name: 'Căn chỉnh bản quét trên mô hình' })
+    fireEvent.click(within(panel).getByRole('button', { name: 'Xoay trái 90 độ' }))
+    expect(within(panel).getByLabelText('Xoay (độ)')).toHaveValue(90)
+    expect(Number(preview.dataset.theta)).toBeCloseTo(Math.PI / 2)
+    expect(Number(preview.dataset.x0)).toBeCloseTo(0.75)
+    expect(Number(preview.dataset.y0)).toBeCloseTo(-0.25)
+    fireEvent.change(within(panel).getByLabelText('Dời X (m)'), { target: { value: '3' } })
+    expect(preview).toHaveAttribute('data-x0', '3')
+    fireEvent.change(within(panel).getByLabelText('Tỉ lệ'), { target: { value: '5' } })
+    expect(preview).toHaveAttribute('data-scale', '2')
+    fireEvent.change(within(panel).getByLabelText('Tỉ lệ'), { target: { value: '1' } })
+    expect(panel).toHaveTextContent('Đã chỉnh tay, chưa lưu')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu mô hình 3D' }))
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    const saved = bodyOf('/api/technical/map-versions/tang-6-2/model', 'POST')
+    expect(saved.fitMethod).toBe('LANDMARKS')
+    expect(saved.landmarks).toEqual([
+      { mapX: 0, mapY: 0, modelX: 3, modelZ: 0.25 }, { mapX: 10, mapY: 0, modelX: 3, modelZ: -9.75 },
+      { mapX: 10, mapY: 10, modelX: -7, modelZ: -9.75 }, { mapX: 0, mapY: 10, modelX: -7, modelZ: 0.25 },
+    ])
+  })
+
+  it('saves a 1:1 fit again after the hand alignment is undone', async () => {
+    const { onClose, dialog } = showDialog(item(2))
+    fireEvent.change(within(dialog).getByLabelText('Tệp mô hình .glb'), { target: { files: [glbFile('tang6.glb')] } })
+    await within(dialog).findByText('tang6.glb')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Xem trước trên bản quét' }))
+    const preview = await within(dialog).findByTestId('model-preview')
+    const panel = within(dialog).getByRole('group', { name: 'Căn chỉnh bản quét trên mô hình' })
+    fireEvent.click(within(panel).getByRole('button', { name: 'Xoay phải 1 độ' }))
+    fireEvent.click(within(panel).getByRole('button', { name: 'Xoay trái 1 độ' }))
+    expect(within(panel).getByLabelText('Xoay (độ)')).toHaveValue(0)
+    fireEvent.change(within(panel).getByLabelText('Dời Y (m)'), { target: { value: '-1.5' } })
+    expect(preview).toHaveAttribute('data-y0', '-1.5')
+    fireEvent.click(within(panel).getByRole('button', { name: 'Đặt lại' }))
+    expect(preview).toHaveAttribute('data-y0', '0')
+    expect(within(panel).queryByRole('button', { name: 'Đặt lại' })).not.toBeInTheDocument()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu mô hình 3D' }))
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    expect(bodyOf('/api/technical/map-versions/tang-6-2/model', 'POST')).toMatchObject({ fitMethod: 'IDENTITY', landmarks: null })
+  })
+
+  it('names a model aligned by hand as such, without a residual', async () => {
+    const landmarks = [{ mapX: 0, mapY: 0, modelX: 3, modelZ: 0 }, { mapX: 10, mapY: 0, modelX: 13, modelZ: 0 },
+      { mapX: 10, mapY: 10, modelX: 13, modelZ: -10 }, { mapX: 0, mapY: 10, modelX: 3, modelZ: -10 }]
+    const saved = model(2, { fitMethod: 'LANDMARKS', x0: 3, landmarks, maxResidualMeters: 0 })
+    const { dialog } = showDialog(item(2, saved))
+    expect(dialog).toHaveTextContent('được căn chỉnh tay trên bản quét')
+    maps = [item(2, saved), item(1)]
+    render(<QueryClientProvider client={client()}><MemoryRouter><TechnicalMapsPage /></MemoryRouter></QueryClientProvider>)
+    fireEvent.click(await screen.findByRole('button', { name: 'Xem chi tiết Tầng 6 · v2' }))
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Tầng 6 · v2' })).getByRole('button', { name: 'Xem 3D' }))
+    const view = await screen.findByRole('dialog', { name: 'Xem mô hình 3D' })
+    expect(view).toHaveTextContent('căn chỉnh tay')
+    expect(view).not.toHaveTextContent('sai lệch')
   })
 
   it('offers the model of another version of the area and warns to check it on the new scan', async () => {
