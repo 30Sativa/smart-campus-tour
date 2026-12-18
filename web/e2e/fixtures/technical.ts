@@ -21,7 +21,7 @@ const proposals: PoiProposal[] = [
 export const robots: PhysicalRobotOption[] = [{
   id: 'robot-1', robotCode: 'AMR-01', displayName: 'Robot số 1', deactivatedAt: null, deactivationReason: null,
   firstAcceptedSyncAt: at(-60 * 24 * 60), firstAcceptedMapKey: 'campus-hcm', firstAcceptedFrameId: 'map', connectionStatus: 'CONNECTED',
-  lastSyncReceivedAt: at(0), rowVersion: 'rv-robot', assignedMapVersionId: MAP_ID, assignedAreaName: 'Campus Hồ Chí Minh', assignedVersionNumber: 2,
+  lastSyncReceivedAt: at(0), rowVersion: 'rv-robot', configVersion: 1, assignedMapVersionId: MAP_ID, assignedAreaName: 'Campus Hồ Chí Minh', assignedVersionNumber: 2,
   assignedMapKey: 'campus-hcm', assignedFrameId: 'map', mapAssignedAt: at(-10 * 24 * 60), mapAssignedByName: 'Đỗ Kỹ Thuật',
   latestDeployedMapKey: 'campus-hcm', latestDeployedFrameId: 'map', latestDeploymentPassed: true, needsInspection: false,
   currentTourId: null, currentTourName: null, currentTourState: null, isDispatchEnabled: true,

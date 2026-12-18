@@ -1358,5 +1358,6 @@ apply patches/upgrade-v1.37-to-v1.38-initial-pose-timestamp.sql
 apply patches/upgrade-v1.38-to-v1.39-route-return-delete.sql
 apply patches/upgrade-v1.39-to-v1.40-last-saved-pose.sql
 apply patches/upgrade-v1.40-to-v1.41-route-test-continue.sql
+apply patches/upgrade-v1.41-to-v1.42-robot-config-version.sql
 apply_runtime_grants
 exec /bin/bash /deployment/init-db.sh --check-only

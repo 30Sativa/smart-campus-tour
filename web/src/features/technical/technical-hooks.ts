@@ -413,7 +413,7 @@ export const useSetRobotDispatch = () => useTechnicalMutation(
 export function useAssignRobotMap() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, ...input }: { id: string; requestId: string; expectedRowVersion: string; mapVersionId: string }) => technicalApi.assignRobotMap(id, input),
+    mutationFn: ({ id, ...input }: { id: string; requestId: string; expectedConfigVersion: number; mapVersionId: string }) => technicalApi.assignRobotMap(id, input),
     // The toast is left to the caller: what it says depends on whether the robot is online to load the map now.
     onSuccess: async () => {
       await Promise.all([client.invalidateQueries({ queryKey: keys.physicalRobots }), client.invalidateQueries({ queryKey: keys.maps })])
