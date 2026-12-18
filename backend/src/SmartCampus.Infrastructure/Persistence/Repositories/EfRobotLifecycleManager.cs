@@ -18,20 +18,20 @@ public sealed class EfRobotLifecycleManager(ApplicationDbContext db, TimeProvide
     private const string Renamed = "PHYSICAL_ROBOT_RENAMED";
 
     public async Task<RobotLifecycleResult> DeactivateAsync(Guid robotId, Guid actorUserId, Guid requestId,
-        string expectedRowVersion, string reason, CancellationToken cancellationToken)
+        int expectedConfigVersion, string reason, CancellationToken cancellationToken)
     {
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         var robot = await LoadAsync(robotId, actorUserId, requestId, cancellationToken, lockRobot: true);
         if (await ReplayAsync(robot, actorUserId, requestId, Deactivated, cancellationToken) is { } replay) return replay;
-        var expected = RowVersionToken.Decode(expectedRowVersion);
-        // Before the version check: a Start that just claimed the robot changed its row, and the Tour is the reason to show.
+        // Before the version check: a running Tour is the reason to show, not a stale version.
         await RobotRunningTour.EnsureNoneAsync(db, robot.Id, robot.RobotCode, RobotRunningTour.Deactivate, cancellationToken);
-        if (!robot.RowVersion.AsSpan().SequenceEqual(expected)) throw Stale();
+        if (robot.ConfigVersion != expectedConfigVersion) throw Stale();
         if (robot.IsDeactivated) throw new ConflictException($"Robot {robot.RobotCode} đã ngừng sử dụng rồi.", "ROBOT_ALREADY_DEACTIVATED");
 
         var now = clock.GetUtcNow();
-        var changed = await db.Robots.Where(r => r.Id == robot.Id && r.RowVersion == expected && r.DeactivatedAt == null)
+        var changed = await db.Robots.Where(r => r.Id == robot.Id && r.ConfigVersion == expectedConfigVersion && r.DeactivatedAt == null)
             .ExecuteUpdateAsync(update => update
+                .SetProperty(r => r.ConfigVersion, r => r.ConfigVersion + 1)
                 .SetProperty(r => r.DeactivatedAt, (DateTimeOffset?)now)
                 .SetProperty(r => r.DeactivatedByUserId, (Guid?)actorUserId)
                 .SetProperty(r => r.DeactivationReason, reason)
@@ -59,63 +59,64 @@ public sealed class EfRobotLifecycleManager(ApplicationDbContext db, TimeProvide
         var affected = await RobotTourImpact.ListAsync(db, robot.Id, null, cancellationToken);
         db.AuditLogs.Add(Audit(Deactivated, robot, actorUserId, requestId, now, new { robotCode = robot.RobotCode, reason, affectedTourIds = affected.Select(tour => tour.TourId) }));
         await db.SaveChangesAsync(cancellationToken);
-        var rowVersion = await CurrentRowVersionAsync(robot.Id, cancellationToken);
+        var configVersion = await CurrentConfigVersionAsync(robot.Id, cancellationToken);
         await tx.CommitAsync(cancellationToken);
-        return new(robot.Id, robot.RobotCode, now, reason, rowVersion, affected);
+        return new(robot.Id, robot.RobotCode, now, reason, configVersion, affected);
     }
 
     public async Task<RobotLifecycleResult> ActivateAsync(Guid robotId, Guid actorUserId, Guid requestId,
-        string expectedRowVersion, CancellationToken cancellationToken)
+        int expectedConfigVersion, CancellationToken cancellationToken)
     {
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         var robot = await LoadAsync(robotId, actorUserId, requestId, cancellationToken);
         if (await ReplayAsync(robot, actorUserId, requestId, Activated, cancellationToken) is { } replay) return replay;
-        var expected = RowVersionToken.Decode(expectedRowVersion);
-        if (!robot.RowVersion.AsSpan().SequenceEqual(expected)) throw Stale();
+        if (robot.ConfigVersion != expectedConfigVersion) throw Stale();
         if (!robot.IsDeactivated) throw new ConflictException($"Robot {robot.RobotCode} đang được sử dụng.", "ROBOT_NOT_DEACTIVATED");
 
         var now = clock.GetUtcNow();
-        var changed = await db.Robots.Where(r => r.Id == robot.Id && r.RowVersion == expected)
+        var changed = await db.Robots.Where(r => r.Id == robot.Id && r.ConfigVersion == expectedConfigVersion)
             .ExecuteUpdateAsync(update => update
+                .SetProperty(r => r.ConfigVersion, r => r.ConfigVersion + 1)
                 .SetProperty(r => r.DeactivatedAt, (DateTimeOffset?)null)
                 .SetProperty(r => r.DeactivatedByUserId, (Guid?)null)
                 .SetProperty(r => r.DeactivationReason, (string?)null), cancellationToken);
         if (changed != 1) throw Stale();
         db.AuditLogs.Add(Audit(Activated, robot, actorUserId, requestId, now, new { robotCode = robot.RobotCode, previousReason = robot.DeactivationReason }));
         await db.SaveChangesAsync(cancellationToken);
-        var rowVersion = await CurrentRowVersionAsync(robot.Id, cancellationToken);
+        var configVersion = await CurrentConfigVersionAsync(robot.Id, cancellationToken);
         await tx.CommitAsync(cancellationToken);
-        return new(robot.Id, robot.RobotCode, null, null, rowVersion, []);
+        return new(robot.Id, robot.RobotCode, null, null, configVersion, []);
     }
 
     public async Task<RobotRenameResult> RenameAsync(Guid robotId, Guid actorUserId, Guid requestId,
-        string expectedRowVersion, string displayName, CancellationToken cancellationToken)
+        int expectedConfigVersion, string displayName, CancellationToken cancellationToken)
     {
-        // Read committed: the name touches no Tour or map, and the row-version UPDATE alone settles two renames at once.
+        // Read committed: the name touches no Tour or map, and the config-version UPDATE alone settles two renames at once.
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
         var robot = await LoadAsync(robotId, actorUserId, requestId, cancellationToken);
         var prior = await PriorOperationAsync(actorUserId, requestId, cancellationToken);
         if (prior is not null)
         {
             if (prior.RobotId != robot.Id || prior.Action != Renamed) throw Replayed();
-            return new(robot.Id, robot.RobotCode, robot.DisplayName ?? string.Empty, RowVersionToken.Encode(robot.RowVersion));
+            return new(robot.Id, robot.RobotCode, robot.DisplayName ?? string.Empty, robot.ConfigVersion);
         }
-        var expected = RowVersionToken.Decode(expectedRowVersion);
-        if (!robot.RowVersion.AsSpan().SequenceEqual(expected)) throw Stale();
+        if (robot.ConfigVersion != expectedConfigVersion) throw Stale();
         if (string.Equals(robot.DisplayName?.Trim(), displayName, StringComparison.Ordinal))
-            return new(robot.Id, robot.RobotCode, displayName, RowVersionToken.Encode(robot.RowVersion));
+            return new(robot.Id, robot.RobotCode, displayName, robot.ConfigVersion);
 
         var now = clock.GetUtcNow();
-        var changed = await db.Robots.Where(r => r.Id == robot.Id && r.RowVersion == expected)
+        var changed = await db.Robots.Where(r => r.Id == robot.Id && r.ConfigVersion == expectedConfigVersion)
             // The runtime role may update DisplayName only (ADR-0085); RobotCode stays as registered.
-            .ExecuteUpdateAsync(update => update.SetProperty(r => r.DisplayName, displayName), cancellationToken);
+            .ExecuteUpdateAsync(update => update
+                .SetProperty(r => r.ConfigVersion, r => r.ConfigVersion + 1)
+                .SetProperty(r => r.DisplayName, displayName), cancellationToken);
         if (changed != 1) throw Stale();
         db.AuditLogs.Add(Audit(Renamed, robot, actorUserId, requestId, now,
             new { robotCode = robot.RobotCode, oldDisplayName = robot.DisplayName, newDisplayName = displayName }));
         await db.SaveChangesAsync(cancellationToken);
-        var rowVersion = await CurrentRowVersionAsync(robot.Id, cancellationToken);
+        var configVersion = await CurrentConfigVersionAsync(robot.Id, cancellationToken);
         await tx.CommitAsync(cancellationToken);
-        return new(robot.Id, robot.RobotCode, displayName, rowVersion);
+        return new(robot.Id, robot.RobotCode, displayName, configVersion);
     }
 
     public Task<IReadOnlyList<RobotAffectedTour>> ListAffectedToursAsync(Guid robotId, Guid? mapVersionId, CancellationToken cancellationToken) =>
@@ -142,7 +143,7 @@ public sealed class EfRobotLifecycleManager(ApplicationDbContext db, TimeProvide
         var prior = await PriorOperationAsync(actorUserId, requestId, cancellationToken);
         if (prior is null) return null;
         if (prior.RobotId != robot.Id || prior.Action != action) throw Replayed();
-        return new(robot.Id, robot.RobotCode, robot.DeactivatedAt, robot.DeactivationReason, RowVersionToken.Encode(robot.RowVersion),
+        return new(robot.Id, robot.RobotCode, robot.DeactivatedAt, robot.DeactivationReason, robot.ConfigVersion,
             action == Deactivated ? await RobotTourImpact.ListAsync(db, robot.Id, null, cancellationToken) : []);
     }
 
@@ -158,8 +159,8 @@ public sealed class EfRobotLifecycleManager(ApplicationDbContext db, TimeProvide
     private Task LockAsync(string resource, CancellationToken cancellationToken) =>
         SqlAppLock.AcquireAsync(db, resource, 51082, "Could not acquire robot lifecycle lock.", cancellationToken);
 
-    private async Task<string> CurrentRowVersionAsync(Guid robotId, CancellationToken cancellationToken) =>
-        RowVersionToken.Encode(await db.Robots.AsNoTracking().Where(r => r.Id == robotId).Select(r => r.RowVersion).SingleAsync(cancellationToken));
+    private Task<int> CurrentConfigVersionAsync(Guid robotId, CancellationToken cancellationToken) =>
+        db.Robots.AsNoTracking().Where(r => r.Id == robotId).Select(r => r.ConfigVersion).SingleAsync(cancellationToken);
 
     private static AuditLog Audit<T>(string action, Robot robot, Guid actorUserId, Guid requestId, DateTimeOffset now, T data) => new()
     {

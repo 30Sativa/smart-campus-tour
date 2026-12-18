@@ -6,6 +6,6 @@ using SmartCampus.Application.Common.Abstractions.Messaging;
 namespace SmartCampus.Application.Features.RobotCredentials;
 
 public sealed record ChangeRobotCredentialCommand(
-    string RobotCode, Guid? ActorUserId, Guid RequestId, string? ExpectedRowVersion,
+    string RobotCode, Guid? ActorUserId, Guid RequestId, int? ExpectedConfigVersion,
     string? Reason, RobotCredentialOperation Operation, string Source = "WEB")
     : ICommand<RobotCredentialChangeResult>;

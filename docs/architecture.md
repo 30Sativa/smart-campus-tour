@@ -82,8 +82,8 @@ branch-request endpoint is implemented here (branch requests are replaced by ADR
 | POST | `/api/staff/manage/tours/{id}/end-early` | `{requestId, expectedRowVersion, reason}`; RUNNING only (`TOUR_STATE_INVALID` checked before backup presence), assigned Operator or eligible backup Staff under ADR-0073; Admin forbidden. CANCELLED with actor/time/reason; withdraws a PENDING GoTo or queues best-effort Cancel for delivered/accepted/UNKNOWN GoTo, retaining its actual result. An open GoTo keeps the robot for inspection; without one the robot is released. Queues `ENDED_EARLY` group email atomically and closes Viewer media/Q&A entitlement through Tour state. **No state or ACK proves physical stop.** Presence/configuration exceptions are documented in ADR-0073's dated update. |
 | POST | `/api/staff/manage/tours/{id}/retry-leg` | `{requestId, expectedRowVersion}`; only the Operator, while NEEDS_ASSISTANCE with the current GoTo FAILED (`NavigationFailed`) or REJECTED (`CommandRejected`), else 409 `TOUR_RETRY_NOT_ALLOWED`. Movement checks (with `executionIdle`, `mapContextMatches`), then a new GoTo with a new leg to the same target and `NORMAL`. |
 | POST | `/api/staff/manage/tours/{id}/commands/{commandId}/reconcile` | `{requestId, reason}`; only the Operator, for an UNKNOWN GoTo of this Tour (else 409 `COMMAND_STATE_INVALID`). RECONCILED with `Resolved*`, `NeedsInspection = 1`; the Tour stays NEEDS_ASSISTANCE and only End Early remains. Works on an ended Tour too, because its UNKNOWN command blocks release. |
-| POST | `/api/technical/physical-robots/{id}/release-inspection` | `{requestId, expectedRowVersion, reason}`; Technical Staff. The Tour holding the robot has ended (`ROBOT_TOUR_ACTIVE`), no open command (`ROBOT_COMMAND_OPEN`), robot held or needing inspection (`ROBOT_NOT_HELD`). Clears `CurrentTourId` and `NeedsInspection`, audit `ROBOT_INSPECTION_RELEASED`. |
-| POST | `/api/technical/physical-robots/{id}/dispatch` | `{requestId, expectedRowVersion, enabled, reason, evidenceRef}`; Technical Staff (ADR-0049). Turning off always works, even from a stale page. Turning on needs `evidenceRef` (the GATE A record), an active robot (`ROBOT_DEACTIVATED`) with a key (`ROBOT_CREDENTIAL_REQUIRED`), an assigned map (`ROBOT_MAP_REQUIRED`), a passing latest deployment check on that map (`ROBOT_DEPLOYMENT_CHECK_REQUIRED`) and no pending inspection (`ROBOT_NEEDS_INSPECTION`); `STALE_VERSION`. Audit `ROBOT_DISPATCH_CHANGED`; same `requestId` replays, other content is `IDEMPOTENCY_CONFLICT`. Returns `{robotId, isDispatchEnabled}`. It does not stop a robot already moving. The physical-robot list, the Technical dashboard and the robot diagnostics read return `isDispatchEnabled`. |
+| POST | `/api/technical/physical-robots/{id}/release-inspection` | `{requestId, expectedConfigVersion, reason}` (the robot's integer `configVersion`, ADR-0104); Technical Staff. The Tour holding the robot has ended (`ROBOT_TOUR_ACTIVE`), no open command (`ROBOT_COMMAND_OPEN`), robot held or needing inspection (`ROBOT_NOT_HELD`). Clears `CurrentTourId` and `NeedsInspection`, audit `ROBOT_INSPECTION_RELEASED`. |
+| POST | `/api/technical/physical-robots/{id}/dispatch` | `{requestId, expectedConfigVersion, enabled, reason, evidenceRef}` (ADR-0104); Technical Staff (ADR-0049). Turning off always works, even from a stale page. Turning on needs `evidenceRef` (the GATE A record), an active robot (`ROBOT_DEACTIVATED`) with a key (`ROBOT_CREDENTIAL_REQUIRED`), an assigned map (`ROBOT_MAP_REQUIRED`), a passing latest deployment check on that map (`ROBOT_DEPLOYMENT_CHECK_REQUIRED`) and no pending inspection (`ROBOT_NEEDS_INSPECTION`); `STALE_VERSION`. Audit `ROBOT_DISPATCH_CHANGED`; same `requestId` replays, other content is `IDEMPOTENCY_CONFLICT`. Returns `{robotId, isDispatchEnabled}`. It does not stop a robot already moving. The physical-robot list, the Technical dashboard and the robot diagnostics read return `isDispatchEnabled`. |
 | POST | `/api/staff/routes/{id}/deactivate` | Staff only. `{requestId, expectedRowVersion}`; `expectedRowVersion` is the route view's opaque `rowVersion`. Stops new Tours on a VERSIONED route (ADR-0037); returns `{routeId, isActive, scheduledTours}`. 409 `STALE_ROUTE` or `IDEMPOTENCY_CONFLICT`; 404 for a legacy or missing Route. |
 | POST | `/api/staff/routes/{id}/activate` | Same body and result. Only lifts the stop; Tour create still requires an effective PASS. |
 | GET | `/api/staff/routes/{id}/scheduled-tours` | Staff only. SCHEDULED/READY Tours on a VERSIONED route, shown before deactivating. Each row adds `registrationClosesAt` and `isShortNotice` (additive), so a quick Tour is not labelled by the 48-hour shift rule. |
@@ -908,6 +908,14 @@ robot list, READY, the Start preflight and enabling dispatch all use it:
   `detail` "Lần kiểm tra đạt gần nhất trên {M} lúc {dd/MM HH:mm} có trước lần gán
   lúc {dd/MM HH:mm}, cần kiểm lại."; `deploymentCheckedAt` is null for such a
   check. A null `MapAssignedAt` keeps the earlier rule.
+- ADR-0104 (18/12/2026, schema v1.41): every robot configuration write (map
+  assignment `PUT`/`DELETE`, key issue/rotate/revoke, rename, deactivate/activate,
+  dispatch, inspection release) takes `expectedConfigVersion`, the integer
+  `configVersion` of the robot list, instead of `expectedRowVersion`, and its
+  result returns `configVersion`. Only those writes (and the scan that changes the
+  assignment) raise it; telemetry never does, and no robot write uses `rowVersion`
+  as its condition. `rowVersion` stays in the robot list as a display refresh key.
+  Stale codes are unchanged. The Tour claim at Start keeps its own conditional UPDATE.
 - Round 5: while `Robots.CurrentTourId` names a RUNNING Tour, changing or clearing
   the map assignment (`PUT`/`DELETE .../map-assignment`; the version held is not a
   change), deactivating the robot and rotating its key from the web (not the CLI
@@ -1092,9 +1100,9 @@ such as `amr-04` keep their spelling. Registration remains available offline. Th
 unique RobotCode constraint stays the last guard: a registration that loses a race
 for the same code recomputes, up to 3 attempts, then returns 409
 `ROBOT_CODE_CONFLICT`. TechnicalStaff `PUT /api/technical/physical-robots/{id}/display-name`
-(`requestId`, `expectedRowVersion`, `displayName`) renames a PHYSICAL robot in any
+(`requestId`, `expectedConfigVersion`, `displayName`) renames a PHYSICAL robot in any
 state with audit `PHYSICAL_ROBOT_RENAMED` (old and new name) and returns
-`{id, robotCode, displayName, rowVersion}`; an unchanged name writes nothing, a stale
+`{id, robotCode, displayName, configVersion}`; an unchanged name writes nothing, a stale
 version is 409 `ROBOT_CONCURRENCY_CONFLICT`. RobotCode never changes. The write command
 revalidates the robot and exact checksum. A new deployment-check PASS additionally
 requires a persisted first accepted Fleet Sync report for the current credential;

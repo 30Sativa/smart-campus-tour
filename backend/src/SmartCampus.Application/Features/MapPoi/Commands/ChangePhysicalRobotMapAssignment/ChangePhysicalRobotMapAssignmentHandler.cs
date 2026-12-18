@@ -11,5 +11,5 @@ public sealed class ChangePhysicalRobotMapAssignmentHandler(IRobotMapAssignmentM
 {
     public Task<RobotMapAssignmentView> Handle(ChangePhysicalRobotMapAssignmentCommand request, CancellationToken ct) =>
         manager.ChangeAsync(request.RobotId, request.ActorUserId, request.RequestId,
-            request.ExpectedRowVersion, request.MapVersionId, ct);
+            request.ExpectedConfigVersion, request.MapVersionId, ct);
 }

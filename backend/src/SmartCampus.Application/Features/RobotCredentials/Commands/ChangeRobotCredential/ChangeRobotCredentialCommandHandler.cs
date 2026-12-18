@@ -10,5 +10,5 @@ public sealed class ChangeRobotCredentialCommandHandler(IPhysicalRobotCredential
 {
     public Task<RobotCredentialChangeResult> Handle(ChangeRobotCredentialCommand command, CancellationToken ct) =>
         manager.ChangeAsync(command.RobotCode.Trim(), command.Operation, command.RequestId,
-            command.ActorUserId, command.Source, command.ExpectedRowVersion, command.Reason, ct);
+            command.ActorUserId, command.Source, command.ExpectedConfigVersion, command.Reason, ct);
 }

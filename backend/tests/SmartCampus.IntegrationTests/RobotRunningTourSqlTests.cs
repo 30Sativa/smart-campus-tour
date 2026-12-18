@@ -54,7 +54,7 @@ public sealed partial class RobotIntegritySqlTests
         await h.RecordDeployment(h.PilotMap, First, passed: true);
         var robot = await h.Robot(First);
         var stopped = await h.Send(new SetRobotDispatchCommand(robot.Id, h.TechnicalId,
-            new(Guid.NewGuid(), Convert.ToBase64String(robot.RowVersion), false, "Dừng khẩn cấp", null)));
+            new(Guid.NewGuid(), robot.ConfigVersion, false, "Dừng khẩn cấp", null)));
         Assert.False(stopped.IsDispatchEnabled);
         var revoked = await Credential(h, RobotCredentialOperation.Revoke, "Lộ khóa");
 
@@ -94,6 +94,6 @@ public sealed partial class RobotIntegritySqlTests
     {
         var robot = await h.Robot(First);
         return await h.Send(new ChangeRobotCredentialCommand(First, h.TechnicalId, Guid.NewGuid(),
-            Convert.ToBase64String(robot.RowVersion), reason, operation));
+            robot.ConfigVersion, reason, operation));
     }
 }

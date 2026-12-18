@@ -7,4 +7,4 @@ using SmartCampus.Application.Common.Models;
 namespace SmartCampus.Application.Features.MapPoi;
 
 public sealed record ChangePhysicalRobotMapAssignmentCommand(Guid RobotId, Guid ActorUserId, Guid RequestId,
-    string ExpectedRowVersion, Guid? MapVersionId) : ICommand<RobotMapAssignmentView>;
+    int ExpectedConfigVersion, Guid? MapVersionId) : ICommand<RobotMapAssignmentView>;

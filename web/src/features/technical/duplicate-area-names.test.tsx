@@ -48,7 +48,7 @@ const itemOf = (map: ReturnType<typeof mapOf>) => ({ map, latestDeployment: null
   preparationEvidence: null, currentlyDeployedOn: [], runningRobot: null })
 const robot = (overrides: Partial<PhysicalRobotOption>): PhysicalRobotOption => ({
   id: 'robot-1', robotCode: 'amr_01', displayName: 'AMR 01', firstAcceptedSyncAt: '2026-11-20T10:00:00Z', firstAcceptedMapKey: 'test123-v1', firstAcceptedFrameId: 'map',
-  connectionStatus: 'CONNECTED', lastSyncReceivedAt: '2026-11-23T10:00:00Z', rowVersion: 'AAAAAAAAAAA=', assignedMapVersionId: 'map-test123', assignedAreaName: 'Tầng 6 ', assignedVersionNumber: 1,
+  connectionStatus: 'CONNECTED', lastSyncReceivedAt: '2026-11-23T10:00:00Z', rowVersion: 'AAAAAAAAAAA=', configVersion: 1, assignedMapVersionId: 'map-test123', assignedAreaName: 'Tầng 6 ', assignedVersionNumber: 1,
   assignedMapKey: 'test123-v1', assignedFrameId: 'map', mapAssignedAt: '2026-11-20T10:00:00Z', mapAssignedByName: 'Technical', latestDeployedMapKey: 'test123-v1', latestDeployedFrameId: 'map',
   latestDeploymentPassed: true, needsInspection: false, currentTourId: null, currentTourName: null, currentTourState: null, isDispatchEnabled: false,
   readiness: { state: 'READY', reasonCode: null, reason: null, mapVersionId: 'map-test123', mapLabel: 'Tầng 6 · v1', deploymentCheckedAt: '2026-11-23T09:00:00Z', reportingOnAssignedMap: true },

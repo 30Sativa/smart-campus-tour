@@ -4,7 +4,7 @@ ARG SQLSERVER_IMAGE=mcr.microsoft.com/mssql/server:2022-CU27-ubuntu-22.04
 FROM ${SQLSERVER_IMAGE}
 
 ARG VCS_REF=unknown
-ARG VERSION=1.40
+ARG VERSION=1.41
 ARG BUILD_DATE=unknown
 ARG SQLSERVER_IMAGE
 
@@ -52,6 +52,7 @@ COPY --chmod=u=rwX,go=rX \
     database/smart-campus-tour-schema-v1.38.sql \
     database/smart-campus-tour-schema-v1.39.sql \
     database/smart-campus-tour-schema-v1.40.sql \
+    database/smart-campus-tour-schema-v1.41.sql \
     database/smart-campus-tour-map-poi-permissions.sql \
     database/smart-campus-tour-route-revision-permissions.sql \
     database/smart-campus-tour-bootstrap-check.sql \
@@ -100,6 +101,7 @@ COPY --chmod=u=rwX,go=rX \
     database/patches/upgrade-v1.37-to-v1.38-initial-pose-timestamp.sql \
     database/patches/upgrade-v1.38-to-v1.39-route-return-delete.sql \
     database/patches/upgrade-v1.39-to-v1.40-last-saved-pose.sql \
+    database/patches/upgrade-v1.40-to-v1.41-robot-config-version.sql \
     database/patches/add-poi-rowversion-v1.1.sql \
     /database/patches/
 

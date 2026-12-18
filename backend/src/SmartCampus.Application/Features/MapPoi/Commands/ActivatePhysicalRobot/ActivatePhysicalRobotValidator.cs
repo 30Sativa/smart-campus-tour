@@ -13,6 +13,6 @@ public sealed class ActivatePhysicalRobotValidator : AbstractValidator<ActivateP
     {
         RuleFor(command => command.RobotId).NotEmpty();
         RuleFor(command => command.Request.RequestId).NotEmpty();
-        RuleFor(command => command.Request.ExpectedRowVersion).NotEmpty();
+        RuleFor(command => command.Request.ExpectedConfigVersion).GreaterThanOrEqualTo(1);
     }
 }

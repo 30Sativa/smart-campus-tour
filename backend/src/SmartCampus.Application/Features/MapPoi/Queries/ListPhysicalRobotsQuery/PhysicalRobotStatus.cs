@@ -25,6 +25,8 @@ public sealed record PhysicalRobotStatus(
     Guid? CredentialRevokedByUserId,
     string? CredentialRevokedByName,
     string RowVersion,
+    // ADR-0104: what configuration writes compare; RowVersion changes on every telemetry write and is display state only.
+    int ConfigVersion,
     Guid? AssignedMapVersionId,
     string? AssignedAreaName,
     int? AssignedVersionNumber,

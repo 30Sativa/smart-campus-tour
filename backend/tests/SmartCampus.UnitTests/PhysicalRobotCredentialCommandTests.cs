@@ -6,16 +6,20 @@ namespace SmartCampus.UnitTests;
 public sealed class PhysicalRobotCredentialCommandTests
 {
     [Fact]
-    public void CredentialCommandRequiresAnEightByteBase64RowVersion()
+    public void CredentialCommandFromTheWebRequiresAPositiveConfigVersion()
     {
         var validator = new ChangeRobotCredentialCommandValidator();
         var valid = new ChangeRobotCredentialCommand("amr-01", Guid.NewGuid(), Guid.NewGuid(),
-            Convert.ToBase64String(new byte[8]), null, RobotCredentialOperation.Issue);
-        var invalid = valid with { ExpectedRowVersion = "not-a-rowversion" };
+            1, null, RobotCredentialOperation.Issue);
 
         Assert.True(validator.Validate(valid).IsValid);
-        Assert.Contains(validator.Validate(invalid).Errors,
-            failure => failure.PropertyName == nameof(valid.ExpectedRowVersion));
+        // ADR-0104: the configuration version starts at 1, and the web must send the one it shows.
+        Assert.Contains(validator.Validate(valid with { ExpectedConfigVersion = 0 }).Errors,
+            failure => failure.PropertyName == nameof(valid.ExpectedConfigVersion));
+        Assert.Contains(validator.Validate(valid with { ExpectedConfigVersion = null }).Errors,
+            failure => failure.PropertyName == nameof(valid.ExpectedConfigVersion));
+        // The on-machine CLI provisioner reads the version itself and may also leave it out.
+        Assert.True(validator.Validate(valid with { ExpectedConfigVersion = null, ActorUserId = null, Source = "CLI" }).IsValid);
     }
 
     [Fact]
@@ -23,7 +27,7 @@ public sealed class PhysicalRobotCredentialCommandTests
     {
         var validator = new ChangeRobotCredentialCommandValidator();
         var revoke = new ChangeRobotCredentialCommand("amr-01", Guid.NewGuid(), Guid.NewGuid(),
-            Convert.ToBase64String(new byte[8]), " ", RobotCredentialOperation.Revoke);
+            1, " ", RobotCredentialOperation.Revoke);
 
         Assert.Contains(validator.Validate(revoke).Errors, failure => failure.PropertyName == nameof(revoke.Reason));
         Assert.Contains(validator.Validate(revoke with { RequestId = Guid.Empty }).Errors,

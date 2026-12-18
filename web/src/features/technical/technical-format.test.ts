@@ -68,7 +68,7 @@ describe('the robot map use line for the MiniPC', () => {
 
 describe('the key status line', () => {
   const credential = (overrides: Partial<RobotCredentialView>): RobotCredentialView => ({ robotCode: 'amr_01', status: 'ACTIVE', issuedAt: '2026-12-05T03:00:00Z', issuedByUserId: null,
-    issuedByName: 'Kỹ thuật A', hint: 'bFwE', revokedAt: null, revokedByUserId: null, revokedByName: null, rowVersion: 'AAAA', history: [], ...overrides })
+    issuedByName: 'Kỹ thuật A', hint: 'bFwE', revokedAt: null, revokedByUserId: null, revokedByName: null, configVersion: 1, history: [], ...overrides })
 
   it('names the end of the key, when and by whom it was issued', () => {
     expect(credentialStatusLine(credential({}))).toMatch(/^Khóa đang dùng \(kết thúc bằng …bFwE\), cấp .+ bởi Kỹ thuật A$/)

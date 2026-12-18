@@ -26,7 +26,7 @@ public sealed class EfPhysicalRobotCredentialManager(
 
     public async Task<RobotCredentialChangeResult> ChangeAsync(
         string robotCode, RobotCredentialOperation operation, Guid requestId, Guid? actorUserId,
-        string source, string? expectedRowVersion, string? reason, CancellationToken cancellationToken)
+        string source, int? expectedConfigVersion, string? reason, CancellationToken cancellationToken)
     {
         if (requestId == Guid.Empty) throw new ValidationException("RequestId is required.");
         if (source is not ("WEB" or "CLI") || (source == "WEB" && actorUserId is null))
@@ -36,7 +36,6 @@ public sealed class EfPhysicalRobotCredentialManager(
             throw new ValidationException("Revoke requires a reason of 1 to 500 characters.");
 
         var normalizedReason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
-        var expected = RowVersionToken.DecodeOptional(expectedRowVersion, requireCanonicalBase64: true);
         // ADR-0066 round 5: the web's "Cấp lại khóa" is refused while the robot runs a Tour, behind the robot deployment
         // lock Start holds while it claims the robot. Only that path: the on-machine CLI provisioner runs under a
         // column-scoped role that cannot read Tours. The Id never changes, so it is found before the transaction and the
@@ -60,7 +59,7 @@ public sealed class EfPhysicalRobotCredentialManager(
             .Select(candidate => new
             {
                 candidate.Id, candidate.RobotCode, candidate.CredentialHash, candidate.CredentialHint,
-                candidate.RowVersion, candidate.DeactivatedAt
+                candidate.ConfigVersion, candidate.DeactivatedAt
             })
             .SingleOrDefaultAsync(cancellationToken);
         if (robot is null) throw new NotFoundException("Physical robot", robotCode);
@@ -85,16 +84,17 @@ public sealed class EfPhysicalRobotCredentialManager(
         // check: a Start that just claimed the robot changed its row, and the Tour is the reason to show.
         if (lockedRobotId is not null)
             await RobotRunningTour.EnsureNoneAsync(dbContext, robot.Id, robot.RobotCode, RobotRunningTour.ChangeKey, cancellationToken);
-        if (expected is not null && !robot.RowVersion.AsSpan().SequenceEqual(expected))
+        // ADR-0104: the configuration version, which telemetry never writes; the row version changes every few seconds.
+        if (expectedConfigVersion is { } expected && robot.ConfigVersion != expected)
             throw ConcurrencyConflict();
 
         var now = timeProvider.GetUtcNow();
         FleetRobotCredential? generated = operation is RobotCredentialOperation.Issue or RobotCredentialOperation.Rotate
             ? FleetRobotCredentialHash.Create() : null;
         var hint = generated?.Secret[^4..] ?? robot.CredentialHint;
-        var rowVersion = robot.RowVersion;
+        var configVersion = robot.ConfigVersion;
         var query = dbContext.Robots.Where(candidate => candidate.Id == robot.Id &&
-            candidate.SourceType == "PHYSICAL" && candidate.RowVersion == rowVersion &&
+            candidate.SourceType == "PHYSICAL" && candidate.ConfigVersion == configVersion &&
             (operation == RobotCredentialOperation.Issue
                 ? candidate.CredentialHash == null
                 : candidate.CredentialHash != null));
@@ -102,6 +102,7 @@ public sealed class EfPhysicalRobotCredentialManager(
         var changed = operation switch
         {
             RobotCredentialOperation.Issue or RobotCredentialOperation.Rotate => await query.ExecuteUpdateAsync(update => update
+                .SetProperty(candidate => candidate.ConfigVersion, candidate => candidate.ConfigVersion + 1)
                 .SetProperty(candidate => candidate.CredentialHash, generated!.Hash)
                 .SetProperty(candidate => candidate.CredentialIssuedAt, (DateTimeOffset?)now)
                 .SetProperty(candidate => candidate.CredentialIssuedByUserId, actorUserId)
@@ -144,9 +145,10 @@ public sealed class EfPhysicalRobotCredentialManager(
             operation == RobotCredentialOperation.Revoke ? "REVOKED" : "ACTIVE");
     }
 
-    /// <summary>Clears the key and its connection confirmation inside the caller's transaction.</summary>
+    /// <summary>Clears the key and its connection confirmation inside the caller's transaction (a config change, ADR-0104).</summary>
     internal static Task<int> RevokeAsync(IQueryable<Robot> query, DateTimeOffset now, Guid? actorUserId, CancellationToken cancellationToken) =>
         query.ExecuteUpdateAsync(update => update
+            .SetProperty(candidate => candidate.ConfigVersion, candidate => candidate.ConfigVersion + 1)
             .SetProperty(candidate => candidate.CredentialHash, (byte[]?)null)
             .SetProperty(candidate => candidate.CredentialRevokedAt, (DateTimeOffset?)now)
             .SetProperty(candidate => candidate.CredentialRevokedByUserId, actorUserId)
@@ -193,7 +195,7 @@ public sealed class EfPhysicalRobotCredentialManager(
         return new RobotCredentialView(robot.RobotCode, robot.CredentialStatus, robot.CredentialIssuedAt,
             robot.CredentialIssuedByUserId, robot.CredentialIssuedByUser?.FullName, robot.CredentialHint,
             robot.CredentialRevokedAt, robot.CredentialRevokedByUserId,
-            robot.CredentialRevokedByUser?.FullName, RowVersionToken.Encode(robot.RowVersion),
+            robot.CredentialRevokedByUser?.FullName, robot.ConfigVersion,
             history.Select(ToAuditEntry).ToArray());
     }
 

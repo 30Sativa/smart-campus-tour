@@ -21,7 +21,7 @@ public sealed partial class RobotIntegritySqlTests
 
         // 1. Assign map1 -> enqueues a PENDING LoadMap command.
         await h.Send(new ChangePhysicalRobotMapAssignmentCommand(
-            robot.Id, h.TechnicalId, Guid.NewGuid(), Convert.ToBase64String(robot.RowVersion), map1.Id));
+            robot.Id, h.TechnicalId, Guid.NewGuid(), robot.ConfigVersion, map1.Id));
 
         Guid firstCmdId;
         await using (var db = h.Context())
@@ -39,7 +39,7 @@ public sealed partial class RobotIntegritySqlTests
         var map2 = await h.Send(new CreateMapVersionCommand(h.TechnicalId, new("pilot", "Pilot", Guid.NewGuid(), MapPackageStamp.Stamp(MapPackage("v2-load"), "pilot", 1))));
         robot = await h.Robot(First);
         await h.Send(new ChangePhysicalRobotMapAssignmentCommand(
-            robot.Id, h.TechnicalId, Guid.NewGuid(), Convert.ToBase64String(robot.RowVersion), map2.Id));
+            robot.Id, h.TechnicalId, Guid.NewGuid(), robot.ConfigVersion, map2.Id));
         var rowVersionAfterAssign = (await h.Robot(First)).RowVersion;
 
         await using (var db = h.Context())
@@ -101,7 +101,7 @@ public sealed partial class RobotIntegritySqlTests
 
         var robot = await h.Robot(First);
         await h.Send(new ChangePhysicalRobotMapAssignmentCommand(
-            robot.Id, h.TechnicalId, Guid.NewGuid(), Convert.ToBase64String(robot.RowVersion), beteaV2.Id));
+            robot.Id, h.TechnicalId, Guid.NewGuid(), robot.ConfigVersion, beteaV2.Id));
 
         // Telemetry sent with old map tang-1-khu-1-v1 is rejected with MAP_CONTEXT_MISMATCH.
         var stream = Guid.NewGuid();

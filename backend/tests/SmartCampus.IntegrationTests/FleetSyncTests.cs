@@ -546,7 +546,7 @@ public sealed class FleetSyncTests
                 robot.FirstAcceptedMapKey == "map-b" && robot.FirstAcceptedFrameId == "frame-b");
             var rotated = await new EfPhysicalRobotCredentialManager(context, TimeProvider.System)
                 .ChangeAsync(robot.RobotCode, RobotCredentialOperation.Rotate, Guid.NewGuid(), actor.Id,
-                    "WEB", Convert.ToBase64String(robot.RowVersion), reason: null, CancellationToken.None);
+                    "WEB", robot.ConfigVersion, reason: null, CancellationToken.None);
             currentCredential = rotated.Secret!;
         }
 

@@ -8,7 +8,7 @@ import { routeRobotTestApi, type RouteRobotTestRunStatus, type RouteRobotTestRun
 import { diagnosticsApi } from './api/diagnostics-api'
 import { mappingSessionsApi, type MappingSessionView } from './api/mapping-sessions'
 import { duplicateAreaNames, mapShortLabel } from './poi-labels'
-import { errorText } from './technical-format'
+import { errorText, isStaleRobotMapAssignment } from './technical-format'
 
 const keys = {
   maps: ['technical', 'maps'] as const,
@@ -121,7 +121,7 @@ export function useRobotCredentialChange(robotCode: string) {
     setPending(true)
     setError(null)
     try {
-      const input = { requestId: crypto.randomUUID(), expectedRowVersion: current.rowVersion }
+      const input = { requestId: crypto.randomUUID(), expectedConfigVersion: current.configVersion }
       if (operation === 'revoke') {
         await technicalApi.revokeRobotCredential(robotCode, { ...input, reason })
       } else {
@@ -457,7 +457,11 @@ export function useReloadRobotMap() {
 export function useClearRobotMap() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, ...input }: { id: string; requestId: string; expectedRowVersion: string }) => technicalApi.clearRobotMap(id, input),
+    mutationFn: ({ id, ...input }: { id: string; requestId: string; expectedConfigVersion: number }) => technicalApi.clearRobotMap(id, input),
+    // ADR-0104: a stale configuration version means someone else changed the robot; load its current state.
+    onError: async error => {
+      if (isStaleRobotMapAssignment(error)) await client.invalidateQueries({ queryKey: keys.physicalRobots })
+    },
     onSuccess: async result => {
       notify({ title: `Đã gỡ gán bản đồ khỏi ${result.robotCode}` })
       await Promise.all([

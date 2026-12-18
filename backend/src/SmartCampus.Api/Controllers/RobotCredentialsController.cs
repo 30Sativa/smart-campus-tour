@@ -33,7 +33,7 @@ public sealed class RobotCredentialsController(ISender sender) : ControllerBase
     {
         Response.Headers.CacheControl = "no-store";
         var result = await sender.Send(new ChangeRobotCredentialCommand(robotCode,
-            User.GetRequiredUserId(), request.RequestId, request.ExpectedRowVersion, request.Reason,
+            User.GetRequiredUserId(), request.RequestId, request.ExpectedConfigVersion, request.Reason,
             RobotCredentialOperation.Revoke), ct);
         return Ok(new BaseResponse<RobotCredentialRevocationResponse>
         {
@@ -87,7 +87,7 @@ public sealed class RobotCredentialsController(ISender sender) : ControllerBase
         Response.Headers.CacheControl = "no-store";
         Response.Headers.Pragma = "no-cache";
         var result = await sender.Send(new ChangeRobotCredentialCommand(robotCode,
-            User.GetRequiredUserId(), request.RequestId, request.ExpectedRowVersion, request.Reason, operation), ct);
+            User.GetRequiredUserId(), request.RequestId, request.ExpectedConfigVersion, request.Reason, operation), ct);
         return Ok(new BaseResponse<RobotCredentialSecretResponse>
         {
             Success = true,

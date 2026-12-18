@@ -20,7 +20,7 @@ public sealed class RobotDispatchSqlTests
     public void Validator_RequiresEvidenceOnlyToTurnOn_AndAnExplicitChoice()
     {
         var validator = new SetRobotDispatchCommandValidator();
-        var version = Convert.ToBase64String(new byte[8]);
+        const int version = 1;
         SetRobotDispatchCommand Command(bool? enabled, string? evidence, string reason = "Biên bản GATE A") =>
             new(Guid.NewGuid(), Guid.NewGuid(), new(Guid.NewGuid(), version, enabled, reason, evidence));
 
@@ -89,7 +89,7 @@ public sealed class RobotDispatchSqlTests
     public async Task TurningOn_FromAStalePage_IsRefused()
     {
         await using var w = await Disabled();
-        var conflict = await Assert.ThrowsAsync<ConflictException>(() => Set(w, enabled: true, version: Convert.ToBase64String(new byte[8])));
+        var conflict = await Assert.ThrowsAsync<ConflictException>(() => Set(w, enabled: true, version: 999));
         Assert.Equal("STALE_VERSION", conflict.Code);
     }
 
@@ -103,7 +103,7 @@ public sealed class RobotDispatchSqlTests
                 DeactivatedAt = SYSDATETIMEOFFSET(), DeactivatedByUserId = '{w.H.TechnicalId}', DeactivationReason = N'Hỏng';
             """);
 
-        var result = await Set(w, enabled: false, version: Convert.ToBase64String(new byte[8]), evidence: null);
+        var result = await Set(w, enabled: false, version: 999, evidence: null);
 
         Assert.False(result.IsDispatchEnabled);
         await using var db = w.H.Context();
@@ -130,7 +130,7 @@ public sealed class RobotDispatchSqlTests
     {
         await using var w = await Disabled();
         await Assert.ThrowsAsync<NotFoundException>(() => w.H.Send(new SetRobotDispatchCommand(Guid.NewGuid(), w.H.TechnicalId,
-            new(Guid.NewGuid(), Convert.ToBase64String(new byte[8]), false, "Dừng", null))));
+            new(Guid.NewGuid(), 1, false, "Dừng", null))));
     }
 
     [SchemaV11Fact]
@@ -186,13 +186,13 @@ public sealed class RobotDispatchSqlTests
         return w;
     }
 
-    private static async Task<string> Version(World w)
+    private static async Task<int> Version(World w)
     {
         await using var db = w.H.Context();
-        return Convert.ToBase64String((await db.Robots.AsNoTracking().SingleAsync()).RowVersion);
+        return (await db.Robots.AsNoTracking().SingleAsync()).ConfigVersion;
     }
 
-    private static async Task<SetRobotDispatchResult> Set(World w, bool enabled, string? version = null, string? evidence = Evidence, Guid? requestId = null)
+    private static async Task<SetRobotDispatchResult> Set(World w, bool enabled, int? version = null, string? evidence = Evidence, Guid? requestId = null)
     {
         Guid robotId;
         await using (var db = w.H.Context())

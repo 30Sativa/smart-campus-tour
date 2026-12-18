@@ -9,7 +9,7 @@ const robot = (overrides: Partial<TechnicalRobotSummary>): TechnicalRobotSummary
   id: 'r', robotCode: 'amr-01', displayName: null, connectionStatus: 'CONNECTED', syncFresh: true, lastSeenAt: '2026-11-05T08:00:00Z',
   batteryPercent: 82, assignedMapKey: null, assignedFrameId: null, latestDeployedMapKey: null, latestDeployedFrameId: null,
   latestDeploymentPassed: null, contextMismatch: false, localized: true, motionReady: true, needsInspection: false, currentTourId: null,
-  currentTourName: null, currentTourState: null, rowVersion: 'AAAA', hasDiagnostics: true, diagnosticsFresh: true, cpuPercent: 37,
+  currentTourName: null, currentTourState: null, rowVersion: 'AAAA', configVersion: 1, hasDiagnostics: true, diagnosticsFresh: true, cpuPercent: 37,
   cpuTemperatureCelsius: 61, lidarStatus: 'OK', imuStatus: 'OK', ...overrides,
 } as TechnicalRobotSummary)
 

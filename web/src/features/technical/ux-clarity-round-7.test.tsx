@@ -24,7 +24,7 @@ const mapItem = (overrides: Record<string, unknown> = {}) => ({ map: betea, runn
   preparationBlockReason: null, preparationEvidence: null, currentlyDeployedOn: [], ...overrides })
 const fresh: PhysicalRobotOption = {
   id: 'robot-1', robotCode: 'amr_09', displayName: 'Robot mới', firstAcceptedSyncAt: null, firstAcceptedMapKey: null, firstAcceptedFrameId: null,
-  connectionStatus: 'UNCONFIRMED', lastSyncReceivedAt: null, rowVersion: 'AAAAAAAAAAA=',
+  connectionStatus: 'UNCONFIRMED', lastSyncReceivedAt: null, rowVersion: 'AAAAAAAAAAA=', configVersion: 1,
   assignedMapVersionId: null, assignedAreaName: null, assignedVersionNumber: null, assignedMapKey: null, assignedFrameId: null, mapAssignedAt: null, mapAssignedByName: null,
   latestDeployedMapKey: null, latestDeployedFrameId: null, latestDeploymentPassed: null,
   needsInspection: false, currentTourId: null, currentTourName: null, currentTourState: null, isDispatchEnabled: false,
@@ -42,7 +42,7 @@ const assigned: PhysicalRobotOption = {
 const ready: PhysicalRobotOption = { ...assigned, latestDeployedMapKey: 'betea-v1', latestDeployedFrameId: 'map', latestDeploymentPassed: true,
   readiness: { ...assigned.readiness, state: 'READY', reasonCode: null, reason: null, nextStep: null, deploymentCheckedAt: '2026-11-27T01:30:00Z' } }
 const credential = (status: RobotCredentialView['status']): RobotCredentialView => ({ robotCode: 'amr_09', status, issuedAt: null, issuedByUserId: null, issuedByName: null,
-  hint: status === 'ACTIVE' ? 'ab12' : null, revokedAt: null, revokedByUserId: null, revokedByName: null, rowVersion: 'AAAAAAAAAAA=', history: [] })
+  hint: status === 'ACTIVE' ? 'ab12' : null, revokedAt: null, revokedByUserId: null, revokedByName: null, configVersion: 1, history: [] })
 
 const ok = (data: unknown) => new Response(JSON.stringify({ success: true, message: 'OK', data, errors: null }), { status: 200, headers: { 'Content-Type': 'application/json' } })
 
@@ -96,7 +96,7 @@ const setupStep = async (name: string) => {
 const summary = (overrides: Partial<TechnicalRobotSummary> = {}): TechnicalRobotSummary => ({
   id: 'robot-1', robotCode: 'amr_09', displayName: 'Robot mới', connectionStatus: 'CONNECTED', syncFresh: true, lastSeenAt: '2026-11-27T02:00:00Z', batteryPercent: 80,
   assignedMapKey: 'betea-v1', assignedFrameId: 'map', latestDeployedMapKey: 'betea-v1', latestDeployedFrameId: 'map', latestDeploymentPassed: true, contextMismatch: false,
-  localized: true, motionReady: true, needsInspection: false, currentTourId: null, currentTourName: null, currentTourState: null, rowVersion: 'AAAA',
+  localized: true, motionReady: true, needsInspection: false, currentTourId: null, currentTourName: null, currentTourState: null, rowVersion: 'AAAA', configVersion: 1,
   hasDiagnostics: false, diagnosticsFresh: false, cpuPercent: null, cpuTemperatureCelsius: null, lidarStatus: null, imuStatus: null, ...overrides,
 })
 const dashboardOf = (rows: TechnicalRobotSummary[], actionItems: TechnicalActionItem[] = []): TechnicalDashboard => ({

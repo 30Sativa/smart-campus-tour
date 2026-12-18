@@ -26,7 +26,7 @@ public sealed class RobotStartRaceSqlTests
 
             var start = Capture(TourHappyPathSqlTests.Start(w));
             var rotate = Capture(w.H.Send(new ChangeRobotCredentialCommand(TourReadySqlTests.Robot, w.H.TechnicalId, Guid.NewGuid(),
-                Convert.ToBase64String(robot.RowVersion), null, RobotCredentialOperation.Rotate)));
+                robot.ConfigVersion, null, RobotCredentialOperation.Rotate)));
             await Task.WhenAll(start, rotate);
 
             AssertNoDeadlock(await start, await rotate);
@@ -54,7 +54,7 @@ public sealed class RobotStartRaceSqlTests
 
             var start = Capture(TourHappyPathSqlTests.Start(w));
             var deactivate = Capture(w.H.Send(new DeactivatePhysicalRobotCommand(robot.Id, w.H.TechnicalId,
-                new(Guid.NewGuid(), Convert.ToBase64String(robot.RowVersion), "Bảo trì"))));
+                new(Guid.NewGuid(), robot.ConfigVersion, "Bảo trì"))));
             await Task.WhenAll(start, deactivate);
 
             AssertNoDeadlock(await start, await deactivate);

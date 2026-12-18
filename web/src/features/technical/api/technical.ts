@@ -61,7 +61,7 @@ export type MapRetirementImpact = {
 }
 
 export type RobotAffectedTour = { tourId: string; name: string; scheduledStartAt: string; state: string }
-export type RobotLifecycleResult = { id: string; robotCode: string; deactivatedAt: string | null; deactivationReason: string | null; rowVersion: string; affectedTours: RobotAffectedTour[] }
+export type RobotLifecycleResult = { id: string; robotCode: string; deactivatedAt: string | null; deactivationReason: string | null; configVersion: number; affectedTours: RobotAffectedTour[] }
 export type MapAreaOption = {
   areaKey: string
   displayName: string
@@ -93,7 +93,7 @@ export type MapAreaRestoreResult = {
 export type MapAreaDeleteResult = { areaKey: string; displayName: string; deletedVersionCount: number; deletedMappingSessionCount: number }
 export type PhysicalRobotRegistration = { id: string; robotCode: string; displayName: string | null }
 /** ADR-0085: only the name changes; the code stays as the server allocated it. */
-export type RobotRenameResult = { id: string; robotCode: string; displayName: string; rowVersion: string }
+export type RobotRenameResult = { id: string; robotCode: string; displayName: string; configVersion: number }
 /** WRONG_MAP: the robot is sending fresh data, refused because it names another map than the assigned one (F2). */
 export type PhysicalRobotConnectionStatus = 'UNCONFIRMED' | 'CONNECTED' | 'DISCONNECTED' | 'AWAITING_DATA' | 'WRONG_MAP'
 /** The newest Fleet Sync report refused with MAP_CONTEXT_MISMATCH, kept in memory by the server while it is fresh. */
@@ -148,7 +148,10 @@ export type PhysicalRobotOption = PhysicalRobotRegistration & {
   /** MapKey/FrameId of the newest accepted report (received at lastSyncReceivedAt); a refused one is lastRejectedReport. Absent from an older server. */
   latestReportMapKey?: string | null
   latestReportFrameId?: string | null
+  /** Changes on every write, telemetry included: a display refresh key only, never sent back (ADR-0104). */
   rowVersion: string
+  /** ADR-0104: changes only when the robot's configuration does; every robot change dialog sends it back. */
+  configVersion: number
   assignedMapVersionId: string | null
   assignedAreaName: string | null
   assignedVersionNumber: number | null
@@ -221,12 +224,12 @@ export type RobotNavCommandResult = {
   state: string
 }
 export type ActiveMappingSession = { id: string; areaKey: string; areaName: string; state: 'RUNNING' | 'SAVING'; startedAt: string }
-export type SetRobotDispatchInput = { id: string; requestId: string; expectedRowVersion: string; enabled: boolean; reason: string; evidenceRef?: string }
+export type SetRobotDispatchInput = { id: string; requestId: string; expectedConfigVersion: number; enabled: boolean; reason: string; evidenceRef?: string }
 export type SetRobotDispatchResult = { robotId: string; isDispatchEnabled: boolean }
-export type ReleaseRobotInspectionInput = { id: string; requestId: string; expectedRowVersion: string; reason: string }
+export type ReleaseRobotInspectionInput = { id: string; requestId: string; expectedConfigVersion: number; reason: string }
 export type RobotMapAssignment = Pick<PhysicalRobotOption,
   'id' | 'robotCode' | 'assignedMapVersionId' | 'assignedAreaName' | 'assignedVersionNumber' |
-  'assignedMapKey' | 'assignedFrameId' | 'mapAssignedAt' | 'mapAssignedByName' | 'rowVersion'>
+  'assignedMapKey' | 'assignedFrameId' | 'mapAssignedAt' | 'mapAssignedByName' | 'configVersion'>
 export type RobotCredentialAudit = {
   id: number; robotCode: string; action: string; actorUserId: string | null; actorName: string | null
   hint: string | null; reason: string | null; source: 'WEB' | 'CLI'; occurredAt: string; resultCode: string | null
@@ -235,7 +238,7 @@ export type RobotCredentialView = {
   robotCode: string; status: 'NOT_ISSUED' | 'ACTIVE' | 'REVOKED'; issuedAt: string | null
   issuedByUserId: string | null; issuedByName: string | null; hint: string | null
   revokedAt: string | null; revokedByUserId: string | null; revokedByName: string | null
-  rowVersion: string; history: RobotCredentialAudit[]
+  configVersion: number; history: RobotCredentialAudit[]
 }
 export type RobotCredentialSecret = { secret: string; hint: string; issuedAt: string }
 
@@ -514,19 +517,19 @@ export const technicalApi = {
   listAllPhysicalRobots: () => apiClient<Envelope<PhysicalRobotOption[]>>('/api/technical/physical-robots?includeDeactivated=true').then(response => response.data ?? []),
   listRobotAffectedTours: (id: string, mapVersionId?: string) =>
     apiClient<Envelope<RobotAffectedTour[]>>(`/api/technical/physical-robots/${id}/affected-tours${mapVersionId ? `?mapVersionId=${encodeURIComponent(mapVersionId)}` : ''}`).then(response => response.data ?? []),
-  deactivateRobot: ({ id, ...input }: { id: string; requestId: string; expectedRowVersion: string; reason: string }) =>
+  deactivateRobot: ({ id, ...input }: { id: string; requestId: string; expectedConfigVersion: number; reason: string }) =>
     apiClient<Envelope<RobotLifecycleResult>>(`/api/technical/physical-robots/${id}/deactivate`, { method: 'POST', json: input }).then(response => response.data!),
-  activateRobot: ({ id, ...input }: { id: string; requestId: string; expectedRowVersion: string }) =>
+  activateRobot: ({ id, ...input }: { id: string; requestId: string; expectedConfigVersion: number }) =>
     apiClient<Envelope<RobotLifecycleResult>>(`/api/technical/physical-robots/${id}/activate`, { method: 'POST', json: input }).then(response => response.data!),
   // Picks the body fields explicitly, so a caller passing extra display fields never sends them.
-  releaseRobotInspection: ({ id, requestId, expectedRowVersion, reason }: ReleaseRobotInspectionInput) =>
-    apiClient<Envelope<{ robotId: string }>>(`/api/technical/physical-robots/${id}/release-inspection`, { method: 'POST', json: { requestId, expectedRowVersion, reason } }).then(response => response.data!),
+  releaseRobotInspection: ({ id, requestId, expectedConfigVersion, reason }: ReleaseRobotInspectionInput) =>
+    apiClient<Envelope<{ robotId: string }>>(`/api/technical/physical-robots/${id}/release-inspection`, { method: 'POST', json: { requestId, expectedConfigVersion, reason } }).then(response => response.data!),
   // Picks the body fields explicitly, like releaseRobotInspection.
-  setRobotDispatch: ({ id, requestId, expectedRowVersion, enabled, reason, evidenceRef }: SetRobotDispatchInput) =>
-    apiClient<Envelope<SetRobotDispatchResult>>(`/api/technical/physical-robots/${id}/dispatch`, { method: 'POST', json: { requestId, expectedRowVersion, enabled, reason, evidenceRef } }).then(response => response.data!),
-  assignRobotMap: (id: string, input: { requestId: string; expectedRowVersion: string; mapVersionId: string }) =>
+  setRobotDispatch: ({ id, requestId, expectedConfigVersion, enabled, reason, evidenceRef }: SetRobotDispatchInput) =>
+    apiClient<Envelope<SetRobotDispatchResult>>(`/api/technical/physical-robots/${id}/dispatch`, { method: 'POST', json: { requestId, expectedConfigVersion, enabled, reason, evidenceRef } }).then(response => response.data!),
+  assignRobotMap: (id: string, input: { requestId: string; expectedConfigVersion: number; mapVersionId: string }) =>
     apiClient<Envelope<RobotMapAssignment>>(`/api/technical/physical-robots/${id}/map-assignment`, { method: 'PUT', json: input }).then(response => response.data!),
-  clearRobotMap: (id: string, input: { requestId: string; expectedRowVersion: string }) =>
+  clearRobotMap: (id: string, input: { requestId: string; expectedConfigVersion: number }) =>
     apiClient<Envelope<RobotMapAssignment>>(`/api/technical/physical-robots/${id}/map-assignment`, { method: 'DELETE', json: input }).then(response => response.data!),
   reloadRobotMap: (id: string) =>
     apiClient<Envelope<{ commandId: string }>>(`/api/technical/physical-robots/${id}/reload-map`, { method: 'POST' }).then(response => response.data!),
@@ -539,14 +542,14 @@ export const technicalApi = {
   /** ADR-0085: the server allocates the robot code (`amr_NN`) and returns it. */
   registerPhysicalRobot: (input: { displayName: string }) =>
     apiClient<Envelope<PhysicalRobotRegistration>>('/api/technical/physical-robots', { method: 'POST', json: input }).then(response => response.data!),
-  renamePhysicalRobot: ({ id, ...input }: { id: string; requestId: string; expectedRowVersion: string; displayName: string }) =>
+  renamePhysicalRobot: ({ id, ...input }: { id: string; requestId: string; expectedConfigVersion: number; displayName: string }) =>
     apiClient<Envelope<RobotRenameResult>>(`/api/technical/physical-robots/${id}/display-name`, { method: 'PUT', json: input }).then(response => response.data!),
   getRobotCredential: (robotCode: string) => apiClient<Envelope<RobotCredentialView>>(`/api/robots/${encodeURIComponent(robotCode)}/credential`).then(response => response.data!),
-  issueRobotCredential: (robotCode: string, input: { requestId: string; expectedRowVersion: string; reason?: string }) =>
+  issueRobotCredential: (robotCode: string, input: { requestId: string; expectedConfigVersion: number; reason?: string }) =>
     apiClient<Envelope<RobotCredentialSecret>>(`/api/technical/robots/${encodeURIComponent(robotCode)}/credential`, { method: 'POST', json: input }).then(response => response.data!),
-  rotateRobotCredential: (robotCode: string, input: { requestId: string; expectedRowVersion: string; reason?: string }) =>
+  rotateRobotCredential: (robotCode: string, input: { requestId: string; expectedConfigVersion: number; reason?: string }) =>
     apiClient<Envelope<RobotCredentialSecret>>(`/api/technical/robots/${encodeURIComponent(robotCode)}/credential/rotate`, { method: 'POST', json: input }).then(response => response.data!),
-  revokeRobotCredential: (robotCode: string, input: { requestId: string; expectedRowVersion: string; reason: string }) =>
+  revokeRobotCredential: (robotCode: string, input: { requestId: string; expectedConfigVersion: number; reason: string }) =>
     apiClient<Envelope<{ robotCode: string; status: string; hint: string | null }>>(`/api/robots/${encodeURIComponent(robotCode)}/credential/revoke`, { method: 'POST', json: input }),
   listRobotCredentialAudit: (filter: { action?: string; robotCode?: string; actorUserId?: string; from?: string; to?: string; page: number }) => {
     const query = new URLSearchParams()

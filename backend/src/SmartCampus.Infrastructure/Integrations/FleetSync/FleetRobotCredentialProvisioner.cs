@@ -29,7 +29,7 @@ public sealed class FleetRobotCredentialProvisioner
     {
         var current = await dbContext.Robots.AsNoTracking()
             .Where(robot => robot.RobotCode == robotCode && robot.SourceType == "PHYSICAL")
-            .Select(robot => new { robot.CredentialHash, robot.RowVersion })
+            .Select(robot => new { robot.CredentialHash, robot.ConfigVersion })
             .SingleOrDefaultAsync(cancellationToken);
         if (current is null) return null;
 
@@ -38,7 +38,7 @@ public sealed class FleetRobotCredentialProvisioner
             : RobotCredentialOperation.Rotate;
         var result = await new EfPhysicalRobotCredentialManager(dbContext, TimeProvider.System)
             .ChangeAsync(robotCode, operation, Guid.NewGuid(), null,
-                "CLI", Convert.ToBase64String(current.RowVersion), reason: null, cancellationToken);
+                "CLI", current.ConfigVersion, reason: null, cancellationToken);
         return result.Secret is null ? null : new FleetRobotCredentialProvisionResult(robotCode, result.Secret);
     }
 }

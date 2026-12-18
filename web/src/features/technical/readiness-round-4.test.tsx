@@ -19,7 +19,7 @@ const betea = map('map-betea', 'betea', 'Betea', 'betea-v1')
 const mapItem = (m: typeof tang6) => ({ map: m, runningRobot: null, latestDeployment: null, technicalCheckStatus: 'PASSED', canUseForPoiPreparation: true, preparationBlockReasonCode: null, preparationBlockReason: null, preparationEvidence: null, currentlyDeployedOn: [] })
 const robotReadyOn = (mapVersionId: string, areaName: string, mapKey: string): PhysicalRobotOption => ({
   id: 'robot-1', robotCode: 'amr_01', displayName: 'Robot tham quan', firstAcceptedSyncAt: '2026-11-20T08:00:00Z', firstAcceptedMapKey: mapKey, firstAcceptedFrameId: 'map',
-  connectionStatus: 'CONNECTED', lastSyncReceivedAt: '2026-11-24T09:05:00Z', rowVersion: 'AAAAAAAAAAA=',
+  connectionStatus: 'CONNECTED', lastSyncReceivedAt: '2026-11-24T09:05:00Z', rowVersion: 'AAAAAAAAAAA=', configVersion: 1,
   assignedMapVersionId: mapVersionId, assignedAreaName: areaName, assignedVersionNumber: 1, assignedMapKey: mapKey, assignedFrameId: 'map', mapAssignedAt: '2026-11-20T08:00:00Z', mapAssignedByName: 'Technical',
   latestDeployedMapKey: mapKey, latestDeployedFrameId: 'map', latestDeploymentPassed: true,
   needsInspection: false, currentTourId: null, currentTourName: null, currentTourState: null, isDispatchEnabled: false,
@@ -46,7 +46,7 @@ function api(url: URL) {
     case '/api/technical/physical-robots': return ok(robots)
     case '/api/technical/poi-verifications': return ok([{ proposalId: 'proposal-1', currentRevision: 1, rowVersion: 'AAAAAAAAAAA=', revision }])
     case '/api/technical/route-verifications/queue': return ok([route])
-    case '/api/robots/amr_01/credential': return ok({ robotCode: 'amr_01', status: 'ACTIVE', issuedAt: null, issuedByUserId: null, issuedByName: null, hint: 'ab12', revokedAt: null, revokedByUserId: null, revokedByName: null, rowVersion: 'AAAAAAAAAAA=', history: [] })
+    case '/api/robots/amr_01/credential': return ok({ robotCode: 'amr_01', status: 'ACTIVE', issuedAt: null, issuedByUserId: null, issuedByName: null, hint: 'ab12', revokedAt: null, revokedByUserId: null, revokedByName: null, configVersion: 1, history: [] })
     default: return ok([])
   }
 }

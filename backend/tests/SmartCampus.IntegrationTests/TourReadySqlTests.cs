@@ -421,7 +421,7 @@ public sealed class TourReadySqlTests
         {
             await using var db = Context();
             var robot = await db.Robots.AsNoTracking().SingleAsync(item => item.RobotCode == Robot);
-            await Send(new DeactivatePhysicalRobotCommand(robot.Id, technicalId, new(Guid.NewGuid(), Convert.ToBase64String(robot.RowVersion), "Hỏng động cơ")));
+            await Send(new DeactivatePhysicalRobotCommand(robot.Id, technicalId, new(Guid.NewGuid(), robot.ConfigVersion, "Hỏng động cơ")));
         }
 
         /// <summary>One registration whose only row Staff accepted: READY needs one (NO_ACCEPTED_ROWS).</summary>

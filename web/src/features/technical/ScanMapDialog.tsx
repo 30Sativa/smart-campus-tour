@@ -307,7 +307,8 @@ export function ScanMapDialog({ area, fixedArea, fixedAreaVersionNumber, initial
           error={clearMap.isError ? errorText(clearMap.error) : undefined}
           onConfirm={() => {
             clearMap.mutate(
-              { id: unassigning.id, requestId: crypto.randomUUID(), expectedRowVersion: unassigning.rowVersion },
+              // ADR-0104: the configuration version this dialog opened with stays valid while the robot reports telemetry.
+              { id: unassigning.id, requestId: crypto.randomUUID(), expectedConfigVersion: unassigning.configVersion },
               { onSuccess: () => { setUnassigned(current => new Map(current).set(unassigning.id, unassigning.assignedMapVersionId ?? null)); setUnassigning(null) } },
             )
           }}

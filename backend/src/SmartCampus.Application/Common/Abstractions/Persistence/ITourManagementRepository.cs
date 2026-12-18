@@ -100,10 +100,13 @@ public interface ITourManagementRepository
     /// <summary>Takes the update lock account deactivation takes, held through commit. Call after the Tour root lock.</summary>
     Task LockAccountAsync(Guid userId, CancellationToken ct);
     Task MarkRobotNeedsInspectionAsync(Guid robotId, CancellationToken ct);
-    /// <summary>Clears the hold only if the robot still has this version; false when it changed.</summary>
-    Task<bool> ReleaseInspectionAsync(Guid robotId, byte[] expectedRowVersion, CancellationToken ct);
-    /// <summary>A null version applies the change whatever the row's current version is.</summary>
-    Task<bool> SetDispatchEnabledAsync(Guid robotId, byte[]? expectedRowVersion, bool enabled, CancellationToken ct);
+    /// <summary>
+    /// Clears the hold only if the robot still has this configuration version and is still held by this Tour (ADR-0104);
+    /// raises the configuration version. False when either changed.
+    /// </summary>
+    Task<bool> ReleaseInspectionAsync(Guid robotId, int expectedConfigVersion, Guid? heldTourId, CancellationToken ct);
+    /// <summary>A null version applies the change whatever the robot's configuration version is; either way it is raised.</summary>
+    Task<bool> SetDispatchEnabledAsync(Guid robotId, int? expectedConfigVersion, bool enabled, CancellationToken ct);
     Task<AuditLog?> FindRobotRequestAsync(Guid actor, Guid requestId, CancellationToken ct);
     void AddAudit(AuditLog audit);
     void AddEvent(TourEvent tourEvent);

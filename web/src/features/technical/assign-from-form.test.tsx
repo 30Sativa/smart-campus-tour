@@ -21,7 +21,7 @@ const otherTang6 = {
 }
 const unassignedRobot = {
   id: 'robot-1', robotCode: 'amr_01', displayName: null, firstAcceptedSyncAt: '2026-10-27T10:00:00Z', firstAcceptedMapKey: null, firstAcceptedFrameId: null,
-  connectionStatus: 'CONNECTED', lastSyncReceivedAt: '2026-10-27T10:01:00Z', rowVersion: 'AAAAAAAAAAA=', assignedMapVersionId: null, assignedAreaName: null, assignedVersionNumber: null, assignedMapKey: null, assignedFrameId: null, mapAssignedAt: null, mapAssignedByName: null, latestDeployedMapKey: null, latestDeployedFrameId: null, latestDeploymentPassed: null,
+  connectionStatus: 'CONNECTED', lastSyncReceivedAt: '2026-10-27T10:01:00Z', rowVersion: 'AAAAAAAAAAA=', configVersion: 1, assignedMapVersionId: null, assignedAreaName: null, assignedVersionNumber: null, assignedMapKey: null, assignedFrameId: null, mapAssignedAt: null, mapAssignedByName: null, latestDeployedMapKey: null, latestDeployedFrameId: null, latestDeploymentPassed: null,
   needsInspection: false, currentTourId: null, currentTourName: null, currentTourState: null, isDispatchEnabled: false,
   readiness: { state: 'NOT_SET_UP', reasonCode: 'ROBOT_MAP_NOT_ASSIGNED', reason: 'Robot amr_01 chưa được gán bản đồ.', mapVersionId: null, mapLabel: null, deploymentCheckedAt: null, reportingOnAssignedMap: false },
 }
@@ -61,7 +61,7 @@ function api(url: URL) {
     case '/api/technical/route-verifications/queue': return ok([route])
     case '/api/technical/route-verifications/participants': return ok([])
     case '/api/routes': return ok([])
-    case '/api/robots/amr_01/credential': return ok({ robotCode: 'amr_01', status: 'NOT_ISSUED', issuedAt: null, issuedByUserId: null, issuedByName: null, hint: null, revokedAt: null, revokedByUserId: null, revokedByName: null, rowVersion: 'AAAAAAAAAAA=', history: [] })
+    case '/api/robots/amr_01/credential': return ok({ robotCode: 'amr_01', status: 'NOT_ISSUED', issuedAt: null, issuedByUserId: null, issuedByName: null, hint: null, revokedAt: null, revokedByUserId: null, revokedByName: null, configVersion: 1, history: [] })
     default: return ok([])
   }
 }

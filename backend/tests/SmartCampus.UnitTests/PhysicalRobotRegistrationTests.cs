@@ -143,15 +143,15 @@ public sealed class PhysicalRobotRegistrationTests
     {
         var validator = new RenamePhysicalRobotValidator();
         var valid = new RenamePhysicalRobotCommand(Guid.NewGuid(), ActorId,
-            new RenamePhysicalRobotRequest(Guid.NewGuid(), "AAAAAAAAB9E=", $" {new string('N', 150)} "));
+            new RenamePhysicalRobotRequest(Guid.NewGuid(), 4, $" {new string('N', 150)} "));
 
         Assert.True(validator.TestValidate(valid).IsValid);
         Assert.True(validator.TestValidate(valid with { Request = valid.Request with { DisplayName = "  " } })
             .ShouldHaveValidationErrorFor(command => command.Request.DisplayName).Any());
         Assert.True(validator.TestValidate(valid with { Request = valid.Request with { DisplayName = new string('N', 151) } })
             .ShouldHaveValidationErrorFor(command => command.Request.DisplayName).Any());
-        Assert.True(validator.TestValidate(valid with { Request = valid.Request with { ExpectedRowVersion = "" } })
-            .ShouldHaveValidationErrorFor(command => command.Request.ExpectedRowVersion).Any());
+        Assert.True(validator.TestValidate(valid with { Request = valid.Request with { ExpectedConfigVersion = 0 } })
+            .ShouldHaveValidationErrorFor(command => command.Request.ExpectedConfigVersion).Any());
         Assert.True(validator.TestValidate(valid with { Request = valid.Request with { RequestId = Guid.Empty } })
             .ShouldHaveValidationErrorFor(command => command.Request.RequestId).Any());
     }

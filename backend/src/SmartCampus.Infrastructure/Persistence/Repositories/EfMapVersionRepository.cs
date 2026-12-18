@@ -344,6 +344,9 @@ public sealed class EfMapVersionRepository(ApplicationDbContext dbContext) : IMa
         robot.MapAssignedAt = now;
         robot.MapAssignedByUserId = actorUserId;
         robot.IsDispatchEnabled = false;
+        // ADR-0104: a configuration change, so an open dialog on the old assignment goes stale. The row is read under
+        // UPDLOCK, HOLDLOCK, so no other configuration write can land between that read and this save.
+        robot.ConfigVersion++;
         // ADR-0100 update: the pose the robot saved belongs to the old map.
         robot.LastSavedPoseJson = null;
         robot.LastSavedPoseAt = null;

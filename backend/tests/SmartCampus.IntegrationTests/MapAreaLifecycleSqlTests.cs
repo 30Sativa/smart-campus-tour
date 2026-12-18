@@ -313,7 +313,7 @@ public sealed class MapAreaLifecycleSqlTests
         {
             await using var db = Context();
             var robot = await db.Robots.AsNoTracking().SingleAsync(item => item.RobotCode == code);
-            return await Send(new ChangePhysicalRobotMapAssignmentCommand(robot.Id, technicalId, Guid.NewGuid(), Convert.ToBase64String(robot.RowVersion), mapVersionId));
+            return await Send(new ChangePhysicalRobotMapAssignmentCommand(robot.Id, technicalId, Guid.NewGuid(), robot.ConfigVersion, mapVersionId));
         }
 
         /// <summary>An area with no map version yet, as a scan that never saved leaves one.</summary>

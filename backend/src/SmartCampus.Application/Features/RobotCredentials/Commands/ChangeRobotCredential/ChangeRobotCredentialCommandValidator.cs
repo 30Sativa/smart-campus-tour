@@ -15,25 +15,14 @@ public sealed class ChangeRobotCredentialCommandValidator
         RuleFor(command => command.RequestId).NotEmpty();
         RuleFor(command => command.Source).Must(source => source is "WEB" or "CLI");
         RuleFor(command => command.ActorUserId).NotEmpty().When(command => command.Source == "WEB");
-        RuleFor(command => command.ExpectedRowVersion)
-            .Must(IsOptionalRowVersion).WithMessage("ExpectedRowVersion must be a base64-encoded SQL rowversion.");
-        RuleFor(command => command.ExpectedRowVersion).NotEmpty().When(command => command.Source == "WEB");
+        RuleFor(command => command.ExpectedConfigVersion).GreaterThanOrEqualTo(1);
+        RuleFor(command => command.ExpectedConfigVersion).NotNull().When(command => command.Source == "WEB");
         RuleFor(command => command.Reason).MaximumLength(500);
         RuleFor(command => command.Reason).NotEmpty()
             .When(command => command.Operation == RobotCredentialOperation.Revoke);
         RuleFor(command => command.Operation).IsInEnum();
     }
 
-    private static bool IsOptionalRowVersion(string? value)
-    {
-        if (value is null) return true;
-        try
-        {
-            return Convert.FromBase64String(value) is { Length: 8 } bytes &&
-                string.Equals(Convert.ToBase64String(bytes), value, StringComparison.Ordinal);
-        }
-        catch (FormatException) { return false; }
-    }
 
     private static bool IsRobotCode(string? value)
     {

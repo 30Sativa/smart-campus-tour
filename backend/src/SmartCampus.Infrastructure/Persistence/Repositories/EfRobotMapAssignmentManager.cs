@@ -18,7 +18,7 @@ public sealed class EfRobotMapAssignmentManager(ApplicationDbContext db, TimePro
     public const string AutoDisableReason = "Tự tắt vì đổi bản đồ";
 
     public async Task<RobotMapAssignmentView> ChangeAsync(Guid robotId, Guid actorUserId, Guid requestId,
-        string expectedRowVersion, Guid? mapVersionId, CancellationToken cancellationToken)
+        int expectedConfigVersion, Guid? mapVersionId, CancellationToken cancellationToken)
     {
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         await SqlAppLock.AcquireAsync(
@@ -61,12 +61,13 @@ public sealed class EfRobotMapAssignmentManager(ApplicationDbContext db, TimePro
             return new(robot.Id, robot.RobotCode, priorMap?.Id, priorMap?.AreaKeyNavigation.DisplayName,
                 priorMap?.VersionNumber, priorMap?.MapKey, priorMap?.FrameId,
                 priorMap is null ? null : prior.OccurredAt, priorMap is null ? null : prior.ActorUser?.FullName,
-                RowVersionToken.Encode(robot.RowVersion),
+                robot.ConfigVersion,
                 await RobotTourImpact.ListAsync(db, robot.Id, priorMap?.Id, cancellationToken));
         }
 
-        var expected = RowVersionToken.Decode(expectedRowVersion);
-        if (!robot.RowVersion.AsSpan().SequenceEqual(expected)) throw ConcurrencyConflict();
+        // ADR-0104: the configuration version, not the row version: telemetry rewrites the row every few seconds. Behind
+        // the robot deployment lock above, so two changes from the same version reach this check one after the other.
+        if (robot.ConfigVersion != expectedConfigVersion) throw ConcurrencyConflict();
         RobotLifecycleRules.EnsureActive(robot);
         // ADR-0092 decision 2: a scanning robot takes no map until its session ends (behind the same deployment lock the
         // session start takes, so neither passes the other).
@@ -101,6 +102,7 @@ public sealed class EfRobotMapAssignmentManager(ApplicationDbContext db, TimePro
             // ADR-0100 update: the pose the robot saved belongs to the old map.
             robot.LastSavedPoseJson = null;
             robot.LastSavedPoseAt = null;
+            robot.ConfigVersion = expectedConfigVersion + 1;
 
             await EnqueueLoadMapAsync(robot.Id, target, now, actorUserId, cancellationToken);
         }
@@ -144,7 +146,6 @@ public sealed class EfRobotMapAssignmentManager(ApplicationDbContext db, TimePro
             await db.SaveChangesAsync(cancellationToken);
             await tx.CommitAsync(cancellationToken);
         }
-        catch (DbUpdateConcurrencyException) { throw ConcurrencyConflict(); }
         catch (DbUpdateException exception)
             when (target is not null && EfSqlExceptionTranslator.IsUniqueIndexViolation(exception, "UX_Robots_AssignedArea"))
         {
@@ -156,7 +157,7 @@ public sealed class EfRobotMapAssignmentManager(ApplicationDbContext db, TimePro
             target?.VersionNumber, target?.MapKey, target?.FrameId,
             target is null ? null : now, target is null ? null : (await db.Users.AsNoTracking()
                 .Where(u => u.Id == actorUserId).Select(u => u.FullName).SingleAsync(cancellationToken)),
-            RowVersionToken.Encode(robot.RowVersion),
+            robot.ConfigVersion,
             await RobotTourImpact.ListAsync(db, robot.Id, target?.Id, cancellationToken));
     }
 

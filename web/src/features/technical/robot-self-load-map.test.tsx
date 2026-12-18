@@ -45,6 +45,7 @@ const makeRobot = (mapLoad: RobotMapLoadStatus | null, overrides: Partial<Physic
   connectionStatus: 'CONNECTED',
   lastSyncReceivedAt: '2026-12-07T02:05:00Z',
   rowVersion: 'AAAAAAAAAAA=',
+  configVersion: 1,
   assignedMapVersionId: 'map-v2',
   assignedAreaName: 'Campus',
   assignedVersionNumber: 2,
@@ -335,7 +336,7 @@ describe('Robot self-load map 5s polling fallback in setup dialog', () => {
     }
     const credential: RobotCredentialView = {
       robotCode: 'amr_01', status: 'ACTIVE', issuedAt: '2026-12-07T00:50:00Z', issuedByUserId: 'tech-1', issuedByName: 'Tech',
-      hint: 'ab12', revokedAt: null, revokedByUserId: null, revokedByName: null, rowVersion: 'AAAAAAAAAAA=', history: [],
+      hint: 'ab12', revokedAt: null, revokedByUserId: null, revokedByName: null, configVersion: 1, history: [],
     }
     let currentRobot = makeRobot({
       state: 'LOADING',

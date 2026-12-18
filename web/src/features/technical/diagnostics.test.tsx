@@ -12,7 +12,7 @@ const robotSummary = (overrides: Partial<TechnicalRobotSummary> = {}): Technical
   id: 'robot-1', robotCode: 'amr-01', displayName: 'AMR 01', connectionStatus: 'CONNECTED', syncFresh: true, lastSeenAt: '2026-11-05T08:00:00Z',
   batteryPercent: 82, assignedMapKey: 'library-v1', assignedFrameId: 'map', latestDeployedMapKey: 'library-v1', latestDeployedFrameId: 'map',
   latestDeploymentPassed: true, contextMismatch: false, localized: true, motionReady: true, needsInspection: false, currentTourId: null,
-  currentTourName: null, currentTourState: null, rowVersion: 'AAAA', hasDiagnostics: true, diagnosticsFresh: true, cpuPercent: 37,
+  currentTourName: null, currentTourState: null, rowVersion: 'AAAA', configVersion: 1, hasDiagnostics: true, diagnosticsFresh: true, cpuPercent: 37,
   cpuTemperatureCelsius: 61, lidarStatus: 'OK', imuStatus: 'WARN', ...overrides,
 })
 

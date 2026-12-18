@@ -794,6 +794,7 @@ public partial class ApplicationDbContext : DbContext
                 .HasMaxLength(40)
                 .IsUnicode(false);
             entity.Property(e => e.BridgeSeenAt).HasPrecision(3);
+            entity.Property(e => e.ConfigVersion).HasDefaultValue(1, "DF_Robots_ConfigVersion");
             entity.HasIndex(e => e.LastHostId, "IX_Robots_LastHostId")
                 .HasFilter("([LastHostId] IS NOT NULL)");
 

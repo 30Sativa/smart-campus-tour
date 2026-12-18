@@ -33,7 +33,7 @@ const chooseAssignIn = (scope: ReturnType<typeof within>, label: string, name: R
 // ADR-0092 (09/12): scanning an area with a robot from the web.
 const connected: PhysicalRobotOption = {
   id: 'robot-5', robotCode: 'amr_05', displayName: 'Robot 5', firstAcceptedSyncAt: '2026-12-09T01:00:00Z', firstAcceptedMapKey: null, firstAcceptedFrameId: null,
-  connectionStatus: 'CONNECTED', lastSyncReceivedAt: '2026-12-09T02:00:00Z', rowVersion: 'AAAAAAAAAAA=', credentialStatus: 'ACTIVE',
+  connectionStatus: 'CONNECTED', lastSyncReceivedAt: '2026-12-09T02:00:00Z', rowVersion: 'AAAAAAAAAAA=', configVersion: 1, credentialStatus: 'ACTIVE',
   assignedMapVersionId: null, assignedAreaName: null, assignedVersionNumber: null, assignedMapKey: null, assignedFrameId: null, mapAssignedAt: null, mapAssignedByName: null,
   latestDeployedMapKey: null, latestDeployedFrameId: null, latestDeploymentPassed: null,
   needsInspection: false, currentTourId: null, currentTourName: null, currentTourState: null, isDispatchEnabled: false, activeMappingSession: null,
@@ -44,7 +44,7 @@ const neverConnected: PhysicalRobotOption = { ...connected, id: 'robot-7', robot
 const inTour: PhysicalRobotOption = { ...connected, id: 'robot-8', robotCode: 'amr_08', displayName: 'Robot 8', currentTourId: 'tour-1', currentTourName: 'Tour 1', currentTourState: 'RUNNING' }
 const scanning: PhysicalRobotOption = { ...connected, activeMappingSession: { id: 'scan-1', areaKey: 'tang-6-thu', areaName: 'Tầng 6 thử', state: 'RUNNING', startedAt: '2026-12-09T03:00:00Z' } }
 const activeKey: RobotCredentialView = { robotCode: 'amr_05', status: 'ACTIVE', issuedAt: '2026-12-09T00:50:00Z', issuedByUserId: 'tech-1', issuedByName: 'Thành',
-  hint: 'ab12', revokedAt: null, revokedByUserId: null, revokedByName: null, rowVersion: 'AAAAAAAAAAA=', history: [] }
+  hint: 'ab12', revokedAt: null, revokedByUserId: null, revokedByName: null, configVersion: 1, history: [] }
 const session = (overrides: Partial<MappingSessionView> = {}): MappingSessionView => ({
   id: 'scan-1', robotId: 'robot-5', robotCode: 'amr_05', robotDisplayName: 'Robot 5', areaKey: 'tang-6-thu', areaName: 'Tầng 6 thử', state: 'RUNNING', endReason: null,
   startedAt: new Date(Date.now() - 125_000).toISOString(), startedByUserId: 'tech-1', startedByName: 'Thành', endedAt: null, lastPreviewAt: '2026-12-09T03:01:02Z', firstPreviewAt: new Date(Date.now() - 125_000).toISOString(),
@@ -97,14 +97,14 @@ function api(url: URL, init?: RequestInit): Response {
     const id = url.pathname.split('/')[4]
     const target = robots.find(item => item.id === id)
     robots = robots.map(item => item.id === id
-      ? { ...item, assignedMapVersionId: null, assignedAreaName: null, assignedVersionNumber: null, assignedMapKey: null, assignedFrameId: null, rowVersion: 'BBBBBBBBBBB=' }
+      ? { ...item, assignedMapVersionId: null, assignedAreaName: null, assignedVersionNumber: null, assignedMapKey: null, assignedFrameId: null, rowVersion: 'BBBBBBBBBBB=', configVersion: item.configVersion + 1 }
       : item)
     return ok(robots.find(item => item.id === id) ?? target)
   }
   if (method === 'PUT' && url.pathname.endsWith('/map-assignment')) {
     const id = url.pathname.split('/')[4]
     const body = typeof init?.body === 'string' ? JSON.parse(init.body) as { mapVersionId: string } : { mapVersionId: '' }
-    robots = robots.map(item => item.id === id ? { ...item, assignedMapVersionId: body.mapVersionId, rowVersion: 'BBBBBBBBBBB=' } : item)
+    robots = robots.map(item => item.id === id ? { ...item, assignedMapVersionId: body.mapVersionId, rowVersion: 'BBBBBBBBBBB=', configVersion: item.configVersion + 1 } : item)
     return ok(robots.find(item => item.id === id))
   }
   if (method === 'POST' && url.pathname === '/api/technical/map-versions') return uploadReply()
@@ -646,6 +646,76 @@ describe('ADR-0092 robot mapping on the web', () => {
         path: '/api/technical/mapping-sessions',
         body: { requestId: expect.any(String), robotId: 'robot-6', areaKey: 'sanh-a' },
       })
+    })
+
+    // ADR-0104: while Nav2 runs, telemetry rewrites the robot row every few seconds, so its rowVersion keeps changing.
+    // "Bỏ gán" sends the configVersion the box opened with, which only a configuration change moves.
+    const telemetryWhileOpen = (configVersion: number) => {
+      let reads = 0
+      const base = vi.mocked(fetch).getMockImplementation()!
+      vi.mocked(fetch).mockImplementation(async (input, init) => {
+        const url = new URL(String(input), 'http://localhost')
+        const method = init?.method ?? 'GET'
+        if (method === 'GET' && url.pathname === '/api/technical/physical-robots') {
+          reads += 1
+          robots = robots.map(item => ({ ...item, navActive: true, lastPollAt: polled(1_000), rowVersion: btoa(`nav-${String(reads).padStart(3, '0')}`) }))
+        }
+        if (method === 'DELETE' && url.pathname.endsWith('/map-assignment')) {
+          const body = JSON.parse(String(init?.body)) as { expectedConfigVersion?: number }
+          const robot = robots.find(item => item.id === url.pathname.split('/')[4])!
+          if (body.expectedConfigVersion !== robot.configVersion) {
+            posted.push({ method, path: url.pathname, body })
+            return refused(409, 'ROBOT_MAP_ASSIGNMENT_STALE', 'Robot or assignment changed since it was loaded. Refresh and try again.')
+          }
+        }
+        return base(input, init)
+      })
+      robots = robots.map(item => ({ ...item, configVersion }))
+      return { rowVersionsSeen: () => reads }
+    }
+
+    it('unassigns from the scan box 30 s after it opened while Nav2 reports, sending the unchanged config version', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      try {
+        robots = [{ ...live(assigned), navActive: true }]
+        const telemetry = telemetryWhileOpen(3)
+        const panel = await openScan('/technical/maps', 'Tầng 7 thư viện')
+        await panel.findByRole('button', { name: 'Bỏ gán amr_06' })
+        const readsAtOpen = telemetry.rowVersionsSeen()
+        for (let second = 0; second < 30; second += 5) {
+          act(() => { vi.advanceTimersByTime(5_100) })
+          await waitFor(() => expect(telemetry.rowVersionsSeen()).toBeGreaterThan(readsAtOpen + second / 5))
+        }
+        fireEvent.click(panel.getByRole('button', { name: 'Bỏ gán amr_06' }))
+        const confirm = within(await screen.findByRole('dialog', { name: 'Bỏ gán Sảnh A · v1 khỏi amr_06?' }))
+        // The row keeps moving while the person reads the confirmation.
+        const readsAtConfirm = telemetry.rowVersionsSeen()
+        act(() => { vi.advanceTimersByTime(5_100) })
+        await waitFor(() => expect(telemetry.rowVersionsSeen()).toBeGreaterThan(readsAtConfirm))
+        fireEvent.click(confirm.getByRole('button', { name: mappingText.unassign }))
+
+        await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Bỏ gán Sảnh A · v1 khỏi amr_06?' })).not.toBeInTheDocument())
+        const deletes = posted.filter(item => item.method === 'DELETE' && item.path === '/api/technical/physical-robots/robot-6/map-assignment')
+        expect(deletes).toEqual([{ method: 'DELETE', path: '/api/technical/physical-robots/robot-6/map-assignment', body: { requestId: expect.any(String), expectedConfigVersion: 3 } }])
+        expect(robots[0].assignedMapVersionId).toBeNull()
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('refuses Bỏ gán when someone else changed the robot meanwhile, says so and reads the robot again', async () => {
+      robots = [live(assigned)]
+      telemetryWhileOpen(3)
+      const panel = await openScan('/technical/maps', 'Tầng 7 thư viện')
+      fireEvent.click(await panel.findByRole('button', { name: 'Bỏ gán amr_06' }))
+      const confirm = within(await screen.findByRole('dialog', { name: 'Bỏ gán Sảnh A · v1 khỏi amr_06?' }))
+      // Another Technical Staff unassigned and assigned again: a configuration change, so the version moved.
+      robots = robots.map(item => ({ ...item, configVersion: 5 }))
+      const before = robotReads()
+      fireEvent.click(confirm.getByRole('button', { name: mappingText.unassign }))
+      expect(await confirm.findByRole('alert')).toBeInTheDocument()
+      await waitFor(() => expect(robotReads()).toBeGreaterThan(before))
+      expect(robots[0].assignedMapVersionId).toBe('map-a')
     })
 
     it('starts a new area with the generated key, and keeps a 409 beside the button inside the box', async () => {

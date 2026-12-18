@@ -48,6 +48,7 @@ function makeRobot(overrides: Partial<PhysicalRobotOption> = {}): PhysicalRobotO
     lastPollAt: '2026-12-13T07:59:58Z',
     credentialStatus: 'ACTIVE',
     rowVersion: 'v1',
+    configVersion: 1,
     assignedMapVersionId: 'map-v1',
     assignedAreaKey: 'room-huong',
     assignedAreaName: 'Phòng Cô Hương',

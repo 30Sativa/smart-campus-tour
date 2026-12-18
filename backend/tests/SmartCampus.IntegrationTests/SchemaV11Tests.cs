@@ -825,6 +825,8 @@ public sealed class SchemaV11Tests
         await db.ApplyFileAsync("upgrade-v1.38-to-v1.39-route-return-delete.sql");
         await db.ApplyFileAsync("upgrade-v1.39-to-v1.40-last-saved-pose.sql");
         await db.ApplyFileAsync("upgrade-v1.39-to-v1.40-last-saved-pose.sql");
+        await db.ApplyFileAsync("upgrade-v1.40-to-v1.41-robot-config-version.sql");
+        await db.ApplyFileAsync("upgrade-v1.40-to-v1.41-robot-config-version.sql");
         await db.ApplyFileAsync("runtime-permissions.sql");
         await db.ApplyFileAsync("fleet-credential-provisioning-permissions.sql");
         await db.ExecuteAsync("ALTER ROLE campus_tour_app ADD MEMBER smartcampus_api;");
@@ -835,9 +837,13 @@ public sealed class SchemaV11Tests
         Assert.Equal(1, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.tables WHERE name='RosterEmailChangeRequests';"));
         Assert.Equal(1, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.columns WHERE object_id=OBJECT_ID(N'dbo.Pois') AND name='RowVersion';"));
         Assert.Equal(1, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.columns WHERE object_id=OBJECT_ID(N'dbo.RosterRows') AND name='ParticipationState';"));
-        Assert.Equal("1.40", await db.ScalarAsync<string>("SELECT CONVERT(nvarchar(32),value) FROM sys.extended_properties WHERE class=0 AND name=N'CampusTourSchemaVersion';"));
+        Assert.Equal("1.41", await db.ScalarAsync<string>("SELECT CONVERT(nvarchar(32),value) FROM sys.extended_properties WHERE class=0 AND name=N'CampusTourSchemaVersion';"));
         Assert.Equal(1, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.columns WHERE object_id=OBJECT_ID(N'dbo.Robots') AND name=N'LastInitialPoseAt' AND is_nullable=1;"));
         Assert.Equal(2, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.columns WHERE object_id=OBJECT_ID(N'dbo.Robots') AND name IN (N'LastSavedPoseJson', N'LastSavedPoseAt') AND is_nullable=1;"));
+        // ADR-0104: existing robots start at ConfigVersion 1, and the CHECK refuses anything below.
+        Assert.Equal(1, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.columns WHERE object_id=OBJECT_ID(N'dbo.Robots') AND name=N'ConfigVersion' AND is_nullable=0;"));
+        Assert.Equal(0, await db.ScalarAsync<int>("SELECT COUNT(*) FROM dbo.Robots WHERE ConfigVersion <> 1;"));
+        Assert.Equal(1, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'dbo.Robots') AND name=N'CK_Robots_ConfigVersion' AND is_disabled=0 AND is_not_trusted=0;"));
         Assert.Equal(1, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.columns WHERE object_id=OBJECT_ID(N'dbo.MapAreas') AND name='ActiveVersionIdAtRetire' AND is_nullable=1;"));
         Assert.Equal(1, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.foreign_keys WHERE parent_object_id=OBJECT_ID(N'dbo.MapAreas') AND name=N'FK_MapAreas_ActiveVersionIdAtRetire' AND is_disabled=0 AND is_not_trusted=0;"));
         Assert.Equal(1, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.indexes WHERE object_id=OBJECT_ID(N'dbo.MapVersionModels') AND name=N'UX_MapVersionModels_ActiveVersion' AND is_unique=1 AND has_filter=1;"));
@@ -1529,7 +1535,9 @@ public sealed class SchemaV11Tests
         await db.ApplyFileAsync("upgrade-v1.38-to-v1.39-route-return-delete.sql");
         await db.ApplyFileAsync("upgrade-v1.39-to-v1.40-last-saved-pose.sql");
         await db.ApplyFileAsync("upgrade-v1.39-to-v1.40-last-saved-pose.sql");
-        Assert.Equal("1.40", await db.ScalarAsync<string>("SELECT CONVERT(nvarchar(32),value) FROM sys.extended_properties WHERE class=0 AND name=N'CampusTourSchemaVersion';"));
+        await db.ApplyFileAsync("upgrade-v1.40-to-v1.41-robot-config-version.sql");
+        await db.ApplyFileAsync("upgrade-v1.40-to-v1.41-robot-config-version.sql");
+        Assert.Equal("1.41", await db.ScalarAsync<string>("SELECT CONVERT(nvarchar(32),value) FROM sys.extended_properties WHERE class=0 AND name=N'CampusTourSchemaVersion';"));
         Assert.Equal(4, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'dbo.MapVersionModels') AND is_disabled=0 AND is_not_trusted=0;"));
         Assert.Equal(3, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.foreign_keys WHERE parent_object_id=OBJECT_ID(N'dbo.MapVersionModels') AND is_disabled=0 AND is_not_trusted=0;"));
         Assert.Equal(1, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.indexes WHERE object_id=OBJECT_ID(N'dbo.MapVersionModels') AND name=N'UX_MapVersionModels_ActiveVersion' AND is_unique=1 AND has_filter=1;"));
@@ -2306,7 +2314,7 @@ public sealed class SchemaV11Tests
         public string ConnectionString => settings.ConnectionString;
         private bool created;
 
-        public static async Task<TestDatabase> CreateAsync(string snapshot = "snapshot-v1.40.sql")
+        public static async Task<TestDatabase> CreateAsync(string snapshot = "snapshot-v1.41.sql")
         {
             var db = new TestDatabase();
             var watch = System.Diagnostics.Stopwatch.StartNew();

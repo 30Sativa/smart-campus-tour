@@ -8,5 +8,5 @@ namespace SmartCampus.Application.Features.MapPoi;
 
 public sealed record RobotMapAssignmentView(Guid Id, string RobotCode, Guid? AssignedMapVersionId,
     string? AssignedAreaName, int? AssignedVersionNumber, string? AssignedMapKey, string? AssignedFrameId,
-    DateTimeOffset? MapAssignedAt, string? MapAssignedByName, string RowVersion,
+    DateTimeOffset? MapAssignedAt, string? MapAssignedByName, int ConfigVersion,
     IReadOnlyList<RobotAffectedTour> AffectedTours);
