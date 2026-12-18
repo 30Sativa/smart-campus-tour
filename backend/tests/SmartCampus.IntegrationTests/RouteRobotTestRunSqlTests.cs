@@ -8,6 +8,7 @@ using SmartCampus.Application.Common.Abstractions.FleetSync;
 using SmartCampus.Application.Common.Exceptions;
 using SmartCampus.Application.Features.FleetSync;
 using SmartCampus.Application.Features.Routes;
+using SmartCampus.Application.Features.StaffNotifications;
 using SmartCampus.Application.Features.Tours.Commands.CreateTour;
 using SmartCampus.Application.Features.Tours.Commands.PollRobotCommand;
 using SmartCampus.Application.Features.Tours.Commands.ReportCommandResult;
@@ -137,6 +138,14 @@ public sealed class RouteRobotTestRunSqlTests
         Assert.Null((await h.Send(new PollRobotCommandCommand(Robot, stream))).Command);
         var listed = Assert.Single((await h.Send(new ListRouteRevisionRobotTestRunsQuery(revision.RevisionId))).Runs);
         Assert.NotNull(Assert.Single(listed.FailedStops).ProposalId);
+        // Staff's bell names the route and the failed point, so Staff knows what to fix.
+        var bell = Assert.Single(await h.Send(new ListStaffNotificationsQuery(20)),
+            notice => notice.Action == StaffNotificationActions.RouteRobotTestFailed);
+        Assert.Equal((revision.RouteId, revision.Name, revision.RevisionNumber, RouteRobotTestProgress.LegsFailedCode),
+            (bell.TargetId!.Value, bell.Subject, bell.RevisionNumber!.Value, bell.ResultCode));
+        var point = Assert.Single(bell.FailedPoints!);
+        Assert.Equal((h.Route.Stops[0].Name, stop.FromPoiName, "DEVIATED"), (point.PoiName, point.FromPoiName, point.Reason));
+        Assert.Equal(1.0, point.OffsetM!.Value, 3);
         var view = await h.Send(new GetRouteRevisionQuery(revision.RouteId, revision.RevisionId, false));
         Assert.Equal(RouteLegCoverage.NotTested, view.VerificationStatus);
         await using var db = h.Context();
@@ -217,6 +226,8 @@ public sealed class RouteRobotTestRunSqlTests
         Assert.Equal([RouteRobotTestLegStatuses.Failed, RouteRobotTestLegStatuses.Pending, RouteRobotTestLegStatuses.Pending,
             RouteRobotTestLegStatuses.Pending], aborted.Legs.Select(leg => leg.Status));
         Assert.Null((await h.Send(new PollRobotCommandCommand(Robot, stream))).Command);
+        // A stopped run is Technical's matter: Staff's bell shows nothing for it.
+        Assert.DoesNotContain(await h.Send(new ListStaffNotificationsQuery(20)), notice => notice.Action.StartsWith("ROUTE_TEST_RUN_"));
     }
 
     [SchemaV11Fact]

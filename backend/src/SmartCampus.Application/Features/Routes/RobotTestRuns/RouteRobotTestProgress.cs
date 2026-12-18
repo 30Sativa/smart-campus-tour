@@ -4,6 +4,7 @@ using SmartCampus.Application.Common.Abstractions.FleetSync;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Features.FleetSync;
 using SmartCampus.Application.Features.MapPoi;
+using SmartCampus.Application.Features.StaffNotifications;
 using SmartCampus.Application.Features.Tours;
 using SmartCampus.Application.Features.Tours.Commands.ReportCommandResult;
 using SmartCampus.Domain.Entities;
@@ -22,14 +23,16 @@ namespace SmartCampus.Application.Features.Routes;
 /// was cancelled, or it reported an e-stop/safety code. A map mismatch or a REJECTED GoTo still ends the run Failed. After
 /// the last leg the run is Passed (the route's PASS through <see cref="RouteTestRunRecorder"/>) only when every leg arrived;
 /// otherwise it is Failed and the revision stays untested. Every caller holds the command's update lock and runs inside the
-/// Tour command transaction.
+/// Tour command transaction. A run that ends Failed with failed points is Staff's news (the bell names the points), so
+/// <c>staffNotices</c> is told then; the hub coalesces and the bell reads after the commit.
 /// </summary>
 public sealed class RouteRobotTestProgress(
     IRouteRobotTestRepository runs,
     IRouteRevisionRepository revisions,
     FleetCommandSettings settings,
     IRouteTestRunNotifier? notifier = null,
-    IRouteQueueNotifier? queue = null)
+    IRouteQueueNotifier? queue = null,
+    IStaffNoticeNotifier? staffNotices = null)
 {
     public const string DeviatedCode = "DEVIATED";
     public const string NavigationFailedCode = "NAVIGATION_FAILED";
@@ -231,7 +234,10 @@ public sealed class RouteRobotTestProgress(
             if (failed == 0)
                 await PassAsync(run, now, ct);
             else
+            {
                 Finish(run, RouteRobotTestRunStatuses.Failed, LegsFailedCode, $"Tuyến chưa đạt · {failed} điểm lỗi.", now);
+                staffNotices?.StaffNoticesChanged();
+            }
             return;
         }
         // One open primary command per robot (UX_RobotCommands_OneOpenPrimary): the arrived GoTo is written closed before the

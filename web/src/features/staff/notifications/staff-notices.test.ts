@@ -29,6 +29,22 @@ describe('Technical Staff notices for Staff', () => {
         detail: 'Kỹ thuật A ghi chạy thử không đạt trên robot amr-01. Xem lý do: lỗi do đường đi thì sửa tuyến; lỗi do robot thì chờ Kỹ thuật chạy lại.' })
   })
 
+  it('names every point a robot route test failed, so Staff knows what to fix', () => {
+    const notice = toStaffNotice(row({
+      action: 'ROUTE_TEST_RUN_FAILED', resultCode: 'LEGS_FAILED', targetId: 'r-1', subject: 'Tuyến A',
+      failedPoints: [
+        { poiName: 'Cửa ra vào', fromPoiName: 'Điểm bắt đầu', reason: 'DEVIATED', offsetM: 0.9 },
+        { poiName: 'Thư viện', fromPoiName: 'Cửa ra vào', reason: 'NAV2_ABORTED', offsetM: null },
+      ],
+    }))
+    expect(notice).toMatchObject({ tone: 'danger', title: 'Tuyến "Tuyến A" (bản 2) chạy thử chưa đạt · 2 điểm lỗi',
+      to: '/staff/manage/routes/r-1', toLabel: 'Sửa tuyến' })
+    expect(notice?.detail).toBe('Điểm lỗi: Cửa ra vào (lệch 0,90 m, đi từ Điểm bắt đầu); Thư viện (không tới được, đi từ Cửa ra vào). '
+      + 'Robot chạy hết tuyến trên robot amr-01 nhưng chưa tới đúng các điểm này. Kiểm tra lại vị trí POI hoặc đường đi, sửa rồi gửi lại bản tuyến.')
+    // A row without the list (an older server) still reads, without a count.
+    expect(toStaffNotice(row({ action: 'ROUTE_TEST_RUN_FAILED', subject: 'Tuyến A' }))?.title).toBe('Tuyến "Tuyến A" (bản 2) chạy thử chưa đạt')
+  })
+
   it('reads a map check by its result', () => {
     const map = { action: 'MAP_DEPLOYMENT_CHECK_RECORDED', subject: 'campus_main', revisionNumber: 3 }
     expect(toStaffNotice(row({ ...map, resultCode: 'PASS' }))).toMatchObject({ tone: 'info', title: 'Bản đồ campus_main v3 đã sẵn sàng trên robot amr-01' })
