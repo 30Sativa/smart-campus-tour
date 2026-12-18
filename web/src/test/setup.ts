@@ -16,6 +16,21 @@ if (!Blob.prototype.stream) {
   }
 }
 
+// Node 24's Response only recognizes native Node Blobs, whereas FileReader
+// needs jsdom Blobs. Pass their bytes as a stream and preserve browser headers.
+const NodeResponse = globalThis.Response
+globalThis.Response = class extends NodeResponse {
+  constructor(body?: BodyInit | null, init?: ResponseInit) {
+    if (body instanceof Blob) {
+      const headers = new Headers(init?.headers)
+      if (body.type && !headers.has('Content-Type')) headers.set('Content-Type', body.type)
+      super(body.stream(), { ...init, headers })
+    } else {
+      super(body, init)
+    }
+  }
+}
+
 // Mock window.matchMedia for GSAP and responsive tests in jsdom
 Object.defineProperty(window, 'matchMedia', {
   writable: true,
