@@ -186,7 +186,10 @@ public sealed class RouteRobotTestRunSqlTests
             ArrivedPose: new CommandArrivedPose((double)first.X!.Value, (double)first.Y!.Value, 0.0, "map", h.MapId)));
         var late = (await h.Send(new PollRobotCommandCommand(Robot, stream))).Command!;
         // The robot never acknowledges leg 1: its accept window is already over when the sweeper looks.
-        await h.Database.ExecuteAsync($"UPDATE dbo.RobotCommands SET AcceptBy = DATEADD(MINUTE, -5, SYSUTCDATETIME()) WHERE Id = '{late.Id}';");
+        await h.Database.ExecuteAsync($"""
+            UPDATE dbo.RobotCommands SET IssuedAt = DATEADD(MINUTE, -10, SYSDATETIMEOFFSET()), DeliveredAt = DATEADD(MINUTE, -10, SYSDATETIMEOFFSET()),
+                AcceptBy = DATEADD(MINUTE, -5, SYSDATETIMEOFFSET()) WHERE Id = '{late.Id}';
+            """);
         Assert.True(await h.Send(new SweepRobotCommandCommand(late.Id)));
 
         var aborted = await h.Send(new GetRouteRobotTestRunQuery(started.Id));
