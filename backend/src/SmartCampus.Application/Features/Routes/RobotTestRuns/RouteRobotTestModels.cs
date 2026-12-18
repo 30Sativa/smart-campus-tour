@@ -78,6 +78,12 @@ public static class RouteRobotTestRunMapper
         string? startedByName = null, IReadOnlyDictionary<Guid, Guid>? proposalByPoiRevision = null)
     {
         var names = Names(stops);
+        return ToView(run, names, robot, startedByName, proposalByPoiRevision);
+    }
+
+    public static RouteRobotTestRunView ToView(RouteRobotTestRun run, IReadOnlyList<RouteRevisionStopName> names, Robot? robot = null,
+        string? startedByName = null, IReadOnlyDictionary<Guid, Guid>? proposalByPoiRevision = null)
+    {
         // A navigation that was not loaded is null at run time even though the scaffold declares it non-nullable.
         Robot? loadedRobot = run.Robot;
         User? starter = run.StartedByUser;

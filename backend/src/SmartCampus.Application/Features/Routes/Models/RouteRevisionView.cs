@@ -37,4 +37,10 @@ public sealed record RouteRevisionView(Guid RouteId, Guid RevisionId, int Revisi
     // many more, and it can only be retired.
     bool CanDelete = false,
     IReadOnlyList<string>? DeleteBlockedBy = null,
-    int DeleteBlockedMore = 0);
+    int DeleteBlockedMore = 0,
+    // 18/12/2026: only GET of one revision fills it. The latest finished robot test run of this revision when it ended
+    // Failed LEGS_FAILED: the points the robot did not reach right, so Staff can fix them. The POIs stay verified.
+    RouteRobotRunFailureView? LatestRobotRunFailure = null);
+
+public sealed record RouteRobotRunFailureView(Guid RunId, DateTimeOffset? FinishedAt, string RobotCode, string? RobotDisplayName,
+    IReadOnlyList<RouteRobotTestFailedStopView> FailedPoints);

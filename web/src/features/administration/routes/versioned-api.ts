@@ -17,6 +17,11 @@ export type RouteTestRun = {
   /** ADR-0078: the photos saved with the run; an older server omits them. */
   evidencePhotoUrls?: string[] | null
 }
+/** A point the robot test run did not reach right: DEVIATED (off by `offsetM` m) or the robot's Nav2 code (not reached). */
+export type RouteRobotRunFailedPoint = {
+  legIndex: number; poiRevisionId: string | null; proposalId: string | null; poiName: string; fromPoiName: string; reason: string; offsetM: number | null
+}
+export type RouteRobotRunFailure = { runId: string; finishedAt: string | null; robotCode: string; robotDisplayName: string | null; failedPoints: RouteRobotRunFailedPoint[] }
 /** ADR-0065: one directed leg a voting route still has to drive in a PASS run. Null ids are the start and the end. */
 export type RouteMissingLeg = { fromStopId: string | null; fromName: string; toStopId: string | null; toName: string }
 export type RouteLegCoverage = { requiredCount: number; coveredCount: number; missingLegs: RouteMissingLeg[] }
@@ -61,6 +66,8 @@ export type VersionedRoute = {
   canDelete?: boolean
   deleteBlockedBy?: string[] | null
   deleteBlockedMore?: number
+  /** 18/12/2026: the latest finished robot test run of this revision when it ended with failed points; only GET of one revision fills it. */
+  latestRobotRunFailure?: RouteRobotRunFailure | null
   testRuns: RouteTestRun[]; revisionHistory: Array<{ revisionId: string; revisionNumber: number; mapVersionId: string; mapPackageSha256: string; configurationFingerprint: string; isSubmitted: boolean; verificationStatus: string; effectiveTestRunId: string | null; createdAt: string }>; eligibilityIssues: string[]
 }
 export type VersionedRouteDraft = {

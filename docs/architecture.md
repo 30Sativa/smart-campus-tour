@@ -850,6 +850,14 @@ results follow the navigation fingerprint):
   Staff route catalogue) add `hasReadyRobot` (bool): some active robot is ready for
   the revision on its map by `TourTarget.RobotBlockReason` (ADR-0066), the rule Tour
   create applies. Other readers of a route revision return `hasReadyRobot: null`.
+- `GET /api/routes/{routeId}/revisions` (one revision, Staff and Technical Staff)
+  adds `latestRobotRunFailure` (since 2026-12-18): when the revision's latest
+  finished robot test run ended `Failed` `LEGS_FAILED`, `{ runId, finishedAt,
+  robotCode, robotDisplayName, failedPoints }` with `failedPoints` shaped like the
+  run's `failedStops` (`legIndex, poiRevisionId, proposalId, poiName, fromPoiName,
+  reason, offsetM`); otherwise null. The Staff route page lists the points and
+  marks those stops. It does not change the POIs' own verification. Other readers
+  of a route revision return null.
 
 Under ADR-0066 (no schema change), "robot R is ready on map version M" is one rule:
 R is not deactivated, its connection is confirmed (`FirstAcceptedSyncAt`), it is

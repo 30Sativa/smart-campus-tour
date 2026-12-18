@@ -8,6 +8,7 @@ import { AdminPage, SkeletonRows } from '../../../features/administration/AdminU
 import { Notice } from '../../../components/ui/Notice'
 import { routeDeleteBlockedText, RERUN_NEEDED, RESULT_KEPT, expectedDurationText, failedCheckNames, historyResultSource, legCoverageText, missingLegsText, passedAt, revisionLabel, routeAvailabilityError, saveResultText, scheduleFitLabel, staffRouteStatus } from '../../../features/administration/routes/route-messages'
 import { RouteFailBanner } from '../../../features/administration/routes/RouteFailBanner'
+import { RouteRobotRunFailureBanner, robotRunFailedPoints } from '../../../features/administration/routes/RouteRobotRunFailureBanner'
 import { campusShortDate, campusShortStamp } from '../../../features/administration/tours/tour-calendar'
 import { ScheduleFitBadge } from '../../../features/administration/routes/ScheduleFitBadge'
 import { ViewerVoteBadge } from '../../../features/administration/routes/ViewerVoteBadge'
@@ -43,6 +44,8 @@ const FAIL_NEXT_STEPS = [
   'Lỗi do đường đi (điểm dừng, thứ tự, điểm bắt đầu): bấm Sửa tuyến ở đầu trang rồi gửi chạy thử lại.',
   'Lỗi do robot: không cần sửa tuyến. Kỹ thuật sửa robot rồi ghi lần chạy mới trên bản này.',
 ]
+
+const ROBOT_RUN_NEXT_STEP = 'Kiểm tra lại vị trí các POI này hoặc đường đi tới chúng, bấm Sửa tuyến ở đầu trang rồi gửi chạy thử lại.'
 
 type RouteNotice = { tone: 'info' | 'warn' | 'ok'; text: string; createTour?: boolean; reopen?: boolean; resubmit?: boolean }
 
@@ -161,6 +164,7 @@ export default function StaffManageRouteDetailsPage() {
       )}
       {/* One "Sửa tuyến" button, in the header: the banner and the notice below only say what to do. */}
       <RouteFailBanner route={value} nextStep={isCurrentRevision ? FAIL_NEXT_STEPS : undefined} />
+      <RouteRobotRunFailureBanner route={value} nextStep={isCurrentRevision ? ROBOT_RUN_NEXT_STEP : undefined} />
       {isCurrentRevision && <NewerPoiRevisionNotice route={value} />}
       {retiredPoi && <Notice tone="warn">
         <div className="flex items-start gap-3">
@@ -203,7 +207,7 @@ export default function StaffManageRouteDetailsPage() {
         <RouteTwinButton route={value} model={maps.data?.find(item => item.map.id === value.mapVersionId)?.model} />
       </div>
       <div className="mt-2 grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
-        <RouteStopNarrationList stops={value.stops} />
+        <RouteStopNarrationList stops={value.stops} failed={robotRunFailedPoints(value)} />
         <RouteMap mapVersionId={value.mapVersionId} start={start} end={end}
           stops={[...value.stops].sort((a, b) => a.stopOrder - b.stopOrder).map(stop => ({ id: stop.poiRevisionId, name: stop.name, x: stop.x, y: stop.y }))} />
       </div>

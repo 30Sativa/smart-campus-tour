@@ -83,6 +83,7 @@ public sealed class RouteRobotTestRunSqlTests
         Assert.All(passed.Legs, leg => Assert.Equal(RouteRobotTestLegStatuses.Arrived, leg.Status));
         var view = await h.Send(new GetRouteRevisionQuery(revision.RouteId, revision.RevisionId, false));
         Assert.Equal(("PASS", passed.PassedRouteTestRunId), (view.VerificationStatus, view.EffectiveTestRunId));
+        Assert.Null(view.LatestRobotRunFailure);
 
         await using (var db = h.Context())
         {
@@ -139,6 +140,12 @@ public sealed class RouteRobotTestRunSqlTests
         Assert.NotNull(Assert.Single(listed.FailedStops).ProposalId);
         var view = await h.Send(new GetRouteRevisionQuery(revision.RouteId, revision.RevisionId, false));
         Assert.Equal(RouteLegCoverage.NotTested, view.VerificationStatus);
+        // The Staff route page reads the failed point from the revision itself; the POI keeps its verification.
+        var failure = Assert.IsType<RouteRobotRunFailureView>(view.LatestRobotRunFailure);
+        Assert.Equal(started.Id, failure.RunId);
+        var shown = Assert.Single(failure.FailedPoints);
+        Assert.Equal((h.Route.Stops[0].Name, "DEVIATED", (Guid?)h.Route.Stops[0].PoiRevisionId), (shown.PoiName, shown.Reason, shown.PoiRevisionId));
+        Assert.NotNull(shown.ProposalId);
         await using var db = h.Context();
         Assert.False(await db.RouteTestRuns.AsNoTracking().AnyAsync(run => run.RouteRevisionId == revision.RevisionId));
         var legs = await db.RouteRobotTestLegs.AsNoTracking().Where(leg => leg.RunId == started.Id)
