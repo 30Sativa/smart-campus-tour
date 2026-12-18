@@ -27,6 +27,8 @@ reviewedAt: 2026-12-18
 - Đáp: Theo tour tham quan ảo của trường, campus có Innovation Lab, Chip Lab, Ohm Lab, Culture Lab, Digital Business Lab và AiTA Lab.
 - Hỏi: Trong Chip Lab và Ohm Lab có gì?
 - Đáp: Trên ảnh 360° của tour, Chip Lab có các dãy bàn máy tính, bảng trắng và màn hình lớn; Ohm Lab có máy tính cùng các thiết bị đo điện tử như máy hiện sóng và nguồn đo đặt trên bàn.
+- Hỏi: Culture Lab là phòng gì?
+- Đáp: Trên ảnh 360° của tour, Culture Lab có sàn gỗ, bàn ngồi bệt kiểu Nhật, tranh bản đồ châu Á trên tường và màn hình trình chiếu.
 
 ## Café Passio ở campus FPT TP.HCM
 <!-- Nguồn: cảnh "Cafe Passio - Không gian bên trong/bên ngoài", video passio.mp4. -->

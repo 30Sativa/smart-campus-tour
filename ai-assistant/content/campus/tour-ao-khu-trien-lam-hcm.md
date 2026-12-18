@@ -4,9 +4,9 @@ title: Khu triển lãm, bảo tàng và Little UK ở campus TP.HCM
 kind: campus
 poiId:
 priority: 2
-status: draft
-reviewedBy:
-reviewedAt:
+status: approved
+reviewedBy: Quản Bá Thành
+reviewedAt: 2026-12-18
 ---
 <!-- Nháp soạn ngày 2026-12-17 từ lời thuyết minh trong tour tham quan ảo của trường https://viewdaihoc.fpt.edu.vn/fpt-ho-chi-minh/ (chép lời bằng Gemini ngày 2026-12-17). Mỗi phần ghi tên cảnh và video nguồn; người duyệt nghe lại trước khi duyệt. Bảo tàng tiền lạm phát: lời thuyết minh còn nói "đầu tiên và duy nhất" và nêu tiền mệnh giá 1 tỷ của Canada, Nga, Trung Quốc, Pháp; chưa đưa vào câu trả lời vì cần kiểm tra lại. Phòng triển lãm sắp đặt không có giọng đọc. -->
 
@@ -39,8 +39,3 @@ reviewedAt:
 - Đáp: Little UK là "nước Anh thu nhỏ" ngay trong campus, không gian học tiếng Anh dành riêng cho sinh viên Đại học FPT. Không gian được thiết kế ấn tượng, tạo môi trường học tập cởi mở và thân thiện. Little UK có cả phòng cộng đồng.
 - Hỏi: Sinh viên FPT học tiếng Anh ở đâu?
 - Đáp: Ngoài lớp học, campus TP.HCM có Little UK, không gian học tiếng Anh riêng cho sinh viên, thiết kế theo phong cách nước Anh thu nhỏ.
-
-## Phòng triển lãm sắp đặt ở campus FPT TP.HCM
-
-- Hỏi: Phòng triển lãm sắp đặt ở trường FPT trưng bày gì?
-- Đáp: [ĐIỀN: tour ảo có cảnh này nhưng không có lời thuyết minh; ghi nội dung đã kiểm tra hoặc xóa cặp này]

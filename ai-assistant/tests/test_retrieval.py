@@ -343,14 +343,17 @@ class ConfigAndEmbedderTest(unittest.IsolatedAsyncioTestCase):
         def mode(**env: str) -> str:
             return build_retriever(Settings.from_env({**base, **env}).validate(), pack).mode
 
-        self.assertLessEqual(pack.chars, 24_000)  # today's pack: auto keeps the ADR-0016 behaviour
-        self.assertEqual(mode(), "full")
+        # The real pack picks its side of the default 24 000 threshold (ADR-0016 full pack below, ADR-0093 RAG above).
+        default = "full" if pack.chars <= 24_000 else "bm25"
+        self.assertEqual(mode(), default)
+        self.assertEqual(mode(GEMINI_API_KEY="k"), "full" if default == "full" else "hybrid")
         self.assertEqual(mode(AI_RAG_AUTO_THRESHOLD_CHARS=str(pack.chars)), "full")  # at the threshold: still full
         over = str(pack.chars - 1)
         self.assertEqual(mode(AI_RAG_AUTO_THRESHOLD_CHARS=over, GEMINI_API_KEY="k"), "hybrid")
         self.assertEqual(mode(AI_RAG_AUTO_THRESHOLD_CHARS=over), "bm25")  # no Gemini key: lexical RAG only
         self.assertEqual(mode(AI_RETRIEVAL="full", AI_RAG_AUTO_THRESHOLD_CHARS=over), "full")  # explicit wins
-        self.assertEqual(resolve_retrieval(Settings.from_env(base).validate(), pack), "full")
+        self.assertEqual(resolve_retrieval(Settings.from_env(base).validate(), pack), default)
+        self.assertEqual(mode(AI_RAG_AUTO_THRESHOLD_CHARS=str(pack.chars + 1)), "full")  # under the threshold: full
 
     async def test_gemini_embedder_request_and_errors(self) -> None:
         seen = {}
