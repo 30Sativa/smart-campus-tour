@@ -161,3 +161,10 @@ residual is only rounding, and the scale stays inside its 0.5..2 check. An align
 "Đặt lại", saves `IDENTITY` again. Those exact map points mark a model as aligned by hand: the popup and the read-only
 3D view name it "căn chỉnh tay" and print no residual, while pairs measured on both sides keep "khớp bằng điểm mốc".
 Web only: the API, the server-side fit and `MAP_MODEL_LANDMARKS_INVALID` are unchanged.
+
+**Mouse drag and walls on top (18/12/2026).** At Thanh's request ("có cách nào sử dụng bằng tay được không và cái
+phần đường đen của map 2d tôi muốn nó hiển thị đè trước lên map 3d"), the preview gains a "Kéo bản quét" toggle: while
+on, a left drag on the view moves the scan along the model floor and a Shift+drag turns it about the scan centre; the
+wheel still zooms the view. It edits the same hand fit as the panel, so saving is unchanged. With the scan shown, its
+wall cells are also drawn a second time over the model without depth test, so they stay visible through 3D walls and
+floors. Web only.
