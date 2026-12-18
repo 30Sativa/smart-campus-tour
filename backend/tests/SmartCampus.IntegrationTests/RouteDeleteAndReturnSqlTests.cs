@@ -173,7 +173,8 @@ public sealed class RouteDeleteAndReturnSqlTests
 
         // Staff edit and submit again before any run: Technical sees only the newest revision of the route, once.
         var second = await ResubmitAsync(h, first);
-        var third = await ResubmitAsync(h, second);
+        // Each save must differ from the one before, or it is refused as unchanged.
+        var third = await ResubmitAsync(h, second, startYaw: 0.7m);
         var queued = (await h.Send(new ListRouteRevisionQueueQuery())).Where(item => item.RouteId == first.RouteId).ToArray();
         Assert.Equal(third.RevisionId, Assert.Single(queued).RevisionId);
     }
@@ -195,11 +196,11 @@ public sealed class RouteDeleteAndReturnSqlTests
         return await h.Send(new GetRouteRevisionQuery(saved.RouteId, saved.RevisionId, false));
     }
 
-    /// <summary>Staff save a new revision of the route with another dwell, and submit it.</summary>
-    private static async Task<RouteRevisionView> ResubmitAsync(TourReadySqlTests.Harness h, RouteRevisionView route)
+    /// <summary>Staff save a new revision of the route with another start heading, and submit it.</summary>
+    private static async Task<RouteRevisionView> ResubmitAsync(TourReadySqlTests.Harness h, RouteRevisionView route, decimal startYaw = 0.5m)
     {
         var saved = await h.Send(new SaveRouteRevisionCommand(h.StaffId, route.RouteId, new RouteRevisionDraftInput(Guid.NewGuid(),
-            route.RevisionNumber, route.Name, null, route.MapVersionId, route.StartX, route.StartY, 0.5m, route.EndMode,
+            route.RevisionNumber, route.Name, null, route.MapVersionId, route.StartX, route.StartY, startYaw, route.EndMode,
             route.EndX, route.EndY, route.EndYaw,
             route.Stops.Select(stop => new RouteRevisionStopInput(stop.PoiRevisionId, stop.DwellSeconds, stop.HeadSteps)).ToArray())));
         await h.Send(new SubmitRouteRevisionCommand(h.StaffId, saved.RouteId, saved.RevisionId, new(Guid.NewGuid(), saved.RevisionNumber)));
