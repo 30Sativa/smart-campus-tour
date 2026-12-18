@@ -367,8 +367,9 @@ function RetiredAreaList({ items, activeAreaKeys }: { items: MapVersionItem[]; a
                 <span className="font-semibold text-[#334155]">{mapVersionLabel(version)}</span>
                 <span>Ngừng {version.retiredAt ? formatDateTime(version.retiredAt) : ''}{version.retiredByName ? ` · ${version.retiredByName}` : ''}</span>
                 {version.retirementReason && <span className="break-words">Lý do: {version.retirementReason}</span>}
-                <button type="button" className={`${buttonClass('ghost', 'sm')} ml-auto`} aria-label={`Mở lại ${mapVersionLabel(version)}`} disabled={busy}
-                  onClick={() => { restore.reset(); reopen.reset(); reopen.mutate(version) }}>Mở lại</button>
+                {/* With one retired version, "Khôi phục" reopens that same version, so a second button would only confuse. */}
+                {versions.length > 1 && <button type="button" className={`${buttonClass('ghost', 'sm')} ml-auto`} aria-label={`Mở lại ${mapVersionLabel(version)}`} disabled={busy}
+                  onClick={() => { restore.reset(); reopen.reset(); reopen.mutate(version) }}>Mở lại</button>}
               </li>)}
             </ul>
           </li>
