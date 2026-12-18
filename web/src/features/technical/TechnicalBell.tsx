@@ -1,7 +1,10 @@
-import { BellBody, BellList, BellMessage, BellRow, BellSection, NotificationBell, type BellTone } from '../../components/ui/NotificationBell'
+import { useEffect } from 'react'
+import { BellBody, BellFooter, BellList, BellMessage, BellRow, BellSection, NotificationBell, type BellTone } from '../../components/ui/NotificationBell'
 import { usePhysicalRobots, useTechnicalDashboard } from './technical-hooks'
 import { actionItemDescription, hasMapMismatch } from './robot-readiness'
 import { technicalInternalLink } from './technical-nav'
+import { useViewedWork } from './viewed-work'
+import { useAuthStore } from '../../stores/auth-store'
 import { formatTime } from '../../components/ui/date-time'
 
 /** The bell re-reads the Dashboard on its own; the Dashboard page polls faster while it is open. */
@@ -13,14 +16,20 @@ const TONE: Record<string, BellTone> = { DANGER: 'danger', WARNING: 'warn' }
 /**
  * The Technical bell: the work items the Dashboard already lists (held robots,
  * map mismatches, POI and route queues), from the same `/api/technical/dashboard`
- * read and the same cache. They are open work, not notices, so nothing is marked
- * read: an item leaves the bell when the work is done.
+ * read and the same cache. Opening an item takes it off the bell for this account
+ * (`useViewedWork`) until it changes or comes back; the work stays on the Dashboard
+ * until it is done.
  */
 export function TechnicalBell() {
   const dashboard = useTechnicalDashboard(POLL_MS)
-  const items = [...(dashboard.data?.actionItems ?? [])].sort((a, b) => (RANK[a.severity] ?? 2) - (RANK[b.severity] ?? 2))
+  const owner = useAuthStore((state) => state.user?.userId) ?? ''
+  const { isViewed, markViewed, syncViewed } = useViewedWork(owner)
+  const work = dashboard.data?.actionItems
+  useEffect(() => { if (work) syncViewed(work) }, [work, syncViewed])
+  const items = (work ?? []).filter((item) => !isViewed(item)).sort((a, b) => (RANK[a.severity] ?? 2) - (RANK[b.severity] ?? 2))
   const robots = usePhysicalRobots(hasMapMismatch(items))
   const urgent = items.filter((item) => item.severity === 'DANGER').length
+  const viewedCount = (work?.length ?? 0) - items.length
 
   const parts = [items.length ? `${items.length} việc đang chờ` : '', urgent ? `${urgent} nghiêm trọng` : ''].filter(Boolean)
   const label = parts.length ? `Thông báo, ${parts.join(', ')}` : 'Thông báo'
@@ -34,9 +43,11 @@ export function TechnicalBell() {
             <BellList>
               {items.map((item, index) => (
                 <BellRow key={`${item.type}-${item.targetId ?? index}`} tone={TONE[item.severity] ?? 'info'} title={item.title}
-                  detail={actionItemDescription(item, robots.data)} to={technicalInternalLink(item.linkUrl)} linkLabel="Mở" />
+                  detail={actionItemDescription(item, robots.data)} to={technicalInternalLink(item.linkUrl)} linkLabel="Mở" onOpen={() => markViewed(item)} />
               ))}
             </BellList>
+          ) : viewedCount > 0 ? (
+            <BellMessage kind="clear">Đã xem hết. Còn {viewedCount} việc đang chờ xử lý.</BellMessage>
           ) : dashboard.isError ? (
             <BellMessage kind="error">Không đọc được việc đang chờ. Bảng này sẽ tự thử lại; mở Tổng quan để kiểm tra.</BellMessage>
           ) : dashboard.isPending ? (
@@ -46,6 +57,7 @@ export function TechnicalBell() {
           )}
         </BellSection>
       </BellBody>
+      {viewedCount > 0 && <BellFooter to="/technical">Xem tất cả việc ở Tổng quan</BellFooter>}
     </NotificationBell>
   )
 }
