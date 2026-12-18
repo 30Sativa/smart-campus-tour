@@ -9,7 +9,7 @@ import { Notice } from '../../components/ui/Notice'
 import { buttonClass, inputClass, labelClass } from '../../components/ui/ui-classes'
 import { useNow } from '../staff/use-now'
 import type { MapVersion, PhysicalRobotOption, RobotCredentialSecret, RobotCredentialView, RobotReadinessNextStep } from './api/technical'
-import { DeploymentCheckForm } from './DeploymentCheckForm'
+import { DeploymentCheckForm, DeploymentCheckModal } from './DeploymentCheckForm'
 import { CopyValue, KeyLeaveDialog, MiniPcSetupScript } from './MiniPcSetupScript'
 import { ReadinessBadge } from './ReadinessBadge'
 import { RobotCredentialPanel } from './RobotCredentialPanel'
@@ -148,7 +148,7 @@ export function RobotReadinessCell({ robot, mapText }: { robot: PhysicalRobotOpt
  * trigger reload/refresh, record deployment checks, or change/unassign the map without leaving the Maps page.
  */
 export function RobotSetupModal({ robotId, onClose }: { robotId: string; onClose: () => void }) {
-  const [view, setView] = useState<'detail' | 'map' | 'credential'>('detail')
+  const [view, setView] = useState<'detail' | 'map' | 'credential' | { deployCheck: string }>('detail')
   const robots = useAllPhysicalRobots(view === 'detail' ? SETUP_REFRESH_MS : false)
   const selected = robots.data?.find(robot => robot.id === robotId)
 
@@ -194,9 +194,14 @@ export function RobotSetupModal({ robotId, onClose }: { robotId: string; onClose
         robot={selected}
         otherRobots={robots.data ?? []}
         stepNote={`${SETUP_STEP.map} trong thiết lập.`}
+        onDeployCheck={(_robot, mapVersionId) => setView({ deployCheck: mapVersionId })}
         onClose={() => setView('detail')}
       />
     )
+  }
+
+  if (typeof view === 'object') {
+    return <DeploymentCheckModal robotCode={selected.robotCode} mapVersionId={view.deployCheck} onClose={() => setView('detail')} />
   }
 
   return (

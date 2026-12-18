@@ -775,12 +775,49 @@ describe('Technical Staff API integration', () => {
     await waitFor(() => expect(requests.some(item => item.url.pathname.endsWith('/map-assignment') && item.init?.method === 'PUT')).toBe(true))
     const request = requests.find(item => item.url.pathname.endsWith('/map-assignment') && item.init?.method === 'PUT')!
     expect(JSON.parse(String(request.init?.body))).toMatchObject({ mapVersionId: map.id, expectedRowVersion: 'AAAAAAAAAAA=' })
+    // The robot is online, so its deployment check on the new version opens at once; closing it returns to the setup.
+    const check = await screen.findByRole('dialog', { name: 'Kiểm tra triển khai · amr-01' })
+    fireEvent.click(within(check).getByRole('button', { name: 'Đóng' }))
     // Back in the setup dialog, step 3 (Bản đồ) stays open and shows MapKey/FrameId and robot map use.
     expect(await screen.findByRole('button', { name: 'Sao chép MapKey' })).toBeInTheDocument()
     expect(screen.getByRole('listitem', { current: 'step' })).toHaveTextContent('Bản đồ')
     expect(within(screen.getByRole('region', { name: 'Bản đồ' })).getByText('library-v1')).toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Bản đồ' })).toHaveTextContent(/Gán lúc /)
     await waitFor(() => expect(requests.filter(item => item.url.pathname === '/api/technical/physical-robots' && item.init?.method !== 'POST').length).toBeGreaterThan(1))
+  })
+
+  it('after assigning to a robot that went offline, says it will load on reconnect and opens no deployment check', async () => {
+    credentialStatus = { ...credentialStatus, status: 'ACTIVE', hint: 'ab12' }
+    physicalRobots = [makePhysicalRobot({ assignedMapVersionId: null, assignedAreaName: null, assignedVersionNumber: null, assignedMapKey: null, assignedFrameId: null, mapAssignedAt: null, mapAssignedByName: null, readiness: notSetUp('Robot amr-01 chưa được gán bản đồ.') })]
+    renderPage(<TechnicalRobotsPage />)
+    await openRobotDetail()
+    fireEvent.click(await screen.findByRole('button', { name: 'Gán bản đồ' }))
+    await chooseAssign('Khu vực', /^Library/)
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu bản đồ' }))
+    const confirmation = within(screen.getByRole('dialog', { name: 'Gán bản đồ cho amr-01?' }))
+    // The robot drops off while the confirmation is open; the list re-read after the save says so.
+    physicalRobots = physicalRobots.map(robot => ({ ...robot, connectionStatus: 'DISCONNECTED' as const }))
+    fireEvent.click(confirmation.getByRole('button', { name: 'Gán bản đồ' }))
+    await waitFor(() => expect(useToastStore.getState().toasts.at(-1)).toMatchObject({
+      tone: 'info', title: 'Đã gán khu Library · v1 cho amr-01.', detail: 'Robot sẽ nạp khi kết nối lại; kiểm tra triển khai sau.',
+    }))
+    expect(await screen.findByRole('button', { name: 'Sao chép MapKey' })).toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: /^Kiểm tra triển khai/ })).not.toBeInTheDocument()
+  })
+
+  it('re-saving the version the robot is already ready on goes back to the setup without a deployment check', async () => {
+    credentialStatus = { ...credentialStatus, status: 'ACTIVE', hint: 'ab12' }
+    renderPage(<TechnicalRobotsPage />)
+    await openRobotDetail()
+    fireEvent.click((await setupStep('Bản đồ')).getByRole('button', { name: 'Đổi bản đồ' }))
+    const dialog = within(await screen.findByRole('dialog', { name: 'Bản đồ của amr-01' }))
+    await chooseAssign('Khu vực', /^Library/)
+    expect(await assignSelect('Phiên bản bản đồ')).toHaveDisplayValue(/^Phiên bản 1/)
+    fireEvent.click(dialog.getByRole('button', { name: 'Lưu bản đồ' }))
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Gán bản đồ cho amr-01?' })).getByRole('button', { name: 'Gán bản đồ' }))
+    await waitFor(() => expect(requests.some(item => item.url.pathname.endsWith('/map-assignment') && item.init?.method === 'PUT')).toBe(true))
+    expect(await screen.findByRole('button', { name: 'Sao chép MapKey' })).toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: /^Kiểm tra triển khai/ })).not.toBeInTheDocument()
   })
 
   it('reloads the robot after a stale map save, keeps the choice and sends the new row version on the next Lưu', async () => {

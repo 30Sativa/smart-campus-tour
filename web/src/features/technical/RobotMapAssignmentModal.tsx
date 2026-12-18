@@ -1,6 +1,7 @@
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { Modal } from '../../components/ui/Drawer'
 import { Notice } from '../../components/ui/Notice'
+import { notify } from '../../components/ui/toast-store'
 import { SearchField } from '../../components/ui/ConsolePrimitives'
 import { formatDateTime, formatTime } from '../../components/ui/date-time'
 import { buttonClass, inputClass, labelClass } from '../../components/ui/ui-classes'
@@ -10,8 +11,8 @@ import { areaLabel, duplicateAreaNames, mapShortLabel } from './poi-labels'
 import { CardTag, RadioCards, WizardPane, type RadioCard } from './TechnicalDialogParts'
 import { connectionStatusLabel, errorText, isStaleRobotMapAssignment, mapCheckStatus, mapSourceKind, mappingText, robotMapReloadedText, robotMapReviewText, versionOrigin } from './technical-format'
 import { onlineRobotsFirst } from './robot-order'
-import { mapBlockedLine } from './robot-readiness'
-import { useAssignRobotMap, useClearRobotMap, useMapAreas, useMapVersions, usePhysicalRobots, useRefetchRobotMapData, useRobotAffectedTours } from './technical-hooks'
+import { mapBlockedLine, robotOfflineWarning } from './robot-readiness'
+import { useAssignRobotMap, useClearRobotMap, useMapAreas, useMapVersions, usePhysicalRobots, useCachedPhysicalRobot, useRefetchRobotMapData, useRobotAffectedTours } from './technical-hooks'
 
 export const ASSIGNMENT_POLICY_NOTE =
   'Có thể gán trước khi bản đồ có kiểm tra triển khai đạt, nhưng robot chỉ sẵn sàng nhận Tour khi đã kiểm tra triển khai đạt trên đúng phiên bản này.'
@@ -23,6 +24,12 @@ export function AffectedTours({ title, tours }: { title: string; tours: { isPend
   return <div role="status" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900"><p className="font-medium">{title}</p>
     <ul className="mt-1 list-inside list-disc">{tours.data.map(tour => <li key={tour.tourId}>{tour.name} · {formatDateTime(tour.scheduledStartAt)}</li>)}</ul>
     <p className="mt-1 text-xs">Các Tour này không bị tự hủy.</p></div>
+}
+
+/** Toast after assigning a map to an offline robot: the check waits until it connects and loads the map. */
+const assignedOfflineText = {
+  title: (mapLabel: string | null, robotCode: string) => `Đã gán ${mapLabel ? `khu ${mapLabel}` : 'bản đồ'} cho ${robotCode}.`,
+  detail: 'Robot sẽ nạp khi kết nối lại; kiểm tra triển khai sau.',
 }
 
 /** How a robot's current map reads on its card and in the summary. */
@@ -68,6 +75,11 @@ export type RobotMapAssignmentModalProps = {
   stepNote?: string
   /** Optional callback after assigning a map (used when the modal picks a robot for a map version). */
   onAssigned?: (robotId: string) => void
+  /**
+   * Opens the deployment check of the robot on the version just assigned, in place of this dialog. Called only when the
+   * robot is online and does not already hold a passed check on that version; an offline robot gets a toast instead.
+   */
+  onDeployCheck?: (robot: PhysicalRobotOption, mapVersionId: string) => void
   onClose: () => void
 }
 
@@ -91,6 +103,7 @@ export function RobotMapAssignmentModal({
   fixedMapVersionId,
   stepNote,
   onAssigned,
+  onDeployCheck,
   onClose,
 }: RobotMapAssignmentModalProps) {
   const needsRobotPicker = !fixedRobot && !fixedRobotId
@@ -175,8 +188,30 @@ export function RobotMapAssignmentModal({
     if (!activeRobot || busy) return
     const input = { id: activeRobot.id, requestId: crypto.randomUUID(), expectedRowVersion: activeRobot.rowVersion }
     setReloaded(false)
-    if (confirming === 'assign') assign.mutate({ ...input, mapVersionId: selectedMapVersionId }, { onSuccess: () => (onAssigned ? onAssigned(activeRobot.id) : onClose()), onError: error => onSaveError(error, assign.reset) })
+    if (confirming === 'assign') {
+      const robot = activeRobot
+      const mapVersionId = selectedMapVersionId
+      const label = selected ? `${selected.map.areaName} · v${selected.map.versionNumber}` : null
+      assign.mutate({ ...input, mapVersionId }, { onSuccess: () => afterAssign(robot, mapVersionId, label), onError: error => onSaveError(error, assign.reset) })
+    }
     else clear.mutate(input, { onSuccess: onClose, onError: error => onSaveError(error, clear.reset) })
+  }
+  // Every assignment, back and forth, needs a new deployment check on that version, so it opens right away while the
+  // robot loads. Re-saving the version the robot is already ready on changes nothing and has nothing to check.
+  // Whether it is online is read from the robot list the save has just refetched, not from when the dialog opened.
+  const cachedRobot = useCachedPhysicalRobot()
+  const afterAssign = (before: PhysicalRobotOption, mapVersionId: string, label: string | null) => {
+    const robot = cachedRobot(before.id) ?? before
+    const done = () => (onAssigned ? onAssigned(robot.id) : onClose())
+    if (robotOfflineWarning(robot)) {
+      notify({ tone: 'info', title: assignedOfflineText.title(label, robot.robotCode), detail: assignedOfflineText.detail })
+      return done()
+    }
+    notify({ title: `Đã gán ${label ?? 'bản đồ'} cho ${robot.robotCode}`, detail: 'Robot sẽ tự tải gói bản đồ, kiểm checksum và nạp lại điều hướng.' })
+    const alreadyPassed = before.assignedMapVersionId === mapVersionId
+      && before.readiness?.state === 'READY' && before.readiness.mapVersionId === mapVersionId
+    if (alreadyPassed || !onDeployCheck) return done()
+    onDeployCheck(robot, mapVersionId)
   }
   const titleRobotCode = activeRobot?.robotCode ?? fallbackRobotCode
   const pickTitle = needsRobotPicker ? 'Gán bản đồ cho robot' : titleRobotCode ? `Bản đồ của ${titleRobotCode}` : 'Gán bản đồ cho robot'

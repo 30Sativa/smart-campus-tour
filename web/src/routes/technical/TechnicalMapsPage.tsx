@@ -214,6 +214,7 @@ export default function TechnicalMapsPage() {
           initialMapVersionId={dialog.mapVersionId}
           fixedMapVersionId={dialog.mapVersionId}
           otherRobots={robots.data}
+          onDeployCheck={(robot, mapVersionId) => setDialog({ kind: 'deployCheck', robotCode: robot.robotCode, mapVersionId })}
           onClose={() => setDialog(null)}
         />
       )}
