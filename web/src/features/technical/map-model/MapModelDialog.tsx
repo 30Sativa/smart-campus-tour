@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { Box, Download, RotateCcw, RotateCw, Upload, WandSparkles } from 'lucide-react'
+import { Box, Download, Move, RotateCcw, RotateCw, Upload, WandSparkles } from 'lucide-react'
 import { Modal } from '../../../components/ui/Drawer'
 import { buttonClass, inputClass } from '../../../components/ui/ui-classes'
 import { formatDateTime } from '../../../components/ui/date-time'
@@ -44,6 +44,8 @@ export function MapModelDialog({ item, versions, onClose }: { item: MapVersionIt
   const [source, setSource] = useState<Source | null>(current ? { kind: 'model', model: current, versionNumber: null } : null)
   const [preview, setPreview] = useState(false)
   const [showScan, setShowScan] = useState(true)
+  // "Kéo bản quét": the left button drags the scan on the preview instead of turning the view.
+  const [dragScan, setDragScan] = useState(false)
   const [progress, setProgress] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [confirmRemove, setConfirmRemove] = useState(false)
@@ -217,11 +219,15 @@ export function MapModelDialog({ item, versions, onClose }: { item: MapVersionIt
             {preview && <label className="flex items-center gap-2 text-[13px] text-[#334155]">
               <input type="checkbox" checked={showScan} onChange={event => setShowScan(event.target.checked)} />Hiện bản quét 2D
             </label>}
+            {preview && showScan && <button type="button" className={buttonClass('secondary', 'sm')} aria-pressed={dragScan} disabled={busy || !scanMap}
+              onClick={() => setDragScan(value => !value)}><Move size={14} aria-hidden="true" />{dragScan ? 'Xong kéo bản quét' : 'Kéo bản quét'}</button>}
             {preview && scan.error && <span className="text-xs text-[#b23e31]">{scan.error}</span>}
           </div>
+          {preview && showScan && dragScan && <p className="text-xs text-[#5b6b7f]">Kéo trên khung xem trước để dời bản quét, giữ Shift khi kéo để xoay quanh tâm bản quét. Cuộn chuột vẫn phóng to, thu nhỏ góc nhìn.</p>}
           {preview && previewSource && <div className="h-[340px] overflow-hidden rounded-xl border border-[#e2e8f0] bg-[#f8fafc]">
             <Suspense fallback={<p role="status" className="grid h-full place-items-center text-[13px] text-[#5b6b7f]">Đang mở xem trước…</p>}>
-              <MapModelPreview source={previewSource} fit={fit} scan={scan.map} showScan={showScan} />
+              <MapModelPreview source={previewSource} fit={fit} scan={scan.map} showScan={showScan}
+                drag={dragScan && !busy ? { pivot, onChange: adjust } : null} />
             </Suspense>
           </div>}
           {preview && previewSource && <fieldset className="grid gap-2.5 rounded-xl border border-[#e2e8f0] px-3.5 py-3" disabled={busy}>

@@ -19,9 +19,13 @@ vi.mock('../../../api/cloudinary-upload', async importOriginal => ({
   },
 }))
 vi.mock('./MapModelPreview', () => ({
-  default: ({ source, fit, showScan }: { source: { url?: string }; fit: { theta: number; scale: number; x0: number; y0: number }; showScan: boolean }) =>
+  default: ({ source, fit, showScan, drag }: { source: { url?: string }; fit: { theta: number; scale: number; x0: number; y0: number }; showScan: boolean;
+    drag?: { pivot: { x: number; y: number }; onChange: (fit: unknown) => void } | null }) =>
     <div data-testid="model-preview" data-url={source.url} data-x0={fit.x0} data-y0={fit.y0} data-theta={fit.theta} data-scale={fit.scale}
-      data-scan={String(showScan)} />,
+      data-scan={String(showScan)} data-drag={drag ? `${drag.pivot.x},${drag.pivot.y}` : ''}>
+      {/* Stands in for a mouse drag on the canvas: moves the scan 2 m along x. */}
+      {drag && <button type="button" onClick={() => drag.onChange({ ...fit, x0: fit.x0 + 2, medianResidualMeters: null, maxResidualMeters: null })}>drag</button>}
+    </div>,
 }))
 // The decoded scan: '#' wall, '.' free. Kept as one stable object, as the real hook keeps its result between renders.
 const raster = vi.hoisted(() => ({ map: null as unknown, error: null as string | null, retry: () => {} }))
@@ -236,6 +240,33 @@ describe('Map version 3D model', () => {
       { mapX: 0, mapY: 0, modelX: 3, modelZ: 0.25 }, { mapX: 10, mapY: 0, modelX: 3, modelZ: -9.75 },
       { mapX: 10, mapY: 10, modelX: -7, modelZ: -9.75 }, { mapX: 0, mapY: 10, modelX: -7, modelZ: 0.25 },
     ])
+  })
+
+  it('drags the scan by mouse on the preview only while "Kéo bản quét" is on, and saves where it was left', async () => {
+    raster.map = scanOf(['.'.repeat(20), ...Array(9).fill('.'.repeat(20))])
+    const { onClose, dialog } = showDialog(item(2))
+    fireEvent.change(within(dialog).getByLabelText('Tệp mô hình .glb'), { target: { files: [glbFile('tang6.glb')] } })
+    await within(dialog).findByText('tang6.glb')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Xem trước trên bản quét' }))
+    const preview = await within(dialog).findByTestId('model-preview')
+    expect(preview).toHaveAttribute('data-drag', '')
+    const toggle = within(dialog).getByRole('button', { name: 'Kéo bản quét' })
+    fireEvent.click(toggle)
+    expect(within(dialog).getByRole('button', { name: 'Xong kéo bản quét' })).toHaveAttribute('aria-pressed', 'true')
+    expect(dialog).toHaveTextContent('giữ Shift khi kéo để xoay')
+    // Turning by drag keeps the middle of the scan in place, as the buttons do.
+    expect(preview).toHaveAttribute('data-drag', '0.5,0.25')
+    fireEvent.click(within(preview).getByRole('button', { name: 'drag' }))
+    expect(preview).toHaveAttribute('data-x0', '2')
+    expect(within(dialog).getByLabelText('Dời X (m)')).toHaveValue(2)
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Xong kéo bản quét' }))
+    expect(preview).toHaveAttribute('data-drag', '')
+    // Hiding the scan leaves nothing to drag.
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Hiện bản quét 2D' }))
+    expect(within(dialog).queryByRole('button', { name: 'Kéo bản quét' })).not.toBeInTheDocument()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu mô hình 3D' }))
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    expect(bodyOf('/api/technical/map-versions/tang-6-2/model', 'POST')).toMatchObject({ fitMethod: 'LANDMARKS' })
   })
 
   it('saves a 1:1 fit again after the hand alignment is undone', async () => {
