@@ -57,14 +57,14 @@ function toRows(queue: PoiVerificationQueueItem[], proposals: PoiProposal[]): Po
   ]
 }
 
-/** Newest submission first; a revision without a submit time goes last. */
-const newestFirst = (a: PoiRow, b: PoiRow) =>
-  (b.revision.submittedAt ? Date.parse(b.revision.submittedAt) : -Infinity) - (a.revision.submittedAt ? Date.parse(a.revision.submittedAt) : -Infinity) || 0
+const submitTime = (row: PoiRow) => row.revision.submittedAt ? Date.parse(row.revision.submittedAt) : Infinity
 
-/** The POIs of one map in list order, waiting first, so the numbers on the pins and in the list stay the same. */
+/**
+ * The POIs of one map in the order Staff sent them, first sent is 1, so the numbers follow the order the POIs were
+ * chosen and a POI keeps its number when its check result changes. A revision without a submit time goes last.
+ */
 function numbered(rows: PoiRow[]) {
-  const order: PoiFilter[] = ['pending', 'retry', 'passed']
-  return order.flatMap(filter => rows.filter(row => row.filter === filter).sort(newestFirst))
+  return [...rows].sort((a, b) => submitTime(a) - submitTime(b) || 0)
 }
 
 /** The waiting POI on the same map nearest to `from`, the next one worth driving the robot to. */
@@ -285,7 +285,7 @@ export default function TechnicalPoisPage() {
           {/* The list keeps the height it asks for (`shrink-0`), so a POI tried many times cannot squeeze the queue
               down to one row: the history alone gives up the space and scrolls inside. */}
           <section className={`${techPanelClass} xl:flex xl:shrink-0 xl:flex-col`} aria-label="Danh sách kiểm chứng POI">
-            <TechPanelHead title={filterText[filter].title} description={filterText[filter].intro ?? (proposals.isSuccess && mapId ? `${areas.find(area => area.id === mapId)?.label} · ${visible.length} POI, gửi mới nhất đứng đầu` : undefined)} />
+            <TechPanelHead title={filterText[filter].title} description={filterText[filter].intro ?? (proposals.isSuccess && mapId ? `${areas.find(area => area.id === mapId)?.label} · ${visible.length} POI, theo thứ tự gửi` : undefined)} />
             {!proposals.isPending && !proposals.error && (
               <section aria-label="Lọc POI theo trạng thái kiểm chứng" className="flex flex-wrap gap-1.5 border-b border-[#f1f5f9] px-3.5 py-2.5">
                 {FILTERS.map(item => {

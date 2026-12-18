@@ -79,9 +79,9 @@ describe('Technical POI page, map first', () => {
     // The figures count this map only: 3 waiting, 1 passed.
     expect(screen.getByRole('button', { name: 'Chờ kiểm chứng: 3' })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByRole('button', { name: 'Đã đạt: 1' })).toBeInTheDocument()
-    // Every POI of the map is a pin, the passed one too, numbered like the list: waiting newest first, then passed.
+    // Every POI of the map is a pin, the passed one too, numbered in the order Staff sent them, whatever their result.
     expect(stage().getAllByRole('button', { name: /^\d+\. / }).map(pin => pin.getAttribute('aria-label')).sort()).toEqual([
-      '1. Kho sách, Chờ kiểm chứng', '2. Cổng thư viện, Chờ kiểm chứng', '3. Quầy mượn, Chờ kiểm chứng', '4. Sảnh đã đạt, Đã đạt',
+      '1. Sảnh đã đạt, Đã đạt', '2. Quầy mượn, Chờ kiểm chứng', '3. Cổng thư viện, Chờ kiểm chứng', '4. Kho sách, Chờ kiểm chứng',
     ])
   })
 
@@ -96,22 +96,22 @@ describe('Technical POI page, map first', () => {
   it('picks a POI from its pin, switching the filter to its status, and grows the pin of a hovered row', async () => {
     renderPage()
     await chooseMap('map-v1')
-    const passedPin = await stage().findByRole('button', { name: '4. Sảnh đã đạt, Đã đạt' })
+    const passedPin = await stage().findByRole('button', { name: '1. Sảnh đã đạt, Đã đạt' })
     fireEvent.click(passedPin)
     expect(screen.getByRole('button', { name: 'Đã đạt: 1' })).toHaveAttribute('aria-pressed', 'true')
     expect(list().getByRole('button', { name: /^Sảnh đã đạt/ })).toHaveAttribute('aria-current', 'true')
     expect(within(screen.getByRole('region', { name: 'Chi tiết POI' })).getByRole('heading', { name: 'Sảnh đã đạt' })).toBeInTheDocument()
-    expect(stage().getByRole('button', { name: '4. Sảnh đã đạt, Đã đạt' })).toHaveAttribute('aria-pressed', 'true')
+    expect(stage().getByRole('button', { name: '1. Sảnh đã đạt, Đã đạt' })).toHaveAttribute('aria-pressed', 'true')
 
     // Enter on a pin picks it as a click does.
-    fireEvent.keyDown(stage().getByRole('button', { name: '2. Cổng thư viện, Chờ kiểm chứng' }), { key: 'Enter' })
+    fireEvent.keyDown(stage().getByRole('button', { name: '3. Cổng thư viện, Chờ kiểm chứng' }), { key: 'Enter' })
     expect(screen.getByRole('button', { name: 'Chờ kiểm chứng: 3' })).toHaveAttribute('aria-pressed', 'true')
     expect(list().getByRole('button', { name: /^Cổng thư viện/ })).toHaveAttribute('aria-current', 'true')
 
     fireEvent.mouseEnter(list().getByRole('button', { name: /^Quầy mượn/ }))
-    expect(stage().getByRole('button', { name: '3. Quầy mượn, Chờ kiểm chứng' })).toHaveClass('is-hl')
+    expect(stage().getByRole('button', { name: '2. Quầy mượn, Chờ kiểm chứng' })).toHaveClass('is-hl')
     fireEvent.mouseLeave(list().getByRole('button', { name: /^Quầy mượn/ }))
-    expect(stage().getByRole('button', { name: '3. Quầy mượn, Chờ kiểm chứng' })).not.toHaveClass('is-hl')
+    expect(stage().getByRole('button', { name: '2. Quầy mượn, Chờ kiểm chứng' })).not.toHaveClass('is-hl')
   })
 
   it('suggests the nearest waiting POI on the same map, and the way back from a recorded result', async () => {

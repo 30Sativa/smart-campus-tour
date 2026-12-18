@@ -1432,20 +1432,20 @@ describe('Technical Staff API integration', () => {
     await waitFor(() => expect(requests.some(item => item.url.pathname === '/api/technical/poi-revisions/revision-1/check-runs' && item.init?.method === 'POST')).toBe(true))
   })
 
-  it('lists POI waiting for verification newest submission first', async () => {
+  it('lists POI waiting for verification in the order they were sent, first sent first', async () => {
     const at = (id: string, name: string, submittedAt: string) =>
       ({ ...queueItem, proposalId: id, revision: { ...queueItem.revision, id: `rev-${id}`, name, submittedAt } })
     poiQueue = [at('old', 'Cổng cũ', '2026-11-04T07:15:00Z'), at('new', 'Sảnh mới', '2026-11-16T04:24:00Z'), at('mid', 'Thư viện', '2026-11-15T15:40:00Z')]
     renderPage(<TechnicalPoisPage />)
     await screen.findByRole('button', { name: /^Sảnh mới/ })
     const names = within(screen.getByRole('region', { name: 'Danh sách kiểm chứng POI' })).getAllByRole('listitem').map(item => item.querySelector('span')?.textContent)
-    expect(names).toEqual(['Sảnh mới', 'Thư viện', 'Cổng cũ'])
-    // The newest is the one shown beside the list until another is chosen.
-    expect(screen.getByRole('button', { name: /^Sảnh mới/ })).toHaveAttribute('aria-current', 'true')
-    fireEvent.click(screen.getByRole('button', { name: /^Cổng cũ/ }))
+    expect(names).toEqual(['Cổng cũ', 'Thư viện', 'Sảnh mới'])
+    // The first sent is the one shown beside the list until another is chosen.
     expect(screen.getByRole('button', { name: /^Cổng cũ/ })).toHaveAttribute('aria-current', 'true')
-    expect(screen.getByRole('button', { name: /^Sảnh mới/ })).not.toHaveAttribute('aria-current')
-    expect(within(screen.getByRole('region', { name: 'Chi tiết POI' })).getByRole('heading', { name: 'Cổng cũ' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /^Sảnh mới/ }))
+    expect(screen.getByRole('button', { name: /^Sảnh mới/ })).toHaveAttribute('aria-current', 'true')
+    expect(screen.getByRole('button', { name: /^Cổng cũ/ })).not.toHaveAttribute('aria-current')
+    expect(within(screen.getByRole('region', { name: 'Chi tiết POI' })).getByRole('heading', { name: 'Sảnh mới' })).toBeInTheDocument()
   })
 
   it('filters POIs by status and opens a passed result read-only with its history', async () => {
