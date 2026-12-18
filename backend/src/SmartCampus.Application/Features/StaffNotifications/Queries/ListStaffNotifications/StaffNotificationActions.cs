@@ -19,6 +19,14 @@ public static class StaffNotificationActions
     public const string MapDeploymentChecked = "MAP_DEPLOYMENT_CHECK_RECORDED";
     public const string RobotInspectionReleased = "ROBOT_INSPECTION_RELEASED";
 
+    /// <summary>
+    /// A robot route test run that ended Failed. Only the runs that reached the end with failed points
+    /// (<see cref="RobotRunLegsFailed"/>) are Staff's news; a run stopped by a heavy error is Technical's.
+    /// </summary>
+    public const string RouteRobotTestFailed = "ROUTE_TEST_RUN_FAILED";
+    public const string RobotRunLegsFailed = Routes.RouteRobotTestProgress.LegsFailedCode;
+
     public static readonly IReadOnlyList<string> All =
-        [PoiVerified, PoiRejected, PoiPoseCaptureVerified, RouteTestPassed, RouteTestFailed, MapDeploymentChecked, RobotInspectionReleased];
+        [PoiVerified, PoiRejected, PoiPoseCaptureVerified, RouteTestPassed, RouteTestFailed, MapDeploymentChecked, RobotInspectionReleased,
+         RouteRobotTestFailed];
 }

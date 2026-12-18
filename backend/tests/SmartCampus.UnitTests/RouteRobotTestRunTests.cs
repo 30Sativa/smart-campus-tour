@@ -4,6 +4,7 @@ using SmartCampus.Application.Common.Exceptions;
 using SmartCampus.Application.Features.FleetSync;
 using SmartCampus.Application.Features.MapPoi;
 using SmartCampus.Application.Features.Routes;
+using SmartCampus.Application.Features.StaffNotifications;
 using SmartCampus.Application.Features.Tours;
 using SmartCampus.Application.Features.Tours.Commands.ReportCommandResult;
 using SmartCampus.Domain.Entities;
@@ -154,6 +155,7 @@ public sealed class RouteRobotTestRunTests
         Assert.Contains("đi trọn tuyến theo thứ tự mặc định; lệch lớn nhất 0,10 m", pass.EvidenceNote);
         Assert.Equal(RouteMeasurementBasis.TotalWithDwell, pass.MeasurementBasis);
         Assert.Contains(w.Notifier.Updates, update => update.Status == RouteRobotTestRunStatuses.Passed);
+        Assert.Equal(0, w.StaffNotices.Count);
         // Evidence for the three route legs, not the approach.
         Assert.Equal(3, w.Runs.Evidence.Count);
         Assert.All(w.Runs.Evidence, row => Assert.True(row.Within && row.RouteRobotTestRunId == run.Id && row.TourId is null));
@@ -198,6 +200,8 @@ public sealed class RouteRobotTestRunTests
         Assert.Equal([false, true, true], w.Runs.Evidence.Select(row => row.Within));
         Assert.Contains(w.Runs.Audits, audit => audit.Action == "ROUTE_TEST_RUN_LEG_FAILED" && audit.ResultCode == "DEVIATED");
         Assert.Contains(w.Notifier.Updates, update => update.Status == RouteRobotTestRunStatuses.Failed);
+        // The run with failed points is Staff's news: the bells are told once, when it ends.
+        Assert.Equal(1, w.StaffNotices.Count);
 
         var view = Assert.Single((await w.ListHandler().Handle(new ListRouteRevisionRobotTestRunsQuery(w.Revision.Id), CancellationToken.None)).Runs);
         var stop = Assert.Single(view.FailedStops);
@@ -273,6 +277,8 @@ public sealed class RouteRobotTestRunTests
         Assert.Equal((RouteRobotTestRunStatuses.Aborted, RouteRobotTestAbortReasons.EStop, "ESTOP_TRIGGERED"),
             (run.Status, run.AbortReason, run.FailureCode));
         Assert.StartsWith("Robot dừng khẩn cấp", run.FailureMessage);
+        // A run stopped by a heavy error is Technical's matter, not a bell for Staff.
+        Assert.Equal(0, w.StaffNotices.Count);
         Assert.Equal([RouteRobotTestLegStatuses.Failed, RouteRobotTestLegStatuses.Failed, RouteRobotTestLegStatuses.Pending,
             RouteRobotTestLegStatuses.Pending], run.RouteRobotTestLegs.OrderBy(item => item.LegIndex).Select(item => item.Status));
         Assert.Equal(0, Assert.Single(RouteRobotTestRunMapper.ToView(run, w.Stops).FailedStops).LegIndex);
@@ -480,6 +486,7 @@ public sealed class RouteRobotTestRunTests
         public bool OpenPoiCheck { get; set; }
         public FakeRouteTests Runs { get; } = new();
         public FakeNotifier Notifier { get; } = new();
+        public FakeStaffNotices StaffNotices { get; } = new();
         private readonly Route route;
         private readonly List<RouteRevision> revisions = [];
         private readonly Dictionary<Guid, List<RouteRevisionStop>> stopsByRevision = [];
@@ -593,7 +600,7 @@ public sealed class RouteRobotTestRunTests
         public ListRouteRevisionRobotTestRunsQueryHandler ListHandler() =>
             new(RevisionRepository(), RobotRepository(), Runs, Settings, new FixedClock(Now), TourRepository());
 
-        public RouteRobotTestProgress Progress() => new(Runs, RevisionRepository(), Settings, Notifier);
+        public RouteRobotTestProgress Progress() => new(Runs, RevisionRepository(), Settings, Notifier, staffNotices: StaffNotices);
 
         public async Task<RouteRobotTestRun> Start()
         {
@@ -737,6 +744,12 @@ public sealed class RouteRobotTestRunTests
     {
         public List<(Guid RunId, Guid RouteRevisionId, string Status)> Updates { get; } = [];
         public void RouteTestRunUpdated(Guid runId, Guid routeRevisionId, string status) => Updates.Add((runId, routeRevisionId, status));
+    }
+
+    private sealed class FakeStaffNotices : IStaffNoticeNotifier
+    {
+        public int Count { get; private set; }
+        public void StaffNoticesChanged() => Count++;
     }
 
     private sealed class FixedClock(DateTimeOffset now) : TimeProvider

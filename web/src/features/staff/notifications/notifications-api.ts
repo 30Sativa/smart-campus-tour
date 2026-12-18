@@ -14,6 +14,16 @@ export type StaffNotification = {
   revisionNumber: number | null
   robotCode: string | null
   actorName: string | null
+  /** The points a robot route test run failed (ROUTE_TEST_RUN_FAILED); null or absent otherwise. */
+  failedPoints?: StaffNotificationFailedPoint[] | null
+}
+
+/** A point the robot reached off target (`DEVIATED`, with `offsetM`) or not at all (the robot's Nav2 code). */
+export type StaffNotificationFailedPoint = {
+  poiName: string
+  fromPoiName: string
+  reason: string
+  offsetM: number | null
 }
 
 export const STAFF_NOTIFICATION_SIZE = 30

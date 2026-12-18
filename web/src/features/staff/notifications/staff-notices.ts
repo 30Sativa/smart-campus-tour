@@ -1,4 +1,4 @@
-import type { StaffNotification } from './notifications-api'
+import type { StaffNotification, StaffNotificationFailedPoint } from './notifications-api'
 
 export type StaffNotice = {
   id: string
@@ -14,6 +14,10 @@ export type StaffNotice = {
 const revision = (n: StaffNotification) => (n.revisionNumber != null ? ` (bản ${n.revisionNumber})` : '')
 const by = (n: StaffNotification) => (n.actorName ? n.actorName : 'Kỹ thuật')
 const onRobot = (n: StaffNotification) => (n.robotCode ? ` trên robot ${n.robotCode}` : '')
+const meters = (value: number | null) => (value == null ? '-' : value.toFixed(2).replace('.', ','))
+/** "cửa ra vào (lệch 0,90 m, đi từ Điểm bắt đầu)" or "(không tới được, …)" when Nav2 could not get there. */
+const failedPoint = (point: StaffNotificationFailedPoint) =>
+  `${point.poiName} (${point.reason === 'DEVIATED' ? `lệch ${meters(point.offsetM)} m` : 'không tới được'}, đi từ ${point.fromPoiName})`
 
 /**
  * Words one Technical Staff outcome for Staff: what was decided, on what, and
@@ -39,6 +43,14 @@ export function toStaffNotice(n: StaffNotification): StaffNotice | null {
     case 'ROUTE_TEST_FAILED':
       return { ...base, tone: 'danger', title: `${route} chạy thử không đạt`, detail: `${by(n)} ghi chạy thử không đạt${onRobot(n)}. Xem lý do: lỗi do đường đi thì sửa tuyến; lỗi do robot thì chờ Kỹ thuật chạy lại.`,
         to: n.targetId ? `/staff/manage/routes/${n.targetId}` : null, toLabel: 'Xem kết quả' }
+    case 'ROUTE_TEST_RUN_FAILED': {
+      const points = n.failedPoints ?? []
+      const count = points.length ? ` · ${points.length} điểm lỗi` : ''
+      const where = points.length ? `Điểm lỗi: ${points.map(failedPoint).join('; ')}. ` : ''
+      return { ...base, tone: 'danger', title: `${route} chạy thử chưa đạt${count}`,
+        detail: `${where}Robot chạy hết tuyến${onRobot(n)} nhưng chưa tới đúng các điểm này. Kiểm tra lại vị trí POI hoặc đường đi, sửa rồi gửi lại bản tuyến.`,
+        to: n.targetId ? `/staff/manage/routes/${n.targetId}` : null, toLabel: 'Sửa tuyến' }
+    }
     case 'MAP_DEPLOYMENT_CHECK_RECORDED': {
       const map = n.subject ? `Bản đồ ${n.subject}${n.revisionNumber != null ? ` v${n.revisionNumber}` : ''}` : 'Một bản đồ'
       return n.resultCode === 'PASS'
