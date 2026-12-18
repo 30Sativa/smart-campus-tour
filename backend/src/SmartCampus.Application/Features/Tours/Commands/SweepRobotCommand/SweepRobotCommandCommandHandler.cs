@@ -14,7 +14,8 @@ namespace SmartCampus.Application.Features.Tours.Commands.SweepRobotCommand;
 public sealed class SweepRobotCommandCommandHandler(ITourManagementRepository repository, IRegistrationRepository registrations,
     IRouteRevisionRepository revisions, IFleetTelemetryStore telemetry, FleetCommandSettings settings, TimeProvider clock,
     MappingSessionLifecycle? mapping = null, IPoiCheckRunRepository? poiCheckRuns = null,
-    ITechnicalNavAndPoiCheckNotifier? navNotifier = null, RouteRobotTestProgress? routeTests = null)
+    ITechnicalNavAndPoiCheckNotifier? navNotifier = null, RouteRobotTestProgress? routeTests = null,
+    IRobotCommandPollTracker? polls = null)
     : IRequestHandler<SweepRobotCommandCommand, bool>
 {
     public async Task<bool> Handle(SweepRobotCommandCommand sweep, CancellationToken ct)
@@ -111,13 +112,15 @@ public sealed class SweepRobotCommandCommandHandler(ITourManagementRepository re
         }
         if (known.Purpose == RobotCommandPurposes.RouteTest)
         {
-            // ADR-0098: the POI check's timeout rule; the run ends TimedOut and a delivered GoTo gets a Cancel by target.
+            // ADR-0098: the POI check's timeout rule; the run is Aborted and a delivered GoTo gets a Cancel by target. A robot
+            // silent for RouteRobotTestProgress.DisconnectedAfter with a delivered leg is a lost connection (18/12/2026).
             if (routeTests is null) return false;
             if (poiCheckRuns is not null) await poiCheckRuns.LockPhysicalRobotAsync(known.RobotId, ct);
             if (await repository.LockCommandAsync(sweep.CommandId, ct) is not { } routeCommand) return false;
             var nowRoute = clock.GetUtcNow();
             var routeSnapshot = RobotTelemetry.Latest(telemetry, await revisions.GetRobotCodeAsync(routeCommand.RobotId, ct));
-            if (RobotCommandTimeouts.Decide(routeCommand, routeSnapshot?.Report.StreamId, nowRoute, settings) is not { } routeTimeout)
+            if ((RobotCommandTimeouts.Decide(routeCommand, routeSnapshot?.Report.StreamId, nowRoute, settings) ??
+                 RouteRobotTestProgress.Disconnected(routeCommand, polls?.LastPollAt(routeCommand.RobotId), nowRoute)) is not { } routeTimeout)
                 return false;
             await routeTests.TimeOutAsync(routeCommand, routeTimeout, nowRoute, ct);
             return true;

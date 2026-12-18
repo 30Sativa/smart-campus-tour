@@ -658,7 +658,13 @@ export const technicalApi = {
 /* ── Route test by robot (schema v1.34): the robot drives the route's default order once and the server measures
  * each arrival. Separate block so parallel POI work can append beside it without touching these lines. ── */
 
-export type RouteRobotTestRunStatus = 'Queued' | 'Running' | 'Passed' | 'Failed' | 'Cancelled' | 'TimedOut'
+/**
+ * `Aborted` (schema v1.41) is a run stopped by a heavy error, its `abortReason` says which; a light error (deviation,
+ * Nav2 could not get there) only fails its leg and the robot drives on, so the run ends `Failed`. `Cancelled` and
+ * `TimedOut` are kept for runs ended before v1.41.
+ */
+export type RouteRobotTestRunStatus = 'Queued' | 'Running' | 'Passed' | 'Failed' | 'Aborted' | 'Cancelled' | 'TimedOut'
+export type RouteRobotTestAbortReason = 'TIMEOUT' | 'DISCONNECTED' | 'CANCELLED' | 'ESTOP'
 export type RouteRobotTestLegStatus = 'Pending' | 'Running' | 'Arrived' | 'Deviated' | 'Failed'
 
 /**
@@ -674,8 +680,22 @@ export type RouteRobotTestLegView = {
   isApproach: boolean
   status: RouteRobotTestLegStatus
   distanceErrorM: number | null
+  /** Why the leg failed: `DEVIATED`, a Nav2 code, or the heavy reason that stopped the run on it. */
+  failureCode: string | null
   startedAt: string | null
   finishedAt: string | null
+}
+
+/** A point the run did not reach within the threshold; `fromPoiName` is the point the robot drove there from. */
+export type RouteRobotTestFailedStop = {
+  legIndex: number
+  poiRevisionId: string | null
+  /** Filled by the revision's run list only, so the point can link to its POI page. */
+  proposalId: string | null
+  poiName: string
+  fromPoiName: string
+  reason: string
+  offsetM: number | null
 }
 
 export type RouteRobotTestRunView = {
@@ -693,9 +713,11 @@ export type RouteRobotTestRunView = {
   legCount: number
   failureCode: string | null
   failureMessage: string | null
+  abortReason: RouteRobotTestAbortReason | null
   finishedAt: string | null
   passedRouteTestRunId: string | null
   legs: RouteRobotTestLegView[]
+  failedStops: RouteRobotTestFailedStop[]
 }
 
 /** A POI of the route whose revision has not passed its check yet (blocker POI_NOT_VERIFIED). */

@@ -93,6 +93,7 @@ export const AUDIT_ACTION_GROUPS: { label: string; actions: Record<string, strin
     ROUTE_TEST_RUN_LEG_ARRIVED: 'Robot tới một điểm khi chạy thử tuyến', ROUTE_TEST_RUN_PASSED: 'Robot chạy thử tuyến đạt',
     ROUTE_TEST_RUN_FAILED: 'Robot chạy thử tuyến không đạt', ROUTE_TEST_RUN_TIMED_OUT: 'Quá giờ robot chạy thử tuyến',
     ROUTE_TEST_RUN_CANCELLED: 'Hủy lượt robot chạy thử tuyến',
+    ROUTE_TEST_RUN_LEG_FAILED: 'Robot lỗi một điểm khi chạy thử tuyến (đi tiếp)', ROUTE_TEST_RUN_ABORTED: 'Dừng lượt robot chạy thử tuyến',
     POI_NARRATION_DRAFT_CREATED: 'Viết bản thuyết minh đang soạn', POI_NARRATION_DRAFT_EDITED: 'Sửa bản thuyết minh đang soạn',
     POI_NARRATION_APPROVED: 'Duyệt thuyết minh', POI_NARRATION_DISCARDED: 'Bỏ bản thuyết minh đang soạn',
   } },

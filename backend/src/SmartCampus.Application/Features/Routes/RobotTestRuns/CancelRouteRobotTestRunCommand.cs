@@ -9,7 +9,7 @@ using SmartCampus.Domain.Entities;
 namespace SmartCampus.Application.Features.Routes;
 
 /// <summary>
-/// ADR-0098: Technical Staff stops a Queued or Running route test run. An undelivered GoTo expires; a delivered one gets a
+/// ADR-0098: Technical Staff stops a Queued or Running route test run; it ends Aborted with AbortReason CANCELLED. An undelivered GoTo expires; a delivered one gets a
 /// Cancel by targetCommandId, as the POI check's cancel does (ADR-0095 §7). Nothing is written to dbo.RouteTestRuns.
 /// </summary>
 public sealed record CancelRouteRobotTestRunCommand(Guid RunId, Guid ActorUserId) : ITourMutationCommand<RouteRobotTestRunView>;
@@ -52,10 +52,12 @@ public sealed class CancelRouteRobotTestRunCommandHandler(
         if (leg is not null && RouteRobotTestLegStatuses.IsOpen(leg.Status) && leg.RobotCommandId is not null)
         {
             leg.Status = RouteRobotTestLegStatuses.Failed;
+            leg.FailureCode = CancelPoiCheckRunCommandHandler.CancelledByStaffReason;
             leg.FinishedAt = now;
         }
-        RouteRobotTestRunEnd.Apply(runs, notifier, run, RouteRobotTestRunStatuses.Cancelled,
-            CancelPoiCheckRunCommandHandler.CancelledByStaffReason, "Kỹ thuật viên đã hủy lượt chạy thử.", now, command.ActorUserId);
+        RouteRobotTestRunEnd.Apply(runs, notifier, run, RouteRobotTestRunStatuses.Aborted,
+            CancelPoiCheckRunCommandHandler.CancelledByStaffReason, "Kỹ thuật viên đã hủy lượt chạy thử.", now, command.ActorUserId,
+            RouteRobotTestAbortReasons.Cancelled);
 
         var stops = await revisions.GetStopsAsync(run.RouteRevisionId, ct);
         var robotCode = await revisions.GetRobotCodeAsync(run.RobotId, ct);

@@ -1,7 +1,7 @@
 import { ApiError } from '../../api/client'
 import type { StatusTone } from '../../components/ui/status-tone'
 import { formatTime } from '../../components/ui/date-time'
-import type { RouteRobotTestLegView, RouteRobotTestRunStatus, RouteRobotTestRunView } from './api/technical'
+import type { RouteRobotTestAbortReason, RouteRobotTestFailedStop, RouteRobotTestLegView, RouteRobotTestRunStatus, RouteRobotTestRunView } from './api/technical'
 
 /** The 409 codes of a robot route test start, each also a `blockerCode` of the revision's run list. */
 export const ROUTE_TEST_BLOCKER_CODES = ['ROUTE_ALREADY_PASSED', 'ROUTE_RETURNED', 'POI_NOT_VERIFIED', 'NO_READY_ROBOT', 'NAV_OFF', 'ROBOT_HELD_FOR_TOUR', 'ROBOT_BUSY', 'NOT_LOCALIZED'] as const
@@ -26,9 +26,41 @@ export function runStatusBadge(status: RouteRobotTestRunStatus): { label: string
     case 'Running': return { label: 'Đang chạy', tone: 'info' }
     case 'Passed': return { label: 'Đạt', tone: 'ok' }
     case 'Failed': return { label: 'Không đạt', tone: 'danger' }
+    case 'Aborted': return { label: 'Đã dừng', tone: 'warn' }
     case 'TimedOut': return { label: 'Quá giờ', tone: 'danger' }
     case 'Cancelled': return { label: 'Đã hủy', tone: 'muted' }
   }
+}
+
+/** Why a heavy error stopped the run (schema v1.41), in the words of the panel. */
+export function abortReasonText(reason: RouteRobotTestAbortReason | null | undefined) {
+  switch (reason) {
+    case 'TIMEOUT': return 'quá giờ'
+    case 'DISCONNECTED': return 'mất kết nối'
+    case 'CANCELLED': return 'đã hủy'
+    case 'ESTOP': return 'e-stop'
+    default: return 'lỗi không xác định'
+  }
+}
+
+/** The light errors of a run, in leg order; a run from before v1.41 has no list and counts none. */
+export const failedStopsOf = (run: Pick<RouteRobotTestRunView, 'failedStops'>): RouteRobotTestFailedStop[] =>
+  [...(run.failedStops ?? [])].sort((a, b) => a.legIndex - b.legIndex)
+
+/** "lệch · 0,90 m" for a point reached off the threshold, "không tới được" when Nav2 could not get there. */
+export function failedStopReasonText(stop: Pick<RouteRobotTestFailedStop, 'reason' | 'offsetM'>) {
+  return stop.reason === 'DEVIATED' ? `lệch · ${formatMeters(stop.offsetM)} m` : 'không tới được'
+}
+
+/** History's result column: Đạt, Không đạt (N điểm lỗi), Đã dừng (lý do). */
+export function runResultText(run: Pick<RouteRobotTestRunView, 'status' | 'abortReason' | 'failedStops'>) {
+  const badge = runStatusBadge(run.status)
+  if (run.status === 'Failed') {
+    const count = failedStopsOf(run).length
+    return count ? `${badge.label} (${count} điểm lỗi)` : badge.label
+  }
+  if (run.status === 'Aborted') return `${badge.label} (${abortReasonText(run.abortReason)})`
+  return badge.label
 }
 
 /** The run's own reason when the server gave one, else what its legs show. Never a raw code. */
@@ -42,13 +74,24 @@ export function runFailureReason(run: Pick<RouteRobotTestRunView, 'status' | 'fa
 }
 
 /** One leg's state on the point sequence. "Đã tới" shows the distance only, never the angle. */
-export function legStateText(leg: RouteRobotTestLegView, run: Pick<RouteRobotTestRunView, 'failureMessage'>): { label: string; tone: StatusTone } {
+/**
+ * One leg's state on the point sequence: ✓ reached, ✕ deviated or not reached (the robot drove on from there), in
+ * progress, not driven yet. "Đã tới" shows the distance only, never the angle. The leg a heavy error stopped the run on
+ * carries the run's own reason.
+ */
+export function legStateText(leg: RouteRobotTestLegView, run: Pick<RouteRobotTestRunView, 'failureMessage' | 'status' | 'currentLegIndex' | 'abortReason'>): { label: string; tone: StatusTone } {
   switch (leg.status) {
     case 'Pending': return { label: 'Chưa đi', tone: 'muted' }
     case 'Running': return { label: 'Đang đi', tone: 'info' }
-    case 'Arrived': return { label: leg.distanceErrorM == null ? 'Đã tới' : `Đã tới · lệch ${formatMeters(leg.distanceErrorM)} m`, tone: 'ok' }
-    case 'Deviated': return { label: `Lệch quá ngưỡng · ${formatMeters(leg.distanceErrorM)} m`, tone: 'danger' }
-    case 'Failed': return { label: `Thất bại: ${run.failureMessage?.trim() || 'robot không tới được điểm này'}`, tone: 'danger' }
+    case 'Arrived': return { label: leg.distanceErrorM == null ? '✓ Đã tới' : `✓ Đã tới · lệch ${formatMeters(leg.distanceErrorM)} m`, tone: 'ok' }
+    case 'Deviated': return { label: `✕ lệch · ${formatMeters(leg.distanceErrorM)} m`, tone: 'danger' }
+    case 'Failed':
+      if (run.status === 'Aborted' && leg.legIndex === run.currentLegIndex) return { label: `Dừng: ${abortReasonText(run.abortReason)}`, tone: 'danger' }
+      if (run.status === 'Failed' || run.status === 'TimedOut' || run.status === 'Cancelled') {
+        // A run ended before v1.41 stopped on its failed leg; its message is the reason.
+        if (!leg.failureCode) return { label: `Thất bại: ${run.failureMessage?.trim() || 'robot không tới được điểm này'}`, tone: 'danger' }
+      }
+      return { label: '✕ không tới được', tone: 'danger' }
   }
 }
 
@@ -71,7 +114,11 @@ export function runSummaryText(run: RouteRobotTestRunView) {
       return `Chặng ${scored.indexOf(leg) + 1}/${scored.length} · đang đi ${routeNodeName(leg.fromNode, leg.fromName)} → ${routeNodeName(leg.toNode, leg.toName)}`
     }
     case 'Passed': return `Tuyến PASS lúc ${formatTime(run.finishedAt)} bởi ${run.startedByName?.trim() || 'Technical Staff'}`
-    case 'Failed':
+    case 'Failed': {
+      const count = failedStopsOf(run).length
+      return count ? `Tuyến chưa đạt · ${count} điểm lỗi` : `Tuyến FAIL: ${runFailureReason(run)}`
+    }
+    case 'Aborted': return `Lần chạy đã dừng · ${abortReasonText(run.abortReason)}`
     case 'TimedOut': return `Tuyến FAIL: ${runFailureReason(run)}`
     case 'Cancelled': return 'Đã hủy lần chạy này'
   }

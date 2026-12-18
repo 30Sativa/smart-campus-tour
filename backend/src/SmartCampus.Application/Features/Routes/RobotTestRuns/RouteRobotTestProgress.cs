@@ -14,9 +14,15 @@ namespace SmartCampus.Application.Features.Routes;
 /// ADR-0098: drives a route test run leg by leg from the robot's results, the same way a POI check run follows its one GoTo
 /// (ADR-0095): poll delivers the ROUTE_TEST GoTo (or a Cancel by targetCommandId), the result measures arrivedPose against
 /// the leg target with <see cref="PoiArrivalEvaluator"/> (0.7 m), and the sweeper or poll times it out after
-/// <c>FleetCommands:LegResultTimeout</c>. Within the threshold the next leg is queued; the last leg writes the route's PASS
-/// through <see cref="RouteTestRunRecorder"/>. Any deviation, failure, map mismatch or timeout ends the run; the legs already
-/// arrived stay Arrived. Every caller holds the command's update lock and runs inside the Tour command transaction.
+/// <c>FleetCommands:LegResultTimeout</c>. 18/12/2026 update: a light failure fails only its leg — the arrival deviated past
+/// the threshold (Deviated) or the robot reported FAILED with a Nav2 code (Failed, it stands still) — and the next leg is
+/// queued with its own target, so the robot drives it from where it stands. A heavy failure stops the run at once as
+/// <see cref="RouteRobotTestRunStatuses.Aborted"/> with an <see cref="RouteRobotTestAbortReasons"/> reason: the leg timed
+/// out, the robot lost its connection (a new stream, LOCAL_LINK_LOSS, or no poll for <see cref="DisconnectedAfter"/>), it
+/// was cancelled, or it reported an e-stop/safety code. A map mismatch or a REJECTED GoTo still ends the run Failed. After
+/// the last leg the run is Passed (the route's PASS through <see cref="RouteTestRunRecorder"/>) only when every leg arrived;
+/// otherwise it is Failed and the revision stays untested. Every caller holds the command's update lock and runs inside the
+/// Tour command transaction.
 /// </summary>
 public sealed class RouteRobotTestProgress(
     IRouteRobotTestRepository runs,
@@ -29,6 +35,23 @@ public sealed class RouteRobotTestProgress(
     public const string NavigationFailedCode = "NAVIGATION_FAILED";
     public const string RejectedCode = "REJECTED";
     public const string CancelledByRobotCode = "CANCELLED";
+    /// <summary>The run ended with at least one failed leg (Deviated or Failed).</summary>
+    public const string LegsFailedCode = "LEGS_FAILED";
+    /// <summary>The robot did not poll Fleet Commands for <see cref="DisconnectedAfter"/> while a leg was delivered.</summary>
+    public const string DisconnectedCode = "ROBOT_DISCONNECTED";
+    /// <summary>How long a robot with a delivered route test leg may go without polling before the run stops (18/12/2026).</summary>
+    public static readonly TimeSpan DisconnectedAfter = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// A delivered or accepted ROUTE_TEST GoTo whose robot has not polled for <see cref="DisconnectedAfter"/>. A robot this API
+    /// instance has not seen poll since it started (null) proves nothing; the leg timeout still covers it.
+    /// </summary>
+    public static RobotCommandTimeout? Disconnected(RobotCommand command, DateTimeOffset? lastPollAt, DateTimeOffset now) =>
+        command.Purpose == RobotCommandPurposes.RouteTest && command.Kind == RobotCommandKinds.GoTo &&
+        command.State is RobotCommandStates.Delivered or RobotCommandStates.Accepted &&
+        lastPollAt is { } polled && now - polled > DisconnectedAfter
+            ? new RobotCommandTimeout(RobotCommandStates.Failed, DisconnectedCode)
+            : null;
 
     /// <summary>
     /// The robot's open ROUTE_TEST command for this poll, or null. An open Cancel goes first; a pending GoTo is delivered only
@@ -73,8 +96,9 @@ public sealed class RouteRobotTestProgress(
     }
 
     /// <summary>
-    /// A ROUTE_TEST command past its time (poll and the sweeper): a Cancel turns UNKNOWN; an undelivered GoTo expires; a
-    /// delivered one closes FAILED and a Cancel by targetCommandId is queued, and its run ends TimedOut. Returns the open Cancel.
+    /// A ROUTE_TEST command past its time or whose robot went silent (poll and the sweeper): a Cancel turns UNKNOWN; an
+    /// undelivered GoTo expires; a delivered one closes FAILED and a Cancel by targetCommandId is queued, and its run is
+    /// Aborted (TIMEOUT, or DISCONNECTED for a new stream or a silent robot). Returns the open Cancel.
     /// </summary>
     public async Task<RobotCommand?> TimeOutAsync(RobotCommand command, RobotCommandTimeout timeout, DateTimeOffset now, CancellationToken ct)
     {
@@ -99,14 +123,11 @@ public sealed class RouteRobotTestProgress(
         var run = await runs.LockRunByCommandIdAsync(command.Id, ct);
         if (run is not null && RouteRobotTestRunStatuses.IsOpen(run.Status) && LegOf(run, command.Id) is { } leg)
         {
-            if (RouteRobotTestLegStatuses.IsOpen(leg.Status))
-            {
-                leg.Status = RouteRobotTestLegStatuses.Failed;
-                leg.FinishedAt = now;
-            }
+            var reason = RouteRobotTestAbortReasons.FromTimeout(timeout.Reason);
             var names = await NamesAsync(run, ct);
-            Finish(run, RouteRobotTestRunStatuses.TimedOut, timeout.Reason,
-                $"Quá thời gian chờ robot ở chặng {LegLabel(leg, names)}.", now);
+            Abort(run, leg, reason, timeout.Reason, reason == RouteRobotTestAbortReasons.Disconnected
+                ? $"Mất kết nối với robot ở chặng {LegLabel(leg, names)}."
+                : $"Quá thời gian chờ robot ở chặng {LegLabel(leg, names)}.", now);
         }
         return cancel;
     }
@@ -125,28 +146,45 @@ public sealed class RouteRobotTestProgress(
         switch (goTo.State)
         {
             case RobotCommandStates.Arrived:
-                await ArrivedAsync(run, leg, goTo, pose, names, now, ct);
+                await ArrivedAsync(run, leg, goTo, pose, now, ct);
+                break;
+            case RobotCommandStates.Rejected when RouteRobotTestAbortReasons.FromRobotReason(goTo.ReasonCode) is { } rejectedHeavy:
+                Abort(run, leg, rejectedHeavy, goTo.ReasonCode!, HeavyMessage(rejectedHeavy, leg, names), now);
                 break;
             case RobotCommandStates.Rejected:
+                // The robot refuses to drive (not ready): another leg would be refused the same way, so the run ends here.
                 leg.Status = RouteRobotTestLegStatuses.Failed;
+                leg.FailureCode = Code(goTo.ReasonCode ?? RejectedCode);
                 Finish(run, RouteRobotTestRunStatuses.Failed, goTo.ReasonCode ?? RejectedCode,
                     $"Robot từ chối lệnh chạy thử ở chặng {LegLabel(leg, names)}.", now);
                 break;
             case RobotCommandStates.Cancelled:
-                leg.Status = RouteRobotTestLegStatuses.Failed;
-                Finish(run, RouteRobotTestRunStatuses.Cancelled, goTo.ReasonCode ?? CancelledByRobotCode,
+                Abort(run, leg, RouteRobotTestAbortReasons.Cancelled, goTo.ReasonCode ?? CancelledByRobotCode,
                     $"Lệnh chạy thử đã bị hủy trên robot ở chặng {LegLabel(leg, names)}.", now);
                 break;
             default:
+                if (RouteRobotTestAbortReasons.FromRobotReason(goTo.ReasonCode) is { } heavy)
+                {
+                    Abort(run, leg, heavy, goTo.ReasonCode!, HeavyMessage(heavy, leg, names), now);
+                    break;
+                }
+                // Light: Nav2 could not reach the target and the robot stands still; the next leg starts from there.
                 leg.Status = RouteRobotTestLegStatuses.Failed;
-                Finish(run, RouteRobotTestRunStatuses.Failed, goTo.ReasonCode ?? NavigationFailedCode,
-                    $"Robot không tới được {RouteLegNodes.Name(leg.ToNode, names)} ở chặng {LegLabel(leg, names)}.", now);
+                leg.FailureCode = Code(goTo.ReasonCode ?? NavigationFailedCode);
+                await AdvanceAsync(run, leg, goTo, now, ct);
                 break;
         }
     }
 
+    private static string HeavyMessage(string reason, RouteRobotTestLeg leg, IReadOnlyList<RouteRevisionStopName> names) => reason switch
+    {
+        RouteRobotTestAbortReasons.EStop => $"Robot dừng khẩn cấp (e-stop/an toàn) ở chặng {LegLabel(leg, names)}.",
+        RouteRobotTestAbortReasons.Disconnected => $"Mất kết nối với robot ở chặng {LegLabel(leg, names)}.",
+        _ => $"Lượt chạy thử dừng ở chặng {LegLabel(leg, names)}."
+    };
+
     private async Task ArrivedAsync(RouteRobotTestRun run, RouteRobotTestLeg leg, RobotCommand goTo, CommandArrivedPose? pose,
-        IReadOnlyList<RouteRevisionStopName> names, DateTimeOffset now, CancellationToken ct)
+        DateTimeOffset now, CancellationToken ct)
     {
         var measured = PoiArrivalEvaluator.Evaluate(run.MapVersionId, (double)leg.TargetX, (double)leg.TargetY, (double)leg.TargetYaw,
             pose?.X, pose?.Y, pose?.YawDeg, pose?.FrameId, pose?.MapVersionId, settings);
@@ -155,7 +193,9 @@ public sealed class RouteRobotTestProgress(
         leg.DistanceErrorM = measured.DistanceErrorM;
         if (!measured.IsMapMatch)
         {
+            // The robot is on another map: the next legs would be measured against the wrong map, so the run ends here.
             leg.Status = RouteRobotTestLegStatuses.Failed;
+            leg.FailureCode = Code(measured.FailureCode ?? PoiArrivalEvaluator.MapMismatchCode);
             Finish(run, RouteRobotTestRunStatuses.Failed, measured.FailureCode ?? PoiArrivalEvaluator.MapMismatchCode,
                 measured.FailureMessage ?? "Bản đồ khi robot tới điểm không khớp bản đồ của tuyến.", now);
             return;
@@ -165,21 +205,33 @@ public sealed class RouteRobotTestProgress(
         if (leg.LegIndex > 0 && measured.DistanceErrorM is { } distance)
             runs.Add(RobotLegEvidenceRecorder.Build(run.MapVersionId, leg.FromNode, leg.ToNode, null, run.Id, goTo.Id, now, distance,
                 measured.IsWithinTolerance));
-        if (!measured.IsWithinTolerance)
+        // Light: a deviation fails this leg only (the approach too: the run can no longer pass) and the robot goes on.
+        if (measured.IsWithinTolerance)
+            leg.Status = RouteRobotTestLegStatuses.Arrived;
+        else
         {
-            // A deviation on the approach fails the run too: the robot did not reach S.
             leg.Status = RouteRobotTestLegStatuses.Deviated;
-            Finish(run, RouteRobotTestRunStatuses.Failed, DeviatedCode,
-                $"Lệch {Metres(measured.DistanceErrorM ?? 0)} m (ngưỡng {Metres(settings.ArrivalToleranceMeters)} m) khi tới " +
-                $"{RouteLegNodes.Name(leg.ToNode, names)} ở chặng {LegLabel(leg, names)}.", now);
-            return;
+            leg.FailureCode = DeviatedCode;
         }
+        await AdvanceAsync(run, leg, goTo, now, ct);
+    }
 
-        leg.Status = RouteRobotTestLegStatuses.Arrived;
+    /// <summary>
+    /// A leg ended Arrived, Deviated or Failed (light): queue the next leg with its own target, from wherever the robot stands.
+    /// After the last leg the run is Passed when every leg arrived, otherwise Failed with the failed legs listed.
+    /// </summary>
+    private async Task AdvanceAsync(RouteRobotTestRun run, RouteRobotTestLeg leg, RobotCommand goTo, DateTimeOffset now, CancellationToken ct)
+    {
+        Audit(run, leg.Status == RouteRobotTestLegStatuses.Arrived ? "ROUTE_TEST_RUN_LEG_ARRIVED" : "ROUTE_TEST_RUN_LEG_FAILED",
+            leg.FailureCode ?? leg.Status, now, new { leg.LegIndex, leg.FromNode, leg.ToNode, leg.DistanceErrorM, leg.FailureCode });
         var next = run.RouteRobotTestLegs.Where(item => item.LegIndex > leg.LegIndex).MinBy(item => item.LegIndex);
         if (next is null)
         {
-            await PassAsync(run, now, ct);
+            var failed = run.RouteRobotTestLegs.Count(item => item.Status != RouteRobotTestLegStatuses.Arrived);
+            if (failed == 0)
+                await PassAsync(run, now, ct);
+            else
+                Finish(run, RouteRobotTestRunStatuses.Failed, LegsFailedCode, $"Tuyến chưa đạt · {failed} điểm lỗi.", now);
             return;
         }
         // One open primary command per robot (UX_RobotCommands_OneOpenPrimary): the arrived GoTo is written closed before the
@@ -190,7 +242,6 @@ public sealed class RouteRobotTestProgress(
         runs.Add(nextGoTo);
         next.RobotCommandId = nextGoTo.Id;
         run.CurrentLegIndex = next.LegIndex;
-        Audit(run, "ROUTE_TEST_RUN_LEG_ARRIVED", leg.Status, now, new { leg.LegIndex, leg.FromNode, leg.ToNode, leg.DistanceErrorM });
         notifier?.RouteTestRunUpdated(run.Id, run.RouteRevisionId, run.Status);
     }
 
@@ -259,6 +310,20 @@ public sealed class RouteRobotTestProgress(
     internal void Finish(RouteRobotTestRun run, string status, string? code, string? message, DateTimeOffset now) =>
         RouteRobotTestRunEnd.Apply(runs, notifier, run, status, code, message, now, null);
 
+    /// <summary>A heavy failure: the open leg fails with <paramref name="code"/>, the run is Aborted, later legs stay Pending.</summary>
+    private void Abort(RouteRobotTestRun run, RouteRobotTestLeg leg, string reason, string code, string message, DateTimeOffset now)
+    {
+        if (RouteRobotTestLegStatuses.IsOpen(leg.Status))
+        {
+            leg.Status = RouteRobotTestLegStatuses.Failed;
+            leg.FailureCode = Code(code);
+            leg.FinishedAt = now;
+        }
+        RouteRobotTestRunEnd.Apply(runs, notifier, run, RouteRobotTestRunStatuses.Aborted, code, message, now, null, reason);
+    }
+
+    private static string Code(string code) => code is { Length: > 100 } ? code[..100] : code;
+
     private void Audit(RouteRobotTestRun run, string action, string resultCode, DateTimeOffset now, object data) =>
         runs.AddAuditLog(new AuditLog
         {
@@ -285,9 +350,10 @@ internal static class RouteRobotTestRunEnd
     public const string EntityType = "RouteRobotTestRun";
 
     public static void Apply(IRouteRobotTestRepository runs, IRouteTestRunNotifier? notifier, RouteRobotTestRun run, string status,
-        string? code, string? message, DateTimeOffset now, Guid? actorUserId)
+        string? code, string? message, DateTimeOffset now, Guid? actorUserId, string? abortReason = null)
     {
         run.Status = status;
+        run.AbortReason = abortReason;
         run.FailureCode = code is { Length: > 100 } ? code[..100] : code;
         run.FailureMessage = message is { Length: > 1000 } ? message[..1000] : message;
         run.FinishedAt = now;
@@ -296,12 +362,14 @@ internal static class RouteRobotTestRunEnd
             ActorUserId = actorUserId, RobotId = run.RobotId, Action = status switch
             {
                 RouteRobotTestRunStatuses.Passed => "ROUTE_TEST_RUN_PASSED",
+                RouteRobotTestRunStatuses.Aborted when abortReason == RouteRobotTestAbortReasons.Cancelled => "ROUTE_TEST_RUN_CANCELLED",
+                RouteRobotTestRunStatuses.Aborted => "ROUTE_TEST_RUN_ABORTED",
                 RouteRobotTestRunStatuses.Cancelled => "ROUTE_TEST_RUN_CANCELLED",
                 RouteRobotTestRunStatuses.TimedOut => "ROUTE_TEST_RUN_TIMED_OUT",
                 _ => "ROUTE_TEST_RUN_FAILED"
             },
             EntityType = EntityType, EntityId = run.Id.ToString("D"), ResultCode = code ?? status, OccurredAt = now,
-            DataJson = JsonSerializer.Serialize(new { run.RouteRevisionId, run.CurrentLegIndex, run.RouteTestRunId })
+            DataJson = JsonSerializer.Serialize(new { run.RouteRevisionId, run.CurrentLegIndex, run.RouteTestRunId, run.AbortReason })
         });
         notifier?.RouteTestRunUpdated(run.Id, run.RouteRevisionId, run.Status);
     }
