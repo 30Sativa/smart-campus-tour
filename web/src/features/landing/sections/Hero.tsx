@@ -4,7 +4,7 @@ import { useAuthStore } from '../../../stores/auth-store'
 import { homePathForRole, isAdminRole, isStaffRole } from '../../../auth/roles'
 import { FULL_BLEED_SIZES, homeImage } from '../landing-images'
 
-/** Labelled buildings on `hero-smartbus-*.webp`, in percent of the picture. */
+/** Labelled buildings on `hero-robot-column-*.webp`, in percent of the picture. */
 const HERO_PINS = [
   { label: 'Giảng đường', x: 31, y: 21 },
   { label: 'Thư viện', x: 57, y: 22 },
@@ -24,7 +24,7 @@ export function Hero() {
     <section className="lp-hero" id="hero">
       <div className="lp-hero__media" id="hero-media">
         <div className="lp3-hero-stage">
-          <img {...homeImage('hero-smartbus')} sizes={FULL_BLEED_SIZES} alt="Robot SmartBus với đầu đeo kính VR trên trụ đứng trong sân trường" fetchPriority="high" />
+          <img {...homeImage('hero-robot-column')} sizes={FULL_BLEED_SIZES} alt="Robot SmartBus với đầu đeo kính VR trên trụ đứng trong sân trường" fetchPriority="high" />
           {HERO_PINS.map((pin) => (
             <span className="lp3-pin" key={pin.label} style={{ left: `${pin.x}%`, top: `${pin.y}%` }} aria-hidden="true">
               <span className="lp3-pin__card">{pin.label}</span>
