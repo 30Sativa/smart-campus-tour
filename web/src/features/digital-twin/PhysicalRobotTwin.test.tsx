@@ -4,6 +4,10 @@ import type { RealtimeConnectionState } from '../../api/contracts/staff-realtime
 import { PhysicalRobotTwin } from './PhysicalRobotTwin'
 import type { RobotTelemetrySource } from './robot-telemetry'
 
+// ConsolePrimitives imports GSAP for other widgets. Its global RAF ticker is
+// unrelated to the robot clock and can leave jsdom's 16 ms interval alive.
+vi.mock('gsap', () => ({ gsap: {} }))
+
 vi.mock('./TwinScene', () => ({ default: ({ robots, modelKey, focus }: { robots: { stale: boolean }[]; modelKey: string; focus?: { position: number[] } | null }) => <div data-testid="physical-scene">{robots.length} robots {robots[0]?.stale ? 'stale' : ''} {modelKey} focus:{focus ? focus.position.map(n => n.toFixed(2)).join(',') : 'none'}</div> }))
 afterEach(() => vi.useRealTimers())
 
