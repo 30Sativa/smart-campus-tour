@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Suspense, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { useGLTF } from '@react-three/drei'
 import { BufferAttribute, BufferGeometry, DoubleSide, Group, Matrix3, Mesh, MeshStandardMaterial, ShaderMaterial, type Object3D } from 'three'
@@ -19,6 +19,10 @@ const WHEEL_RADIUS = 0.13
 const WHEEL_WIDTH = 0.07
 const WHEEL_Z = 0.25 + WHEEL_WIDTH / 2 + 0.01
 const CASTER_RADIUS = 0.045
+/** The CAD head that pans: the pan-tilt, the head form and the Quest 3, all on the column's axis (the model origin). */
+const CAD_HEAD_PARTS: ReadonlySet<string> = new Set(['robot-pantilt', 'robot-head', 'robot-quest'])
+/** The Quest 3 lenses on the CAD head, in the robot frame (model units): where its view cone starts. */
+const CAD_CAMERA = { x: 0.16, y: 1.19 }
 
 /** A part's geometry in the model root's frame, as plain float position/normal (the file is quantised), indexed. */
 function bakedGeometry(mesh: Mesh): BufferGeometry {
@@ -74,10 +78,27 @@ function mergedRobot(scene: Object3D): Group {
   return root
 }
 
-function CadRobot() {
+/** The real robot: its body, and its head turned by `headRef` like the marker's camera head, carrying `head` children. */
+function CadRobot({ headRef, head }: { headRef: RefObject<Group | null>; head?: ReactNode }) {
   const { scene } = useGLTF(ROBOT_URL, false, true)
-  const model = useMemo(() => mergedRobot(scene).clone(), [scene])
-  return <primitive object={model} rotation={[0, CAD_ROBOT_TURN, 0]} dispose={null} />
+  const [body, headParts] = useMemo(() => {
+    const model = mergedRobot(scene).clone()
+    const turning = new Group()
+    for (const part of [...model.children]) if (CAD_HEAD_PARTS.has(part.name)) turning.add(part)
+    return [model, turning]
+  }, [scene])
+  return <>
+    <primitive object={body} rotation={[0, CAD_ROBOT_TURN, 0]} dispose={null} />
+    <group ref={headRef}><primitive object={headParts} rotation={[0, CAD_ROBOT_TURN, 0]} dispose={null} />{head}</group>
+  </>
+}
+
+/** Apex at the lens, opening forward (+X): a cone's tip is +Y, a quarter turn about Z points it back at -X. */
+function ViewCone({ x, y, color }: { x: number; y: number; color: string }) {
+  return <mesh name="robot-view-cone" position={[x + VIEW_CONE_LENGTH / 2, y, 0]} rotation={[0, 0, Math.PI / 2]} renderOrder={2} raycast={() => {}}>
+    <coneGeometry args={[VIEW_CONE_LENGTH * Math.tan(VIEW_CONE_HALF_ANGLE), VIEW_CONE_LENGTH, 32, 1, true]} />
+    <meshBasicMaterial color={color} transparent opacity={0.16} depthWrite={false} side={DoubleSide} toneMapped={false} />
+  </mesh>
 }
 
 /** A soft dark disc under the robot: its shadow without a shadow-map pass. One material shared by every robot. */
@@ -124,7 +145,7 @@ export function RobotModel({ pose, livePose, transform, accent = '#2f62b8', puls
   /** The demo controller already supplies short, collision-checked steps. */
   exactPose?: boolean
   showDirection?: boolean
-  /** The camera's view as a cone turning with the head; drawn on the light marker only (the CAD head does not turn). */
+  /** The camera's view as a cone turning with the head (the marker's camera head or the CAD Quest 3). */
   showViewCone?: boolean
   cad?: boolean
   onSelect?: () => void
@@ -179,7 +200,7 @@ export function RobotModel({ pose, livePose, transform, accent = '#2f62b8', puls
         </mesh>
       )}
       <BlobShadow />
-      {cad ? <Suspense fallback={null}><CadRobot /></Suspense> : <group>
+      {cad ? <Suspense fallback={null}><CadRobot headRef={head} head={showViewCone && <ViewCone x={CAD_CAMERA.x} y={CAD_CAMERA.y} color={accent} />} /></Suspense> : <group>
       <mesh position={[0, 0.25, 0]}><boxGeometry args={[0.7, 0.32, 0.5]} /><meshStandardMaterial color={body} metalness={0.25} roughness={0.4} /></mesh>
       {/* Drive wheels outside the body (axle along Z), each a tyre with a light hub on its outer face. */}
       {[-1, 1].map((side) => <group key={side} name="robot-wheel" position={[0, WHEEL_RADIUS, side * WHEEL_Z]}>
@@ -194,11 +215,7 @@ export function RobotModel({ pose, livePose, transform, accent = '#2f62b8', puls
         <mesh><boxGeometry args={[0.42, 0.15, 0.38]} /><meshStandardMaterial color={dimmed ? '#9aa8bd' : accent} /></mesh>
         <mesh position={[0.16, 0.13, 0]}><cylinderGeometry args={[0.09, 0.09, 0.1, 24]} /><meshStandardMaterial color="#162740" /></mesh>
         <mesh position={[0.26, 0.13, 0]} rotation={[0, 0, -Math.PI / 2]}><cylinderGeometry args={[0.05, 0.05, 0.06, 16]} /><meshStandardMaterial color="#0d1726" /></mesh>
-        {/* Apex at the lens, opening forward (+X): a cone's tip is +Y, a quarter turn about Z points it back at -X. */}
-        {showViewCone && <mesh name="robot-view-cone" position={[0.29 + VIEW_CONE_LENGTH / 2, 0.13, 0]} rotation={[0, 0, Math.PI / 2]} renderOrder={2} raycast={() => {}}>
-          <coneGeometry args={[VIEW_CONE_LENGTH * Math.tan(VIEW_CONE_HALF_ANGLE), VIEW_CONE_LENGTH, 32, 1, true]} />
-          <meshBasicMaterial color={accent} transparent opacity={0.16} depthWrite={false} side={DoubleSide} toneMapped={false} />
-        </mesh>}
+        {showViewCone && <ViewCone x={0.29} y={0.13} color={accent} />}
       </group>
       </group>}
       {children}

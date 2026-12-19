@@ -137,6 +137,8 @@ export function viewerTwinRobot(position: ViewerRobotPosition | null, samplePose
     labelNote: position.stale ? 'vị trí cũ' : undefined,
     // The bubble over a live robot covered it and the stop it presents; only an old position still needs words.
     hideLabel: !position.stale,
+    // The real robot (owner request 19/12/2026): viewers see the robot that is actually guiding them.
+    cad: true,
     // A stale robot stays where it was last seen instead of gliding on.
     livePose: position.stale ? undefined : () => samplePose(performance.now()) ?? pose,
   }

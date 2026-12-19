@@ -42,7 +42,8 @@ describe('live mini map robot', () => {
     expect(mark).toHaveAttribute('opacity', '1')
     // Facing +y in ROS is facing up on the image.
     expect(mark.querySelector('g')).toHaveAttribute('transform', 'rotate(-90)')
-    expect(mark.querySelector('svg')).toBeInTheDocument()
+    // Drawn as the real robot from above: the Quest headset sits on the lid.
+    expect(mark.querySelector('ellipse')).toBeInTheDocument()
   })
 
 

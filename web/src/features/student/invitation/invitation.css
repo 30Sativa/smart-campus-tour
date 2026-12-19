@@ -196,7 +196,10 @@
 .st .st-tw__video .st-video { display: flex; flex-direction: column; height: 100%; }
 .st .st-tw__video .st-video > video { flex: 1; min-height: 0; height: 100%; aspect-ratio: auto; }
 .st .st-tw__main.st-tw__video .st-video > video { object-fit: contain; }
-.st .st-tw__lens .st-video__caption { display: none; }
+/* Subtitles stay with the camera even as the small lens (owner request 19/12/2026): smaller, at most two lines, just
+   above its control row. */
+.st .st-tw__lens .st-video__caption { bottom: 46px; width: calc(100% - 16px); font-size: var(--st-font-xs); line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.st .st-tw__lens .st-video__caption span { padding: 1px 6px; }
 .st .st-tw__lens .st-video__top { inset: 8px 8px auto; }
 .st .st-tw__lens .st-video__overlay { inset: 40px 8px 46px; gap: 8px; padding: 8px; font-size: var(--st-font-xs); }
 /* The lens is too narrow for the replay label: the icon stays, the label is still its accessible name. */
@@ -276,6 +279,7 @@
   .st .st-tw__lensbar { padding-left: 10px; }
   .st .st-tw__lensbar .st-icon-btn { width: 30px; height: 30px; }
   .st .st-tw__lens .st-video__bottom, .st .st-tw__lens .st-video__overlay p { display: none; }
+  .st .st-tw__lens .st-video__caption { bottom: 6px; font-size: 11px; }
   .st .st-tw__lens .st-video__overlay { inset: 6px; }
   .st .st-tw__lens .st-video__top { inset: 6px 6px auto; }
   .st .st-tw__lens .st-badge { padding: 2px 8px; font-size: 11px; }
@@ -375,7 +379,7 @@
   .st .st-tw[data-cam='mini'] .st-tw__lensname { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: center; column-gap: 8px; row-gap: 2px; white-space: nowrap; }
   .st .st-tw[data-cam='mini'] .st-tw__lensname small { grid-column: 2; overflow: hidden; color: var(--st-secondary); font-size: var(--st-font-xs); font-weight: 500; text-overflow: ellipsis; }
   .st .st-tw[data-cam='mini'] .st-tw__lens { grid-area: bar; z-index: 1; align-self: center; justify-self: start; width: 88px; margin-left: 12px; border: 0; border-radius: 6px; box-shadow: none; }
-  .st .st-tw[data-cam='mini'] .st-tw__lens :is(.st-video__top, .st-video__bottom, .st-video__overlay, .st-video__notice) { display: none; }
+  .st .st-tw[data-cam='mini'] .st-tw__lens :is(.st-video__top, .st-video__bottom, .st-video__overlay, .st-video__notice, .st-video__caption) { display: none; }
   /* The open tab scrolls in one place only: the messages. The field stays at the foot of the column. */
   .st .st-tw[data-layout='console'] .st-tw__panel[data-tab='talk'] .st-e-body--talk:not([hidden]) { overflow: hidden; }
   .st .st-tw[data-layout='console'] .st-tw__panel:is([data-tab='ai'], [data-tab='talk']) .st-ai__msgs { min-height: 0; }

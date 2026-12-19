@@ -7,6 +7,7 @@ import { TwinScene } from './TwinScene'
 import { PerspectiveCamera, Vector3 } from 'three'
 import { mapToScenePose } from './map-config'
 import { PATROL_TRANSFORM } from './patrol-demo'
+import { RobotModel } from './RobotModel'
 
 function elements(node: ReactNode): ReactElement<Record<string, unknown>>[] {
   return Children.toArray(node).flatMap(child => isValidElement<Record<string, unknown>>(child)
@@ -85,5 +86,17 @@ describe('patrol overlays', () => {
     expect(pan.find(n => n.props.makeDefault)?.props.mouseButtons).toMatchObject({ LEFT: 2 })
     expect(measure.find(n => n.props.makeDefault)?.props.enabled).toBe(false)
     expect(measure.find(n => n.props.enabled && n.props.children)?.props.enabled).toBe(true)
+  })
+})
+
+describe('robot model', () => {
+  const robot = { id: 'r1', name: 'Robot', pose: { x: 0, y: 0, yaw: 0 }, headYaw: 0, color: '#2f62b8', active: true, focused: true, stale: false }
+  const drawn = (robots: Parameters<typeof TwinScene>[0]['robots']) =>
+    elements(TwinScene({ robots, overhead: false, showLabels: false })).find(node => node.type === RobotModel)!
+
+  it('draws a real robot as the light marker unless it asks for the real robot model', () => {
+    expect(drawn([robot]).props.cad).toBe(false)
+    expect(drawn([{ ...robot, cad: true }]).props.cad).toBe(true)
+    expect(drawn([{ ...robot, synthetic: true }]).props.cad).toBe(true)
   })
 })
