@@ -14,6 +14,11 @@ export const CAD_ROBOT_TURN = Math.PI / 2
 /** The view cone, in marker units: long enough to read past the body, about the head camera's horizontal field. */
 const VIEW_CONE_LENGTH = 2.2
 const VIEW_CONE_HALF_ANGLE = (35 * Math.PI) / 180
+/** Light marker wheels: they stand clear of the 0.5-wide body so they read as wheels, not a dark slab inside it. */
+const WHEEL_RADIUS = 0.13
+const WHEEL_WIDTH = 0.07
+const WHEEL_Z = 0.25 + WHEEL_WIDTH / 2 + 0.01
+const CASTER_RADIUS = 0.045
 
 /** A part's geometry in the model root's frame, as plain float position/normal (the file is quantised), indexed. */
 function bakedGeometry(mesh: Mesh): BufferGeometry {
@@ -176,7 +181,13 @@ export function RobotModel({ pose, livePose, transform, accent = '#2f62b8', puls
       <BlobShadow />
       {cad ? <Suspense fallback={null}><CadRobot /></Suspense> : <group>
       <mesh position={[0, 0.25, 0]}><boxGeometry args={[0.7, 0.32, 0.5]} /><meshStandardMaterial color={body} metalness={0.25} roughness={0.4} /></mesh>
-      {[-0.28, 0.28].map((z) => <mesh key={z} position={[0, 0.15, z]} rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[0.15, 0.15, 0.08, 24]} /><meshStandardMaterial color="#28384b" /></mesh>)}
+      {/* Drive wheels outside the body (axle along Z), each a tyre with a light hub on its outer face. */}
+      {[-1, 1].map((side) => <group key={side} name="robot-wheel" position={[0, WHEEL_RADIUS, side * WHEEL_Z]}>
+        <mesh rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[WHEEL_RADIUS, WHEEL_RADIUS, WHEEL_WIDTH, 32]} /><meshStandardMaterial color="#1f2a38" roughness={0.85} /></mesh>
+        <mesh position={[0, 0, side * (WHEEL_WIDTH / 2 + 0.004)]} rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[WHEEL_RADIUS * 0.55, WHEEL_RADIUS * 0.55, 0.008, 24]} /><meshStandardMaterial color="#b8c4d2" metalness={0.5} roughness={0.35} /></mesh>
+      </group>)}
+      {/* Front and back casters: the body rests on them rather than balancing on the two drive wheels. */}
+      {[-1, 1].map((end) => <mesh key={end} name="robot-caster" position={[end * 0.27, CASTER_RADIUS, 0]}><sphereGeometry args={[CASTER_RADIUS, 16, 12]} /><meshStandardMaterial color="#28384b" roughness={0.7} /></mesh>)}
       <mesh position={[0.365, 0.29, 0]}><boxGeometry args={[0.015, 0.06, 0.28]} /><meshStandardMaterial color={accent} emissive={accent} emissiveIntensity={1} /></mesh>
       {showDirection && <mesh position={[0.8, 0.04, 0]} rotation={[0, 0, -Math.PI / 2]}><coneGeometry args={[0.13, 0.3, 3]} /><meshBasicMaterial color={accent} /></mesh>}
       <group ref={head} position={[0, 0.48, 0]}>

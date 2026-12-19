@@ -12,9 +12,13 @@ public sealed partial class GeminiSpeechConfiguration
     public const string DefaultModel = "gemini-3.8-flash-tts";
     public const string DefaultVoice = "Charon";
 
-    /// <summary>How the voice reads: a campus guide, clear Vietnamese, a little under normal speed (as Azure's −10 %).</summary>
+    /// <summary>
+    /// How the voice reads: a native Vietnamese campus guide. Without naming the speaker as Vietnamese and the accent,
+    /// the multilingual voice reads Vietnamese with a foreign accent and flattens the tones; pace is a guide's natural one.
+    /// </summary>
     public const string DefaultStyle =
-        "Hướng dẫn viên tham quan trường, giọng thân thiện, đọc tiếng Việt rõ ràng, tốc độ chậm vừa phải.";
+        "Người Việt bản xứ, giọng miền Nam chuẩn, là hướng dẫn viên tham quan trường. Phát âm tiếng Việt tự nhiên, " +
+        "đủ và đúng sáu thanh điệu, không có giọng nước ngoài. Giọng thân thiện, rõ ràng, tốc độ tự nhiên, ngắt nghỉ theo dấu câu.";
 
     public const int MaxStyleLength = 300;
 

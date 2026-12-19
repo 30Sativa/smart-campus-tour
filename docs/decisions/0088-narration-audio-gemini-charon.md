@@ -18,8 +18,9 @@ prebuilt voices in Google AI Studio and chose **Charon**.
 
 1. **Second provider, same contract.** `GeminiSpeech:Key` turns on Gemini (`GeminiNarrationSpeech`) behind the same
    `INarrationSpeech`. Model `GeminiSpeech:Model` (default `gemini-3.8-flash-tts`), voice `GeminiSpeech:Voice`
-   (default `Charon`) and an optional `GeminiSpeech:Style` (default: a friendly campus guide reading clear Vietnamese
-   a little under normal speed). The call is `POST https://generativelanguage.googleapis.com/v1beta/interactions`
+   (default `Charon`) and an optional `GeminiSpeech:Style` (default: a native Vietnamese campus guide, standard Southern
+   accent, all six tones, no foreign accent, natural pace; amended 19/12/2026 because the earlier default read with a
+   foreign accent). The call is `POST https://generativelanguage.googleapis.com/v1beta/interactions`
    with the key in `x-goog-api-key`.
 2. **At most one provider.** Setting both `AzureSpeech` and `GeminiSpeech` fails at startup: two voices would split
    the Viewers again. Neither → the browser voice, as in ADR-0081.

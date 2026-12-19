@@ -59,6 +59,9 @@ public sealed class GeminiNarrationSpeechTests
         Assert.Equal("Charon", config.Voice);
         Assert.Equal("gemini-3.8-flash-tts", config.Model);
         Assert.Equal(GeminiSpeechConfiguration.DefaultStyle, config.Style);
+        // The default asks for a native Vietnamese speaker, else the multilingual voice reads with a foreign accent.
+        Assert.Contains("Người Việt bản xứ", GeminiSpeechConfiguration.DefaultStyle);
+        Assert.True(GeminiSpeechConfiguration.DefaultStyle.Length <= GeminiSpeechConfiguration.MaxStyleLength);
         Assert.Equal("Kore", Config(voice: "Kore").Voice);
         Assert.Equal("gemini-3.8-flash-lite-tts", Config(model: "gemini-3.8-flash-lite-tts").Model);
         INarrationSpeech speech = Speech(new FakeGemini(), config);
