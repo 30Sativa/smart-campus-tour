@@ -66,6 +66,22 @@ describe('the result sheet of a route that passed', () => {
   })
   afterEach(() => { vi.unstubAllGlobals(); useAuthStore.getState().logout() })
 
+  it('scrolls the opened result below the sticky header, so Danh sách tuyến stays visible', async () => {
+    const scrolled: Element[] = []
+    const original = Element.prototype.scrollIntoView
+    Element.prototype.scrollIntoView = function (this: Element) { scrolled.push(this) }
+    try {
+      const view = await openResult()
+      expect(view.getByRole('button', { name: 'Danh sách tuyến' })).toBeInTheDocument()
+      const section = screen.getByRole('region', { name: 'Kết quả test 2' })
+      expect(scrolled).toContain(section)
+      // The sticky console header is about 90 px tall; scroll-mt-4 (16 px) left the back button under it.
+      expect(section).toHaveClass('scroll-mt-28')
+    } finally {
+      Element.prototype.scrollIntoView = original
+    }
+  })
+
   it('states the verdict in words and drops the result figure that only repeated it', async () => {
     const view = await openResult()
     expect(await view.findByText('Tuyến đã chạy thử đạt')).toBeInTheDocument()
