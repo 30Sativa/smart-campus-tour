@@ -109,6 +109,9 @@ function renderAt(path = '/technical/robots') {
 
 async function openIdentityStep(robotDisplayName: string) {
   const dialog = within(await screen.findByRole('dialog', { name: robotDisplayName }))
+  // A ready robot with dispatch off opens on "Vận hành"; the identity step is under "Thiết lập".
+  const tab = dialog.getByRole('tab', { name: /^Thiết lập/ })
+  if (tab.getAttribute('aria-selected') !== 'true') fireEvent.click(tab)
   const step = dialog.getByRole('region', { name: 'Danh tính MiniPC' })
   await waitFor(() => expect(within(step).queryByText('Đang kiểm tra khóa…')).not.toBeInTheDocument())
   return step
