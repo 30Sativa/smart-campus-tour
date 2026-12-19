@@ -55,6 +55,9 @@ FETCH_TIMEOUT_S = 15
 MAX_DOWNLOAD_BYTES = 2_000_000
 MAX_PAGES = 10
 MAX_PAGE_CHARS = 15_000  # per page sent to the model
+# A draft quotes every fact from up to MAX_PAGES pages, far longer than a chat answer, so the chat
+# provider default (2048 output tokens) cuts it off with finish_max_tokens.
+DRAFT_MAX_OUTPUT_TOKENS = 16_384
 MIN_QUOTE_CHARS = 15
 
 DRAFT_SCHEMA = {
@@ -431,7 +434,7 @@ def gemini_generate(env_file: Path, model_override: str = "") -> tuple[Generate,
     if not key or not model:
         raise SystemExit(f"GEMINI_API_KEY and GEMINI_MODEL must be set in {env_file}.")
     provider = GeminiProvider(key, model, thinking_level=env.get("GEMINI_THINKING_LEVEL", "low"),
-                              response_schema=DRAFT_SCHEMA)
+                              max_output_tokens=DRAFT_MAX_OUTPUT_TOKENS, response_schema=DRAFT_SCHEMA)
 
     def generate(system: str, user: str) -> str:
         try:
