@@ -420,7 +420,7 @@ html[data-theme-wave]::view-transition-new(root) {
 
 @media (max-width: 767px) {
   /* Keep the robot in the visible slice of the portrait hero and twin. */
-  .lp3-hero-stage { --lp3-stage-shift: 14cqh; }
+  .lp3-hero-stage { --lp3-stage-shift: max(14cqh, 44cqh - 45cqw); }
   .lp3-twin-stage { --lp3-stage-shift: 23cqh; }
   /* On a phone the hero copy fills the frame, so its pins step aside; the
      twin keeps one. */
