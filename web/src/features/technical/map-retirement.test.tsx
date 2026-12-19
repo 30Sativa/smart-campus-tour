@@ -76,6 +76,7 @@ describe('Map version retirement', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Ngừng sử dụng (1)' }))
     const retired = screen.getByRole('region', { name: 'Khu vực ngừng sử dụng' })
     expect(retired).toHaveTextContent('Thư viện')
+    fireEvent.click(within(retired).getByRole('button', { name: 'Xem 1 phiên bản của Thư viện' }))
         expect(retired).toHaveTextContent('Thư viện · v3')
     expect(retired).toHaveTextContent('Kỹ thuật A')
     expect(retired).toHaveTextContent('Lý do: Quét lại')
@@ -88,6 +89,7 @@ describe('Map version retirement', () => {
     expect(areas.map(area => area.getAttribute('aria-label'))).toEqual(['Tầng 6 tang-6', 'Tầng 6 test123'])
     expect(within(areas[0]).queryByText('tang-6')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Ngừng sử dụng (1)' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Xem 1 phiên bản của Thư viện' }))
     expect(screen.getByRole('region', { name: 'Khu vực ngừng sử dụng' })).toHaveTextContent(/Thư viện · v3/)
   })
 
@@ -154,12 +156,57 @@ describe('Map version retirement', () => {
     maps = [...maps, item(mapVersion('thu-vien', 'Thư viện', 2, { status: 'RETIRED', retiredAt: '2026-11-09T03:00:00Z', retirementReason: 'Quét lại' }))]
     renderPage()
     fireEvent.click(await screen.findByRole('button', { name: 'Ngừng sử dụng (1)' }))
+    expect(screen.queryAllByRole('button', { name: /^(Khôi phục|Mở lại)/ })).toEqual([])
+    fireEvent.click(screen.getByRole('button', { name: 'Xem 2 phiên bản của Thư viện' }))
     expect(screen.getAllByRole('button', { name: /^(Khôi phục|Mở lại)/ }).map(button => button.getAttribute('aria-label'))).toEqual(['Khôi phục Thư viện · v3', 'Khôi phục Thư viện · v2'])
     fireEvent.click(screen.getByRole('button', { name: 'Khôi phục Thư viện · v3' }))
     await waitFor(() => expect(requests.some(request => request.url.pathname === '/api/technical/map-versions/thu-vien-3/reopen')).toBe(true))
     const post = requests.find(request => request.url.pathname === '/api/technical/map-versions/thu-vien-3/reopen')!
     expect(JSON.parse(String(post.init?.body))).toEqual({ expectedRowVersion: 'cmV0aXJlZA==' })
     await waitFor(() => expect(useToastStore.getState().toasts[0]?.title).toBe('Đã khôi phục Thư viện · v3'))
+  })
+
+  it('folds each area\'s retired versions and the whole list behind toggles, keeping the area Khôi phục reachable', async () => {
+    maps = [...maps,
+      item(mapVersion('thu-vien', 'Thư viện', 2, { status: 'RETIRED', retiredAt: '2026-11-09T03:00:00Z', retirementReason: 'Quét lại' })),
+      item(mapVersion('betea', 'Betea', 1, { status: 'RETIRED', retiredAt: '2026-11-08T03:00:00Z', retirementReason: 'Không dùng nữa' }))]
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Ngừng sử dụng (2)' }))
+    const region = screen.getByRole('region', { name: 'Khu vực ngừng sử dụng' })
+    expect(within(region).getByRole('heading', { name: 'Khu vực ngừng sử dụng (2)' })).toBeInTheDocument()
+
+    const library = within(region).getByRole('listitem', { name: 'Khu vực Thư viện' })
+    expect(library).toHaveTextContent('2 phiên bản đã ngừng')
+    expect(within(library).queryByRole('list', { name: 'Phiên bản đã ngừng của Thư viện' })).not.toBeInTheDocument()
+    const libraryToggle = within(library).getByRole('button', { name: 'Xem 2 phiên bản của Thư viện' })
+    expect(libraryToggle).toHaveAttribute('aria-expanded', 'false')
+    expect(libraryToggle).toHaveTextContent('Xem 2 phiên bản')
+
+    const betea = within(region).getByRole('listitem', { name: 'Khu vực Betea' })
+    expect(within(betea).queryByRole('list')).not.toBeInTheDocument()
+    expect(within(betea).getByRole('button', { name: 'Khôi phục khu vực Betea' })).toBeEnabled()
+
+    fireEvent.click(libraryToggle)
+    expect(libraryToggle).toHaveAttribute('aria-expanded', 'true')
+    expect(libraryToggle).toHaveAccessibleName('Thu gọn phiên bản của Thư viện')
+    expect(libraryToggle).toHaveTextContent('Thu gọn')
+    const versions = within(library).getByRole('list', { name: 'Phiên bản đã ngừng của Thư viện' })
+    expect(libraryToggle).toHaveAttribute('aria-controls', versions.id)
+    expect(within(versions).getAllByRole('listitem')).toHaveLength(2)
+    expect(within(betea).queryByRole('list')).not.toBeInTheDocument()
+
+    fireEvent.click(libraryToggle)
+    expect(libraryToggle).toHaveAttribute('aria-expanded', 'false')
+    expect(within(library).queryByRole('list', { name: 'Phiên bản đã ngừng của Thư viện' })).not.toBeInTheDocument()
+
+    const listToggle = within(region).getByRole('button', { name: 'Thu gọn' })
+    expect(listToggle).toHaveAttribute('aria-expanded', 'true')
+    fireEvent.click(listToggle)
+    expect(listToggle).toHaveAttribute('aria-expanded', 'false')
+    expect(listToggle).toHaveTextContent('Xem 2 khu vực')
+    expect(within(region).queryByRole('listitem', { name: 'Khu vực Thư viện' })).not.toBeInTheDocument()
+    fireEvent.click(listToggle)
+    expect(within(region).getByRole('listitem', { name: 'Khu vực Betea' })).toBeInTheDocument()
   })
 
   it('falls back to the nearest version still in use when the newest one is retired', async () => {
