@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { Archive, FileText, Maximize2, MapPinOff, Pencil, Plus, RotateCcw, Send, Trash2, Volume2, X } from 'lucide-react'
@@ -116,7 +116,6 @@ export default function StaffManagePoisPage() {
     const found = mapItems.find(item => item.map.id === id)?.map
     return found ? staffMapLabels(mapItems)(found) : fallback
   }
-  const currentKey = maps.find(map => map.id === mapVersionId)?.key
 
   return <AdminPage>
     <PageHeader eyebrow="Nội dung tham quan" title="Quản lý POI"
@@ -129,8 +128,7 @@ export default function StaffManagePoisPage() {
           : <Link to="/staff/manage/pois/new" className={buttonClass('primary')}><Plus size={16} aria-hidden="true" />Tạo điểm tham quan</Link>}
       </>} />
 
-    {/* One toolbar for everything that narrows the view: search and status in the row, the map and the robot
-        condition behind "Lọc" because they scope the whole screen and are changed far less often. */}
+    {/* Search and status stay visible; the popover holds the robot condition. */}
     <div className={`${card} mb-4 px-1 py-1`}>
       <FilterBar divider={false}
         search={<SearchField value={search} onChange={setSearch} label="Tìm POI" placeholder="Tìm tên, mục đích POI…" className="w-full" />}
@@ -142,13 +140,8 @@ export default function StaffManagePoisPage() {
             </button>
           ))}
         </div>}
-        trailing={<FilterPopover title="Lọc điểm" description="Bản đồ đang xem và điều kiện robot" activeCount={deployedOnly ? 1 : 0}
+        trailing={<FilterPopover title="Lọc điểm" description="Điều kiện robot" activeCount={deployedOnly ? 1 : 0}
           resultCount={proposals.isSuccess ? rows.length : undefined} resultNoun="điểm" onReset={() => setDeployedOnly(false)}>
-          {maps.length > 0 && <label className="block text-xs font-semibold text-[#475569]"><span className="mb-1 block">Bản đồ</span>
-            <select title="" aria-label="Bản đồ" value={mapVersionId} onChange={e => { setSelectedMap(e.target.value); setChosen(null) }} className={inputClass}>
-              {maps.map(map => <option key={map.id} value={map.id}>{mapName(map.id, map.key)}</option>)}
-            </select>
-          </label>}
           <label className="flex cursor-pointer items-start gap-2 text-[13px] text-[#334155]">
             <input type="checkbox" checked={deployedOnly} onChange={e => setDeployedOnly(e.target.checked)} className="mt-0.5 size-4 rounded border-[#cbd5e1] accent-[#2d719e]" />
             Chỉ bản đồ đang chạy trên robot
@@ -162,7 +155,11 @@ export default function StaffManagePoisPage() {
     {/* The map leads because POIs are places; the list stays beside it, and a chosen point opens its card on the map. */}
     <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
       {proposals.isSuccess && <div className="min-w-0 xl:sticky xl:top-4">
-        <PoiMap mapVersionId={mapVersionId} mapLabel={mapName(mapVersionId, currentKey ?? '')} proposals={rows} framed={scoped} number={number} selected={selected} onSelect={setChosen} onClose={() => setChosen(null)} />
+        <PoiMap mapVersionId={mapVersionId} mapSelector={maps.length > 0 ? <div className="min-w-0 flex-1 sm:ml-auto sm:max-w-[70%]">
+            <select title="" aria-label="Bản đồ" value={mapVersionId} onChange={e => { setSelectedMap(e.target.value); setChosen(null) }} className={inputClass}>
+              {maps.map(map => <option key={map.id} value={map.id}>{mapName(map.id, map.key)}</option>)}
+            </select>
+          </div> : null} proposals={rows} framed={scoped} number={number} selected={selected} onSelect={setChosen} onClose={() => setChosen(null)} />
       </div>}
 
       {/* Beside the map the list is as tall as the map card and scrolls inside, so many POIs never stretch the page. */}
@@ -392,13 +389,18 @@ function NoEligibleMap({ maps }: { maps: MapVersionItem[] }) {
  * The listed POIs on their map, numbered like the list, named, and coloured by check state. A point opens its card
  * beside it; the card follows the pin through zoom and drag. Escape or the card's close button puts it away.
  */
-function PoiMap({ proposals, framed, mapVersionId, mapLabel, number, selected, onSelect, onClose }: { proposals: PoiProposal[]; framed: PoiProposal[]; mapVersionId: string; mapLabel: string; number: Map<string, number>; selected?: PoiProposal; onSelect: (id: string) => void; onClose: () => void }) {
+function PoiMap({ proposals, framed, mapVersionId, mapSelector, number, selected, onSelect, onClose }: { proposals: PoiProposal[]; framed: PoiProposal[]; mapVersionId: string; mapSelector: ReactNode; number: Map<string, number>; selected?: PoiProposal; onSelect: (id: string) => void; onClose: () => void }) {
   const { map, error, retry } = useMapRaster(mapVersionId)
   const frame = useRef<HTMLElement>(null)
   const [touch] = useState(isTouchScreen)
+  const header = <div className="flex min-h-[50px] flex-wrap items-center gap-3 border-b border-[#eef1f4] px-3.5 py-2">
+    <h2 className="shrink-0 text-[15px] font-semibold tracking-[-0.005em] text-[#1e293b]">Bản đồ</h2>
+    {mapSelector}
+    <button type="button" className={`${tool} shrink-0`} aria-label="Toàn màn hình" onClick={() => { void (document.fullscreenElement ? document.exitFullscreen() : frame.current?.requestFullscreen?.()) }}><Maximize2 size={16} aria-hidden="true" /></button>
+  </div>
   if (!mapVersionId) return <section className={`${card} p-6 text-center text-[13px] text-[#718096]`} aria-label="Bản đồ POI">Chưa có bản đồ cho các POI đang lọc.</section>
-  if (error) return <section aria-label="Bản đồ POI"><LoadErrorPanel title="Không tải được bản đồ." description={error} onRetry={retry} /></section>
-  if (!map) return <section className={`${card} overflow-hidden`} aria-label="Bản đồ POI"><SkeletonRows rows={6} label="Đang tải bản đồ" /></section>
+  if (error) return <section ref={frame} className={card} aria-label="Bản đồ POI">{header}<LoadErrorPanel title="Không tải được bản đồ." description={error} onRetry={retry} /></section>
+  if (!map) return <section ref={frame} className={`${card} overflow-hidden`} aria-label="Bản đồ POI">{header}<SkeletonRows rows={6} label="Đang tải bản đồ" /></section>
   const selectedId = selected?.id
   const points = proposals.map((p) => ({ p, at: rosToImage(map, { x: p.revision.x, y: p.revision.y }) }))
   const selectedAt = points.find(({ p }) => p.id === selectedId)?.at
@@ -410,11 +412,7 @@ function PoiMap({ proposals, framed, mapVersionId, mapLabel, number, selected, o
   }
   return (
     <section ref={frame} className={`${card} overflow-hidden`} aria-label="Bản đồ POI" onKeyDown={onKeyDown}>
-      <div className="flex min-h-[50px] items-center gap-3 border-b border-[#eef1f4] px-3.5 py-2">
-        <h2 className="text-[15px] font-semibold tracking-[-0.005em] text-[#1e293b]">Bản đồ</h2>
-        <p className="ml-auto min-w-0 truncate text-[12.5px] text-[#64748b]">{mapLabel || map.mapKey}</p>
-        <button type="button" className={tool} aria-label="Toàn màn hình" onClick={() => { void (document.fullscreenElement ? document.exitFullscreen() : frame.current?.requestFullscreen?.()) }}><Maximize2 size={16} aria-hidden="true" /></button>
-      </div>
+      {header}
       <div className="m-3.5 overflow-hidden rounded-xl border border-[#f1f5f9] bg-[#f8fafc]">
       <ZoomableMap key={map.imageUrl} map={map} fitted={fitted} className="h-[min(70vh,620px)]" role="img" label={`Bản đồ ${map.mapKey} với ${points.length} POI`} reveal={selectedAt}
         overlay={place => selected && selectedAt && <PoiCard key={selected.id} proposal={selected} n={number.get(selected.id) ?? 0} style={cardPlacement(place(selectedAt))} onClose={onClose} />}>

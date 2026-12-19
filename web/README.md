@@ -6,6 +6,10 @@ rules that apply here.
 
 ## Run locally
 
+Use Node.js 22.24.0 LTS (pinned in `web/.node-version`). The supported Node
+versions are declared in `web/package.json`; older Node 22 builds do not meet
+the jsdom test environment's requirements.
+
 ```bash
 npm install
 cp .env .env.local        # set VITE_API_BASE_URL=https://localhost:7092 locally

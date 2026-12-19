@@ -3,6 +3,34 @@ import { cleanup } from '@testing-library/react'
 import { afterEach } from 'vitest'
 import { useToastStore } from '../components/ui/toast-store'
 
+// Keep jsdom's Blob (FileReader needs it), while supporting Node's Response
+// body reader, which consumes Blob.stream().
+if (!Blob.prototype.stream) {
+  Blob.prototype.stream = function () {
+    return new ReadableStream<Uint8Array<ArrayBuffer>>({
+      start: async (controller) => {
+        controller.enqueue(new Uint8Array(await this.arrayBuffer()))
+        controller.close()
+      },
+    })
+  }
+}
+
+// Node 24's Response only recognizes native Node Blobs, whereas FileReader
+// needs jsdom Blobs. Pass their bytes as a stream and preserve browser headers.
+const NodeResponse = globalThis.Response
+globalThis.Response = class extends NodeResponse {
+  constructor(body?: BodyInit | null, init?: ResponseInit) {
+    if (body instanceof Blob) {
+      const headers = new Headers(init?.headers)
+      if (body.type && !headers.has('Content-Type')) headers.set('Content-Type', body.type)
+      super(body.stream(), { ...init, headers })
+    } else {
+      super(body, init)
+    }
+  }
+}
+
 // Mock window.matchMedia for GSAP and responsive tests in jsdom
 Object.defineProperty(window, 'matchMedia', {
   writable: true,

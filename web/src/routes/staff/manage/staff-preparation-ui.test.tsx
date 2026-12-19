@@ -62,7 +62,7 @@ async function openList() {
   await screen.findByRole('list', { name: 'Điểm tham quan' })
   return screen.getByRole('region', { name: 'Danh sách đề xuất POI' })
 }
-/** The map chooser and the robot condition live behind the "Lọc" pill (Lucian #475), so open it before reading them. */
+/** The robot condition lives behind the "Lọc" pill (Lucian #475), so open it before reading them. */
 async function openPoiFilters() {
   fireEvent.click(await screen.findByRole('button', { name: /^Lọc/ }))
 }
@@ -218,8 +218,9 @@ describe('staff preparation UI', () => {
 
   it('keeps POI rows and map markers on the selected map version and explains empty filters', async () => {
     show(<StaffManagePoisPage />, '/staff/manage/pois')
-    await openPoiFilters()
     const picker = await screen.findByRole('combobox', { name: 'Bản đồ' })
+    expect(within(screen.getByRole('region', { name: 'Bản đồ POI' })).getByRole('combobox', { name: 'Bản đồ' })).toBe(picker)
+    expect(screen.queryByRole('checkbox', { name: 'Chỉ bản đồ đang chạy trên robot' })).not.toBeInTheDocument()
     const list = await openList()
     expect(within(list).getByText('Điểm A')).toBeInTheDocument()
     expect(within(list).queryByText('Điểm B')).not.toBeInTheDocument()
