@@ -34,12 +34,13 @@ const MESSAGES: Record<string, string> = {
 }
 
 /**
- * The robot is not ready on the route's map (one server rule for creating, scheduling, READY and Start). The server's
- * sentence names the robot and what is missing, so it wins; this text is only for an older server that sent none.
+ * Refusals whose server sentence carries the facts (the robot and what it lacks; when the Operator was last seen and the
+ * configured wait), so it wins; this text is only for a server that sent none.
  */
 const SERVER_WORDED: Record<string, string> = {
   ROBOT_NOT_READY_FOR_ROUTE: 'Robot chưa sẵn sàng trên bản đồ của tuyến này. Technical Staff cần kiểm tra triển khai cho robot trên đúng bản đồ.',
   ROBOT_NO_POSE: 'Robot chưa có vị trí trên bản đồ. Technical Staff bật dẫn đường và đặt vị trí ban đầu ở trang Robot.',
+  OPERATOR_STILL_CONNECTED: 'Người vận hành vẫn đang kết nối nên bạn chưa kết thúc sớm thay được. Trạng thái mới đã được tải lại.',
 }
 
 type Body = { message?: unknown; errors?: { code?: unknown; checks?: unknown; blockedBy?: unknown; blockers?: unknown } }

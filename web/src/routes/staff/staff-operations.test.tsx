@@ -243,6 +243,7 @@ describe('live console on the real Tour API', () => {
       command: { id: 'cmd-1', kind: 'GoTo', state: 'PENDING', outcome: null, reasonCode: null }, ...overrides },
     allowedActions: actions(allowed),
   })
+  const operatorConnected = refuse('Người vận hành vẫn đang kết nối.', 'OPERATOR_STILL_CONNECTED')
   const dialog = () => screen.getByRole('dialog')
   const confirm = (name: string) => fireEvent.click(within(dialog()).getByRole('button', { name }))
   const typeReason = (text: string) => fireEvent.change(within(dialog()).getByRole('textbox'), { target: { value: text } })
@@ -422,10 +423,91 @@ describe('live console on the real Tour API', () => {
   it('gives another Staff the same picture without any control, naming who operates', async () => {
     useAuthStore.getState().setAuth('test-token', { userId: 'staff-2', username: 'minh', role: 'Staff' })
     tour = running({ currentStep: 'OBSERVING', command: { id: 'cmd-1', kind: 'GoTo', state: 'ARRIVED', outcome: 'ARRIVED', reasonCode: null } },
-      { next: refuse('Chỉ người vận hành được giao cho Tour mới đi tiếp được.', 'callerIsOperator') })
+      { next: refuse('Chỉ người vận hành được giao cho Tour mới đi tiếp được.', 'callerIsOperator'), endEarly: operatorConnected })
     renderAt('/staff/live/tour-1', '/staff/live/:tourId', <LiveOperationsPage />)
     expect(await screen.findByText(/Chỉ Lan Staff mới thao tác được/)).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /Đi tiếp|Kết thúc sớm/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Đi tiếp/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Kết thúc sớm Tour/ })).toBeDisabled()
+    expect(screen.getByText('Chưa thực hiện được: Người vận hành vẫn đang kết nối.')).toBeInTheDocument()
+  })
+
+  describe('End Early by another Staff (ADR-0073)', () => {
+    // Every other action open in the Tour state: none of them may reach a Staff who is not the Operator.
+    const everyMove = { next: allow, pause: allow, skip: allow, retryLeg: allow, reconcile: allow, continueAfterRestart: allow }
+    const atStop = (endEarly: TourActionAvailability) => running({ currentStep: 'OBSERVING', autoAdvance: { enabled: false, blockedReason: null },
+      command: { id: 'cmd-1', kind: 'GoTo', state: 'ARRIVED', outcome: 'ARRIVED', reasonCode: null } }, { ...everyMove, endEarly })
+    const endButton = () => screen.findByRole('button', { name: /Kết thúc sớm Tour/ })
+    function open() {
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/staff/live/tour-1']}>
+        <Routes><Route path="/staff/live/:tourId" element={<LiveOperationsPage />} /></Routes>
+      </MemoryRouter></QueryClientProvider>)
+      return () => act(() => client.refetchQueries())
+    }
+    beforeEach(() => useAuthStore.getState().setAuth('test-token', { userId: 'staff-2', username: 'minh', role: 'Staff' }))
+
+    it('follows the server on each refresh: locked, then allowed, then locked again when the Operator is back', async () => {
+      tour = atStop(operatorConnected)
+      const refresh = open()
+      expect(await endButton()).toBeDisabled()
+      tour = atStop(allow)
+      await refresh()
+      await waitFor(async () => expect(await endButton()).toBeEnabled())
+      expect(screen.getByText(/Trang điều hành của Lan Staff đang mất kết nối, nên bạn kết thúc sớm được Tour/)).toBeInTheDocument()
+      tour = atStop(operatorConnected)
+      await refresh()
+      await waitFor(async () => expect(await endButton()).toBeDisabled())
+      expect(screen.getByText(/Chỉ Lan Staff mới thao tác được/)).toBeInTheDocument()
+    })
+
+    it('opens End Early only: no other control appears', async () => {
+      tour = atStop(allow)
+      open()
+      expect(await endButton()).toBeEnabled()
+      expect(screen.queryByRole('button', { name: /Đi tới|Tạm dừng|Bỏ qua|Cho robot đi lại|Tiếp tục|Đối soát|Khóa|Khởi hành/ })).not.toBeInTheDocument()
+      expect(screen.queryByRole('switch', { name: /Tự đi tiếp/ })).not.toBeInTheDocument()
+    })
+
+    it('still asks for a reason and sends the same request, then leaves the Tour cancelled', async () => {
+      tour = atStop(allow)
+      open()
+      fireEvent.click(await endButton())
+      expect(within(dialog()).getByRole('button', { name: 'Kết thúc sớm' })).toBeDisabled()
+      typeReason('Người vận hành mất mạng')
+      tour = running({}, { endEarly: refuse('Chỉ kết thúc sớm được Tour đang chạy.', 'TOUR_STATE_INVALID') }, 'CANCELLED')
+      confirm('Kết thúc sớm')
+      await waitFor(() => expect(screen.queryByRole('button', { name: /Kết thúc sớm Tour/ })).not.toBeInTheDocument())
+      expect(writes).toHaveLength(1)
+      expect(writes[0]).toMatchObject({ path: '/api/staff/manage/tours/tour-1/end-early', body: { reason: 'Người vận hành mất mạng', expectedRowVersion: 'AAAAAAAAB9E=' } })
+      await waitFor(() => expect(useToastStore.getState().toasts.map(toast => toast.title)).toEqual(['Đã kết thúc sớm Tour “Tour sáng thứ Hai”']))
+    })
+
+    it('withdraws an open dialog when a refresh says the Operator is back', async () => {
+      tour = atStop(allow)
+      const refresh = open()
+      fireEvent.click(await endButton())
+      typeReason('Người vận hành mất mạng')
+      tour = atStop(operatorConnected)
+      await refresh()
+      expect(await within(dialog()).findByText(/không còn được phép: Người vận hành vẫn đang kết nối/)).toBeInTheDocument()
+      expect(within(dialog()).getByRole('button', { name: 'Kết thúc sớm' })).toBeDisabled()
+      expect(writes).toHaveLength(0)
+    })
+
+    it('shows the server refusal when the Operator came back before the confirm, and re-reads the Tour', async () => {
+      tour = atStop(allow)
+      open()
+      fireEvent.click(await endButton())
+      typeReason('Người vận hành mất mạng')
+      const message = 'Người vận hành vẫn đang kết nối (lần cuối 09:10:00). Chỉ kết thúc sớm thay được sau 5 phút mất kết nối.'
+      writeReply = { status: 409, body: { success: false, message, errors: { code: 'OPERATOR_STILL_CONNECTED' } } }
+      tour = atStop(operatorConnected)
+      confirm('Kết thúc sớm')
+      expect(await within(dialog()).findByText(message)).toBeInTheDocument()
+      await waitFor(() => expect(within(dialog()).getByRole('button', { name: 'Kết thúc sớm' })).toBeDisabled())
+      expect(writes).toHaveLength(1)
+      expect(useToastStore.getState().toasts).toHaveLength(0)
+    })
   })
 
   it('keeps the last answer on screen when a poll fails, marks it old and locks the forward step', async () => {
