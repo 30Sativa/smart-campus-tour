@@ -121,7 +121,7 @@ describe('viewer twin model (ADR-0091)', () => {
 
   it('draws the robot only on the route map, with the head against the body', () => {
     const robot = viewerTwinRobot(position, () => ({ x: 5, y: 6, yaw: 0 }), 'map2-v1', scene)!
-    expect(robot).toMatchObject({ id: VIEWER_ROBOT_ID, stale: false, active: true, scale: scene.robotScale })
+    expect(robot).toMatchObject({ id: VIEWER_ROBOT_ID, stale: false, active: true, scale: scene.robotScale, hideLabel: true })
     expect(robot.headYaw).toBeCloseTo(Math.PI / 2)
     expect(robot.showViewCone).toBe(true)
     expect(robot.livePose?.()).toEqual({ x: 5, y: 6, yaw: 0 })
@@ -131,7 +131,7 @@ describe('viewer twin model (ADR-0091)', () => {
 
   it('keeps a stale robot where it was last seen and a null head facing ahead', () => {
     const robot = viewerTwinRobot({ ...position, stale: true, headYaw: null }, () => ({ x: 9, y: 9, yaw: 0 }), 'map2-v1', scene)!
-    expect(robot).toMatchObject({ stale: true, active: false, headYaw: 0, labelNote: 'vị trí cũ', showViewCone: false })
+    expect(robot).toMatchObject({ stale: true, active: false, headYaw: 0, labelNote: 'vị trí cũ', showViewCone: false, hideLabel: false })
     expect(viewerTwinRobot({ ...position, headYaw: null }, () => null, 'map2-v1', scene)?.showViewCone).toBe(false)
     expect(robot.livePose).toBeUndefined()
   })

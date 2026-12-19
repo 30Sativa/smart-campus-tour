@@ -59,6 +59,8 @@ export type TwinRobot = {
   labelNote?: string
   /** Plain-language state printed after the name of a live robot, e.g. "đang chạy". */
   statusLabel?: string
+  /** No name tag over the robot: the locator ring alone marks it (the Viewer's one Tour robot while its position is live). */
+  hideLabel?: boolean
   /** Read every frame instead of `pose` (the simulated patrol, which advances outside React). */
   livePose?: () => MapPose & { yaw: number }
 }
@@ -585,7 +587,7 @@ export function TwinScene({ robots, route, selectedStopId, overhead, showLabels,
             <ringGeometry args={[2.05, 2.3, 64, 1, Math.PI / 2, countdownArc(countdown.fraction)]} />
           </mesh>}
           {/* Fixed pixel size, lifted above the robot: a label that grows with zoom covers the robot it names. */}
-          <Html position={[0, 1.1, 0]} center zIndexRange={[20, 10]}>
+          {!robot.hideLabel && <Html position={[0, 1.1, 0]} center zIndexRange={[20, 10]}>
             {synthetic ? <span style={{ backgroundColor: robot.color }} className={`pointer-events-none inline-block -translate-y-5 rounded-md px-1.5 py-0.5 font-mono text-[11px] font-bold whitespace-nowrap text-white shadow-sm ${robot.synthetic ? 'opacity-75' : ''}`}>{robot.name}{robot.synthetic ? ' · Mô phỏng' : ''}</span>
               : <span className="pointer-events-none flex -translate-y-6 flex-col items-center">
                 <span className={`rounded-md px-1.5 py-0.5 font-mono text-[11px] font-bold whitespace-nowrap shadow-sm ${robot.stale ? 'bg-[#fff8e6] text-[#8a5a06]' : robot.focused ? 'bg-[#1f314d] text-white' : 'bg-white/90 text-[#40546f]'}`}>
@@ -593,7 +595,7 @@ export function TwinScene({ robots, route, selectedStopId, overhead, showLabels,
                 </span>
                 <span aria-hidden="true" className={`h-0 w-0 border-x-[5px] border-t-[7px] border-x-transparent ${robot.stale ? 'border-t-[#fff8e6]' : robot.focused ? 'border-t-[#1f314d]' : 'border-t-white/90'}`} />
               </span>}
-          </Html>
+          </Html>}
         </RobotModel>
       ) })}
       <OrbitControls makeDefault regress enabled={tool !== 'measure'} mouseButtons={{ LEFT: tool === 'pan' ? MOUSE.PAN : MOUSE.ROTATE, MIDDLE: MOUSE.DOLLY, RIGHT: MOUSE.PAN }} touches={{ ONE: tool === 'pan' ? TOUCH.PAN : TOUCH.ROTATE, TWO: TOUCH.DOLLY_PAN }} target={campusView ? [0, lookY, 0] : [0, 0, 0]} minDistance={(fpt || beta) ? 0.22 : campusView ? 1.5 : 6} maxDistance={campusView ? 80 : 32} maxPolarAngle={(fpt || beta) ? Math.PI / 2.04 : Math.PI / 2.1}

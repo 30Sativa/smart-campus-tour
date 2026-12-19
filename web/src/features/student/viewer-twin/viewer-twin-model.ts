@@ -135,6 +135,8 @@ export function viewerTwinRobot(position: ViewerRobotPosition | null, samplePose
     // Only a reported head angle is drawn: a guessed cone would point the viewer at the wrong thing.
     showViewCone: position.headYaw !== null && !position.stale,
     labelNote: position.stale ? 'vị trí cũ' : undefined,
+    // The bubble over a live robot covered it and the stop it presents; only an old position still needs words.
+    hideLabel: !position.stale,
     // A stale robot stays where it was last seen instead of gliding on.
     livePose: position.stale ? undefined : () => samplePose(performance.now()) ?? pose,
   }
