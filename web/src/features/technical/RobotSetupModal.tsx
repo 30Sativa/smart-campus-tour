@@ -240,11 +240,20 @@ export function RobotDetailModal({ robot, allRobots, strip, refreshing, onRefres
   // While a new key is on screen, its install is the only main button.
   const dispatchIsNext = next === null && !keyChange.secret && key !== 'checking' && isReady(robot) && !robot.isDispatchEnabled && !isHeld(robot)
   const releaseIsNext = next === 'release' && !keyChange.secret
-  // Setup and daily operation are two tabs; the operation tab opens first only when the robot waits for its release.
+  // Setup and daily operation are two tabs; the operation tab opens first when the robot waits for its release, or
+  // when setup is finished and allowing dispatch is what is left to do.
   // Derived until the user picks a tab, so a robot that turns out held once its data loads still opens on Vận hành.
   const [chosenTab, setTab] = useState<'setup' | 'ops' | null>(null)
-  const tab = chosenTab ?? (isHeld(robot) ? 'ops' : 'setup')
   const [tabBack, setTabBack] = useState(false)
+  // Once setup is finished and allowing dispatch is what is left (on opening, or when the deployment check passes or a
+  // refresh lands while the dialog is open), the dialog moves on to Vận hành once and stays there after dispatch is on;
+  // the user can still go back to Thiết lập.
+  const [dispatchWasNext, setDispatchWasNext] = useState(false)
+  if (dispatchWasNext !== dispatchIsNext) {
+    setDispatchWasNext(dispatchIsNext)
+    if (dispatchIsNext) { setTab('ops'); setTabBack(false) }
+  }
+  const tab = chosenTab ?? (isHeld(robot) ? 'ops' : 'setup')
   // Lucian #185: the key a rotation replaced, shown struck out above the new one while the new one is on screen.
   const [revokedHint, setRevokedHint] = useState<string | null>(null)
   const idBase = `robot-detail-${robot.id}`

@@ -435,6 +435,8 @@ describe('Maps & Robots UX improvements (13/12)', () => {
     renderRoutes('/technical/robots')
     fireEvent.click(await screen.findByRole('button', { name: 'Thiết lập · Bản đồ amr_02' }))
     const dialog = within(await screen.findByRole('dialog', { name: 'Robot tham quan tầng 5' }))
+    // A ready robot with dispatch off opens on "Vận hành"; the map step is under "Thiết lập".
+    fireEvent.click(dialog.getByRole('tab', { name: /^Thiết lập/ }))
     const mapStep = within(dialog.getByRole('region', { name: 'Bản đồ' }))
     fireEvent.click(mapStep.getByRole('button', { name: 'Xem / đổi' }))
     expect(mapStep.getByRole('button', { name: 'Gỡ gán' })).toBeInTheDocument()

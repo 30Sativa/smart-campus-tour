@@ -80,7 +80,13 @@ const chooseAssign = async (label: string, name: string | RegExp) => {
  * One step of the setup list, opened: the step to do is open already, a done step opens on "Xem / đổi". Waits for the
  * key status first, since nothing is the step to do while it loads.
  */
+/** A ready robot whose dispatch is off opens on "Vận hành" (allowing dispatch is what is left); setup is the other tab. */
+const openSetupTab = async () => {
+  const tab = await screen.findByRole('tab', { name: /^Thiết lập/ })
+  if (tab.getAttribute('aria-selected') !== 'true') fireEvent.click(tab)
+}
 const setupStep = async (name: string) => {
+  await openSetupTab()
   const step = await screen.findByRole('region', { name })
   await waitFor(() => expect(screen.queryByText('Đang kiểm tra khóa…')).not.toBeInTheDocument())
   const open = within(step).queryByRole('button', { name: 'Xem / đổi' })
@@ -505,6 +511,7 @@ describe('Technical Staff API integration', () => {
     credentialStatus = { ...credentialStatus, status: 'ACTIVE', hint: 'ab12' }
     renderPage(<TechnicalRobotsPage />)
     await openRobotDetail()
+    await openSetupTab()
     expect(await within(await screen.findByRole('region', { name: 'Thiết lập robot' })).findByText('Đã thiết lập xong (5/5)')).toBeInTheDocument()
     expect(screen.queryByRole('listitem', { current: 'step' })).not.toBeInTheDocument()
     expect((await setupStep('Bản đồ')).getByRole('button', { name: 'Đổi bản đồ' })).toBeInTheDocument()
@@ -1081,6 +1088,37 @@ describe('Technical Staff API integration', () => {
     expect(typeof body.requestId).toBe('string')
     expect(await within(await screen.findByRole('region', { name: 'Điều phối Tour' })).findByText(/Đang cho phép/)).toBeInTheDocument()
     expect(screen.getAllByText('Đã cho phép điều phối').length).toBeGreaterThan(0)
+  })
+
+  it('opens a ready robot whose dispatch is off on Vận hành and stays there once dispatch is allowed', async () => {
+    credentialStatus = { ...credentialStatus, status: 'ACTIVE', hint: 'ab12' }
+    renderPage(<TechnicalRobotsPage />)
+    await openRobotDetail()
+    await waitFor(async () => expect(await screen.findByRole('tab', { name: /^Vận hành/ })).toHaveAttribute('aria-selected', 'true'))
+    const section = await screen.findByRole('region', { name: 'Điều phối Tour' })
+    fireEvent.click(within(section).getByRole('button', { name: 'Cho phép điều phối' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Cho phép điều phối amr-01?' })
+    fireEvent.change(within(dialog).getByLabelText(/Bằng chứng chạy thử có giám sát/), { target: { value: 'Chạy thử có người giám sát.' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cho phép' }))
+    expect(await within(await screen.findByRole('region', { name: 'Điều phối Tour' })).findByText(/Đang cho phép/)).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: /^Vận hành/ })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('region', { name: 'Dẫn đường' })).toBeInTheDocument()
+  })
+
+  it('moves the open robot dialog from Thiết lập to Vận hành once setup finishes, then lets the user go back', async () => {
+    credentialStatus = { ...credentialStatus, status: 'ACTIVE', hint: 'ab12' }
+    physicalRobots = [makePhysicalRobot({ readiness: notReady('Robot amr-01 chưa có kiểm tra triển khai đạt trên bản đồ đang gán.') })]
+    renderPage(<TechnicalRobotsPage />)
+    await openRobotDetail()
+    const mapStep = await setupStep('Bản đồ')
+    expect(screen.getByRole('tab', { name: /^Thiết lập/ })).toHaveAttribute('aria-selected', 'true')
+    // The deployment check passed on the robot; the next status refresh makes it ready with dispatch still off.
+    physicalRobots = [makePhysicalRobot()]
+    fireEvent.click(mapStep.getByRole('button', { name: 'Cập nhật trạng thái' }))
+    await waitFor(() => expect(screen.getByRole('tab', { name: /^Vận hành/ })).toHaveAttribute('aria-selected', 'true'))
+    expect(within(await screen.findByRole('region', { name: 'Điều phối Tour' })).getByRole('button', { name: 'Cho phép điều phối' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('tab', { name: /^Thiết lập/ }))
+    expect(await screen.findByRole('region', { name: 'Thiết lập robot' })).toBeInTheDocument()
   })
 
   it('turns dispatch off without evidence and shows a server refusal in the dialog', async () => {
