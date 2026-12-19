@@ -39,6 +39,12 @@ const routeFilters: { id: RouteFilter; label: string; icon: LucideIcon; tint: st
   { id: 'returned', label: 'Bị trả lại', icon: FilePenLine, tint: 'bg-slate-100 text-slate-700' },
 ]
 
+/**
+ * The detail scrolls itself into view when opened. Its scroll margin clears the sticky console header (about 90 px),
+ * which otherwise covers the "Danh sách tuyến" back button and the route name.
+ */
+const DETAIL_TOP = 'scroll-mt-28'
+
 function RouteFilterTile({ label, value, hint, icon: Icon, tint, pressed, dot, onClick }: {
   label: string; value: string | number; hint?: string; icon: LucideIcon; tint: string
   pressed: boolean; dot?: boolean; onClick: () => void
@@ -370,7 +376,7 @@ function RouteResultView({ routeId, revisionId, seed, openLatest, isRetiredArea,
   const [pane, setPane] = useState<ResultPane>('run')
   const top = useRef<HTMLElement>(null)
   const resolvedLatest = useRef(false)
-  // Opened from a row far down the list: start the view at its own top.
+  // Opened from a row far down the list: start the view at its own top, below the sticky console header (DETAIL_TOP).
   useEffect(() => { top.current?.scrollIntoView?.({ block: 'start' }) }, [])
 
   useEffect(() => {
@@ -387,7 +393,7 @@ function RouteResultView({ routeId, revisionId, seed, openLatest, isRetiredArea,
 
   if (!detail.data && !seed) {
     return (
-      <section ref={top} className="scroll-mt-4">
+      <section ref={top} className={DETAIL_TOP}>
         <button type="button" className={`${buttonClass('ghost', 'sm')} -ml-2`} onClick={onBack}><ChevronLeft size={15} aria-hidden="true" />Danh sách tuyến</button>
         {detail.isError
           ? <Notice tone="danger" className="mt-3" action={<button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void detail.refetch()}>Thử lại</button>}>{errorText(detail.error)}</Notice>
@@ -428,7 +434,7 @@ function RouteResultView({ routeId, revisionId, seed, openLatest, isRetiredArea,
   </SummaryCell>
 
   return (
-    <section ref={top} aria-label={`Kết quả ${viewed.name}`} className="scroll-mt-4">
+    <section ref={top} aria-label={`Kết quả ${viewed.name}`} className={DETAIL_TOP}>
       <header className="min-w-0">
         <button type="button" className={`${buttonClass('ghost', 'sm')} -ml-2`} onClick={onBack}><ChevronLeft size={15} aria-hidden="true" />Danh sách tuyến</button>
         <div className="mt-1 flex items-start gap-3">
