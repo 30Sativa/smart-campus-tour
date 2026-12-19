@@ -188,6 +188,7 @@ describe('Map area retire and delete', () => {
       item(mapVersion('thu-vien', 'Thư viện', 3, retiredOn('2026-11-10T03:00:00Z')))]
     renderPage()
     fireEvent.click(await screen.findByRole('button', { name: 'Ngừng sử dụng (1)' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Xem 1 khu vực' }))
     const region = screen.getByRole('region', { name: 'Khu vực ngừng sử dụng' })
     const area = within(region).getByRole('listitem', { name: 'Khu vực Thư viện' })
     expect(area).toHaveTextContent('1 phiên bản đã ngừng')

@@ -74,6 +74,7 @@ describe('Map version retirement', () => {
     expect(screen.queryByText('Thư viện')).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Ngừng sử dụng (1)' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Xem 1 khu vực' }))
     const retired = screen.getByRole('region', { name: 'Khu vực ngừng sử dụng' })
     expect(retired).toHaveTextContent('Thư viện')
     fireEvent.click(within(retired).getByRole('button', { name: 'Xem 1 phiên bản của Thư viện' }))
@@ -89,6 +90,7 @@ describe('Map version retirement', () => {
     expect(areas.map(area => area.getAttribute('aria-label'))).toEqual(['Tầng 6 tang-6', 'Tầng 6 test123'])
     expect(within(areas[0]).queryByText('tang-6')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Ngừng sử dụng (1)' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Xem 1 khu vực' }))
     fireEvent.click(screen.getByRole('button', { name: 'Xem 1 phiên bản của Thư viện' }))
     expect(screen.getByRole('region', { name: 'Khu vực ngừng sử dụng' })).toHaveTextContent(/Thư viện · v3/)
   })
@@ -149,6 +151,7 @@ describe('Map version retirement', () => {
   it('offers one Khôi phục, on the area, when it has a single retired version', async () => {
     renderPage()
     fireEvent.click(await screen.findByRole('button', { name: 'Ngừng sử dụng (1)' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Xem 1 khu vực' }))
     expect(screen.getAllByRole('button', { name: /^(Khôi phục|Mở lại)/ }).map(button => button.getAttribute('aria-label'))).toEqual(['Khôi phục khu vực Thư viện'])
   })
 
@@ -156,6 +159,7 @@ describe('Map version retirement', () => {
     maps = [...maps, item(mapVersion('thu-vien', 'Thư viện', 2, { status: 'RETIRED', retiredAt: '2026-11-09T03:00:00Z', retirementReason: 'Quét lại' }))]
     renderPage()
     fireEvent.click(await screen.findByRole('button', { name: 'Ngừng sử dụng (1)' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Xem 1 khu vực' }))
     expect(screen.queryAllByRole('button', { name: /^(Khôi phục|Mở lại)/ })).toEqual([])
     fireEvent.click(screen.getByRole('button', { name: 'Xem 2 phiên bản của Thư viện' }))
     expect(screen.getAllByRole('button', { name: /^(Khôi phục|Mở lại)/ }).map(button => button.getAttribute('aria-label'))).toEqual(['Khôi phục Thư viện · v3', 'Khôi phục Thư viện · v2'])
@@ -174,6 +178,12 @@ describe('Map version retirement', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Ngừng sử dụng (2)' }))
     const region = screen.getByRole('region', { name: 'Khu vực ngừng sử dụng' })
     expect(within(region).getByRole('heading', { name: 'Khu vực ngừng sử dụng (2)' })).toBeInTheDocument()
+    const listToggle = within(region).getByRole('button', { name: 'Xem 2 khu vực' })
+    expect(listToggle).toHaveAttribute('aria-expanded', 'false')
+    expect(within(region).queryByRole('listitem', { name: 'Khu vực Thư viện' })).not.toBeInTheDocument()
+    fireEvent.click(listToggle)
+    expect(listToggle).toHaveAttribute('aria-expanded', 'true')
+    expect(listToggle).toHaveTextContent('Thu gọn')
 
     const library = within(region).getByRole('listitem', { name: 'Khu vực Thư viện' })
     expect(library).toHaveTextContent('2 phiên bản đã ngừng')
@@ -199,8 +209,7 @@ describe('Map version retirement', () => {
     expect(libraryToggle).toHaveAttribute('aria-expanded', 'false')
     expect(within(library).queryByRole('list', { name: 'Phiên bản đã ngừng của Thư viện' })).not.toBeInTheDocument()
 
-    const listToggle = within(region).getByRole('button', { name: 'Thu gọn' })
-    expect(listToggle).toHaveAttribute('aria-expanded', 'true')
+    expect(within(region).getByRole('button', { name: 'Thu gọn' })).toBe(listToggle)
     fireEvent.click(listToggle)
     expect(listToggle).toHaveAttribute('aria-expanded', 'false')
     expect(listToggle).toHaveTextContent('Xem 2 khu vực')
@@ -278,6 +287,7 @@ describe('Map version retirement', () => {
 
     renderPage()
     fireEvent.click(await screen.findByRole('button', { name: 'Ngừng sử dụng (1)' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Xem 1 khu vực' }))
     fireEvent.click(screen.getByRole('button', { name: 'Khôi phục khu vực Tầng 6' }))
 
     await waitFor(() => expect(useToastStore.getState().toasts[0]?.title).toBe('Đã khôi phục khu vực Tầng 6'))
@@ -309,6 +319,7 @@ describe('Map version retirement', () => {
 
     renderPage()
     fireEvent.click(await screen.findByRole('button', { name: 'Ngừng sử dụng (1)' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Xem 1 khu vực' }))
     fireEvent.click(screen.getByRole('button', { name: 'Khôi phục khu vực Tầng 6' }))
 
     await waitFor(() => expect(useToastStore.getState().toasts[0]?.title).toBe('Chưa mở lại được phiên bản nào của Tầng 6'))

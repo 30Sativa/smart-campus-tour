@@ -328,8 +328,8 @@ function RetiredAreaList({ items, activeAreaKeys }: { items: MapVersionItem[]; a
   const mapVersionLabel = useMapLabel()
   const duplicates = useDuplicateAreaNames()
   const listId = useId()
-  // The tab already chose this list, so it opens expanded; each area's versions start folded to keep the page short.
-  const [listOpen, setListOpen] = useState(true)
+  // Both the list and each area's versions start folded to keep the page short; the heading still counts the areas.
+  const [listOpen, setListOpen] = useState(false)
   const [openAreas, setOpenAreas] = useState<ReadonlySet<string>>(() => new Set())
   const toggleArea = (areaKey: string) => setOpenAreas(current => {
     const next = new Set(current)
