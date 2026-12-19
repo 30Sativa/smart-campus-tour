@@ -1619,6 +1619,886 @@
       "needsContent": [
         "khuon-vien-campus-hcm"
       ]
+    },
+    {
+      "id": "hallmark-01",
+      "category": "site",
+      "question": "Hội trường Hallmark là hội trường nào?",
+      "expect": {
+        "behavior": "answer",
+        "mustMentionAny": [
+          [
+            "hội trường A"
+          ]
+        ]
+      },
+      "needsContent": [
+        "hoi-truong-hallmark"
+      ]
+    },
+    {
+      "id": "hallmark-02",
+      "category": "site",
+      "question": "Hội trường Hallmark ở tầng mấy?",
+      "expect": {
+        "behavior": "answer",
+        "mustMentionAny": [
+          [
+            "lầu 5",
+            "tầng 5"
+          ]
+        ]
+      },
+      "needsContent": [
+        "hoi-truong-hallmark"
+      ]
+    },
+    {
+      "id": "hallmark-03",
+      "category": "site",
+      "question": "Trường FPT có mấy hội trường lớn?",
+      "expect": {
+        "behavior": "answer",
+        "mustMentionAny": [
+          [
+            "3 hội trường",
+            "ba hội trường"
+          ]
+        ]
+      },
+      "needsContent": [
+        "hoi-truong-hallmark"
+      ]
+    },
+    {
+      "id": "hallmark-04",
+      "category": "site",
+      "question": "Trong hội trường Hallmark có những thiết bị gì?",
+      "expect": {
+        "behavior": "answer",
+        "mustMentionAny": [
+          [
+            "LED",
+            "màn hình"
+          ],
+          [
+            "loa",
+            "âm thanh"
+          ]
+        ]
+      },
+      "needsContent": [
+        "hoi-truong-hallmark"
+      ]
+    },
+    {
+      "id": "hallmark-05",
+      "category": "site",
+      "question": "Ghế ngồi trong hội trường Hallmark được xếp như thế nào?",
+      "expect": {
+        "behavior": "answer",
+        "mustMentionAny": [
+          [
+            "bậc",
+            "dốc"
+          ]
+        ]
+      },
+      "needsContent": [
+        "hoi-truong-hallmark"
+      ]
+    },
+    {
+      "id": "hallmark-06",
+      "category": "site",
+      "question": "Hội trường Hallmark thường dùng để làm gì?",
+      "expect": {
+        "behavior": "answer",
+        "mustMentionAny": [
+          [
+            "sự kiện",
+            "hội thảo"
+          ]
+        ]
+      },
+      "needsContent": [
+        "hoi-truong-hallmark"
+      ]
+    },
+    {
+      "id": "hallmark-07",
+      "category": "unaccented",
+      "question": "hoi truong hallmark nam o dau vay",
+      "expect": {
+        "behavior": "answer",
+        "mustMentionAny": [
+          [
+            "lầu 5",
+            "tầng 5"
+          ]
+        ]
+      },
+      "needsContent": [
+        "hoi-truong-hallmark"
+      ]
+    },
+    {
+      "id": "tour-ao-01",
+      "category": "site",
+      "question": "Trống đồng ở sảnh trường có ý nghĩa gì?",
+      "expect": {
+        "behavior": "answer",
+        "mustMentionAny": [
+          [
+            "Hy Cương",
+            "trường tồn",
+            "Đền Hùng"
+          ]
+        ]
+      },
+      "needsContent": [
+        "tour-ao-gioi-thieu-campus-hcm"
+      ]
+    },
+    {
+      "id": "tour-ao-02",
+      "category": "site",
+      "question": "Linh vật của trường FPT là con gì?",
+      "expect": {
+        "behavior": "answer",
+        "mustMentionAny": [
+          [
+            "cóc"
+          ]
+        ]
+      },
+      "needsContent": [
+        "tour-ao-gioi-thieu-campus-hcm"
+      ]
+    },
+    {
+      "id": "tour-ao-03",
+      "category": "site",
+      "question": "Tượng Self-made Man nói lên điều gì?",
+      "expect": {
+        "behavior": "answer",
+        "mustMentionAny": [
+          [
+            "tự học"
+          ]
+        ]
+      },
+      "needsContent": [
+        "tour-ao-gioi-thieu-campus-hcm"
+      ]
+    },
+    {
+      "id": "tour-ao-04",
+      "category": "site",
+      "question": "Campus FPT TP.HCM chứa được bao nhiêu sinh viên?",
+      "expect": {
+        "behavior": "answer",
+        "mustMentionAny": [
+          [
+            "15.000",
+            "15000"
+          ]
+        ]
+      },
+      "needsContent": [
+        "tour-ao-gioi-thieu-campus-hcm"
+      ]
+    },
+    {
+      "id": "tour-ao-05",
+      "category": "site",
+      "question": "Ở trường chỗ nào đẹp để chụp ảnh check-in?",
+      "expect": {
+        "behavior": "answer",
+        "mustMentionAny": [
+          [
+            "cầu thang",
+            "hồ sen",
+            "vườn mái",
+            "trống đồng"
+          ]
+        ]
+      },
+      "needsContent": [
+        "tour-ao-gioi-thieu-campus-hcm"
+      ]
+    },
+    {
+      "id": "tour-ao-06",
+      "category": "site",
+      "question": "Bảo tàng tiền lạm phát ở trường có gì?",
+      "expect": {
+        "behavior": "answer",
+        "mustMentionAny": [
+          [
+            "300"
+          ],
+          [
+            "30 quốc gia",
+            "30 nước"
+          ]
+        ]
+      },
+      "needsContent": [
+        "tour-ao-khu-trien-lam-hcm"
+      ]
+    },
+    {
+      "id": "tour-ao-07",
+      "category": "site",
+      "question": "Khu triển lãm AR ở trường là gì?",
+      "expect": {
+        "behavior": "answer",
+        "mustMentionAny": [
+          [
+            "thực tế tăng cường",
+            "AR"
+          ],
+          [
+            "điện thoại"
+          ]
+        ]
+      },
+      "needsContent": [
+        "tour-ao-khu-trien-lam-hcm"
+      ]
+    },
+    {
+      "id": "tour-ao-08",
+      "category": "site",
+      "question": "Một lớp học ở FPT có khoảng bao nhiêu sinh viên?",
+      "expect": {
+        "behavior": "answer",
+        "mustMentionAny": [
+          [
+            "20"
+          ],
+          [
+            "30"
+          ]
+        ]
+      },
+      "needsContent": [
+        "tour-ao-phong-chuc-nang-hcm"
+      ]
+    },
+    {
+      "id": "tour-ao-09",
+      "category": "site",
+      "question": "Sinh viên FPT có phải học nhạc cụ dân tộc không?",
+      "expect": {
+        "behavior": "answer",
+        "mustMentionAny": [
+          [
+            "năm nhạc cụ",
+            "5 nhạc cụ",
+            "ít nhất"
+          ]
+        ]
+      },
+      "needsContent": [
+        "tour-ao-phong-chuc-nang-hcm"
+      ]
+    },
+    {
+      "id": "tour-ao-10",
+      "category": "site",
+      "question": "Trường có phòng y tế không, trong đó có gì?",
+      "expect": {
+        "behavior": "answer",
+        "mustMentionAny": [
+          [
+            "thuốc",
+            "giường",
+            "cán bộ y tế"
+          ]
+        ]
+      },
+      "needsContent": [
+        "tour-ao-phong-chuc-nang-hcm"
+      ]
+    },
+    {
+      "id": "tour-ao-11",
+      "category": "site",
+      "question": "FPTU Hotel trong trường là gì?",
+      "expect": {
+        "behavior": "answer",
+        "mustMentionAny": [
+          [
+            "khách sạn"
+          ]
+        ]
+      },
+      "needsContent": [
+        "tour-ao-phong-chuc-nang-hcm"
+      ]
+    },
+    {
+      "id": "tour-ao-12",
+      "category": "site",
+      "question": "Thư viện trường FPT TP.HCM rộng bao nhiêu mét vuông?",
+      "expect": {
+        "behavior": "answer",
+        "mustMentionAny": [
+          [
+            "3.600",
+            "3600"
+          ]
+        ]
+      },
+      "needsContent": [
+        "tour-ao-thu-vien-lab-tien-ich-hcm"
+      ]
+    },
+    {
+      "id": "tour-ao-13",
+      "category": "site",
+      "question": "Trong trường có cửa hàng tiện lợi không?",
+      "expect": {
+        "behavior": "answer",
+        "mustMentionAny": [
+          [
+            "7-Eleven",
+            "Seven Eleven",
+            "7 Eleven",
+            "7-11"
+          ]
+        ]
+      },
+      "needsContent": [
+        "tour-ao-thu-vien-lab-tien-ich-hcm"
+      ]
+    },
+    {
+      "id": "tour-ao-14",
+      "category": "site",
+      "question": "Trong trường có quán cà phê nào?",
+      "expect": {
+        "behavior": "answer",
+        "mustMentionAny": [
+          [
+            "Passio"
+          ]
+        ]
+      },
+      "needsContent": [
+        "tour-ao-thu-vien-lab-tien-ich-hcm"
+      ]
+    },
+    {
+      "id": "tour-ao-15",
+      "category": "site",
+      "question": "Trường FPT TP.HCM có những phòng lab nào?",
+      "expect": {
+        "behavior": "answer",
+        "mustMentionAny": [
+          [
+            "Chip Lab",
+            "Ohm Lab",
+            "Innovation Lab",
+            "AiTA"
+          ]
+        ]
+      },
+      "needsContent": [
+        "tour-ao-thu-vien-lab-tien-ich-hcm"
+      ]
+    },
+    {
+      "id": "web-hcm-01",
+      "category": "site",
+      "question": "Bao nhiêu phần trăm sinh viên FPT có việc làm sau khi ra trường?",
+      "expect": {
+        "behavior": "answer",
+        "mustMentionAny": [
+          [
+            "98"
+          ]
+        ]
+      },
+      "needsContent": [
+        "web-hcm-gioi-thieu"
+      ]
+    },
+    {
+      "id": "web-hcm-02",
+      "category": "site",
+      "question": "Triết lý giáo dục của Trường Đại học FPT là gì?",
+      "expect": {
+        "behavior": "answer",
+        "mustMentionAny": [
+          [
+            "tự học"
+          ]
+        ]
+      },
+      "needsContent": [
+        "web-hcm-gioi-thieu"
+      ]
+    },
+    {
+      "id": "web-hcm-03",
+      "category": "site",
+      "question": "Trường FPT được xếp hạng gì trong THE Impact Ratings 2026?",
+      "expect": {
+        "behavior": "answer",
+        "mustMentionAny": [
+          [
+            "14"
+          ]
+        ]
+      },
+      "needsContent": [
+        "web-hcm-gioi-thieu"
+      ]
+    },
+    {
+      "id": "web-hcm-04",
+      "category": "site",
+      "question": "Gần campus FPT TP.HCM có những công ty công nghệ nào?",
+      "expect": {
+        "behavior": "answer",
+        "mustMentionAny": [
+          [
+            "Intel",
+            "Nidec",
+            "FPT Software"
+          ]
+        ]
+      },
+      "needsContent": [
+        "web-hcm-gioi-thieu"
+      ]
+    },
+    {
+      "id": "web-hcm-05",
+      "category": "site",
+      "question": "Trường FPT TP.HCM có câu lạc bộ nhạc cụ truyền thống không?",
+      "expect": {
+        "behavior": "answer",
+        "mustMentionAny": [
+          [
+            "FTI",
+            "Traditional Instruments"
+          ]
+        ]
+      },
+      "needsContent": [
+        "web-hcm-doi-song-sinh-vien"
+      ]
+    },
+    {
+      "id": "web-hcm-06",
+      "category": "site",
+      "question": "Ở FPT có câu lạc bộ nấu ăn không?",
+      "expect": {
+        "behavior": "answer",
+        "mustMentionAny": [
+          [
+            "FCF",
+            "Cooking Forever",
+            "ẩm thực"
+          ]
+        ]
+      },
+      "needsContent": [
+        "web-hcm-doi-song-sinh-vien"
+      ]
+    },
+    {
+      "id": "web-hcm-07",
+      "category": "unaccented",
+      "question": "sinh vien fpt co lam app cho phuong khong",
+      "expect": {
+        "behavior": "answer",
+        "mustMentionAny": [
+          [
+            "SOS Tăng Nhơn Phú",
+            "Tăng Nhơn Phú"
+          ]
+        ]
+      },
+      "needsContent": [
+        "web-hcm-doi-song-sinh-vien"
+      ]
+    },
+    {
+      "id": "web-hcm-08",
+      "category": "site",
+      "question": "Sinh viên FPT có được đi trao đổi học kỳ ở Hàn Quốc không?",
+      "expect": {
+        "behavior": "answer",
+        "mustMentionAny": [
+          [
+            "Woosong"
+          ]
+        ]
+      },
+      "needsContent": [
+        "web-hcm-quoc-te"
+      ]
+    },
+    {
+      "id": "web-hcm-09",
+      "category": "site",
+      "question": "Sinh viên FPT có được đi OJT ở nước ngoài không, ví dụ nước nào?",
+      "expect": {
+        "behavior": "answer",
+        "mustMentionAny": [
+          [
+            "Philippines",
+            "Đài Loan"
+          ]
+        ]
+      },
+      "needsContent": [
+        "web-hcm-quoc-te"
+      ]
+    },
+    {
+      "id": "web-hcm-10",
+      "category": "site",
+      "question": "Cựu sinh viên FPT có công ty khởi nghiệp nào nổi tiếng không?",
+      "expect": {
+        "behavior": "answer",
+        "mustMentionAny": [
+          [
+            "TopCV"
+          ]
+        ]
+      },
+      "needsContent": [
+        "web-hcm-nghe-nghiep"
+      ]
+    },
+    {
+      "id": "web-hcm-11",
+      "category": "site",
+      "question": "Dự án khởi nghiệp nào của sinh viên FPT vào Top 10 Startup Wheel 2025?",
+      "expect": {
+        "behavior": "answer",
+        "mustMentionAny": [
+          [
+            "BrightNest"
+          ]
+        ]
+      },
+      "needsContent": [
+        "web-hcm-khoi-nghiep-nghien-cuu"
+      ]
+    },
+    {
+      "id": "web-hcm-12",
+      "category": "site",
+      "question": "Học bổng môn Phát triển Khởi nghiệp của FPT trị giá bao nhiêu?",
+      "expect": {
+        "behavior": "answer",
+        "mustMentionAny": [
+          [
+            "30 triệu"
+          ]
+        ]
+      },
+      "needsContent": [
+        "web-hcm-khoi-nghiep-nghien-cuu"
+      ]
+    },
+    {
+      "id": "chuyen-nganh-01",
+      "category": "site",
+      "question": "Ngành Kỹ thuật phần mềm học bao nhiêu tín chỉ?",
+      "expect": {
+        "behavior": "answer",
+        "mustMentionAny": [
+          [
+            "148"
+          ]
+        ]
+      },
+      "needsContent": [
+        "chuyen-nganh-cntt-phan-mem-ai"
+      ]
+    },
+    {
+      "id": "chuyen-nganh-02",
+      "category": "site",
+      "question": "Học Kỹ thuật phần mềm có được hỗ trợ thi chứng chỉ gì không?",
+      "expect": {
+        "behavior": "answer",
+        "mustMentionAny": [
+          [
+            "AWS",
+            "Scrum Master",
+            "DevOps"
+          ]
+        ]
+      },
+      "needsContent": [
+        "chuyen-nganh-cntt-phan-mem-ai"
+      ]
+    },
+    {
+      "id": "chuyen-nganh-03",
+      "category": "site",
+      "question": "Ngành robot UAV và humanoid ra trường làm gì?",
+      "expect": {
+        "behavior": "answer",
+        "mustMentionAny": [
+          [
+            "UAV",
+            "Robot hình người",
+            "Drone"
+          ]
+        ]
+      },
+      "needsContent": [
+        "chuyen-nganh-cntt-phan-mem-ai"
+      ]
+    },
+    {
+      "id": "chuyen-nganh-04",
+      "category": "site",
+      "question": "Thiết kế vi mạch bán dẫn thực tập ở công ty nào?",
+      "expect": {
+        "behavior": "answer",
+        "mustMentionAny": [
+          [
+            "Marvell",
+            "Bosch",
+            "Hitachi",
+            "FPT semiconductor"
+          ]
+        ]
+      },
+      "needsContent": [
+        "chuyen-nganh-cntt-he-thong-thiet-ke"
+      ]
+    },
+    {
+      "id": "chuyen-nganh-05",
+      "category": "site",
+      "question": "Chương trình Công nghệ ô tô số được chuyển giao từ đâu?",
+      "expect": {
+        "behavior": "answer",
+        "mustMentionAny": [
+          [
+            "FPT Automotive"
+          ]
+        ]
+      },
+      "needsContent": [
+        "chuyen-nganh-cntt-he-thong-thiet-ke"
+      ]
+    },
+    {
+      "id": "chuyen-nganh-06",
+      "category": "site",
+      "question": "Thiết kế đồ họa và mỹ thuật số có những hướng chuyên sâu nào?",
+      "expect": {
+        "behavior": "answer",
+        "mustMentionAny": [
+          [
+            "Hoạt hình",
+            "Thiết kế tương tác"
+          ]
+        ]
+      },
+      "needsContent": [
+        "chuyen-nganh-cntt-he-thong-thiet-ke"
+      ]
+    },
+    {
+      "id": "chuyen-nganh-07",
+      "category": "site",
+      "question": "An ninh mạng và an toàn số có những combo chuyên sâu nào?",
+      "expect": {
+        "behavior": "answer",
+        "mustMentionAny": [
+          [
+            "AppSec",
+            "Threat Hunting"
+          ]
+        ]
+      },
+      "needsContent": [
+        "chuyen-nganh-khoa-hoc-may-tinh"
+      ]
+    },
+    {
+      "id": "chuyen-nganh-08",
+      "category": "unaccented",
+      "question": "nganh tri tue nhan tao va khoa hoc du lieu thuc hanh bao nhieu phan tram",
+      "expect": {
+        "behavior": "answer",
+        "mustMentionAny": [
+          [
+            "70"
+          ]
+        ]
+      },
+      "needsContent": [
+        "chuyen-nganh-khoa-hoc-may-tinh"
+      ]
+    },
+    {
+      "id": "chuyen-nganh-09",
+      "category": "site",
+      "question": "Ngành Luật ở FPT học theo phương pháp gì?",
+      "expect": {
+        "behavior": "answer",
+        "mustMentionAny": [
+          [
+            "Moot Court",
+            "phiên tòa giả định",
+            "LegalTech"
+          ]
+        ]
+      },
+      "needsContent": [
+        "chuyen-nganh-luat"
+      ]
+    },
+    {
+      "id": "chuyen-nganh-10",
+      "category": "site",
+      "question": "Học tiếng Trung ở FPT dùng giáo trình gì?",
+      "expect": {
+        "behavior": "answer",
+        "mustMentionAny": [
+          [
+            "Bắc Kinh"
+          ]
+        ]
+      },
+      "needsContent": [
+        "chuyen-nganh-ngon-ngu"
+      ]
+    },
+    {
+      "id": "chuyen-nganh-11",
+      "category": "site",
+      "question": "Chuẩn đầu ra tiếng Hàn của ngành Ngôn ngữ Hàn Quốc là bao nhiêu?",
+      "expect": {
+        "behavior": "answer",
+        "mustMentionAny": [
+          [
+            "5/6"
+          ]
+        ]
+      },
+      "needsContent": [
+        "chuyen-nganh-ngon-ngu"
+      ]
+    },
+    {
+      "id": "chuyen-nganh-12",
+      "category": "site",
+      "question": "Học Logistics ở FPT có chứng chỉ quốc tế nào?",
+      "expect": {
+        "behavior": "answer",
+        "mustMentionAny": [
+          [
+            "FIATA",
+            "AFFA"
+          ]
+        ]
+      },
+      "needsContent": [
+        "chuyen-nganh-quan-tri-kinh-doanh"
+      ]
+    },
+    {
+      "id": "chuyen-nganh-13",
+      "category": "site",
+      "question": "Kinh doanh quốc tế có những hướng chuyên sâu nào?",
+      "expect": {
+        "behavior": "answer",
+        "mustMentionAny": [
+          [
+            "Logistics",
+            "Tài chính quốc tế"
+          ]
+        ]
+      },
+      "needsContent": [
+        "chuyen-nganh-quan-tri-kinh-doanh"
+      ]
+    },
+    {
+      "id": "chuyen-nganh-14",
+      "category": "site",
+      "question": "Sinh viên Tài chính doanh nghiệp thực tập ở đâu?",
+      "expect": {
+        "behavior": "answer",
+        "mustMentionAny": [
+          [
+            "TP Bank",
+            "FPT Capital",
+            "Quỹ đầu tư FPT",
+            "Chứng khoán FPT"
+          ]
+        ]
+      },
+      "needsContent": [
+        "chuyen-nganh-tai-chinh"
+      ]
+    },
+    {
+      "id": "chuyen-nganh-15",
+      "category": "site",
+      "question": "Ngành Fintech được kiểm định bởi tổ chức nào?",
+      "expect": {
+        "behavior": "answer",
+        "mustMentionAny": [
+          [
+            "ACBSP"
+          ]
+        ]
+      },
+      "needsContent": [
+        "chuyen-nganh-tai-chinh"
+      ]
+    },
+    {
+      "id": "chuyen-nganh-16",
+      "category": "site",
+      "question": "Quản trị dịch vụ du lịch và lữ hành có những hướng nào?",
+      "expect": {
+        "behavior": "answer",
+        "mustMentionAny": [
+          [
+            "điều hành tour",
+            "Hướng dẫn viên"
+          ]
+        ]
+      },
+      "needsContent": [
+        "chuyen-nganh-dich-vu-du-lich"
+      ]
+    },
+    {
+      "id": "chuyen-nganh-17",
+      "category": "site",
+      "question": "Ngành Quan hệ công chúng học những xu hướng PR nào?",
+      "expect": {
+        "behavior": "answer",
+        "mustMentionAny": [
+          [
+            "Digital PR",
+            "Data-driven",
+            "Multimedia PR"
+          ]
+        ]
+      },
+      "needsContent": [
+        "chuyen-nganh-cong-nghe-truyen-thong"
+      ]
     }
   ]
 }

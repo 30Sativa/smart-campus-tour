@@ -269,6 +269,18 @@ class ModelFailureTest(unittest.TestCase):
             self.assertIn("model call failed", log[-1])
             self.assertFalse((content / "campus" / "thu-vien.md").exists())
 
+    def test_gemini_draft_asks_for_a_long_answer(self):
+        # A ten-page draft outgrows the 2048-token chat default (finish_max_tokens), so the draft tool raises it.
+        with tempfile.TemporaryDirectory() as tmp:
+            env = Path(tmp) / ".env"
+            env.write_text("GEMINI_API_KEY=k\nGEMINI_MODEL=gemini-test\n", encoding="utf-8")
+            with mock.patch("campus_assistant.providers.gemini.GeminiProvider") as provider:
+                provider.return_value.model = "gemini-test"
+                _, model_id = w.gemini_generate(env)
+        self.assertEqual(model_id, "gemini-test")
+        self.assertEqual(provider.call_args.kwargs["max_output_tokens"], w.DRAFT_MAX_OUTPUT_TOKENS)
+        self.assertGreater(w.DRAFT_MAX_OUTPUT_TOKENS, 2048)
+
 
 class UrlsFileTest(unittest.TestCase):
     def test_comments_and_blank_lines_are_ignored(self):
