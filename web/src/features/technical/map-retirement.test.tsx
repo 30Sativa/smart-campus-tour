@@ -144,21 +144,22 @@ describe('Map version retirement', () => {
     expect(within(dialog).getByRole('button', { name: 'Ngừng sử dụng' })).toBeDisabled()
   })
 
-  it('offers only Khôi phục when the area has a single retired version', async () => {
+  it('offers one Khôi phục, on the area, when it has a single retired version', async () => {
     renderPage()
     fireEvent.click(await screen.findByRole('button', { name: 'Ngừng sử dụng (1)' }))
-    expect(screen.getByRole('button', { name: 'Khôi phục khu vực Thư viện' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /^Mở lại/ })).not.toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: /^(Khôi phục|Mở lại)/ }).map(button => button.getAttribute('aria-label'))).toEqual(['Khôi phục khu vực Thư viện'])
   })
 
-  it('reopens one chosen version when the area has several retired versions', async () => {
+  it('offers Khôi phục only on each version when the area has several, and reopens the chosen one', async () => {
     maps = [...maps, item(mapVersion('thu-vien', 'Thư viện', 2, { status: 'RETIRED', retiredAt: '2026-11-09T03:00:00Z', retirementReason: 'Quét lại' }))]
     renderPage()
     fireEvent.click(await screen.findByRole('button', { name: 'Ngừng sử dụng (1)' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Mở lại Thư viện · v3' }))
+    expect(screen.getAllByRole('button', { name: /^(Khôi phục|Mở lại)/ }).map(button => button.getAttribute('aria-label'))).toEqual(['Khôi phục Thư viện · v3', 'Khôi phục Thư viện · v2'])
+    fireEvent.click(screen.getByRole('button', { name: 'Khôi phục Thư viện · v3' }))
     await waitFor(() => expect(requests.some(request => request.url.pathname === '/api/technical/map-versions/thu-vien-3/reopen')).toBe(true))
     const post = requests.find(request => request.url.pathname === '/api/technical/map-versions/thu-vien-3/reopen')!
     expect(JSON.parse(String(post.init?.body))).toEqual({ expectedRowVersion: 'cmV0aXJlZA==' })
+    await waitFor(() => expect(useToastStore.getState().toasts[0]?.title).toBe('Đã khôi phục Thư viện · v3'))
   })
 
   it('falls back to the nearest version still in use when the newest one is retired', async () => {
@@ -206,10 +207,10 @@ describe('Map version retirement', () => {
     expect(requests.some(request => request.init?.method === 'DELETE')).toBe(false)
   })
 
-  it('shows opened and skipped versions when restoring an area whose newest version collides with another area', async () => {
+  it('shows opened and skipped versions when the area gained another retired version after the list was read', async () => {
     const v1 = mapVersion('tang-6', 'Tầng 6', 1, { status: 'RETIRED', retiredAt: '2026-12-11T08:00:00Z', retirementReason: 'Ngừng sử dụng cả khu vực' })
     const v2 = mapVersion('tang-6', 'Tầng 6', 2, { status: 'RETIRED', retiredAt: '2026-12-11T08:00:00Z', retirementReason: 'Ngừng sử dụng cả khu vực' })
-    maps = [item(v2), item(v1)]
+    maps = [item(v1)]
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = new URL(String(input), 'http://localhost')
       requests.push({ url, init })

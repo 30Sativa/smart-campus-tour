@@ -177,7 +177,7 @@ export default function TechnicalMapsPage() {
         onRetireArea={(area, title) => setDialog({ kind: 'retireArea', area, title })} onDeleteArea={(area, title) => setDialog({ kind: 'deleteArea', area, title })}
         onModel={item => setDialog({ kind: 'model', mapVersionId: item.map.id })}
         onViewModel={item => setDialog({ kind: 'viewModel', mapVersionId: item.map.id })} />
-      : <section className={techPanelClass}><EmptyState variant="empty" title={retired.length ? 'Không có bản đồ đang dùng' : 'Chưa có bản đồ'} description={retired.length ? 'Mọi phiên bản đã ngừng sử dụng. Mở lại ở tab Ngừng sử dụng hoặc tạo khu vực mới.' : 'Tạo khu vực mới rồi nhập bản đồ có sẵn hoặc quét bằng robot.'} /></section>}
+      : <section className={techPanelClass}><EmptyState variant="empty" title={retired.length ? 'Không có bản đồ đang dùng' : 'Chưa có bản đồ'} description={retired.length ? 'Mọi phiên bản đã ngừng sử dụng. Khôi phục ở tab Ngừng sử dụng hoặc tạo khu vực mới.' : 'Tạo khu vực mới rồi nhập bản đồ có sẵn hoặc quét bằng robot.'} /></section>}
 
       {dialog?.kind === 'createArea' && <CreateMapAreaDialog
         onImport={initialAreaName => setDialog({ kind: 'importNew', initialAreaName })}
@@ -319,7 +319,8 @@ function ActiveScans() {
 
 /**
  * The "Ngừng sử dụng" tab, one row per area (ADR-0097): how many of its versions are retired, the newest stop with who and
- * why, and "Khôi phục", which reopens the newest retired version. Each retired version can still be reopened on its own.
+ * why. Every retired version has exactly one "Khôi phục": on the area when it is the only one, otherwise on its own row,
+ * so the button always says which version comes back.
  */
 function RetiredAreaList({ items, activeAreaKeys }: { items: MapVersionItem[]; activeAreaKeys: Set<string> }) {
   const reopen = useReopenMap()
@@ -337,7 +338,7 @@ function RetiredAreaList({ items, activeAreaKeys }: { items: MapVersionItem[]; a
   if (!areas.length) return <section className={techPanelClass}><EmptyState variant="empty" title="Không có khu vực ngừng sử dụng" description="Khu vực hoặc phiên bản bị ngừng sẽ hiện ở đây, kèm lý do và người ngừng." /></section>
   return (
     <section className={techPanelClass} aria-label="Khu vực ngừng sử dụng">
-      <TechPanelHead title="Khu vực ngừng sử dụng" description="Khôi phục mở lại phiên bản đang dùng lúc ngừng (bỏ qua phiên bản trùng gói với khu khác); các phiên bản khác mở lại từng cái" />
+      <TechPanelHead title="Khu vực ngừng sử dụng" description="Khu có nhiều phiên bản đã ngừng thì chọn khôi phục từng phiên bản" />
       {restore.data && (restore.data.skippedVersions?.length ?? 0) > 0 && (
         <p role="status" className="m-3 rounded-lg bg-[#fff8eb] px-3 py-2 text-[13px] font-semibold text-[#8a5300]">
           Khôi phục {restore.data.displayName}: {formatMapAreaRestoreSummary(restore.data)}
@@ -359,17 +360,16 @@ function RetiredAreaList({ items, activeAreaKeys }: { items: MapVersionItem[]; a
                 </p>
                 {newest.retirementReason && <p className="mt-0.5 break-words text-[13px] text-[#2d3748]">Lý do: {newest.retirementReason}</p>}
               </div>
-              <button type="button" className={`${buttonClass('secondary', 'sm')} self-start sm:self-auto`} aria-label={`Khôi phục khu vực ${title}`} disabled={busy}
-                onClick={() => { reopen.reset(); restore.reset(); restore.mutate({ areaKey: map.areaKey, displayName: map.areaName }) }}>Khôi phục</button>
+              {versions.length === 1 && <button type="button" className={`${buttonClass('secondary', 'sm')} self-start sm:self-auto`} aria-label={`Khôi phục khu vực ${title}`} disabled={busy}
+                onClick={() => { reopen.reset(); restore.reset(); restore.mutate({ areaKey: map.areaKey, displayName: map.areaName }) }}>Khôi phục</button>}
             </div>
             <ul className="mt-2 ml-0.5 border-l-2 border-[#f1f5f9]" aria-label={`Phiên bản đã ngừng của ${title}`}>
               {versions.map(({ map: version }) => <li key={version.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1 pl-3 text-[12.5px] text-[#5b6b7f]">
                 <span className="font-semibold text-[#334155]">{mapVersionLabel(version)}</span>
                 <span>Ngừng {version.retiredAt ? formatDateTime(version.retiredAt) : ''}{version.retiredByName ? ` · ${version.retiredByName}` : ''}</span>
                 {version.retirementReason && <span className="break-words">Lý do: {version.retirementReason}</span>}
-                {/* With one retired version, "Khôi phục" reopens that same version, so a second button would only confuse. */}
-                {versions.length > 1 && <button type="button" className={`${buttonClass('ghost', 'sm')} ml-auto`} aria-label={`Mở lại ${mapVersionLabel(version)}`} disabled={busy}
-                  onClick={() => { restore.reset(); reopen.reset(); reopen.mutate(version) }}>Mở lại</button>}
+                {versions.length > 1 && <button type="button" className={`${buttonClass('secondary', 'sm')} ml-auto`} aria-label={`Khôi phục ${mapVersionLabel(version)}`} disabled={busy}
+                  onClick={() => { restore.reset(); reopen.reset(); reopen.mutate(version) }}>Khôi phục</button>}
               </li>)}
             </ul>
           </li>

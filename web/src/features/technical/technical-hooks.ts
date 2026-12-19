@@ -293,9 +293,9 @@ export function useRetireMap() {
 export function useReopenMap() {
   const duplicates = useDuplicateAreaNames()
   return useTechnicalMutation(technicalApi.reopenMap, keys.maps, (_input, map) => ({
-    title: `Đã mở lại ${mapShortLabel(map, duplicates)}`,
+    title: `Đã khôi phục ${mapShortLabel(map, duplicates)}`,
     detail: 'Phiên bản này lại dùng được cho việc mới.',
-  }))
+  }), [['technical', 'map-areas'], ['technical', 'dashboard']])
 }
 
 /** ADR-0097: every version of the area still in use stops at once; nothing is deleted. */
