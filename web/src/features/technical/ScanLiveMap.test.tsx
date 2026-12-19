@@ -50,7 +50,7 @@ describe('the map being built', () => {
     expect((map.parentElement!.parentElement as HTMLElement).style.getPropertyValue('--scan-map-aspect')).toBe('216 / 48')
     expect(map.querySelector('image')).toHaveAttribute('href', 'blob:scan')
     // The robot at its real size: 0.8 m long at 5 cm a pixel is 16 pixels of the picture, not a fixed screen size.
-    const body = [...screen.getByTestId('robot-mark').querySelectorAll('rect')].find(rect => rect.getAttribute('fill') === '#1d4ed8')
+    const body = [...screen.getByTestId('robot-mark').querySelectorAll('rect')].find(rect => rect.getAttribute('fill') === '#f8fafc')
     expect(Number(body?.getAttribute('width'))).toBeCloseTo(16)
     expect(Number(body?.getAttribute('height'))).toBeCloseTo(16 * 0.56 / 0.8)
   })

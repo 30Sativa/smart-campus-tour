@@ -61,6 +61,8 @@ export type TwinRobot = {
   statusLabel?: string
   /** No name tag over the robot: the locator ring alone marks it (the Viewer's one Tour robot while its position is live). */
   hideLabel?: boolean
+  /** Draw the real robot model instead of the light marker. Defaults to `synthetic` (simulated robots are always the model). */
+  cad?: boolean
   /** Read every frame instead of `pose` (the simulated patrol, which advances outside React). */
   livePose?: () => MapPose & { yaw: number }
 }
@@ -573,8 +575,8 @@ export function TwinScene({ robots, route, selectedStopId, overhead, showLabels,
         color={trail.color} lineWidth={3} transparent opacity={0.7} depthWrite={false} />)}
       {lead && <LeadPath lead={lead} />}
       {route && (showRoute ?? showLabels) && <Route route={route} selectedStopId={selectedStopId} showLabels={showLabels} stopStates={stopStates} voteColumns={voteColumns} onSelectStop={onSelectStop} onClearStop={onClearStop} stopVotes={stopVotes} onVoteStop={onVoteStop} />}
-      {robots.map((robot) => { const synthetic = robot.synthetic ?? syntheticPatrol; return (
-        <RobotModel key={robot.id} livePose={robot.livePose} cad={synthetic} onSelect={onSelectRobot ? () => onSelectRobot(robot.id) : undefined} pose={{ x: robot.pose.x, y: robot.pose.y, yaw: robot.pose.yaw ?? 0 }} transform={robot.transform} accent={robot.color} pulse={robot.active && !robot.stale} dimmed={robot.stale || robot.synthetic === true || (!robot.focused && Boolean(route))} stale={robot.stale} headYaw={robot.headYaw} showViewCone={robot.showViewCone} scale={robot.scale} groundY={robot.groundY} exactPose={robot.exactPose} showDirection={!synthetic}>
+      {robots.map((robot) => { const synthetic = robot.synthetic ?? syntheticPatrol; const cad = robot.cad ?? synthetic; return (
+        <RobotModel key={robot.id} livePose={robot.livePose} cad={cad} onSelect={onSelectRobot ? () => onSelectRobot(robot.id) : undefined} pose={{ x: robot.pose.x, y: robot.pose.y, yaw: robot.pose.yaw ?? 0 }} transform={robot.transform} accent={robot.color} pulse={robot.active && !robot.stale} dimmed={robot.stale || robot.synthetic === true || (!robot.focused && Boolean(route))} stale={robot.stale} headYaw={robot.headYaw} showViewCone={robot.showViewCone} scale={robot.scale} groundY={robot.groundY} exactPose={robot.exactPose} showDirection={!synthetic}>
           {synthetic && viewMode === 'traffic' && <mesh position={[0,0.025,0]} rotation={[-Math.PI/2,0,0]}><ringGeometry args={[0.72,0.85,40]}/><meshBasicMaterial color={robot.traffic==='hold'?'#dc2626':robot.traffic==='yield'?'#f59e0b':'#16a34a'} transparent opacity={0.75}/></mesh>}
           {synthetic && sensors && <mesh position={[0,0.02,0]} rotation={[-Math.PI/2,0,0]}><ringGeometry args={[0.2,4,48,1,-Math.PI*0.75,Math.PI*1.5]}/><meshBasicMaterial color={robot.color} transparent opacity={0.06} depthWrite={false}/></mesh>}
           {/* A robot drawn to scale is a few pixels across on the whole floor, often behind a corridor
@@ -587,7 +589,7 @@ export function TwinScene({ robots, route, selectedStopId, overhead, showLabels,
             <ringGeometry args={[2.05, 2.3, 64, 1, Math.PI / 2, countdownArc(countdown.fraction)]} />
           </mesh>}
           {/* Fixed pixel size, lifted above the robot: a label that grows with zoom covers the robot it names. */}
-          {!robot.hideLabel && <Html position={[0, 1.1, 0]} center zIndexRange={[20, 10]}>
+          {!robot.hideLabel && <Html position={[0, cad ? 1.45 : 1.1, 0]} center zIndexRange={[20, 10]}>
             {synthetic ? <span style={{ backgroundColor: robot.color }} className={`pointer-events-none inline-block -translate-y-5 rounded-md px-1.5 py-0.5 font-mono text-[11px] font-bold whitespace-nowrap text-white shadow-sm ${robot.synthetic ? 'opacity-75' : ''}`}>{robot.name}{robot.synthetic ? ' · Mô phỏng' : ''}</span>
               : <span className="pointer-events-none flex -translate-y-6 flex-col items-center">
                 <span className={`rounded-md px-1.5 py-0.5 font-mono text-[11px] font-bold whitespace-nowrap shadow-sm ${robot.stale ? 'bg-[#fff8e6] text-[#8a5a06]' : robot.focused ? 'bg-[#1f314d] text-white' : 'bg-white/90 text-[#40546f]'}`}>
