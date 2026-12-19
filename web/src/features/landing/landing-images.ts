@@ -2,10 +2,10 @@
  * Responsive WebP sources for the home page pictures in `public/images/home-3d/`.
  * Each picture ships at two widths; the browser picks one from `sizes`.
  */
-type HomeImage = 'hero-smartbus' | 'journey-smartbus' | 'twin-smartbus' | 'closing-smartbus' | 'student'
+type HomeImage = 'hero-robot-column' | 'journey-smartbus' | 'twin-smartbus' | 'closing-smartbus' | 'student'
 
 const WIDTHS: Record<HomeImage, readonly [small: number, large: number]> = {
-  'hero-smartbus': [800, 1600],
+  'hero-robot-column': [800, 1600],
   'journey-smartbus': [800, 1600],
   'twin-smartbus': [800, 1600],
   'closing-smartbus': [800, 1600],

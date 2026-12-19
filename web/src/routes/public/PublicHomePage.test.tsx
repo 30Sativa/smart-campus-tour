@@ -116,7 +116,7 @@ describe('PublicHomePage', () => {
     const { container } = renderPage()
     const pictures = Array.from(container.querySelectorAll<HTMLImageElement>('img[src^="/images/home-3d/"]'))
     expect(pictures.map((img) => img.getAttribute('src'))).toEqual([
-      '/images/home-3d/hero-smartbus-1600.webp',
+      '/images/home-3d/hero-robot-column-1600.webp',
       '/images/home-3d/journey-smartbus-1600.webp',
       '/images/home-3d/student-1200.webp',
       '/images/home-3d/twin-smartbus-1600.webp',
