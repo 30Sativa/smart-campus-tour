@@ -127,6 +127,7 @@ describe('PublicHomePage', () => {
       expect(img.getAttribute('sizes')).toBeTruthy()
     }
     const [hero, ...below] = pictures
+    expect(hero).toHaveAccessibleName(/SmartBus.*kính VR/i)
     expect(hero).not.toHaveAttribute('loading')
     expect(hero).toHaveAttribute('fetchpriority', 'high')
     below.forEach((img) => expect(img).toHaveAttribute('loading', 'lazy'))
