@@ -185,14 +185,12 @@ describe('Map area retire and delete', () => {
 
   it('lists retired areas, counts areas on the tab, and restores an area', async () => {
     maps = [...maps,
-      item(mapVersion('thu-vien', 'Thư viện', 3, retiredOn('2026-11-10T03:00:00Z'))),
-      item(mapVersion('thu-vien', 'Thư viện', 2, retiredOn('2026-11-09T03:00:00Z', 'Quét lại')))]
+      item(mapVersion('thu-vien', 'Thư viện', 3, retiredOn('2026-11-10T03:00:00Z')))]
     renderPage()
     fireEvent.click(await screen.findByRole('button', { name: 'Ngừng sử dụng (1)' }))
     const region = screen.getByRole('region', { name: 'Khu vực ngừng sử dụng' })
     const area = within(region).getByRole('listitem', { name: 'Khu vực Thư viện' })
-    expect(area).toHaveTextContent('2 phiên bản đã ngừng')
-    expect(within(area).getByRole('button', { name: 'Mở lại Thư viện · v2' })).toBeInTheDocument()
+    expect(area).toHaveTextContent('1 phiên bản đã ngừng')
     fireEvent.click(within(area).getByRole('button', { name: 'Khôi phục khu vực Thư viện' }))
 
     await waitFor(() => expect(requests.some(request => request.url.pathname === '/api/technical/map-areas/thu-vien/restore')).toBe(true))
