@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { Bot, CircleCheck, Clock, LoaderCircle, Map as MapIcon, Radar, Trash2 } from 'lucide-react'
+import { Bot, ChevronDown, CircleCheck, Clock, LoaderCircle, Map as MapIcon, Radar, Trash2 } from 'lucide-react'
 import { PageHeader } from '../../components/ui/ConsolePrimitives'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { buttonClass } from '../../components/ui/ui-classes'
@@ -327,6 +327,16 @@ function RetiredAreaList({ items, activeAreaKeys }: { items: MapVersionItem[]; a
   const restore = useRestoreMapArea()
   const mapVersionLabel = useMapLabel()
   const duplicates = useDuplicateAreaNames()
+  const listId = useId()
+  // The tab already chose this list, so it opens expanded; each area's versions start folded to keep the page short.
+  const [listOpen, setListOpen] = useState(true)
+  const [openAreas, setOpenAreas] = useState<ReadonlySet<string>>(() => new Set())
+  const toggleArea = (areaKey: string) => setOpenAreas(current => {
+    const next = new Set(current)
+    if (next.has(areaKey)) next.delete(areaKey)
+    else next.add(areaKey)
+    return next
+  })
   const byArea = new Map<string, MapVersionItem[]>()
   for (const item of items) byArea.set(item.map.areaKey, [...(byArea.get(item.map.areaKey) ?? []), item])
   const newestStop = (versions: MapVersionItem[]) => versions.reduce((latest, item) => ((item.map.retiredAt ?? '') > latest ? item.map.retiredAt ?? '' : latest), '')
@@ -338,18 +348,21 @@ function RetiredAreaList({ items, activeAreaKeys }: { items: MapVersionItem[]; a
   if (!areas.length) return <section className={techPanelClass}><EmptyState variant="empty" title="Không có khu vực ngừng sử dụng" description="Khu vực hoặc phiên bản bị ngừng sẽ hiện ở đây, kèm lý do và người ngừng." /></section>
   return (
     <section className={techPanelClass} aria-label="Khu vực ngừng sử dụng">
-      <TechPanelHead title="Khu vực ngừng sử dụng" description="Khu có nhiều phiên bản đã ngừng thì chọn khôi phục từng phiên bản" />
+      <TechPanelHead title={`Khu vực ngừng sử dụng (${areas.length})`} description="Khu có nhiều phiên bản đã ngừng thì chọn khôi phục từng phiên bản"
+        action={<CollapseButton open={listOpen} controls={listId} onToggle={() => setListOpen(open => !open)}>{`Xem ${areas.length} khu vực`}</CollapseButton>} />
       {restore.data && (restore.data.skippedVersions?.length ?? 0) > 0 && (
         <p role="status" className="m-3 rounded-lg bg-[#fff8eb] px-3 py-2 text-[13px] font-semibold text-[#8a5300]">
           Khôi phục {restore.data.displayName}: {formatMapAreaRestoreSummary(restore.data)}
         </p>
       )}
       {error && <p role="alert" className="m-3 rounded-lg bg-[#fff4f2] px-3 py-2 text-[13px] font-semibold text-[#b23e31]">{errorText(error)}</p>}
-      <ul className="divide-y divide-[#f1f5f9]">
-        {areas.map(versions => {
+      {listOpen && <ul id={listId} className="divide-y divide-[#f1f5f9]">
+        {areas.map((versions, index) => {
           const { map } = versions[0]
           const title = areaLabel(map.areaName, map.areaKey, duplicates)
           const newest = [...versions].sort((a, b) => (b.map.retiredAt ?? '').localeCompare(a.map.retiredAt ?? ''))[0].map
+          const versionsOpen = openAreas.has(map.areaKey)
+          const versionsId = `${listId}-area-${index}`
           return <li key={map.areaKey} aria-label={`Khu vực ${title}`} className="px-[18px] py-3.5">
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
               <div className="min-w-0 flex-1">
@@ -360,10 +373,14 @@ function RetiredAreaList({ items, activeAreaKeys }: { items: MapVersionItem[]; a
                 </p>
                 {newest.retirementReason && <p className="mt-0.5 break-words text-[13px] text-[#2d3748]">Lý do: {newest.retirementReason}</p>}
               </div>
-              {versions.length === 1 && <button type="button" className={`${buttonClass('secondary', 'sm')} self-start sm:self-auto`} aria-label={`Khôi phục khu vực ${title}`} disabled={busy}
-                onClick={() => { reopen.reset(); restore.reset(); restore.mutate({ areaKey: map.areaKey, displayName: map.areaName }) }}>Khôi phục</button>}
+              <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+                <CollapseButton open={versionsOpen} controls={versionsId} onToggle={() => toggleArea(map.areaKey)}
+                  label={versionsOpen ? `Thu gọn phiên bản của ${title}` : `Xem ${versions.length} phiên bản của ${title}`}>{`Xem ${versions.length} phiên bản`}</CollapseButton>
+                {versions.length === 1 && <button type="button" className={buttonClass('secondary', 'sm')} aria-label={`Khôi phục khu vực ${title}`} disabled={busy}
+                  onClick={() => { reopen.reset(); restore.reset(); restore.mutate({ areaKey: map.areaKey, displayName: map.areaName }) }}>Khôi phục</button>}
+              </div>
             </div>
-            <ul className="mt-2 ml-0.5 border-l-2 border-[#f1f5f9]" aria-label={`Phiên bản đã ngừng của ${title}`}>
+            {versionsOpen && <ul id={versionsId} className="mt-2 ml-0.5 border-l-2 border-[#f1f5f9]" aria-label={`Phiên bản đã ngừng của ${title}`}>
               {versions.map(({ map: version }) => <li key={version.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1 pl-3 text-[12.5px] text-[#5b6b7f]">
                 <span className="font-semibold text-[#334155]">{mapVersionLabel(version)}</span>
                 <span>Ngừng {version.retiredAt ? formatDateTime(version.retiredAt) : ''}{version.retiredByName ? ` · ${version.retiredByName}` : ''}</span>
@@ -371,10 +388,21 @@ function RetiredAreaList({ items, activeAreaKeys }: { items: MapVersionItem[]; a
                 {versions.length > 1 && <button type="button" className={`${buttonClass('secondary', 'sm')} ml-auto`} aria-label={`Khôi phục ${mapVersionLabel(version)}`} disabled={busy}
                   onClick={() => { restore.reset(); reopen.reset(); reopen.mutate(version) }}>Khôi phục</button>}
               </li>)}
-            </ul>
+            </ul>}
           </li>
         })}
-      </ul>
+      </ul>}
     </section>
+  )
+}
+
+/** A show/hide toggle: `children` names what opens it, "Thu gọn" folds it back, and the chevron turns with it. */
+function CollapseButton({ open, controls, onToggle, label, children }: { open: boolean; controls: string; onToggle: () => void; label?: string; children: string }) {
+  return (
+    <button type="button" aria-expanded={open} aria-controls={controls} aria-label={label} onClick={onToggle}
+      className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[12.5px] font-semibold text-[#2d719e] hover:bg-[#f1f5f9] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2d719e]">
+      <ChevronDown size={14} aria-hidden="true" className={`shrink-0 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
+      {open ? 'Thu gọn' : children}
+    </button>
   )
 }
