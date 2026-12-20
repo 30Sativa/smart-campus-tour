@@ -2,12 +2,12 @@
  * Responsive WebP sources for the home page pictures in `public/images/home-3d/`.
  * Each picture ships at two widths; the browser picks one from `sizes`.
  */
-type HomeImage = 'hero-robot-v3' | 'journey-smartbus' | 'twin-smartbus' | 'closing-smartbus' | 'student'
+type HomeImage = 'hero-robot-v3' | 'courtyard' | 'aerial' | 'closing-smartbus' | 'student'
 
 const WIDTHS: Record<HomeImage, readonly [small: number, large: number]> = {
   'hero-robot-v3': [800, 1600],
-  'journey-smartbus': [800, 1600],
-  'twin-smartbus': [800, 1600],
+  courtyard: [600, 1200],
+  aerial: [600, 860],
   'closing-smartbus': [800, 1600],
   student: [640, 1200],
 }
@@ -22,6 +22,6 @@ export function homeImage(name: HomeImage) {
     src: path(large),
     srcSet: `${path(small)} ${small}w, ${path(large)} ${large}w`,
     width: large,
-    height: Math.round((large * 9) / 16),
+    height: name === 'aerial' ? 573 : name === 'courtyard' ? 774 : Math.round((large * 9) / 16),
   }
 }

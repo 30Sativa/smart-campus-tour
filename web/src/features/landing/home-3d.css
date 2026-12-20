@@ -91,13 +91,6 @@ html.dark .lp3 .lp-hero__scrim { background: linear-gradient(90deg, rgba(2, 17, 
 .lp3 .lp-btn--onmedia { background: rgba(6, 27, 28, .23); }
 .lp3-hero-footnote { display: block; margin-top: clamp(66px, 10vh, 120px); font-size: .67rem; letter-spacing: .2em; font-weight: 700; color: rgba(255,255,255,.72); }
 
-/* Isometric journey */
-.lp3-journey { overflow: hidden; }
-.lp3-journey-grid { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(310px, .8fr); align-items: center; gap: clamp(20px, 4vw, 70px); margin-top: 28px; }
-.lp3-journey-art { position: relative; min-width: 0; margin-left: calc(-1 * var(--lp-gut)); }
-.lp3-journey-art img { width: 100%; mix-blend-mode: multiply; }
-html.dark .lp3-journey-art img { mix-blend-mode: normal; border-radius: 24px; }
-.lp3-art-note { position: absolute; left: var(--lp-gut); bottom: 3%; font-size: .68rem; color: var(--lp-ink-3); letter-spacing: .09em; text-transform: uppercase; }
 .lp3-steps { list-style: none; margin: 0; padding: 0; }
 .lp3-steps li:not(.lp3-steps-link) { display: grid; grid-template-columns: 78px 1fr; gap: 18px; padding: 26px 0; border-bottom: 1px solid var(--lp-line); }
 .lp3-steps li:not(.lp3-steps-link) > span { color: #a6d75e; font-size: clamp(2.6rem, 4vw, 4.1rem); font-weight: 400; line-height: 1; letter-spacing: -.07em; }
@@ -146,49 +139,11 @@ html.dark .lp3-student { background: #103337; }
 .lp3-ai-preview p { margin: 12px 0; border-radius: 12px; padding: 10px; background: #f0f5f3; font-size: .72rem; line-height: 1.5; }
 .lp3-ai-preview > span { display: block; border: 1px solid #e1e9e7; border-radius: 7px; padding: 9px; color: #849390; font-size: .69rem; }
 
-/* Operational twin */
-.lp3-twin { position: relative; isolation: isolate; min-height: 740px; color: #fff; background: #072a2d; overflow: hidden; }
-.lp3-twin-image { position: absolute; z-index: -2; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center; }
-.lp3-twin::before { content: ''; position: absolute; z-index: -1; inset: 0; background: linear-gradient(90deg, rgba(4,38,41,.98) 0%, rgba(4,38,41,.91) 25%, rgba(4,38,41,.25) 62%, transparent 100%); }
-.lp3-twin-inner { min-height: 740px; display: flex; align-items: center; padding-block: 100px; }
-.lp3-twin-copy { max-width: 520px; }
-.lp3-twin .lp3-kicker { color: #d6f18d; }
-.lp3-twin h2 { margin-top: 22px; font-size: clamp(3.3rem, 5.5vw, 6rem); line-height: 1.06; font-weight: 800; letter-spacing: -.065em; }
-.lp3-twin h2 em { color: #d6f18d; font-style: normal; }
-.lp3-twin-copy > p { margin-top: 28px; color: #d0e0dc; font-size: clamp(1rem, 1.4vw, 1.22rem); line-height: 1.55; }
-.lp3-twin-facts { margin-top: 30px; }
-.lp3-twin-facts > div { display: flex; gap: 16px; align-items: flex-start; padding: 15px 0; border-bottom: 1px solid rgba(255,255,255,.24); }
-.lp3-twin-facts svg { flex: none; margin-top: 3px; color: #d6f18d; }
-.lp3-twin-facts strong, .lp3-twin-facts small { display: block; }
-.lp3-twin-facts strong { font-size: .95rem; }.lp3-twin-facts small { color: #c4d7d3; margin-top: 3px; font-size: .78rem; }
-.lp3-outline-link { display: inline-flex; gap: 12px; align-items: center; margin-top: 32px; border: 1px solid #d6f18d; border-radius: 40px; padding: 13px 20px; color: #e6f5b7 !important; font-size: .82rem; font-weight: 700; }
-
-/* Exploded robot */
-
-/* Closing */
-.lp3 .lp-cta { min-height: 600px; display: flex; align-items: flex-end; padding-block: 110px 90px; }
-.lp3 .lp-cta__media img { object-position: center; }
-.lp3 .lp-cta__media::after { background: linear-gradient(90deg, rgba(3,25,24,.77), rgba(3,25,24,.29) 65%, transparent), linear-gradient(0deg, rgba(3,25,24,.57), transparent 68%); }
-.lp3 .lp-cta__body { max-width: 850px; }
-.lp3 .lp-cta__body .lp-h2 { max-width: none; font-size: clamp(3.5rem, 6vw, 7rem); line-height: 1.06; letter-spacing: -.06em; font-weight: 800; }
-.lp3 .lp-cta__body em { color: #d6f18d; font-style: normal; }
-.lp3 .lp-cta__body .lp-lead { font-size: clamp(1.05rem, 1.5vw, 1.35rem); }
-.lp3 .lp-foot { background: #0b373a; color: #eef7f0; border-color: rgba(255,255,255,.15); }
-.lp3 .lp-foot .lp-body, .lp3 .lp-foot .lp-meta, .lp3 .lp-foot__cols a { color: #bed0c9; }
-.lp3 .lp-foot__eyebrow, .lp3 .lp-foot__contact-link svg { color: #d6f18d; }
-.lp3 .lp-foot__top, .lp3 .lp-foot__topbtn { border-color: rgba(255,255,255,.19); }
-.lp3 .lp-foot .lp-brand__mark { filter: brightness(0) invert(1); }
-.lp3 .lp-foot__cols a { display: flex; width: fit-content; }
 
 @media (max-width: 1100px) {
   .lp3-student-grid { grid-template-columns: 1fr; }
   .lp3-student-copy h2 br { display: none; }
   .lp3-browser { max-width: 920px; transform: none; }
-  .lp3-journey-grid { grid-template-columns: 1fr; }
-  .lp3-journey-art { margin-right: calc(-1 * var(--lp-gut)); }
-  .lp3-steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
-  .lp3-steps li:not(.lp3-steps-link) { grid-template-columns: 1fr; }
-  .lp3-steps-link { grid-column: 1 / -1; }
 }
 @media (max-width: 767px) {
   .lp3 .lp-nav__inner { height: 62px; }
@@ -216,10 +171,6 @@ html.dark .lp3-student { background: #103337; }
   .lp3-video { min-height: 270px; }
   .lp3-browser-side { grid-template-columns: 1fr 1fr; grid-template-rows: auto; }
   .lp3-map-art { height: 140px; }
-  .lp3-twin, .lp3-twin-inner { min-height: 690px; }
-  .lp3-twin-image { object-position: 63% center; opacity: .75; }
-  .lp3-twin::before { background: linear-gradient(90deg, rgba(4,38,41,.93), rgba(4,38,41,.55)); }
-  .lp3 .lp-cta { min-height: 550px; padding-bottom: 58px; }
 }
 @media (max-width: 480px) {
   .lp3 .lp-hero__cta { flex-direction: column; align-items: stretch; }
@@ -227,7 +178,6 @@ html.dark .lp3-student { background: #103337; }
   .lp3-browser-side { grid-template-columns: 1fr; }
   .lp3-map-art { height: 170px; }
   .lp3-student-copy h2 { font-size: 2.5rem; }
-  .lp3 .lp-cta__body .lp-h2 { font-size: 3.25rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   .lp3-map-robot::after { animation: none; }
@@ -292,11 +242,9 @@ html[data-theme-wave]::view-transition-new(root) {
 .lp3 .lp-btn:active,
 .lp3-outline-link:active { transform: translateY(0) scale(.97); }
 
-.lp3-journey-art { transition: transform .8s cubic-bezier(.22,1,.36,1); }
 .lp3-video img { transition: transform .85s cubic-bezier(.22,1,.36,1); }
 .lp3-steps h3 { transition: transform .35s ease, color .35s ease; }
 @media (hover: hover) {
-  .lp3-journey-art:hover { transform: perspective(1200px) rotateY(-2deg) translateY(-8px); }
   .lp3-browser:hover .lp3-video img { transform: scale(1.045); }
   .lp3-steps li:hover h3 { transform: translateX(5px); color: #6d9f47; }
 }
@@ -309,13 +257,12 @@ html[data-theme-wave]::view-transition-new(root) {
   .lp3-text-link svg,
   .lp3-steps-link a,
   .lp3-steps-link a svg,
-  .lp3-journey-art,
   .lp3-video img,
   .lp3-steps h3 { transition: none; }
 }
 
 /* ── "Hành trình" motion layer ───────────────────────────────────────────────
-   Pins, the journey route, the live-looking panels and the robot hotspots.
+   Pins, the live-looking panels and the robot hotspots.
    Everything here renders a complete still state; GSAP in PublicHomePage and
    the small components in sections/JourneyParts.tsx add the motion. */
 
@@ -331,8 +278,7 @@ html[data-theme-wave]::view-transition-new(root) {
    stage's transform (pointer drift, scroll parallax) and would otherwise
    replace a CSS translate and throw the picture off-centre. */
 .lp3 .lp-hero__media { container-type: size; overflow: hidden; }
-.lp3-hero-stage,
-.lp3-twin-stage {
+.lp3-hero-stage {
   --lp3-stage-w: max(100cqw, 177.78cqh);
   --lp3-stage-h: max(56.25cqw, 100cqh);
   --lp3-stage-shift: 0px;
@@ -363,30 +309,6 @@ html[data-theme-wave]::view-transition-new(root) {
 .lp3-scroll-cue i::after { content: ''; position: absolute; left: 50%; top: 7px; width: 3px; height: 7px; border-radius: 2px; background: #d6f18d; translate: -50% 0; animation: lp3-cue 1.6s infinite; }
 @keyframes lp3-cue { 60% { transform: translateY(10px); opacity: 0; } 100% { opacity: 0; } }
 
-/* Journey route over the isometric campus */
-.lp3-journey-art img { display: block; }
-.lp3-route { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
-.lp3-route__line { fill: none; stroke: #b8dc4e; stroke-width: 8; stroke-linecap: round; filter: drop-shadow(0 0 10px rgba(200, 240, 90, .85)); }
-.lp3-route__core { fill: #102d31; stroke: #d6f18d; stroke-width: 4; transition: fill .3s; }
-.lp3-route__ring { fill: none; stroke: #b8dc4e; stroke-width: 3; opacity: 0; transform-box: fill-box; transform-origin: center; }
-.lp3-route__num { fill: #d6f18d; font-size: 24px; font-weight: 800; text-anchor: middle; dominant-baseline: central; }
-.lp3-route__label { opacity: 1; transition: opacity .4s; }
-.lp3-route__label rect { fill: rgba(16, 45, 49, .9); }
-.lp3-route__label text { fill: #fff; font-size: 21px; font-weight: 650; dominant-baseline: central; }
-.lp3-route__bot { fill: #fff; stroke: #102d31; stroke-width: 5; filter: drop-shadow(0 0 14px rgba(214, 241, 141, 1)); }
-
-/* While pinned, only the reached stops and the current step are lit. */
-.lp3-journey[data-journey="pinned"] .lp3-route__stop:not(.is-active) .lp3-route__label { opacity: 0; }
-.lp3-journey[data-journey="pinned"] .lp3-route__stop.is-active .lp3-route__core { fill: #2c5a2b; }
-.lp3-journey[data-journey="pinned"] .lp3-route__stop.is-active .lp3-route__ring { animation: lp3-ring 1.8s infinite; }
-@keyframes lp3-ring { from { transform: scale(1); opacity: .9; } to { transform: scale(2.2); opacity: 0; } }
-.lp3-steps { position: relative; }
-.lp3-journey[data-journey="pinned"] .lp3-steps::before { content: ''; position: absolute; left: -22px; top: 0; width: 2px; height: calc(var(--lp3-journey-progress, 0) * 100%); border-radius: 2px; background: #a6d75e; }
-/* The <li> itself carries the reveal animation (which holds its opacity and
-   translate), so the dimming and the nudge go on its children. */
-.lp3-journey[data-journey="pinned"] .lp3-steps li:not(.lp3-steps-link) > * { opacity: .32; transition: opacity .45s ease, transform .6s cubic-bezier(.22, 1, .36, 1); }
-.lp3-journey[data-journey="pinned"] .lp3-steps li.is-active > * { opacity: 1; transform: translateX(10px); }
-
 /* Student view: a moving robot on the 2D map, a slow pan on the camera and
    the assistant's answer. */
 @media (prefers-reduced-motion: no-preference) {
@@ -407,10 +329,6 @@ html[data-theme-wave]::view-transition-new(root) {
 @keyframes lp3-bob { 50% { transform: translateY(-4px); opacity: .5; } }
 
 /* Twin: the picture lives on a stage so the pins and the robot stay put. */
-.lp3-twin-media { position: absolute; z-index: -2; inset: 0; overflow: hidden; container-type: size; }
-.lp3 .lp3-twin-stage .lp3-twin-image { position: static; inset: auto; z-index: auto; width: 100%; height: 100%; object-fit: cover; }
-.lp3-twin-robot { position: absolute; display: inline-flex; align-items: center; gap: 6px; margin: -40px 0 0 -44px; padding: 4px 8px; border-radius: 6px; background: #d6f18d; color: #102d31; font-size: .68rem; font-weight: 800; letter-spacing: .04em; white-space: nowrap; }
-.lp3-twin-robot i { width: 6px; height: 6px; border-radius: 50%; background: #102d31; animation: lp3-blink 1.4s infinite; }
 .lp3-twin-status { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; align-self: center; color: #d6f18d; font-size: .7rem; font-weight: 700; white-space: nowrap; }
 .lp3-twin-status i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; animation: lp3-blink 1.4s infinite; }
 .lp3-twin-status span { animation: lp3-status-in .45s cubic-bezier(.22, 1, .36, 1); }
@@ -419,13 +337,10 @@ html[data-theme-wave]::view-transition-new(root) {
 
 
 @media (max-width: 767px) {
-  /* Keep the robot in the visible slice of the portrait hero and twin. */
+  /* Keep the robot in the visible slice of the portrait hero. */
   .lp3-hero-stage { --lp3-stage-shift: max(14cqh, 44cqh - 45cqw); }
-  .lp3-twin-stage { --lp3-stage-shift: 23cqh; }
-  /* On a phone the hero copy fills the frame, so its pins step aside; the
-     twin keeps one. */
-  .lp3-hero-stage .lp3-pin,
-  .lp3-twin-stage .lp3-pin:not(:nth-child(3)) { display: none; }
+
+  .lp3-hero-stage .lp3-pin { display: none; }
   .lp3-scroll-cue { display: none; }
   .lp3-twin-status { display: none; }
 }
@@ -434,26 +349,10 @@ html[data-theme-wave]::view-transition-new(root) {
   .lp3-pin__dot,
   .lp3-scroll-cue i::after,
   .lp3-ai-typing i,
-  .lp3-twin-robot i,
   .lp3-twin-status i,
   .lp3-twin-status span { animation: none; }
 }
 
-/* Pinned journey (wide screens): keep the illustration on one steady layer.
-   While the section is pinned the page scrolls under a still pointer, so the
-   3D hover tilt kept switching on and off; a multiply-blended image inside a
-   3D-transformed box is re-composited each time, which showed as a white
-   flash between stops. No tilt, no blending (the pinned box is isolated
-   anyway, so multiply had no visible effect there), one promoted layer. */
-.lp3-journey[data-journey="pinned"] .lp3-journey-art { transform: none !important; transition: none; isolation: isolate; }
-.lp3-journey[data-journey="pinned"] .lp3-journey-art img { mix-blend-mode: normal; will-change: transform; backface-visibility: hidden; }
-.lp3-journey[data-journey="pinned"] .lp3-route { will-change: transform; }
-
-/* 04 / Công nghệ (sections/TechDrive, robot-explode/RobotDriveViewer): the robot on the
-   operations Twin's floor map, the whole screen, always dark: the title over the left
-   side, a control panel on the right (a sheet along the bottom on narrow screens). */
-/* The section sits on the page background as one large rounded card, set off from the dark
-   Digital Twin section above by a band of the page colour, a hairline and a soft shadow. */
 .lp3-techdrive { --td-pad: clamp(12px, 1.6vw, 24px); --td-top: 84px; position: relative; padding-top: calc(var(--td-pad) * 1.2); background: var(--lp-bg); color: #eef4f6; }
 /* The card stays on screen while the story plays (the section is several screens tall). */
 .lp3-techdrive__pin { position: sticky; top: 0; height: 100svh; min-height: 640px; padding: var(--td-top) var(--td-pad) var(--td-pad); box-sizing: border-box; }
@@ -1266,3 +1165,81 @@ html[data-theme-wave]::view-transition-new(root) {
 }
 .lp3-td :is(.lp3-td__panel, .lp3-td__parts)::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--td-ink) 45%, transparent); }
 .lp3-td :is(.lp3-td__panel, .lp3-td__parts)::-webkit-scrollbar-button { display: none; }
+
+/* Campus photography and compact tour layout */
+.lp3 .lp3-section { padding-block: clamp(42px,5vw,78px); }
+.lp3-section .lp3-container, .lp3 .lp-foot .lp-ctn { max-width: 1400px; }
+.lp3-journey .lp3-container, .tour-twin .lp3-container { display:grid; grid-template-columns: minmax(0,1.08fr) minmax(0,1fr); align-items:center; gap:clamp(32px,5vw,76px); }
+.lp3 .campus-photo, .lp3 .tour-map { position:relative; overflow:hidden; border-radius:20px; margin:0; }
+.campus-photo { align-self:stretch; min-height:360px; }
+.lp3 .campus-photo img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+.lp3 .tour-map img { width:100%; display:block; height:auto; }
+.lp3-section figcaption { position:absolute; left:18px; bottom:18px; display:flex; align-items:center; gap:7px; padding:9px 13px; border-radius:10px; background:#fffffff2; color:#123735; font-size:.8rem; font-weight:700; }
+.lp3 .lp3-section h2 { font-size:clamp(1.85rem,3.05vw,2.85rem); line-height:1.14; font-weight:800; letter-spacing:-.045em; margin:15px 0 0; }
+.lp3 .lp3-steps { display:block; margin-top:12px; }
+.lp3 .lp3-steps li:not(.lp3-steps-link) { grid-template-columns:36px 1fr; gap:14px; padding:17px 0; }
+.lp3 .lp3-steps li:not(.lp3-steps-link) > span { display:grid; place-items:center; height:36px; border-radius:50%; color:#244c37; background:#e1f2be; font-size:.9rem; font-weight:750; letter-spacing:0; }
+.lp3 .lp3-steps h3 { font-size:1.1rem; }
+.lp3 .lp3-steps p { margin-top:4px; }
+.lp3 .lp3-steps-link { padding-top:20px; }
+.tour-twin .lp3-container { grid-template-columns:minmax(0,1fr) minmax(0,1.12fr); }
+.tour-map > svg { position:absolute; inset:0; width:100%; height:100%; filter:drop-shadow(0 1px 3px #092e26); }
+.tour-map > svg path { fill:none; stroke:#dcff80; stroke-width:7; }
+.tour-map > svg circle { fill:#163c35; stroke:#dcff80; stroke-width:4; }
+.tour-map text { fill:white; font-size:24px; font-weight:800; }
+.lp3-twin-copy > p { margin-top:15px; line-height:1.55; color:var(--lp-ink-2); }
+.lp3-twin-copy h2 em { color:#337459; font-style:normal; }
+html.dark .lp3-twin-copy h2 em { color:var(--lp-accent); }
+.lp3-twin-facts { margin:15px 0 22px; }
+.lp3-twin-facts > div { display:flex; align-items:center; gap:13px; padding:12px 0; border-bottom:1px solid var(--lp-line); }
+.lp3-twin-facts strong, .lp3-twin-facts small { display:block; }
+.lp3-twin-facts small { color:var(--lp-ink-2); font-size:.8rem; margin-top:3px; }
+.lp3-twin-facts .lp3-twin-status { color:var(--lp-ink-2); font-size:.8rem; }
+.lp3-twin-copy .lp3-text-link { margin:0; }
+.lp3 .lp3-techdrive { max-width:1360px; margin:auto; padding:0 var(--lp-gut) clamp(36px,4vw,64px); }
+.lp3 .lp3-techdrive__pin { position:relative; height:clamp(530px,43vw,590px); min-height:0; padding:0; }
+.lp3-techdrive .lp3-td { border-radius:20px; box-shadow:0 0 0 1px var(--lp-line); }
+.lp3-techdrive .lp3-td:not(.lp3-intro) { --td-ink:#123739; --td-ink-2:#466260; --td-glass:#fffffff0; --td-line:#143b3929; background:#e6efec; }
+.lp3-techdrive .lp3-td:not(.lp3-intro) .lp3-td__scrim { background:linear-gradient(90deg,#eef6f3,transparent 55%); opacity:1; }
+.lp3-techdrive .lp3-td:not(.lp3-intro) :is(.lp3-td__title,.lp3-td__part p,.lp3-td__wait,.lp3-td__row,.lp3-td__lead) { color:var(--td-ink); }
+.lp3-techdrive .lp3-td:not(.lp3-intro) .lp3-td__title em { color:#41745b; }
+.lp3-techdrive .lp3-story__title { font-size:clamp(1.6rem,3vw,2.6rem); }
+.lp3 .lp-foot { background:var(--lp-bg); color:var(--lp-ink); padding:40px 0 22px; }
+.lp3 .lp-foot__top { padding-bottom:28px; }
+.lp3 .lp-foot__cols a { display:flex; width:fit-content; }
+.lp3 .lp-foot__eyebrow { margin-top:12px; color:var(--lp-ink-2); }
+@media(max-width:899px) {
+  .lp3 .lp3-techdrive__pin { height:620px; }
+  .lp3 .lp3-techdrive { padding-inline:12px; }
+  .lp3-journey .lp3-container,.tour-twin .lp3-container { grid-template-columns:minmax(0,1fr); gap:24px; }
+  .campus-photo { min-height:0; aspect-ratio:1.65; }
+}
+.lp3-techdrive .lp3-td .lp3-callouts__label { background:#fff; border-color:#b5c9c1; color:#193c37; }
+.lp3-techdrive .lp3-td .lp3-callouts__lines polyline { stroke:#49655c; }
+.lp3-techdrive .lp3-callouts__label b { background:#204c42; color:#fff; }
+.lp3 .lp-foot__contact-link svg { color:var(--lp-ink-2); }
+@media(max-width:899px) {
+  .lp3-techdrive .lp3-callouts { display:none; }
+  .lp3-techdrive .lp3-td[data-mode="showcase"][data-view="inspect"] .lp3-td__title { font-size:1.28rem; }
+  .lp3-techdrive .lp3-td[data-mode="showcase"] .lp3-td__canvas { top:94px; height:calc(100% - 236px) !important; }
+  .lp3-techdrive .lp3-td[data-mode="showcase"] .lp3-td__scrim { display:none; }
+}
+@media(max-width:600px) {
+  .lp3 .lp-foot__cols { grid-template-columns:1fr 1fr; gap:22px 12px; }
+  .lp3 .lp-foot__address { grid-column:1/-1; }
+}
+
+/* Closing */
+.lp3 .lp-cta { min-height: 600px; display: flex; align-items: flex-end; padding-block: 110px 90px; }
+.lp3 .lp-cta__media img { object-position: center; }
+.lp3 .lp-cta__media::after { background: linear-gradient(90deg, rgba(3,25,24,.77), rgba(3,25,24,.29) 65%, transparent), linear-gradient(0deg, rgba(3,25,24,.57), transparent 68%); }
+.lp3 .lp-cta__body { max-width: 850px; }
+.lp3 .lp-cta__body .lp-h2 { max-width: none; font-size: clamp(3.5rem, 6vw, 7rem); line-height: 1.06; letter-spacing: -.06em; font-weight: 800; }
+.lp3 .lp-cta__body em { color: #d6f18d; font-style: normal; }
+.lp3 .lp-cta__body .lp-lead { font-size: clamp(1.05rem, 1.5vw, 1.35rem); }
+@media (max-width: 767px) {
+  .lp3 .lp-cta { min-height: 550px; padding-bottom: 58px; }
+}
+@media (max-width: 480px) {
+  .lp3 .lp-cta__body .lp-h2 { font-size: 3.25rem; }
+}

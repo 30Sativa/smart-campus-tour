@@ -103,7 +103,9 @@ describe('PublicHomePage', () => {
     renderPage()
     expect(screen.getByRole('heading', { name: /Cả lớp cùng khám phá/i })).toBeInTheDocument()
     expect(screen.getAllByText(/bản đồ 2D và trợ lý AI riêng/i).length).toBeGreaterThan(0)
-    expect(screen.getByText(/Mô hình hành trình minh họa/i)).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: /Sân trong Trường Đại học FPT/i })).toBeInTheDocument()
+    expect(document.querySelectorAll('#quy-trinh h3')).toHaveLength(3)
+    expect(screen.getByText(/Tuyến tham quan minh họa/i)).toBeInTheDocument()
   })
 
   it('tells students they join from the email invitation with a personal code, never a group code', () => {
@@ -117,9 +119,9 @@ describe('PublicHomePage', () => {
     const pictures = Array.from(container.querySelectorAll<HTMLImageElement>('img[src^="/images/home-3d/"]'))
     expect(pictures.map((img) => img.getAttribute('src'))).toEqual([
       '/images/home-3d/hero-robot-v3-1600.webp',
-      '/images/home-3d/journey-smartbus-1600.webp',
+      '/images/home-3d/courtyard-1200.webp',
       '/images/home-3d/student-1200.webp',
-      '/images/home-3d/twin-smartbus-1600.webp',
+      '/images/home-3d/aerial-860.webp',
       '/images/home-3d/closing-smartbus-1600.webp',
     ])
     for (const img of pictures) {

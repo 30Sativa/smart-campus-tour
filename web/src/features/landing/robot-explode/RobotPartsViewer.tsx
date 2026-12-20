@@ -55,7 +55,7 @@ function PartsCamera({ driveRef, rigRef, focusRef, picked, zoom, framing }: {
     const goal = single ?? aim.current.copy(at).setY(at.y + (0.62 + 0.68 * spread + 0.12 * ease(rig.open)) * S)
     const distance = (single ? INSPECT.part : INSPECT.together + (INSPECT.apart - INSPECT.together) * spread + 0.5 * ease(rig.open)) * S
     // A narrow (phone) frame cuts the sides first, so the camera stands further back there.
-    const fit = 'aspect' in camera ? Math.max(1, 0.9 / camera.aspect) : 1
+    const fit = 'aspect' in camera ? Math.max(size.height < 410 ? 1.18 : 1, 0.9 / camera.aspect) : 1
     const blend = 1 - Math.exp(-3 * delta)
     toCamera.subVectors(camera.position, controls.target)
     const current = toCamera.length()
@@ -90,7 +90,7 @@ function StageFog({ focusRef }: { focusRef: MutableRefObject<number> }) {
   useEffect(() => attachFog(scene, fog), [scene, fog])
   useFrame(() => {
     const near = focusRef.current + 1.4 * world.scale
-    setFog(fog, world.sky(false).background, near, near + 2.6 * world.scale)
+    setFog(fog, '#e6efec', near, near + 2.6 * world.scale)
   })
   return null
 }
@@ -109,11 +109,9 @@ function CalloutTracker({ rigRef, calloutsRef }: { rigRef: MutableRefObject<RigS
 }
 
 /**
- * The robot's parts, in the home page's section 04 after its intro video: the
- * CampusTour robot alone on a dark stage (no map loads here), a large dark
- * card the size of the screen. The camera comes in to it and it turns slowly
- * until the visitor turns it; they can take it apart, open its casing and pick
- * any part group from the robot, its callouts or the list. Only the parts here:
+ * Interactive parts viewer on the home page. The camera comes in to the robot
+ * and it turns slowly until the visitor turns it. They can take it apart,
+ * open its casing and pick a part group from the robot, its callouts or the list. Only the parts here:
  * driving is on the test-drive page (`driveTo`, RobotDriveViewer), the wiring
  * on the inside page (`insideTo`), which opens on the picked part. While
  * `visible` is false nothing is drawn, though the model still loads.
@@ -226,7 +224,7 @@ export default function RobotPartsViewer({ visible = true, intro, driveTo, insid
         camera={{ position: START_AT, fov: 46, near: 0.02, far: 600 }}
         onPointerMissed={() => setPicked(null)}
       >
-        <color attach="background" args={[world.sky(false).background]} />
+        <color attach="background" args={['#e6efec']} />
         <StageFog focusRef={focusRef} />
         <world.Lights night={false} driveRef={driveRef} />
         <world.Map night={false} driveRef={driveRef} />

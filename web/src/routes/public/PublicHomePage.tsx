@@ -6,9 +6,9 @@ import { SITE_MAIN_ID, SiteNav } from '../../features/landing/sections/SiteNav'
 import { Hero } from '../../features/landing/sections/Hero'
 import { CtaBand } from '../../features/landing/sections/CtaBand'
 import { SiteFooter } from '../../features/landing/sections/SiteFooter'
-import { AiPreview, CyclingStatus, JourneyRouteOverlay } from '../../features/landing/sections/JourneyParts'
+import { AiPreview, CyclingStatus } from '../../features/landing/sections/JourneyParts'
 import { TechDrive } from '../../features/landing/sections/TechDrive'
-import { FULL_BLEED_SIZES, homeImage } from '../../features/landing/landing-images'
+import { homeImage } from '../../features/landing/landing-images'
 import { EASE, ScrollTrigger, gsap, prefersReducedMotion, revealOnScroll } from '../../features/landing/landing-motion'
 import '../../features/landing/landing.css'
 import '../../features/landing/home-3d.css'
@@ -16,15 +16,8 @@ import '../../features/landing/home-3d.css'
 const steps = [
   { number: '01', title: 'Đại diện đăng ký đoàn', body: 'Chọn buổi tham quan đã công bố và gửi danh sách học sinh để được duyệt.' },
   { number: '02', title: 'Học sinh vào phòng chờ', body: 'Học sinh mở link trong email lời mời và nhập mã truy cập cá nhân. Không cần tài khoản.' },
-  { number: '03', title: 'Cả lớp xem tour trực tiếp', body: 'Một robot đi qua các điểm dừng; mỗi học sinh theo dõi trên trình duyệt của mình.' },
+  { number: '03', title: 'Cả lớp xem tour trực tiếp', body: 'Cả lớp cùng xem hình ảnh từ robot trên trình duyệt khi robot đi qua từng điểm dừng.' },
 ]
-
-/** Labelled buildings on `twin-smartbus-*.webp`, in percent of the picture. */
-const twinPins = [
-  { label: 'Ký túc xá', x: 55, y: 18 },
-  { label: 'Nhà ăn', x: 44.5, y: 61 },
-  { label: 'Thư viện', x: 89, y: 44 },
-] as const
 
 /** Example values for the illustrated operations panel. */
 const twinStatus = {
@@ -119,71 +112,6 @@ export default function PublicHomePage() {
         if (copy) gsap.to(copy, { y: -70, opacity: 0, ease: 'none', scrollTrigger: { trigger: hero, start: 'center center', end: 'bottom top', scrub: true } })
       }
 
-      // Journey: on wide screens the illustration and steps hold still while
-      // the robot rides the route and each step lights up in turn.
-      const journey = root.querySelector<HTMLElement>('.lp3-journey')
-      const grid = root.querySelector<HTMLElement>('.lp3-journey-grid')
-      const route = root.querySelector<SVGPathElement>('.lp3-route__line')
-      const bot = root.querySelector('.lp3-route__bot')
-      if (journey && grid && route && bot) {
-        const steps = Array.from(root.querySelectorAll('.lp3-steps > li:not(.lp3-steps-link)'))
-        const stops = Array.from(root.querySelectorAll('.lp3-route__stop'))
-        const list = root.querySelector<HTMLElement>('.lp3-steps')
-        const length = route.getTotalLength()
-        gsap.set(route, { strokeDasharray: length, strokeDashoffset: length })
-        const ride = { path: route, align: route, alignOrigin: [0.5, 0.5] as [number, number] }
-        if (window.matchMedia('(min-width: 1100px)').matches) {
-          journey.dataset.journey = 'pinned'
-          // Only touch the DOM when the step actually changes, not on every scroll frame.
-          let current = -1
-          const setStep = (active: number) => {
-            if (active === current) return
-            current = active
-            steps.forEach((step, index) => step.classList.toggle('is-active', index === active))
-            stops.forEach((stop, index) => stop.classList.toggle('is-active', index <= active))
-          }
-          setStep(0)
-          gsap.timeline({
-            scrollTrigger: {
-              trigger: grid,
-              start: 'center center',
-              end: '+=1500',
-              pin: true,
-              scrub: 0.8,
-              onUpdate: (self) => {
-                setStep(self.progress < 0.34 ? 0 : self.progress < 0.7 ? 1 : 2)
-                list?.style.setProperty('--lp3-journey-progress', self.progress.toFixed(3))
-              },
-            },
-          })
-            .to(route, { strokeDashoffset: 0, ease: 'none', duration: 1 }, 0)
-            .to(bot, { motionPath: ride, ease: 'none', duration: 1 }, 0)
-        } else {
-          const once = { trigger: grid, start: 'top 70%' }
-          gsap.to(route, { strokeDashoffset: 0, duration: 2.4, ease: 'power2.inOut', scrollTrigger: once })
-          gsap.to(bot, { motionPath: ride, duration: 2.4, ease: 'power2.inOut', scrollTrigger: once })
-        }
-      }
-
-      const journeyImage = root.querySelector('.lp3-journey-art img')
-      if (journeyImage) gsap.fromTo(journeyImage, { yPercent: 3 }, {
-        yPercent: -3,
-        ease: 'none',
-        scrollTrigger: { trigger: '.lp3-journey', start: 'top bottom', end: 'bottom top', scrub: 0.8 },
-      })
-      const twinImage = root.querySelector('.lp3-twin-stage')
-      if (twinImage) gsap.fromTo(twinImage, { scale: 1.07, yPercent: -2 }, {
-        scale: 1.07,
-        yPercent: 2,
-        ease: 'none',
-        scrollTrigger: { trigger: '.lp3-twin', start: 'top bottom', end: 'bottom top', scrub: 0.8 },
-      })
-      const twinMarks = root.querySelectorAll('.lp3-twin .lp3-pin, .lp3-twin-robot')
-      if (twinMarks.length) gsap.fromTo(twinMarks, { opacity: 0, y: -28 }, {
-        opacity: 1, y: 0, duration: 0.8, stagger: 0.15, ease: 'back.out(1.8)',
-        scrollTrigger: { trigger: '.lp3-twin', start: 'top 55%' },
-      })
-
       const hotspots = root.querySelectorAll('.lp3-hotspot')
       if (hotspots.length) gsap.fromTo(hotspots, { scale: 0 }, {
         scale: 1, duration: 0.7, stagger: 0.15, ease: 'back.out(2.2)',
@@ -202,8 +130,6 @@ export default function PublicHomePage() {
       })
     }, root)
 
-    // Lazy images change the page height after layout; re-measure the pinned
-    // journey and the scrubbed scenes once each one arrives.
     let refreshTimer = 0
     const refresh = () => {
       window.clearTimeout(refreshTimer)
@@ -217,7 +143,6 @@ export default function PublicHomePage() {
       stopPointer()
       window.clearTimeout(refreshTimer)
       pending.forEach((img) => img.removeEventListener('load', refresh))
-      delete root.querySelector<HTMLElement>('.lp3-journey')?.dataset.journey
       ctx.revert()
       if (rafId) cancelAnimationFrame(rafId)
       lenisRef.current?.destroy()
@@ -232,20 +157,16 @@ export default function PublicHomePage() {
         <Hero />
         <section className="lp3-journey lp3-section" id="quy-trinh">
           <div className="lp3-container">
-            <div className="lp3-section-head">
-              <span className="lp3-kicker" data-reveal>01 / Hành trình</span>
-              <h2 data-reveal>Một hành trình.<br />Cả lớp cùng khám phá.</h2>
-              <p data-reveal>Robot di chuyển qua từng điểm dừng. Học sinh theo dõi từ xa trên trình duyệt, cùng một thời điểm.</p>
-            </div>
-            <div className="lp3-journey-grid">
-              <div className="lp3-journey-art" data-reveal data-reveal-media>
-                <img {...homeImage('journey-smartbus')} sizes="(max-width: 1100px) 100vw, 66vw" alt="Mô hình 3D minh họa robot SmartBus đi qua ba điểm dừng trong khuôn viên" loading="lazy" decoding="async" />
-                <JourneyRouteOverlay />
-                <span className="lp3-art-note">Mô hình hành trình minh họa</span>
-              </div>
+            <figure className="campus-photo">
+              <img {...homeImage('courtyard')} sizes="(max-width: 850px) 100vw, 49vw" alt="Sân trong Trường Đại học FPT TP.HCM nhìn từ dãy giảng đường" loading="lazy" decoding="async" />
+              <figcaption><MapPin size={16} /> Đại học FPT TP.HCM</figcaption>
+            </figure>
+            <div className="tour-guide">
+              <span className="lp3-kicker">01 / Hành trình</span>
+              <h2>Một hành trình.<br />Cả lớp cùng khám phá.</h2>
               <ol className="lp3-steps">
-                {steps.map((step) => <li key={step.number} data-reveal><span>{step.number}</span><div><h3>{step.title}</h3><p>{step.body}</p></div></li>)}
-                <li className="lp3-steps-link" data-reveal><a href="#trai-nghiem">Xem trải nghiệm học sinh <ArrowRight size={18} aria-hidden="true" /></a></li>
+                {steps.map((step) => <li key={step.number}><span>{step.number}</span><div><h3>{step.title}</h3><p>{step.body}</p></div></li>)}
+                <li className="lp3-steps-link"><a href="#trai-nghiem">Xem trải nghiệm học sinh <ArrowRight size={18} aria-hidden="true" /></a></li>
               </ol>
             </div>
           </div>
@@ -273,32 +194,31 @@ export default function PublicHomePage() {
           </div>
         </section>
 
-        <section className="lp3-twin" id="gioi-thieu">
-          <div className="lp3-twin-media" aria-hidden="true">
-            <div className="lp3-twin-stage">
-              <img className="lp3-twin-image" {...homeImage('twin-smartbus')} sizes={FULL_BLEED_SIZES} alt="" loading="lazy" decoding="async" />
-              {twinPins.map((pin) => (
-                <span className="lp3-pin" key={pin.label} style={{ left: `${pin.x}%`, top: `${pin.y}%` }}>
-                  <span className="lp3-pin__card">{pin.label}</span>
-                  <span className="lp3-pin__stem" />
-                  <span className="lp3-pin__dot" />
-                </span>
-              ))}
-              <span className="lp3-twin-robot" style={{ left: '71%', top: '46%' }}><i />SmartBus</span>
-            </div>
-          </div>
-          <div className="lp3-container lp3-twin-inner">
+        <section className="tour-twin lp3-section" id="gioi-thieu">
+          <div className="lp3-container">
             <div className="lp3-twin-copy">
               <span className="lp3-kicker" data-reveal>03 / Digital Twin</span>
-              <h2 data-reveal>Robot thật.<br />Bản sao số.<br /><em>Một hành trình.</em></h2>
+              <h2 data-reveal>Robot thật. Bản sao số.<br /><em>Một hành trình.</em></h2>
               <p data-reveal>Đội vận hành theo dõi vị trí, điểm dừng và trạng thái của robot trên mô hình không gian 3D.</p>
               <div className="lp3-twin-facts">
                 <div data-reveal><MapPin size={19} /><span><strong>Vị trí robot</strong><small>Cùng nguồn dữ liệu với bản đồ học sinh</small></span><CyclingStatus values={twinStatus.position} /></div>
                 <div data-reveal><Route size={19} /><span><strong>Điểm dừng hiện tại</strong><small>Tiến độ theo tuyến tham quan</small></span><CyclingStatus values={twinStatus.stop} /></div>
                 <div data-reveal><Radio size={19} /><span><strong>Trạng thái phiên</strong><small>Thông tin phục vụ vận hành</small></span><CyclingStatus values={twinStatus.session} /></div>
               </div>
-              <a href="#cong-nghe" className="lp3-outline-link" data-reveal>Tìm hiểu công nghệ <ArrowRight size={18} aria-hidden="true" /></a>
+              <a href="#cong-nghe" className="lp3-text-link" data-reveal>Tìm hiểu công nghệ <ArrowRight size={18} aria-hidden="true" /></a>
             </div>
+            <figure className="tour-map">
+              <img {...homeImage('aerial')} sizes="(max-width: 850px) 100vw, 46vw" alt="Khuôn viên Đại học FPT TP.HCM nhìn từ trên cao" loading="lazy" decoding="async" />
+              <svg viewBox="0 0 860 573" aria-hidden="true">
+                <path d="M225 320 V125 Q225 105 245 105 H612 Q632 105 632 125 V270" />
+                {[ [225,320], [425,105], [632,270] ].map(([x,y],i) => (
+                  <g key={x} transform={`translate(${x} ${y})`}>
+                    <circle r="22" /><text y="8" textAnchor="middle">{i+1}</text>
+                  </g>
+                ))}
+              </svg>
+              <figcaption><Route size={16} /> Tuyến tham quan minh họa</figcaption>
+            </figure>
           </div>
         </section>
 
