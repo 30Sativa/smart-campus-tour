@@ -55,7 +55,7 @@ public sealed class CreateMapVersionCommandHandler(
             // ADR-0066: a new area cannot reuse an existing area's name (trimmed, any case). Existing duplicates stay.
             await repository.LockNewAreaNamesAsync(cancellationToken);
             var key = AreaNameKey(areaName);
-            if ((await repository.ListMapAreasAsync(cancellationToken)).FirstOrDefault(item => AreaNameKey(item.DisplayName) == key) is { } taken)
+            if ((await repository.ListAreasHoldingNamesAsync(cancellationToken)).FirstOrDefault(item => AreaNameKey(item.DisplayName) == key) is { } taken)
                 throw new ConflictException(
                     $"Đã có khu vực tên {taken.DisplayName} ({taken.AreaKey}). Chọn Khu vực đã có hoặc đặt tên khác.", AreaNameTakenCode);
         }

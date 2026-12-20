@@ -8,8 +8,9 @@ namespace SmartCampus.Infrastructure.Persistence.Repositories;
 
 public sealed class EfMapVersionRepository(ApplicationDbContext dbContext) : IMapVersionRepository
 {
-    public async Task<IReadOnlyList<MapArea>> ListMapAreasAsync(CancellationToken cancellationToken) =>
+    public async Task<IReadOnlyList<MapArea>> ListAreasHoldingNamesAsync(CancellationToken cancellationToken) =>
         await dbContext.MapAreas.AsNoTracking()
+            .Where(area => !area.MapVersions.Any() || area.MapVersions.Any(version => version.RetiredAt == null))
             .OrderBy(area => area.DisplayName).ThenBy(area => area.AreaKey)
             .ToArrayAsync(cancellationToken);
 

@@ -400,7 +400,7 @@ public sealed class RobotSelfLoadMapTests
             Task.FromResult(Checks.OrderByDescending(c => c.CheckedAt).FirstOrDefault());
         public void Add(MapDeploymentCheck deploymentCheck) => Checks.Add(deploymentCheck);
         public void AddAuditLog(AuditLog auditLog) { }
-        public Task<IReadOnlyList<MapArea>> ListMapAreasAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IReadOnlyList<MapArea>> ListAreasHoldingNamesAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<IReadOnlyList<MapAreaOption>> ListMapAreaOptionsAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<MapArea?> LockAreaAsync(string areaKey, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task LockNewAreaNamesAsync(CancellationToken cancellationToken) => throw new NotSupportedException();

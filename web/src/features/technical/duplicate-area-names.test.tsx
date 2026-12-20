@@ -6,7 +6,7 @@ import TechnicalMapsPage from '../../routes/technical/TechnicalMapsPage'
 import TechnicalRobotsPage from '../../routes/technical/TechnicalRobotsPage'
 import { useAuthStore } from '../../stores/auth-store'
 import type { PhysicalRobotOption } from './api/technical'
-import { areaLabel, duplicateAreaNames, mapLabel, mapShortLabel, mapVersionLabel, sameAreaName } from './poi-labels'
+import { areaHoldingName, areaLabel, duplicateAreaNames, freeAreaKeyFrom, mapLabel, mapShortLabel, mapVersionLabel, sameAreaName } from './poi-labels'
 import { ApiError } from '../../api/client'
 import { mapUploadFieldErrors } from './technical-format'
 
@@ -17,6 +17,25 @@ describe('area names', () => {
   it('matches names the way the server does: trimmed, case ignored', () => {
     expect(sameAreaName('tầng 6 ', 'Tầng 6')).toBe(true)
     expect(sameAreaName('Tầng 6', 'Tầng 7')).toBe(false)
+  })
+
+  it('lets a new area take the name of an area retired as a whole, under a key of its own (ADR-0066)', () => {
+    const areas = [
+      { areaKey: 'tang-6', displayName: 'Tầng 6', versionCount: 2, activeVersionCount: 0 },
+      { areaKey: 'tang-6-2', displayName: 'Tầng 6 cũ', versionCount: 1, activeVersionCount: 0 },
+      { areaKey: 'betea', displayName: 'Betea', versionCount: 1, activeVersionCount: 1 },
+      { areaKey: 'trong', displayName: 'Trống', versionCount: 0, activeVersionCount: 0 },
+      { areaKey: 'cu', displayName: 'Cũ', activeVersionCount: 0 },
+    ]
+    expect(areaHoldingName(areas, ' tầng 6 ')).toBeUndefined()
+    expect(freeAreaKeyFrom('Tầng 6', areas)).toBe('tang-6-3')
+    // In use, with no map yet, or from a server without the counts: the name stays taken and the key is not moved.
+    expect(areaHoldingName(areas, 'betea')?.areaKey).toBe('betea')
+    expect(areaHoldingName(areas, 'Trống')?.areaKey).toBe('trong')
+    expect(areaHoldingName(areas, 'Cũ')?.areaKey).toBe('cu')
+    expect(freeAreaKeyFrom('Betea', areas)).toBe('betea')
+    expect(freeAreaKeyFrom('Khu mới', areas)).toBe('khu-moi')
+    expect(freeAreaKeyFrom('a'.repeat(90), [{ areaKey: 'a'.repeat(80), versionCount: 1, activeVersionCount: 0 }])).toBe(`${'a'.repeat(78)}-2`)
   })
 
   it('prints the area key only beside a name another area shares', () => {
@@ -55,7 +74,7 @@ const robot = (overrides: Partial<PhysicalRobotOption>): PhysicalRobotOption => 
   ...overrides,
 })
 
-let areas = TWO_TANG_6
+let areas: Array<{ areaKey: string; displayName: string; versionCount?: number; activeVersionCount?: number }> = TWO_TANG_6
 function stubApi(robots: PhysicalRobotOption[] = []) {
   // A map version belongs to an area of the list, so the versions follow it.
   const maps = [itemOf(mapOf('map-tang-6', 'tang-6', 'Tầng 6')), itemOf(mapOf('map-test123', 'test123', 'Tầng 6 ')), itemOf(mapOf('map-betea', 'betea', 'Betea'))]
@@ -95,6 +114,19 @@ describe('shared area names on Technical screens', () => {
 
     fireEvent.change(panel.getByLabelText('Tên khu vực'), { target: { value: 'Betea tầng 2' } })
     expect(panel.queryByRole('alert')).not.toBeInTheDocument()
+    expect(panel.getByRole('button', { name: 'Quét bằng robot' })).toBeEnabled()
+  })
+
+  it('offers a new area the name of an area retired as a whole, under the next free key', async () => {
+    areas = [...TWO_TANG_6, { areaKey: 'kho', displayName: 'Kho', versionCount: 1, activeVersionCount: 0 }]
+    stubApi()
+    renderPage(<TechnicalMapsPage />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Tạo khu vực mới' }))
+    const panel = within(screen.getByRole('dialog', { name: 'Tạo khu vực mới' }))
+    await waitFor(() => expect(panel.queryByText('Đang tải danh sách khu vực…')).not.toBeInTheDocument())
+    fireEvent.change(panel.getByLabelText('Tên khu vực'), { target: { value: 'kho' } })
+    expect(panel.queryByRole('alert')).not.toBeInTheDocument()
+    expect(panel.getByLabelText('Mã khu vực')).toHaveValue('kho-2')
     expect(panel.getByRole('button', { name: 'Quét bằng robot' })).toBeEnabled()
   })
 

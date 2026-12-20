@@ -13,12 +13,26 @@ public sealed class RestoreMapAreaCommandHandler(IMapAreaLifecycleRepository are
     {
         var area = await areas.LockAreaAsync(command.AreaKey, cancellationToken)
             ?? throw new NotFoundException("Map area", (object)command.AreaKey);
-        var retired = (await areas.ListAreaVersionsAsync(command.AreaKey, cancellationToken))
+        var versions = await areas.ListAreaVersionsAsync(command.AreaKey, cancellationToken);
+        var retired = versions
             .Where(version => version.RetiredAt is not null)
             .OrderByDescending(version => version.VersionNumber)
             .ToArray();
         if (retired.Length == 0)
             return new(command.AreaKey, area.DisplayName, null, [], [], "Khu vực không có phiên bản nào đang ngừng.");
+
+        // ADR-0066 item 6: an area retired as a whole gave up its name, so a new area may have taken it since.
+        // Reopening it would put two areas in use under one name; that area has to be retired first.
+        if (retired.Length == versions.Count)
+        {
+            await maps.LockNewAreaNamesAsync(cancellationToken);
+            var key = CreateMapVersionCommandHandler.AreaNameKey(area.DisplayName);
+            if ((await maps.ListAreasHoldingNamesAsync(cancellationToken))
+                .FirstOrDefault(item => item.AreaKey != area.AreaKey && CreateMapVersionCommandHandler.AreaNameKey(item.DisplayName) == key) is { } holder)
+                throw new ConflictException(
+                    $"Khu vực {holder.DisplayName} ({holder.AreaKey}) đang dùng tên này. Ngừng sử dụng khu vực đó rồi mới khôi phục {area.DisplayName} ({area.AreaKey}).",
+                    CreateMapVersionCommandHandler.AreaNameTakenCode);
+        }
 
         // Prefer the version that was active when the area was retired; fall back to the newest reopenable retired version.
         var candidates = BuildCandidates(retired, area.ActiveVersionIdAtRetire);

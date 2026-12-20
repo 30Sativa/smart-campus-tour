@@ -78,6 +78,12 @@ Only dispatch had it right; that rule becomes the shared one.
    409 `MAP_AREA_NAME_TAKEN`, "Đã có khu vực tên {tên} ({mã}). Chọn Khu vực đã có hoặc đặt tên khác." A new version of
    an existing area is unaffected; duplicates that already exist stay, and the web always shows the area key when names
    collide.
+   *Amended 20/12/2026 (owner request):* an area **retired as a whole** (it has versions and every one is retired) no
+   longer holds its name, so a new area may take it; an area with no version yet still holds it. The new area gets
+   its own key: the web appends `-2`, `-3`… to the slug when the slug belongs to a retired area, since an area key is
+   never reused. Restoring a retired-as-a-whole area whose name an area in use now holds is refused with the same 409
+   `MAP_AREA_NAME_TAKEN` ("Khu vực {tên} ({mã}) đang dùng tên này. Ngừng sử dụng khu vực đó rồi mới khôi phục …");
+   restoring one version of an area that still has a version in use is unaffected. No schema change.
 7. The Technical menu and URLs change in PR 3; old URLs redirect.
 
 **Unchanged:** a map usable for POI preparation is still the historical rule of ADR-0028; one area holds at most one
@@ -91,7 +97,8 @@ robot (`MAP_AREA_ALREADY_ASSIGNED`); a map can still be assigned before it has p
   Behind the lock each writer reads the robot again, so a check on the old map either commits before the move or sees
   the new assignment and is refused.
 - New areas take one more application lock, `map-poi:new-area-names`, after the area key lock, so two uploads cannot
-  claim one name.
+  claim one name. Restoring an area retired as a whole takes the same lock, so a restore and a new area cannot both
+  end up holding one name.
 - **No SQL grant changes.** The API runtime role already has column-level `UPDATE` on the assignment columns (ADR-0032)
   and on `IsDispatchEnabled` (ADR-0049) in `backend/database/smart-campus-tour-runtime-permissions.sql`. ADR-0032's
   "the assignment path updates only its columns" was a code rule, not a separate role; the assignment path now also

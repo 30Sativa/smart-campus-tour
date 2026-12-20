@@ -351,7 +351,7 @@ public sealed class MapsFlowAfterScanTests
             ReplaceCalls++;
             return Task.FromResult(checkedVersion ? null : new MapVersionReplacementInfo(1, Guid.NewGuid(), "amr_02"));
         }
-        public Task<IReadOnlyList<MapArea>> ListMapAreasAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<MapArea>>([]);
+        public Task<IReadOnlyList<MapArea>> ListAreasHoldingNamesAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<MapArea>>([]);
         public Task<IReadOnlyList<MapAreaOption>> ListMapAreaOptionsAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<MapAreaOption>>([]);
         public Task<MapArea?> LockAreaAsync(string areaKey, CancellationToken ct) => Task.FromResult<MapArea?>(null);
         public Task LockNewAreaNamesAsync(CancellationToken ct) => Task.CompletedTask;
@@ -393,7 +393,7 @@ public sealed class MapsFlowAfterScanTests
         public Task<MapArea?> LockAreaAsync(string areaKey, CancellationToken ct) => Task.FromResult<MapArea?>(area.AreaKey == areaKey ? area : null);
         public Task<MapVersion?> FindMapVersionAsync(Guid id, bool inc, CancellationToken ct) => Task.FromResult<MapVersion?>(version.Id == id ? version : null);
         public Task<bool> HasPassedDeploymentCheckAsync(Guid mapVersionId, CancellationToken ct) => Task.FromResult(isChecked);
-        public Task<IReadOnlyList<MapArea>> ListMapAreasAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<MapArea>>([area]);
+        public Task<IReadOnlyList<MapArea>> ListAreasHoldingNamesAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<MapArea>>([area]);
         public Task<IReadOnlyList<MapAreaOption>> ListMapAreaOptionsAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<MapAreaOption>>([]);
         public Task LockNewAreaNamesAsync(CancellationToken ct) => Task.CompletedTask;
         public Task<MapArea?> GetAreaAsync(string areaKey, CancellationToken ct) => Task.FromResult<MapArea?>(area);

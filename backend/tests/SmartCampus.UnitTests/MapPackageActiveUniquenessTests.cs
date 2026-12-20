@@ -89,6 +89,28 @@ public sealed class MapPackageActiveUniquenessTests
     }
 
     [Fact]
+    public async Task New_area_may_take_the_name_of_an_area_retired_as_a_whole_but_not_of_one_still_in_use()
+    {
+        var harness = new Harness();
+        var areaA = await harness.UploadAsync("toa-a", "Tòa A", CreateMapPackage("a1"));
+        await harness.UploadAsync("toa-b", "Tòa B", CreateMapPackage("b1"));
+
+        var heldByActive = await Assert.ThrowsAsync<ConflictException>(() =>
+            harness.UploadAsync("toa-a-2", " tòa a ", CreateMapPackage("a2")));
+        Assert.Equal(CreateMapVersionCommandHandler.AreaNameTakenCode, heldByActive.Code);
+
+        await harness.RetireAsync(areaA.Id, areaA.RowVersion, "Ngừng Tòa A");
+        var reused = await harness.UploadAsync("toa-a-2", " tòa a ", CreateMapPackage("a2"));
+        Assert.Equal("toa-a-2", reused.AreaKey);
+        Assert.Equal(2, harness.Repository.Areas.Count(area => area.DisplayName.Trim().ToUpperInvariant() == "TÒA A"));
+
+        // Tòa B is still in use, so its name stays taken.
+        var stillHeld = await Assert.ThrowsAsync<ConflictException>(() =>
+            harness.UploadAsync("toa-b-2", "Tòa B", CreateMapPackage("b2")));
+        Assert.Equal(CreateMapVersionCommandHandler.AreaNameTakenCode, stillHeld.Code);
+    }
+
+    [Fact]
     public async Task Same_area_checks_and_idempotency_retry_keep_precedence_over_cross_area_check()
     {
         var harness = new Harness();
@@ -112,7 +134,7 @@ public sealed class MapPackageActiveUniquenessTests
 
         // New area with taken display name hits MAP_AREA_NAME_TAKEN before cross-area package check.
         var takenName = await Assert.ThrowsAsync<ConflictException>(() =>
-            harness.UploadAsync("area-c", "tòa a", sharedPackage));
+            harness.UploadAsync("area-c", "tòa b", sharedPackage));
         Assert.Equal(CreateMapVersionCommandHandler.AreaNameTakenCode, takenName.Code);
 
         // Existing area with mismatched display name hits MAP_AREA_NAME_CONFLICT before cross-area package check.
@@ -228,8 +250,10 @@ public sealed class MapPackageActiveUniquenessTests
         public List<MapVersion> Versions { get; } = [];
         public List<AuditLog> AuditLogs { get; } = [];
 
-        public Task<IReadOnlyList<MapArea>> ListMapAreasAsync(CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<MapArea>>(Areas.ToArray());
+        public Task<IReadOnlyList<MapArea>> ListAreasHoldingNamesAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<MapArea>>(Areas
+                .Where(area => Versions.All(v => v.AreaKey != area.AreaKey) || Versions.Any(v => v.AreaKey == area.AreaKey && v.RetiredAt is null))
+                .ToArray());
         public Task<IReadOnlyList<MapAreaOption>> ListMapAreaOptionsAsync(CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<MapAreaOption>>(Areas
                 .Select(area => new MapAreaOption(area.AreaKey, area.DisplayName,

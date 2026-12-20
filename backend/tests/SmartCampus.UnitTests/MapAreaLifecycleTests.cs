@@ -160,6 +160,35 @@ public sealed class MapAreaLifecycleTests
     }
 
     [Fact]
+    public async Task Restore_of_an_area_retired_as_a_whole_is_refused_while_another_area_in_use_has_taken_its_name()
+    {
+        var h = new Harness();
+        h.Versions[V1] = new(V1, 1, Earlier);
+        h.NameHolders.Add(new MapArea { AreaKey = "pilot", DisplayName = "Tầng 6" });      // itself: ignored
+        h.NameHolders.Add(new MapArea { AreaKey = "tang-6-2", DisplayName = "tầng 6" });
+
+        var error = await Assert.ThrowsAsync<ConflictException>(() => h.Restore());
+
+        Assert.Equal(CreateMapVersionCommandHandler.AreaNameTakenCode, error.Code);
+        Assert.Equal("Khu vực tầng 6 (tang-6-2) đang dùng tên này. Ngừng sử dụng khu vực đó rồi mới khôi phục Tầng 6 (pilot).", error.Message);
+        Assert.Contains("names", h.Calls);
+        h.AssertNothingWritten();
+    }
+
+    [Fact]
+    public async Task Restore_of_an_area_retired_as_a_whole_goes_ahead_when_no_area_in_use_has_its_name()
+    {
+        var h = new Harness();
+        h.Versions[V1] = new(V1, 1, Earlier);
+        h.NameHolders.Add(new MapArea { AreaKey = "tang-7", DisplayName = "Tầng 7" });
+
+        var result = await h.Restore();
+
+        Assert.Equal(V1, result.RestoredVersion?.Id);
+        Assert.Null(h.Versions[V1].RetiredAt);
+    }
+
+    [Fact]
     public async Task Restore_prefers_ActiveVersionIdAtRetire_over_a_newer_retired_version()
     {
         var h = new Harness { ActiveVersionIdAtRetire = V1 };
@@ -308,6 +337,8 @@ public sealed class MapAreaLifecycleTests
         public Dictionary<Guid, string?> Reasons { get; } = [];
         public List<string> Calls { get; } = [];
         public List<AuditLog> Audits { get; } = [];
+        /// <summary>What ListAreasHoldingNamesAsync returns: other areas in use (ADR-0066 item 6).</summary>
+        public List<MapArea> NameHolders { get; } = [];
         public bool Deleted { get; private set; }
         private readonly TimeProvider _clock = TimeProvider.System;
 
@@ -343,6 +374,8 @@ public sealed class MapAreaLifecycleTests
                 nameof(IMapVersionRepository.FindActiveVersionByPackageAsync) => Task.FromResult<ActiveMapPackageMatch?>(
                     PackageConflicts.TryGetValue((Guid)args[1]!, out var conflict) ? conflict : null),
                 nameof(IMapVersionRepository.AddAuditLog) => AddAudit((AuditLog)args[0]!),
+                nameof(IMapVersionRepository.LockNewAreaNamesAsync) => Record("names", Task.CompletedTask),
+                nameof(IMapVersionRepository.ListAreasHoldingNamesAsync) => Task.FromResult<IReadOnlyList<MapArea>>(NameHolders.ToArray()),
                 _ => throw new NotImplementedException(method.Name)
             };
             return proxy;

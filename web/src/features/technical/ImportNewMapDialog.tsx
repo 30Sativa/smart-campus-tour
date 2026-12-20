@@ -5,7 +5,7 @@ import { DropOutline } from '../../components/ui/DropOutline'
 import { useFileDrop } from '../../components/ui/file-drop'
 import { buttonClass, inputClass, labelClass } from '../../components/ui/ui-classes'
 import type { MapAreaOption } from './api/technical'
-import { areaKeyFrom, sameAreaName } from './poi-labels'
+import { areaHoldingName, freeAreaKeyFrom } from './poi-labels'
 import { useMapAreas, useUploadMap } from './technical-hooks'
 import { errorText, mapUploadFieldErrors, mappingText } from './technical-format'
 import { Notice } from '../../components/ui/Notice'
@@ -16,8 +16,8 @@ export function ImportNewMapDialog({ area, initialAreaName, onClose }: { area?: 
   const [name, setName] = useState(initialAreaName ?? area?.displayName ?? '')
   const [packageFile, setPackageFile] = useState<File | null>(null)
   const [requestId, setRequestId] = useState(() => crypto.randomUUID())
-  const areaKey = area?.areaKey ?? areaKeyFrom(name.trim())
-  const duplicateName = !area ? (areas.data ?? []).find(existing => sameAreaName(existing.displayName, name)) : undefined
+  const areaKey = area?.areaKey ?? freeAreaKeyFrom(name.trim(), areas.data ?? [])
+  const duplicateName = !area ? areaHoldingName(areas.data ?? [], name) : undefined
   const duplicateKey = !area && !duplicateName ? (areas.data ?? []).find(existing => existing.areaKey === areaKey) : undefined
   const errors = upload.error ? mapUploadFieldErrors(upload.error) : {}
   const canSubmit = Boolean(name.trim() && areaKey && packageFile) && !duplicateName && !duplicateKey && !areas.isError && !upload.isPending
