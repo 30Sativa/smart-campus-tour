@@ -568,6 +568,9 @@ export function useCancelPoiCheckRun(poiRevisionId: string) {
   })
 }
 
+/** The bell (and the menu badges) re-read the Dashboard on their own; the Dashboard page polls faster while it is open. */
+export const TECHNICAL_BELL_POLL_MS = 60_000
+
 /**
  * Fleet overview and one robot's diagnostics. Both read the backend's latest in-memory snapshots, so they
  * poll; freshness is judged by the server (`syncFresh`, `diagnosticsFresh`), never by the browser clock.

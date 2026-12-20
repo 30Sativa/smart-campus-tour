@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { TECHNICAL_MOVED_PATHS, TECHNICAL_NAV, TECHNICAL_NAV_SECTIONS, technicalActivePath, technicalInternalLink } from './technical-nav'
+import { TECHNICAL_MOVED_PATHS, TECHNICAL_NAV, TECHNICAL_NAV_SECTIONS, technicalActivePath, technicalInternalLink, technicalNavBadges } from './technical-nav'
 
 describe('technical navigation', () => {
   // Regrouped 23/11/2026 from three groups of six entries split by data type into two groups by work.
@@ -54,5 +54,18 @@ describe('no internal link to an old Technical address', () => {
     const files = Object.keys(SOURCES).filter((file) => !/\.test\.tsx?$/.test(file) && !ALLOWED.has(file))
     expect(files.length).toBeGreaterThan(50)
     expect(files.filter((file) => OLD.test(SOURCES[file]))).toEqual([])
+  })
+})
+
+describe('technical navigation badges', () => {
+  // Like Staff's "Đăng ký đoàn" count: a POI or route Staff sends shows on its menu entry.
+  it('counts the POIs and route tests waiting, a rerun included, and nothing while unknown', () => {
+    expect(technicalNavBadges({ pendingPoiVerificationsCount: 2, pendingRouteTestsCount: 1, routeRerunsCount: 1 })).toEqual({
+      '/technical/pois': { value: 2, label: '2 POI chờ kiểm chứng', tone: 'info' },
+      '/technical/route-tests': { value: 2, label: '2 tuyến chờ chạy thử', tone: 'info' },
+    })
+    // An older server leaves out the rerun count.
+    expect(technicalNavBadges({ pendingPoiVerificationsCount: 0, pendingRouteTestsCount: 3 })['/technical/route-tests'].value).toBe(3)
+    expect(technicalNavBadges(undefined)).toEqual({})
   })
 })

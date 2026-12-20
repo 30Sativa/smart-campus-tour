@@ -86,6 +86,23 @@ describe('TechnicalShell', () => {
     expect(screen.queryByText(/Cập nhật trực tiếp/)).not.toBeInTheDocument()
   })
 
+  it('shows how many POIs and route tests wait on their menu entries, like Staff registrations', async () => {
+    stubDashboard({ success: true, data: { ...DASHBOARD, kpis: { ...DASHBOARD.kpis, pendingRouteTestsCount: 1, routeRerunsCount: 1 } } })
+    renderShell()
+    const nav = within(screen.getByRole('navigation', { name: 'Điều hướng kỹ thuật' }))
+    expect(await nav.findByLabelText('2 POI chờ kiểm chứng')).toHaveTextContent('2')
+    expect(nav.getByLabelText('2 tuyến chờ chạy thử')).toHaveTextContent('2')
+  })
+
+  it('shows no menu count when nothing waits', async () => {
+    stubDashboard({ success: true, data: { ...DASHBOARD, kpis: { ...DASHBOARD.kpis, pendingPoiVerificationsCount: 0 } } })
+    renderShell()
+    await screen.findByRole('button', { name: /^Thông báo, 3 việc đang chờ/ })
+    const nav = within(screen.getByRole('navigation', { name: 'Điều hướng kỹ thuật' }))
+    expect(nav.queryByLabelText(/POI chờ kiểm chứng/)).not.toBeInTheDocument()
+    expect(nav.queryByLabelText(/tuyến chờ chạy thử/)).not.toBeInTheDocument()
+  })
+
   it('lists the Dashboard work items in the bell, most serious first, linking only inside the area', async () => {
     stubDashboard({ success: true, data: DASHBOARD })
     renderShell()

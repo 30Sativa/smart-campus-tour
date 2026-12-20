@@ -12,13 +12,15 @@ import { MobileNavScrim } from '../../components/ui/ConsoleSidebar'
 import { ConsoleAccountMenu, ConsoleHeader } from '../../components/ui/ConsoleHeader'
 import { consoleCrumbs } from '../../components/ui/console-crumbs'
 import { GroupedSidebar } from '../../components/ui/GroupedSidebar'
-import { TECHNICAL_NAV, TECHNICAL_NAV_ENTRIES, TECHNICAL_NAV_SECTIONS, technicalActivePath } from './technical-nav'
+import { TECHNICAL_NAV, TECHNICAL_NAV_ENTRIES, TECHNICAL_NAV_SECTIONS, technicalActivePath, technicalNavBadges } from './technical-nav'
 import { TechnicalBell } from './TechnicalBell'
+import { TECHNICAL_BELL_POLL_MS, useTechnicalDashboard } from './technical-hooks'
 import { useTechnicalPoiSync } from './technical-poi-sync'
 
 /**
  * The Technical Staff shell: the same sidebar and header as the other consoles.
- * Its bell lists the work the Dashboard already reads. Its one live connection
+ * Its bell lists the work the Dashboard already reads, and the POI and route-test entries
+ * show how many wait (from the same read), like Staff's registration count. Its one live connection
  * (`/hubs/technical`) only tells the POI pages to re-read; it carries no robot
  * state, so the header shows no connection status.
  */
@@ -36,6 +38,8 @@ export default function TechnicalShell() {
   const entry = onProfile ? null : TECHNICAL_NAV.find(({ path }) => path === current)?.label ?? null
   const section = onProfile ? 'Tài khoản' : TECHNICAL_NAV_SECTIONS.find(({ items }) => items.some(({ path }) => path === current))?.label ?? 'Kỹ thuật'
   const crumbs = consoleCrumbs({ section, entry, page: pageTitle ?? (onProfile ? 'Hồ sơ của tôi' : null) })
+  // The bell's read and cache: a POI or route Staff sends re-reads it through the hub, so the badges follow at once.
+  const badges = technicalNavBadges(useTechnicalDashboard(TECHNICAL_BELL_POLL_MS).data?.kpis)
 
   return (
     <div className={`flex h-[100dvh] overflow-hidden ${softConsoleGround}`}>
@@ -50,6 +54,7 @@ export default function TechnicalShell() {
         subtitle="DT-AMR · Kỹ thuật"
         entries={TECHNICAL_NAV_ENTRIES}
         currentPath={current}
+        badges={badges}
         onNavigate={drawer.close}
         onLogout={handleLogout}
         open={drawer.open}
