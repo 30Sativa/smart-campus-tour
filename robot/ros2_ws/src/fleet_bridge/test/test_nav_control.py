@@ -383,6 +383,74 @@ class TransitionLockIntegrationTests(unittest.TestCase):
         self.assertEqual(launcher.transition_unlocks, 1)
 
 
+class StoppingBridgeTakesNoCommandTests(unittest.TestCase):
+    """ADR-0094 update 2026-12-20 (amr_02, 20/12 17:35): fleet_service restarted the bridge after a map load and the
+    dying bridge still ran the StartNav it had just polled; Nav2 came up but its answer was never sent."""
+
+    def _bridge(self, command_id: str, stream_id: str, posted: list[dict]):
+        launcher = _FakeLauncher()
+
+        class _NoOpNav:
+            def send_goal(self, *_args, **_kwargs):
+                raise AssertionError('unexpected')
+
+            def cancel(self):
+                pass
+
+        class _Transport:
+            def poll(self, _body: str) -> HttpResponse:
+                # The backend keeps answering with the open StartNav (redelivered to whichever stream polls).
+                return HttpResponse(200, {'data': {'command': {
+                    'commandId': command_id, 'kind': 'StartNav', 'issuedAt': '2026-12-20T10:35:52Z'}}}, None)
+
+            def post_result(self, _cid: str, body: str) -> HttpResponse:
+                posted.append(json.loads(body))
+                return HttpResponse(200, {'data': {'accepted': True, 'duplicate': False}}, None)
+
+        ctrl = NavLifecycleController(launcher, lifecycle_active=lambda: True)
+        executor = CommandExecutor(
+            'map-1', 'map', _NoOpNav(),
+            wall_clock=lambda: datetime(2026, 12, 20, 10, 35, 53, tzinfo=timezone.utc),
+            run_async=lambda fn: fn(),
+            nav_controller=ctrl.execute,
+            nav_transition_acquire=ctrl.acquire_transition_lock,
+            nav_transition_release=launcher.release_transition_lock,
+        )
+        logs: list[str] = []
+        worker = FleetCommandWorker(CommandWorkerConfig(), executor, _Transport(), lambda: stream_id, on_log=logs.append)
+        return launcher, worker, logs
+
+    def test_a_command_polled_while_stopping_is_left_for_the_next_bridge_which_runs_it(self):
+        command_id = str(uuid.uuid4())
+        posted: list[dict] = []
+        old_launcher, old_worker, logs = self._bridge(command_id, str(uuid.uuid4()), posted)
+
+        old_worker.request_stop()      # SIGTERM: destroy_node stops taking commands first
+        old_worker.run_once()          # the poll already in flight still returns the StartNav
+
+        self.assertEqual(old_launcher.starts, 0)
+        self.assertEqual(old_launcher.transition_locks, 0)
+        self.assertEqual(posted, [])
+        self.assertTrue(any('left for the next bridge' in line for line in logs))
+
+        new_stream = str(uuid.uuid4())
+        new_launcher, new_worker, _ = self._bridge(command_id, new_stream, posted)
+        new_worker.run_once()          # the restarted bridge gets the redelivered StartNav and runs it
+        new_worker.run_once()          # then reports it on its own stream
+        self.assertEqual(new_launcher.starts, 1)
+        self.assertEqual([(p['phase'], p['streamId']) for p in posted], [('ACCEPTED', new_stream), ('TERMINAL', new_stream)])
+        self.assertEqual(posted[1]['outcome'], 'ARRIVED')
+
+    def test_a_running_bridge_ignores_the_redelivery_of_a_command_it_already_took(self):
+        command_id = str(uuid.uuid4())
+        posted: list[dict] = []
+        launcher, worker, _ = self._bridge(command_id, str(uuid.uuid4()), posted)
+        for _ in range(4):
+            worker.run_once()
+        self.assertEqual(launcher.starts, 1)
+        self.assertEqual([p['phase'] for p in posted], ['ACCEPTED', 'TERMINAL'])
+
+
 class MapCommandHoldsTheBridgeTests(unittest.TestCase):
     """A bridge restarted during a scan start, a scan save or a map load loses the command (16/12, amr_02)."""
 

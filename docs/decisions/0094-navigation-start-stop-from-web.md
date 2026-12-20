@@ -103,3 +103,24 @@ the bridge waited for, comes after it.
 7. `SetInitialPose` (ADR-0100) accepts the `amcl_pose` that arrives after the request even when its scan was taken up to 1 s
    before it. A stationary AMCL publishes only once after an initial pose, often from such a scan, and the bridge reported
    `NO_AMCL_UPDATE` although the pose was set.
+
+## Update 2026-12-20: a StartNav taken by a restarting bridge is redelivered
+
+On robot `amr_02` (20/12 17:35) a map was assigned and "Bật dẫn đường" pressed right after the robot installed it. Installing
+the map rewrote `fleet-sync.env`, so `fleet_service` stopped the bridge (not busy yet: no `nav-transition.lock`). Half a second
+after the SIGTERM the stopping bridge still polled the `StartNav` and ran it. Nav2 came up, but that bridge died before it could
+answer and the next bridge, on a new stream, never got the command. The web showed "Đang bật..." for 330 s
+(`NavStartTimeout` + `NavCommandTimeoutSeconds`), and the initial pose was refused all that time because a nav command was open.
+
+1. **Bridge.** Shutting down, the bridge stops taking commands first (`FleetCommandWorker.request_stop()` at the start of
+   `destroy_node`, before the other workers wait for their own HTTPS calls). A command that a poll already in flight returns
+   afterwards is left untouched, neither run nor answered.
+2. **Backend.** A `StartNav`/`StopNav` that is DELIVERED or ACCEPTED on one stream is redelivered to the stream that polls next
+   (`RobotCommand.Redeliver`): only `DeliveredStreamId` changes. State and `DeliveredAt` stay, so the answer window of item 2
+   above is not extended. `robot nav-control start|stop` is idempotent (it answers `NAV_STATE` at once when Nav2 is already up
+   or already off), and a bridge that already took the command ignores the repeated `commandId`.
+3. **Results.** A `StartNav`/`StopNav` result is accepted from any stream of the robot, because the bridge that took the command
+   answers on the stream it took it on even after its stream rotated (uncertain report) and the command was redelivered. It
+   states a fact about this robot's Nav2. The first TERMINAL still wins; a different second one is `RESULT_CONFLICT`. Every
+   other command kind keeps the exact-stream rule (`RESULT_STREAM_MISMATCH`).
+4. No schema, endpoint or web change. `SetInitialPose` is unchanged: a repeated placement already supersedes the open one.

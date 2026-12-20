@@ -546,6 +546,11 @@ class FleetBridgeNode(Node):
             report, self.get_logger().warning)
 
     def destroy_node(self):
+        # First, before the workers below each wait for their own HTTPS call: a command polled during that wait would
+        # otherwise still run in a bridge that can no longer report it (ADR-0094 update 2026-12-20).
+        command_worker = getattr(self, '_command_worker', None)
+        if command_worker is not None:
+            command_worker.request_stop()
         preview_worker = getattr(self, '_preview_worker', None)
         if preview_worker is not None:
             preview_worker.stop(join_timeout_sec=self._request_timeout_sec + 1.0)

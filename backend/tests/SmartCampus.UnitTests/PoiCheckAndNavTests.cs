@@ -418,6 +418,29 @@ public sealed class PoiCheckAndNavTests
         return run;
     }
 
+    /// <summary>ADR-0094 update 2026-12-20: redelivery to a restarted bridge's stream never extends the answer window.</summary>
+    [Fact]
+    public void RedeliveredStartNav_KeepsItsStateAndDeliveryTime_AndStillTimesOutOnTime()
+    {
+        var t0 = new DateTimeOffset(2026, 12, 20, 17, 35, 52, TimeSpan.Zero);
+        var oldStream = Guid.NewGuid();
+        var newStream = Guid.NewGuid();
+        var startNav = RobotCommand.StartNav(Guid.NewGuid(), t0, Guid.NewGuid());
+        startNav.Deliver(oldStream, t0);
+        startNav.Accept(t0.AddSeconds(1));
+
+        startNav.Redeliver(newStream);
+
+        Assert.Equal(newStream, startNav.DeliveredStreamId);
+        Assert.Equal(t0, startNav.DeliveredAt);
+        Assert.Equal(RobotCommandStates.Accepted, startNav.State);
+        Assert.True(startNav.IsOpen);
+        Assert.Null(RobotCommandTimeouts.Decide(startNav, null, t0.AddSeconds(329), DefaultSettings));
+        Assert.Equal((RobotCommandStates.Failed, RobotCommandTimeouts.NavTimeout),
+            (RobotCommandTimeouts.Decide(startNav, null, t0.AddSeconds(331), DefaultSettings)!.State,
+             RobotCommandTimeouts.Decide(startNav, null, t0.AddSeconds(331), DefaultSettings)!.Reason));
+    }
+
     [Fact]
     public void RobotCommandTimeouts_NavAndStopNav_ReturnExpectedCodes()
     {

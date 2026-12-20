@@ -51,8 +51,12 @@ class FleetCommandWorker:
         self._thread = threading.Thread(target=self.run, name='fleet-commands-https', daemon=True)
         self._thread.start()
 
-    def stop(self, join_timeout_sec: float = 3.0) -> None:
+    def request_stop(self) -> None:
+        """Take no new command from now on, without waiting: the first step of a bridge shutdown."""
         self.stop_event.set()
+
+    def stop(self, join_timeout_sec: float = 3.0) -> None:
+        self.request_stop()
         if self._thread is not None:
             self._thread.join(join_timeout_sec)
 
@@ -120,6 +124,12 @@ class FleetCommandWorker:
             self._last_poll_success = self.monotonic()
             return True
         self._last_poll_success = self.monotonic()
+        if command is not None and self.stop_event.is_set():
+            # ADR-0094 update 2026-12-20: this bridge is shutting down (fleet_service restart after a map load or a mode
+            # change). A StartNav run now would bring Nav2 up with no answer ever sent. Leave the command untouched:
+            # the backend redelivers it to the next bridge's stream, which runs it or answers at once.
+            self._note(f'{type(command).__name__} {command.command_id} left for the next bridge: this bridge is stopping.')
+            return True
         if command is not None:
             self.executor.handle(command, stream_id)
             if isinstance(command, LoadMapCommand):
