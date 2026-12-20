@@ -22,6 +22,7 @@ import { ZoomableMap, type MapPlacement } from '../../../features/administration
 import { useMapRaster } from '../../../features/administration/pois/map/use-map-raster'
 import { isTouchScreen, mapZoomHint } from '../../../features/administration/pois/map/touch-screen'
 import { awaitingAgainText, effectiveFailRecord, poiStatus, type PoiStatus } from '../../../features/administration/pois/poi-status'
+import { QuickApproveNarration } from '../../../features/administration/pois/QuickApproveNarration'
 import { RouteScheduledToursList } from '../../../features/administration/routes/RouteScheduledTours'
 import { useAuthStore } from '../../../stores/auth-store'
 import { Notice } from '../../../components/ui/Notice'
@@ -202,7 +203,7 @@ export default function StaffManagePoisPage() {
   </AdminPage>
 }
 
-type Missing = { key: string; text: string; reason?: string; action?: { label: string; tab: 'vi-tri' | 'thuyet-minh' | null; icon: typeof Send } }
+type Missing = { key: string; text: string; reason?: string; action?: { label: string; tab: 'vi-tri' | 'thuyet-minh' | null; icon: typeof Send }; approve?: boolean }
 
 /** One line of the FAIL reason in effect, from the same history the POI page reads (shared query cache). */
 function useFailReason(proposal: PoiProposal, enabled: boolean): string {
@@ -263,7 +264,7 @@ function PoiCard({ proposal, n, style, onClose }: { proposal: PoiProposal; n: nu
     status === 'WAIT' && { key: 'wait', text: awaitingAgainText(proposal.revision) ?? 'Đang chờ kỹ thuật viên kiểm tra trên robot.' },
     status === 'FAIL' && { key: 'fail', text: 'Kiểm chứng không đạt.', reason: failReason, action: { label: 'Xem lý do và sửa', tab: 'vi-tri', icon: Pencil } },
     !summary?.approved && !summary?.draft && { key: 'write', text: 'Chưa có thuyết minh.', action: { label: 'Viết thuyết minh', tab: 'thuyet-minh', icon: Pencil } },
-    !summary?.approved && summary?.draft && { key: 'approve', text: selfLastEditor ? 'Thuyết minh chờ duyệt, chờ một Staff khác duyệt.' : 'Thuyết minh chờ duyệt.', action: { label: 'Mở thuyết minh', tab: 'thuyet-minh', icon: FileText } },
+    !summary?.approved && summary?.draft && { key: 'approve', text: selfLastEditor ? 'Thuyết minh chờ duyệt, chờ một Staff khác duyệt.' : 'Thuyết minh chờ duyệt.', action: { label: 'Mở thuyết minh', tab: 'thuyet-minh', icon: FileText }, approve: !selfLastEditor },
   ] as Array<Missing | false | null | undefined>).filter((item): item is Missing => Boolean(item))
   // A plain way into the POI only when no line already offers one.
   const plainLink = retired || !missing.some(item => item.action)
@@ -296,7 +297,9 @@ function PoiCard({ proposal, n, style, onClose }: { proposal: PoiProposal; n: nu
                   <span className="block">{item.text}</span>
                   {item.reason && <span title={item.reason} className="block truncate text-[#a4473d]">Lý do: {item.reason}</span>}
                 </span>
-                {item.action && <Link to={href(item.action.tab)} className={buttonClass(index === 0 ? 'primary' : 'secondary', 'sm')}><item.action.icon size={14} aria-hidden="true" />{item.action.label}</Link>}
+                {/* A second Staff approves the draft here; the last editor still gets the way into the POI page. */}
+                {item.approve ? <QuickApproveNarration proposal={proposal} primary={index === 0} />
+                  : item.action && <Link to={href(item.action.tab)} className={buttonClass(index === 0 ? 'primary' : 'secondary', 'sm')}><item.action.icon size={14} aria-hidden="true" />{item.action.label}</Link>}
               </li>)}</ul>
             : <p className="rounded-xl bg-[#edf3fc] px-3.5 py-2.5 text-[13px] text-[#3f62a0]">Dùng được khi tạo tuyến.</p>}
         {/* The notes: what the place is and who to ask, the same facts the POI page holds, in reading order. */}
@@ -304,7 +307,9 @@ function PoiCard({ proposal, n, style, onClose }: { proposal: PoiProposal; n: nu
           <dt className="text-[#64748b]">Ghi chú</dt>
           <dd className={`whitespace-pre-line ${note ? 'text-[#334155]' : 'text-muted'}`}>{note || 'Chưa có ghi chú.'}</dd>
           <dt className="text-[#64748b]">Thuyết minh</dt>
-          <dd className="text-[#334155]">{narrationNote(summary)}</dd>
+          <dd className="text-[#334155]">{narrationNote(summary)}
+            {/* A newer draft beside an approved version is not a missing step, so it is approved from this line. */}
+            {!retired && summary?.approved && summary.draft && !selfLastEditor && <span className="mt-1.5 block"><QuickApproveNarration proposal={proposal} /></span>}</dd>
           <dt className="text-[#64748b]">Đầu camera VR</dt>
           <dd className="font-semibold text-[#334155]">{headPresetLabel(proposal.revision.cameraPreset)}</dd>
           <dt className="text-[#64748b]">Cập nhật</dt>

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { WorkQueue } from '../../../features/staff/WorkQueue'
 import StaffManagePoisPage from './StaffManagePoisPage'
 import SchedulePage from '../SchedulePage'
-import type { PoiProposal } from '../../../features/technical/api/technical'
+import type { PoiNarrationRevision, PoiProposal } from '../../../features/technical/api/technical'
 import { useAuthStore } from '../../../stores/auth-store'
 import { formatDateTime } from '../../../components/ui/date-time'
 import { headPresetLabel } from '../../../features/technical/head-camera-preset'
@@ -26,6 +26,15 @@ let deleteResponse: Response | null = null
 let historyRecords: unknown[] = []
 const deletedPaths: unknown[] = []
 const lifecycleCalls: Array<{ path: string; body: { requestId: string; expectedRowVersion: string } }> = []
+let narrations: PoiNarrationRevision[] = []
+const approveCalls: Array<{ path: string; body: { requestId: string; expectedRowVersion: string } }> = []
+const narrationVersion = (revisionNumber: number, state: PoiNarrationRevision['state'], narrationText: string, rowVersion: string): PoiNarrationRevision => ({
+  id: `n-${revisionNumber}`, proposalId: 'poi-a', revisionNumber, state, narrationText, fallbackVideoUrl: null,
+  createdByUserId: 'u1', createdByName: 'An', createdAt: '2026-11-15T03:00:00Z',
+  lastEditedByUserId: 'u1', lastEditedByName: 'An', lastEditedAt: '2026-11-15T03:00:00Z',
+  approvedByUserId: state === 'APPROVED' ? 'u2' : null, approvedByName: state === 'APPROVED' ? 'Lan' : null, approvedAt: state === 'APPROVED' ? '2026-11-15T02:00:00Z' : null,
+  rowVersion,
+})
 /** An uploaded package: 10x20 cells of 0.5m with the map origin at (-1, -2). */
 const packageZip = (width: number) => zipSync({
   'map.yaml': strToU8('image: map.pgm\nmode: trinary\nresolution: 0.5\norigin: [-1, -2, 0]\nnegate: 0\noccupied_thresh: 0.65\nfree_thresh: 0.25\n'),
@@ -74,7 +83,7 @@ async function openCard(name: string) {
 }
 beforeEach(() => {
   requests.length = 0; failRegistrations = false; packageFailure = null; proposals = standardProposals; mapVersions = standardMaps
-  deleteResponse = null; deletedPaths.length = 0; lifecycleCalls.length = 0; historyRecords = []
+  deleteResponse = null; deletedPaths.length = 0; lifecycleCalls.length = 0; historyRecords = []; narrations = []; approveCalls.length = 0
   useAuthStore.getState().setAuth('test-token', { userId: 'staff-ui', username: 'staff', role: 'Staff' })
   vi.stubGlobal('fetch', vi.fn(async (input: string, init?: RequestInit) => {
     const url = new URL(input, 'https://api.example.test'); requests.push(url)
@@ -85,6 +94,12 @@ beforeEach(() => {
         ? { ...item, retiredAt: retire ? '2026-11-15T05:00:00Z' : null, canRetire: !retire, canReactivate: retire } : item)
       return respond(proposals.find(item => url.pathname.includes(`/${item.id}/`)))
     }
+    if (/\/narrations\/\d+\/approve$/.test(url.pathname)) {
+      approveCalls.push({ path: url.pathname, body: JSON.parse(String(init?.body)) })
+      narrations = narrations.map(item => item.state === 'DRAFT' ? { ...item, state: 'APPROVED' } : item.state === 'APPROVED' ? { ...item, state: 'SUPERSEDED' } : item)
+      return respond(narrations.find(item => item.state === 'APPROVED'))
+    }
+    if (url.pathname.endsWith('/narrations')) return respond(narrations)
     if (url.pathname.endsWith('/scheduled-tours')) return respond([{ id: 'tour-1', name: 'Tour sáng thứ Hai', scheduledStartAt: '2026-11-23T01:15:00Z', state: 'SCHEDULED', registrationClosesAt: '2026-11-21T01:15:00Z' }])
     // ADR-0102: DELETE removes a POI no route uses.
     if (init?.method === 'DELETE' && /^\/api\/staff\/poi-proposals\/[^/]+$/.test(url.pathname)) {
@@ -354,9 +369,11 @@ describe('staff preparation UI', () => {
     expect(within(steps[0]).getByRole('link', { name: 'Gửi kiểm chứng' })).toHaveAttribute('href', '/staff/manage/pois/poi-a')
     expect(steps[1]).toHaveTextContent('Thuyết minh chờ duyệt.')
     expect(steps[1]).not.toHaveTextContent('chờ một Staff khác duyệt')
-    expect(within(steps[1]).getByRole('link', { name: 'Mở thuyết minh' })).toHaveAttribute('href', '/staff/manage/pois/poi-a?tab=thuyet-minh')
+    // A second Staff approves from the card itself.
+    expect(within(steps[1]).getByRole('button', { name: 'Xem và duyệt' })).toBeInTheDocument()
     // Each line has its own action, so no extra "Xem đề xuất".
-    expect(within(chosen).getAllByRole('link')).toHaveLength(2)
+    expect(within(chosen).getAllByRole('link')).toHaveLength(1)
+    expect(within(chosen).queryByRole('link', { name: 'Xem đề xuất' })).not.toBeInTheDocument()
     expect(screen.queryByText('test123-v1', { selector: 'span' })).not.toBeInTheDocument()
   })
 
@@ -367,6 +384,43 @@ describe('staff preparation UI', () => {
     show(<StaffManagePoisPage />, '/staff/manage/pois')
     const chosen = await openCard('Điểm A')
     expect(within(chosen).getByRole('listitem')).toHaveTextContent('Thuyết minh chờ duyệt, chờ một Staff khác duyệt.')
+    // The last editor gets no approve button, only the way into the narration tab.
+    expect(within(chosen).queryByRole('button', { name: 'Xem và duyệt' })).not.toBeInTheDocument()
+    expect(within(chosen).getByRole('link', { name: 'Mở thuyết minh' })).toHaveAttribute('href', '/staff/manage/pois/poi-a?tab=thuyet-minh')
+  })
+
+  it('approves a waiting narration from the card after showing its text (ADR-0060)', async () => {
+    const passed = proposal('poi-a', 'map-a', 'test123-v1', 'Điểm A')
+    const narrationDraft = { revisionNumber: 1, lastEditedByUserId: 'u1', lastEditedByName: 'An', lastEditedAt: '2026-11-15T03:00:00Z', rowVersion: 'n1' }
+    proposals = [{ ...passed, narration: { approved: null, draft: narrationDraft } }]
+    narrations = [narrationVersion(1, 'DRAFT', 'Các bạn đang ở sân tập Vovinam.', 'n1-current')]
+    show(<StaffManagePoisPage />, '/staff/manage/pois')
+    fireEvent.click(within(await openCard('Điểm A')).getByRole('button', { name: 'Xem và duyệt' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Duyệt thuyết minh phiên bản 1' })
+    expect(await within(dialog).findByLabelText('Nội dung chờ duyệt')).toHaveTextContent('Các bạn đang ở sân tập Vovinam.')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Duyệt' }))
+    await waitFor(() => expect(approveCalls).toHaveLength(1))
+    // The version read in the dialog is the one approved, so a draft changed meanwhile is refused by the server.
+    expect(approveCalls[0].path).toBe('/api/staff/poi-proposals/poi-a/narrations/1/approve')
+    expect(approveCalls[0].body.expectedRowVersion).toBe('n1-current')
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+
+  it('offers approval of a newer draft beside the approved narration on the card', async () => {
+    const passed = proposal('poi-a', 'map-a', 'test123-v1', 'Điểm A')
+    const approved = { revisionNumber: 1, approvedByUserId: 'u2', approvedByName: 'Lan', approvedAt: '2026-11-15T02:00:00Z' }
+    const narrationDraft = { revisionNumber: 2, lastEditedByUserId: 'u1', lastEditedByName: 'An', lastEditedAt: '2026-11-15T03:00:00Z', rowVersion: 'n2' }
+    proposals = [{ ...passed, narration: { approved, draft: narrationDraft } }]
+    narrations = [narrationVersion(1, 'APPROVED', 'Bản cũ.', 'n1'), narrationVersion(2, 'DRAFT', 'Bản mới.', 'n2')]
+    show(<StaffManagePoisPage />, '/staff/manage/pois')
+    const chosen = await openCard('Điểm A')
+    // Nothing is missing for a route, so the button sits on the narration line of the notes.
+    expect(within(chosen).queryByRole('list', { name: 'Việc còn thiếu' })).not.toBeInTheDocument()
+    fireEvent.click(within(within(chosen).getByLabelText('Ghi chú điểm')).getByRole('button', { name: 'Xem và duyệt' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Duyệt thuyết minh phiên bản 2' })
+    const text = await within(dialog).findByLabelText('Nội dung chờ duyệt')
+    expect(within(text).getByText('mới.', { selector: 'ins' })).toBeInTheDocument()
+    expect(within(text).getByText('cũ.', { selector: 'del' })).toBeInTheDocument()
   })
 
   it('shows the reason of a failed check on the card, with one action to the position tab', async () => {
