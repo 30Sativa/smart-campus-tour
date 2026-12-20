@@ -220,8 +220,11 @@ describe('the 3D model of /view (ADR-0100)', () => {
   const model = { url: 'https://res.cloudinary.com/demo/raw/upload/v1/tang-2.glb', theta: 0.3, scale: 1.02, x0: 4, y0: -1.5, fitMethod: 'LANDMARKS' }
 
   it('reads the model address and its fit, and passes it to the live snapshot', () => {
-    const read = { url: model.url, theta: 0.3, scale: 1.02, x0: 4, y0: -1.5 }
+    const read = { url: model.url, theta: 0.3, scale: 1.02, x0: 4, y0: -1.5, z0: 0 }
     expect(readTwinModel(model)).toEqual(read)
+    // v1.43: the scan's height on the model; a server without it, or a bad value, is the floor.
+    expect(readTwinModel({ ...model, z0: 1.2 })).toEqual({ ...read, z0: 1.2 })
+    expect(readTwinModel({ ...model, z0: 'x' })).toEqual(read)
     expect(buildLiveSnapshot(info, { ...view(null), model }).model).toEqual(read)
     expect(buildLiveSnapshot(info, view(null)).model).toBeNull()
   })

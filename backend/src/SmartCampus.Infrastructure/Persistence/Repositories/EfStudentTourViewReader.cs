@@ -45,7 +45,7 @@ public sealed class EfStudentTourViewReader(ApplicationDbContext context) : IStu
                 // ADR-0100: the active uploaded 3D model of that map version, if any.
                 Model = t.RouteRevisionId == null ? null : t.RouteRevision!.MapVersion.Models
                     .Where(model => model.RemovedAt == null)
-                    .Select(model => new { model.ModelUrl, model.Theta, model.Scale, model.X0, model.Y0 })
+                    .Select(model => new { model.ModelUrl, model.Theta, model.Scale, model.X0, model.Y0, model.Z0 })
                     .FirstOrDefault(),
             })
             .SingleOrDefaultAsync(ct);
@@ -74,7 +74,7 @@ public sealed class EfStudentTourViewReader(ApplicationDbContext context) : IStu
                 ? new StudentTourMap(map.ImageWidth, map.ImageHeight, map.Resolution, map.OriginX, map.OriginY, map.OriginYaw,
                     map.Negate, map.OccupiedThreshold, map.FreeThreshold, Convert.ToHexString(map.PackageSha256).ToLowerInvariant())
                 : null,
-            tour.Model is { } model ? new StudentTourModel(model.ModelUrl, model.Theta, model.Scale, model.X0, model.Y0) : null);
+            tour.Model is { } model ? new StudentTourModel(model.ModelUrl, model.Theta, model.Scale, model.X0, model.Y0, model.Z0) : null);
     }
 
     /// <summary>

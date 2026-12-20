@@ -50,7 +50,7 @@ describe('sha256Hex', () => {
 })
 
 describe('hand alignment (ADR-0100, update 18/12/2026)', () => {
-  const base = { theta: 0, scale: 1, x0: 0, y0: 0, medianResidualMeters: null, maxResidualMeters: null }
+  const base = { theta: 0, scale: 1, x0: 0, y0: 0, z0: 0, medianResidualMeters: null, maxResidualMeters: null }
 
   it('turns and scales about the pivot, which stays where it was on the model', () => {
     const start = { ...base, theta: 0.3, scale: 1.1, x0: 4, y0: -2 }
@@ -85,5 +85,8 @@ describe('hand alignment (ADR-0100, update 18/12/2026)', () => {
   it('tells a fit back on the scan 1:1 from one still moved', () => {
     expect(sameFit(turnFitAbout(turnFitAbout(base, { x: 5, y: 5 }, 0.1, 1), { x: 5, y: 5 }, 0, 1), base)).toBe(true)
     expect(sameFit({ ...base, x0: 0.01 }, base)).toBe(false)
+    // The height is not a floor placement: it is kept through a turn and not compared.
+    expect(turnFitAbout({ ...base, z0: 1.2 }, { x: 5, y: 5 }, 0.3, 1.1).z0).toBe(1.2)
+    expect(sameFit({ ...base, z0: 3 }, base)).toBe(true)
   })
 })

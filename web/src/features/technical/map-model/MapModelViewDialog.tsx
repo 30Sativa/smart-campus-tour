@@ -24,7 +24,7 @@ export function MapModelViewDialog({ item, onEdit, onClose }: { item: MapVersion
   const scan = useMapRaster(map.id)
   const source = useMemo<PreviewSource>(() => ({ url: model.url }), [model.url])
   const fit = useMemo<MapModelFit>(() => ({
-    theta: model.theta, scale: model.scale, x0: model.x0, y0: model.y0,
+    theta: model.theta, scale: model.scale, x0: model.x0, y0: model.y0, z0: model.z0 ?? 0,
     medianResidualMeters: model.medianResidualMeters, maxResidualMeters: model.maxResidualMeters,
   }), [model])
   // A hand alignment is stored as generated landmark pairs; their residual is only rounding, so it is not printed.

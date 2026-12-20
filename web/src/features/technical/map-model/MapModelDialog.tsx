@@ -8,7 +8,7 @@ import type { MapVersionItem, MapVersionModel } from '../api/technical'
 import { useRemoveMapVersionModel, useSaveMapVersionModel } from '../technical-hooks'
 import { Note } from '../TechnicalUi'
 import {
-  IDENTITY_FIT, MANUAL_SCALE_MAX, MANUAL_SCALE_MIN, MAP_MODEL_ACCEPT, MAP_MODEL_BUDGET_BYTES, glbProblem, isManualLandmarks,
+  IDENTITY_FIT, MANUAL_SCALE_MAX, MANUAL_SCALE_MIN, MANUAL_Z_MAX, MAP_MODEL_ACCEPT, MAP_MODEL_BUDGET_BYTES, glbProblem, isManualLandmarks,
   manualLandmarks, mapModelErrorText, sameFit, turnFitAbout, uploadMapModel, type MapModelFit, type UploadedMapModel,
 } from './map-model-file'
 import type { PreviewSource } from './MapModelPreview'
@@ -84,9 +84,11 @@ export function MapModelDialog({ item, versions, onClose }: { item: MapVersionIt
 
   // A model saved earlier with landmark pairs keeps its own fit, so reopening or reusing it does not move it.
   const kept = source?.kind === 'model' && source.model.fitMethod === 'LANDMARKS' ? source.model : null
+  // The saved height of the scan on the model is kept with either fit.
+  const keptZ = source?.kind === 'model' ? source.model.z0 ?? 0 : 0
   const baseFit: MapModelFit = kept
-    ? { theta: kept.theta, scale: kept.scale, x0: kept.x0, y0: kept.y0, medianResidualMeters: kept.medianResidualMeters, maxResidualMeters: kept.maxResidualMeters }
-    : IDENTITY_FIT
+    ? { theta: kept.theta, scale: kept.scale, x0: kept.x0, y0: kept.y0, z0: keptZ, medianResidualMeters: kept.medianResidualMeters, maxResidualMeters: kept.maxResidualMeters }
+    : { ...IDENTITY_FIT, z0: keptZ }
   const adjusted = manual && manual.source === source ? manual.fit : null
   const fit = adjusted ?? baseFit
   // Turning and scaling keep the middle of the scan where it is on the model; without the scan, the map origin.
@@ -97,6 +99,8 @@ export function MapModelDialog({ item, versions, onClose }: { item: MapVersionIt
   const turnTo = (degrees: number) => adjust(turnFitAbout(fit, pivot, degrees * DEGREE, fit.scale))
   const scaleTo = (scale: number) => adjust(turnFitAbout(fit, pivot, fit.theta, scale))
   const moveTo = (x0: number, y0: number) => adjust({ ...fit, x0, y0, medianResidualMeters: null, maxResidualMeters: null })
+  // Lifting the scan does not move it on the floor, so the fit and its residuals stay as they are.
+  const liftTo = (z0: number) => adjust({ ...fit, z0: Math.min(MANUAL_Z_MAX, Math.max(-MANUAL_Z_MAX, z0)) })
   const degrees = round(fit.theta / DEGREE, 2)
   const busy = progress !== null || save.isPending || building
   const fileProblem = source?.kind === 'file' ? source.problem : null
@@ -150,11 +154,12 @@ export function MapModelDialog({ item, versions, onClose }: { item: MapVersionIt
         stored = uploaded.current.result
       } else stored = source.model
       setProgress(null)
-      // A hand alignment back on the scan 1:1 is IDENTITY; any other is saved as its generated landmark pairs.
-      const placement = adjusted
+      // A hand alignment back on the scan 1:1 is IDENTITY; any other is saved as its generated landmark pairs. Only the
+      // height changed keeps the placement it had, so measured landmark pairs are not replaced by generated ones.
+      const placement = adjusted && !sameFit(adjusted, baseFit)
         ? sameFit(adjusted, IDENTITY_FIT) ? { fitMethod: 'IDENTITY' as const, landmarks: null } : { fitMethod: 'LANDMARKS' as const, landmarks: manualLandmarks(adjusted) }
         : { fitMethod: kept ? kept.fitMethod : 'IDENTITY' as const, landmarks: kept ? kept.landmarks : null }
-      const payload = { modelUrl: stored.url, sha256: stored.sha256, sizeBytes: stored.sizeBytes, ...placement }
+      const payload = { modelUrl: stored.url, sha256: stored.sha256, sizeBytes: stored.sizeBytes, ...placement, z0: round(fit.z0, 4) }
       const key = JSON.stringify(payload)
       const requestId = requestIds.current.get(key) ?? crypto.randomUUID()
       requestIds.current.set(key, requestId)
@@ -232,7 +237,7 @@ export function MapModelDialog({ item, versions, onClose }: { item: MapVersionIt
           </div>}
           {preview && previewSource && <fieldset className="grid gap-2.5 rounded-xl border border-[#e2e8f0] px-3.5 py-3" disabled={busy}>
             <legend className="px-1 text-[13px] font-semibold text-[#0f172a]">Căn chỉnh bản quét trên mô hình</legend>
-            <p className="text-xs text-[#5b6b7f]">Nếu bản quét lệch khỏi mô hình, xoay, dời hoặc đổi tỉ lệ cho tới khi tường trùng nhau. Xoay và đổi tỉ lệ giữ nguyên tâm bản quét.</p>
+            <p className="text-xs text-[#5b6b7f]">Nếu bản quét lệch khỏi mô hình, xoay, dời hoặc đổi tỉ lệ cho tới khi tường trùng nhau. Xoay và đổi tỉ lệ giữ nguyên tâm bản quét. Dời Z nâng (+) hoặc hạ (−) bản quét so với điểm thấp nhất của mô hình, ví dụ để đặt lên sàn của một tầng.</p>
             <div className="flex flex-wrap items-end gap-2">
               <label className="grid w-24 gap-1 text-xs font-medium text-[#334155]">Xoay (độ)
                 <input type="number" step={0.1} className={inputClass} value={degrees}
@@ -255,6 +260,10 @@ export function MapModelDialog({ item, versions, onClose }: { item: MapVersionIt
               <label className="grid w-24 gap-1 text-xs font-medium text-[#334155]">Tỉ lệ
                 <input type="number" step={0.01} min={MANUAL_SCALE_MIN} max={MANUAL_SCALE_MAX} className={inputClass} value={round(fit.scale, 4)}
                   onChange={event => { const value = event.target.valueAsNumber; if (Number.isFinite(value) && value > 0) scaleTo(value) }} />
+              </label>
+              <label className="grid w-24 gap-1 text-xs font-medium text-[#334155]">Dời Z (m)
+                <input type="number" step={0.1} className={inputClass} value={round(fit.z0, 3)}
+                  onChange={event => { const value = event.target.valueAsNumber; if (Number.isFinite(value)) liftTo(value) }} />
               </label>
               {adjusted && <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => setManual(null)}>Đặt lại</button>}
             </div>

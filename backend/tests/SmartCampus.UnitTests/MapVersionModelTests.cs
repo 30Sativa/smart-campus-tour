@@ -185,6 +185,28 @@ public sealed class MapVersionModelTests
     }
 
     [Fact]
+    public async Task Save_KeepsTheZOffset_WithEitherFit_AndAReplayWithAnotherZIsAConflict()
+    {
+        var models = new FakeModels();
+        var handler = SaveHandler(new FakeMaps(), models);
+        var identity = Identity(Url()) with { Z0 = 1.25 };
+
+        var view = await handler.Handle(new SaveMapVersionModelCommand(Actor, VersionId, identity), default);
+        var landmarks = await handler.Handle(new SaveMapVersionModelCommand(Actor, VersionId, new SaveMapVersionModelRequest(
+            Guid.NewGuid(), Url(), Sha, 2048, MapVersionModels.Landmarks, [Pair(0, 0), Pair(10, 0), Pair(10, 6), Pair(0, 6)], -0.4)), default);
+        var conflict = await Assert.ThrowsAsync<ConflictException>(() =>
+            handler.Handle(new SaveMapVersionModelCommand(Actor, VersionId, identity with { Z0 = 0 }), default));
+
+        Assert.Equal(1.25, view.Z0);
+        Assert.Equal(1.25, models.Rows[0].Z0);
+        Assert.Equal(-0.4, landmarks.Z0);
+        Assert.Equal(-0.4, MapVersionModels.ToView(models.Rows[1]).Z0);
+        Assert.Contains("\"z0\":-0.4", models.Audits[^1].DataJson);
+        Assert.Equal("IDEMPOTENCY_CONFLICT", conflict.Code);
+        Assert.Equal(0, Identity(Url()).Z0); // an older client that sends no z0 keeps the scan on the floor
+    }
+
+    [Fact]
     public async Task Save_RefusesAForeignUrl_ARetiredVersion_AndAMissingCloudinary()
     {
         var foreign = await Assert.ThrowsAsync<ValidationException>(() => SaveHandler(new FakeMaps(), new FakeModels())
@@ -216,6 +238,9 @@ public sealed class MapVersionModelTests
         Assert.False(validator.Validate(Command(Identity(Url()) with { FitMethod = "AFFINE" })).IsValid);
         Assert.False(validator.Validate(Command(Identity(Url()) with { Landmarks = [Pair(0, 0)] })).IsValid);
         Assert.False(validator.Validate(Command(Identity(Url()) with { FitMethod = MapVersionModels.Landmarks })).IsValid);
+        Assert.True(validator.Validate(Command(Identity(Url()) with { Z0 = -MapVersionModels.MaxZ0Meters })).IsValid);
+        Assert.False(validator.Validate(Command(Identity(Url()) with { Z0 = MapVersionModels.MaxZ0Meters + 0.1 })).IsValid);
+        Assert.False(validator.Validate(Command(Identity(Url()) with { Z0 = double.NaN })).IsValid);
     }
 
     [Fact]

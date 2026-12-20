@@ -307,6 +307,8 @@ export type MapVersionModel = {
   scale: number
   x0: number
   y0: number
+  /** v1.43: the scan's height on the model (glTF y above its lowest point), metres; absent from an older server = 0. */
+  z0?: number
   landmarks: MapModelLandmark[] | null
   medianResidualMeters: number | null
   maxResidualMeters: number | null
@@ -324,6 +326,8 @@ export type SaveMapVersionModelInput = {
   sizeBytes: number
   fitMethod: MapModelFitMethod
   landmarks: MapModelLandmark[] | null
+  /** v1.43: lifts the scan along the model's vertical axis, metres (±50). */
+  z0: number
 }
 
 export type MapRunningRobot = { id: string; robotCode: string; displayName: string | null; readiness: RobotReadiness }

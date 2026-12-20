@@ -33,6 +33,9 @@ public static partial class MapVersionModels
     /// <summary>The download budget of <c>web/docs/digital-twin-performance.md</c>: above it the page warns but accepts.</summary>
     public const int BudgetBytes = 4 * 1024 * 1024;
 
+    /// <summary>v1.43: how far the Technical page may lift or lower the scan on the model, in metres.</summary>
+    public const double MaxZ0Meters = 50;
+
     public const string AllowedFormats = "glb";
 
     public static string PublicIdFor(Guid uploadId) => $"{Folder}{uploadId:N}";
@@ -83,7 +86,7 @@ public static partial class MapVersionModels
 
     public static MapVersionModelView ToView(MapVersionModel model) => new(model.Id, model.MapVersionId, model.ModelUrl,
         Convert.ToHexString(model.ModelSha256).ToLowerInvariant(), model.SizeBytes, model.FitMethod, model.Theta, model.Scale,
-        model.X0, model.Y0, ReadLandmarks(model.LandmarksJson), model.MedianResidualMeters, model.MaxResidualMeters, model.UploadedAt);
+        model.X0, model.Y0, ReadLandmarks(model.LandmarksJson), model.MedianResidualMeters, model.MaxResidualMeters, model.UploadedAt, model.Z0);
 
     [GeneratedRegex(@"^https://res\.cloudinary\.com/(?<cloud>[A-Za-z][A-Za-z0-9-]{1,127})/image/upload/smartcampus/map-models/[0-9a-f]{32}$")]
     private static partial Regex StoredUrlPattern();

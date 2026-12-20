@@ -26,7 +26,8 @@ async function loadRaw(source: PreviewSource) {
 /**
  * ADR-0100 decision 5: the model in its own metres, as the 3D tool left it, with the version's scan laid flat on its
  * floor through the proposed fit. A map point (x, y) is drawn at (x, 0, −y) inside a group turned by θ about the up
- * axis, scaled by s and moved to (x0, floor, −y0): exactly `plan = s·R(θ)·(x, y) + (x0, y0)` at glTF (plan.x, −plan.y).
+ * axis, scaled by s and moved to (x0, floor + z0, −y0): exactly `plan = s·R(θ)·(x, y) + (x0, y0)` at glTF (plan.x, −plan.y),
+ * lifted by the fit's `z0` above the model's lowest point.
  * The scan's walls are drawn a second time over everything, so they stay visible through the model's floors and walls.
  * Loaded only when Technical asks for the preview, so three stays out of the page's own chunk.
  */
@@ -47,7 +48,7 @@ export default function MapModelPreview({ source, fit, scan, showScan, drag = nu
   const size = bounds.getSize(new Vector3())
   const center = bounds.getCenter(new Vector3())
   const reach = Math.max(size.x, size.z, 1)
-  const floor = bounds.min.y + 0.02
+  const floor = bounds.min.y + 0.02 + fit.z0
   const dragging = drag && showScan && scan ? drag : null
   return (
     <Canvas camera={{ position: [center.x + reach * 0.6, bounds.min.y + reach * 0.8, center.z + reach * 0.9], fov: 45, near: 0.05, far: reach * 20 }} dpr={[1, 1.5]}

@@ -73,9 +73,12 @@ export function mapModelErrorText(error: unknown) {
   return error instanceof Error && error.message ? error.message : 'Không lưu được mô hình 3D. Vui lòng thử lại.'
 }
 
-export type MapModelFit = { theta: number; scale: number; x0: number; y0: number; medianResidualMeters: number | null; maxResidualMeters: number | null }
+export type MapModelFit = { theta: number; scale: number; x0: number; y0: number; z0: number; medianResidualMeters: number | null; maxResidualMeters: number | null }
 
-export const IDENTITY_FIT: MapModelFit = { theta: 0, scale: 1, x0: 0, y0: 0, medianResidualMeters: null, maxResidualMeters: null }
+export const IDENTITY_FIT: MapModelFit = { theta: 0, scale: 1, x0: 0, y0: 0, z0: 0, medianResidualMeters: null, maxResidualMeters: null }
+
+/** How far the scan may be lifted or lowered on the model, metres (the server's `MaxZ0Meters`). */
+export const MANUAL_Z_MAX = 50
 
 /**
  * A hand alignment is saved as `LANDMARKS` (ADR-0100, update 18/12/2026): four corners of a 10 m square of the ROS map
@@ -124,10 +127,10 @@ export function turnFitAbout(fit: MapModelFit, pivot: { x: number; y: number }, 
   const anchor = planPoint(fit, pivot.x, pivot.y)
   const next = { theta: foldAngle(theta), scale: Math.min(MANUAL_SCALE_MAX, Math.max(MANUAL_SCALE_MIN, scale)), x0: 0, y0: 0 }
   const moved = planPoint(next, pivot.x, pivot.y)
-  return { ...next, x0: anchor.x - moved.x, y0: anchor.y - moved.y, medianResidualMeters: null, maxResidualMeters: null }
+  return { ...next, x0: anchor.x - moved.x, y0: anchor.y - moved.y, z0: fit.z0, medianResidualMeters: null, maxResidualMeters: null }
 }
 
-/** Whether two fits place the scan the same (to 0.1 mm and 0.0001 rad). */
+/** Whether two fits place the scan the same on the model floor (to 0.1 mm and 0.0001 rad); the height `z0` is not compared. */
 export function sameFit(a: MapModelFit, b: MapModelFit) {
   return Math.abs(foldAngle(a.theta - b.theta)) < 1e-4 && Math.abs(a.scale - b.scale) < 1e-4
     && Math.abs(a.x0 - b.x0) < 1e-4 && Math.abs(a.y0 - b.y0) < 1e-4

@@ -31,8 +31,8 @@ export function useTwinMap(mapKey: string | null | undefined, model: UploadedMod
     retry: 1,
   })
   const footprint = loaded.data?.footprint
-  const { theta = 0, scale = 1, x0 = 0, y0 = 0 } = model ?? {}
-  const scene = useMemo(() => footprint ? uploadedModelScene({ theta, scale, x0, y0 }, footprint) : null, [footprint, theta, scale, x0, y0])
+  const { theta = 0, scale = 1, x0 = 0, y0 = 0, z0 = 0 } = model ?? {}
+  const scene = useMemo(() => footprint ? uploadedModelScene({ theta, scale, x0, y0, z0 }, footprint) : null, [footprint, theta, scale, x0, y0, z0])
   if (configured) return { state: 'ready', scene: configured, uploaded: null }
   if (!model?.url) return { state: 'none' }
   if (scene && loaded.data) return { state: 'ready', scene, uploaded: loaded.data.object }

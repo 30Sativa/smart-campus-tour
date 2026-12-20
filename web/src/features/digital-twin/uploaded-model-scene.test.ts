@@ -35,6 +35,18 @@ describe('uploadedModelScene (ADR-0100)', () => {
     expect(scene).toMatchObject({ calibrated: true, modelKey: 'uploaded', robotScale: 20 / 40 })
   })
 
+  it('stands the robot at the saved height of the scan on the model (v1.43 z0)', () => {
+    const model = boxModel()
+    const footprint = measureCampusModel(model)
+    const scene = uploadedModelScene({ theta: 0, scale: 1, x0: 0, y0: 0, z0: 3.2 }, footprint)!
+    const marker = new Object3D()
+    marker.position.set(0, footprint.floorY + 3.2, 0)
+    model.add(marker)
+    const prepared = prepareCampusModel(model, undefined, footprint)
+    prepared.updateMatrixWorld(true)
+    expect(scene.groundY).toBeCloseTo(prepared.children[1].getWorldPosition(new Vector3()).y, 6)
+  })
+
   it('keeps a heading turned by the fit angle', () => {
     const scene = uploadedModelScene({ theta: 0.5, scale: 1, x0: 0, y0: 0 }, { width: 20, centerX: 0, centerZ: 0, floorY: 0 })!
     expect(mapToScenePose({ x: 0, y: 0, yaw: 0.2 }, scene.transform).rotation).toBeCloseTo(0.7, 6)

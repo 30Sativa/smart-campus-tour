@@ -62,7 +62,7 @@ public sealed class StudentTourViewTests
     [Fact]
     public async Task UploadedModelAndItsFit_ArePassedOn_AndStayNullWithoutOne()
     {
-        var model = new StudentTourModel("https://res.cloudinary.com/demo/image/upload/smartcampus/map-models/ab", 0.5, 1.02, 3.1, -4.2);
+        var model = new StudentTourModel("https://res.cloudinary.com/demo/image/upload/smartcampus/map-models/ab", 0.5, 1.02, 3.1, -4.2, 0.8);
         var withModel = await Handler(new FakeAccess(), new FakeReader { Data = Data("READY") with { Model = model } })
             .Handle(new GetStudentTourViewQuery(TourId, "token"), CancellationToken.None);
         var running = await Handler(new FakeAccess(), new FakeReader { Data = Data("RUNNING") with { Model = model } })
