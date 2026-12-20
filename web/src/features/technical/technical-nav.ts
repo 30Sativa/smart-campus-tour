@@ -1,6 +1,9 @@
 import { Bot, LayoutDashboard, Map, MapPin, Route } from 'lucide-react'
 import type { NavItem, NavSection } from '../../components/ui/nav-types'
 import { sectionNav, type GroupedNavEntry } from '../../components/ui/grouped-nav'
+import type { TechnicalKpiSummary } from './api/diagnostics-api'
+
+type NavBadge = { value: number; label: string; tone: 'info' | 'danger' }
 
 /**
  * Technical Staff work only (SRS v1.9 §3.2.c): no Tour preparation, no robot driving.
@@ -20,6 +23,20 @@ export const TECHNICAL_NAV_SECTIONS: NavSection[] = [
     { label: 'Chạy thử tuyến', path: '/technical/route-tests', icon: Route },
   ] },
 ]
+
+/**
+ * The menu badges, like Staff's "Đăng ký đoàn" count: POIs Staff sent for verification on "POI", and routes waiting
+ * for a test run (a rerun included) on "Chạy thử tuyến". From the Dashboard's own counts; nothing while it is unknown.
+ */
+export function technicalNavBadges(kpis: Pick<TechnicalKpiSummary, 'pendingPoiVerificationsCount' | 'pendingRouteTestsCount' | 'routeRerunsCount'> | undefined): Record<string, NavBadge> {
+  if (!kpis) return {}
+  const pois = kpis.pendingPoiVerificationsCount
+  const routes = kpis.pendingRouteTestsCount + (kpis.routeRerunsCount ?? 0)
+  return {
+    '/technical/pois': { value: pois, label: `${pois} POI chờ kiểm chứng`, tone: 'info' },
+    '/technical/route-tests': { value: routes, label: `${routes} tuyến chờ chạy thử`, tone: 'info' },
+  }
+}
 
 export const TECHNICAL_NAV: NavItem[] = TECHNICAL_NAV_SECTIONS.flatMap((section) => section.items)
 export const TECHNICAL_NAV_ENTRIES: GroupedNavEntry[] = sectionNav(TECHNICAL_NAV_SECTIONS)

@@ -1,14 +1,11 @@
 import { useEffect } from 'react'
 import { BellBody, BellFooter, BellList, BellMessage, BellRow, BellSection, NotificationBell, type BellTone } from '../../components/ui/NotificationBell'
-import { usePhysicalRobots, useTechnicalDashboard } from './technical-hooks'
+import { TECHNICAL_BELL_POLL_MS, usePhysicalRobots, useTechnicalDashboard } from './technical-hooks'
 import { actionItemDescription, hasMapMismatch } from './robot-readiness'
 import { technicalInternalLink } from './technical-nav'
 import { useViewedWork } from './viewed-work'
 import { useAuthStore } from '../../stores/auth-store'
 import { formatTime } from '../../components/ui/date-time'
-
-/** The bell re-reads the Dashboard on its own; the Dashboard page polls faster while it is open. */
-const POLL_MS = 60_000
 
 const RANK: Record<string, number> = { DANGER: 0, WARNING: 1 }
 const TONE: Record<string, BellTone> = { DANGER: 'danger', WARNING: 'warn' }
@@ -21,7 +18,7 @@ const TONE: Record<string, BellTone> = { DANGER: 'danger', WARNING: 'warn' }
  * until it is done.
  */
 export function TechnicalBell() {
-  const dashboard = useTechnicalDashboard(POLL_MS)
+  const dashboard = useTechnicalDashboard(TECHNICAL_BELL_POLL_MS)
   const owner = useAuthStore((state) => state.user?.userId) ?? ''
   const { isViewed, markViewed, syncViewed } = useViewedWork(owner)
   const work = dashboard.data?.actionItems
