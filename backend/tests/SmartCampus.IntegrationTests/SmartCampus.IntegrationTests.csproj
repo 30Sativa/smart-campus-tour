@@ -73,6 +73,7 @@
     <None Include="..\..\database\smart-campus-tour-schema-v1.40.sql" Link="Schema\snapshot-v1.40.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\database\smart-campus-tour-schema-v1.41.sql" Link="Schema\snapshot-v1.41.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\database\smart-campus-tour-schema-v1.42.sql" Link="Schema\snapshot-v1.42.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\smart-campus-tour-schema-v1.43.sql" Link="Schema\snapshot-v1.43.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\database\patches\upgrade-v1.32-to-v1.33-bridge-version.sql" Link="Schema\upgrade-v1.32-to-v1.33-bridge-version.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\database\patches\upgrade-v1.33-to-v1.34-route-robot-test.sql" Link="Schema\upgrade-v1.33-to-v1.34-route-robot-test.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\database\patches\upgrade-v1.34-to-v1.35-map-area-restore-version.sql" Link="Schema\upgrade-v1.34-to-v1.35-map-area-restore-version.sql" CopyToOutputDirectory="PreserveNewest" />
@@ -83,6 +84,7 @@
     <None Include="..\..\database\patches\upgrade-v1.39-to-v1.40-last-saved-pose.sql" Link="Schema\upgrade-v1.39-to-v1.40-last-saved-pose.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\database\patches\upgrade-v1.40-to-v1.41-route-test-continue.sql" Link="Schema\upgrade-v1.40-to-v1.41-route-test-continue.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\database\patches\upgrade-v1.41-to-v1.42-robot-config-version.sql" Link="Schema\upgrade-v1.41-to-v1.42-robot-config-version.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\patches\upgrade-v1.42-to-v1.43-map-model-z-offset.sql" Link="Schema\upgrade-v1.42-to-v1.43-map-model-z-offset.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\database\smart-campus-tour-schema-v1.25.sql" Link="Schema\snapshot-v1.25.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\database\patches\upgrade-v1.2-to-v1.3-route-revisions.sql" Link="Schema\upgrade-v1.2-to-v1.3-route-revisions.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\database\patches\upgrade-v1.3-to-v1.4-row-registration.sql" Link="Schema\upgrade-v1.3-to-v1.4-row-registration.sql" CopyToOutputDirectory="PreserveNewest" />

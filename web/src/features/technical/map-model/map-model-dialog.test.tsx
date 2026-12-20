@@ -19,9 +19,9 @@ vi.mock('../../../api/cloudinary-upload', async importOriginal => ({
   },
 }))
 vi.mock('./MapModelPreview', () => ({
-  default: ({ source, fit, showScan, drag }: { source: { url?: string }; fit: { theta: number; scale: number; x0: number; y0: number }; showScan: boolean;
+  default: ({ source, fit, showScan, drag }: { source: { url?: string }; fit: { theta: number; scale: number; x0: number; y0: number; z0: number }; showScan: boolean;
     drag?: { pivot: { x: number; y: number }; onChange: (fit: unknown) => void } | null }) =>
-    <div data-testid="model-preview" data-url={source.url} data-x0={fit.x0} data-y0={fit.y0} data-theta={fit.theta} data-scale={fit.scale}
+    <div data-testid="model-preview" data-url={source.url} data-x0={fit.x0} data-y0={fit.y0} data-z0={fit.z0} data-theta={fit.theta} data-scale={fit.scale}
       data-scan={String(showScan)} data-drag={drag ? `${drag.pivot.x},${drag.pivot.y}` : ''}>
       {/* Stands in for a mouse drag on the canvas: moves the scan 2 m along x. */}
       {drag && <button type="button" onClick={() => drag.onChange({ ...fit, x0: fit.x0 + 2, medianResidualMeters: null, maxResidualMeters: null })}>drag</button>}
@@ -135,7 +135,7 @@ describe('Map version 3D model', () => {
     await waitFor(() => expect(onClose).toHaveBeenCalled())
     expect(upload.calls).toEqual([{ url: ticket.uploadUrl, fields: ticket.fields, name: 'tang6.glb' }])
     const saved = bodyOf('/api/technical/map-versions/tang-6-2/model', 'POST')
-    expect(saved).toMatchObject({ modelUrl: ticket.storedUrl, fitMethod: 'IDENTITY', landmarks: null, sizeBytes: glbFile('tang6.glb').size })
+    expect(saved).toMatchObject({ modelUrl: ticket.storedUrl, fitMethod: 'IDENTITY', landmarks: null, sizeBytes: glbFile('tang6.glb').size, z0: 0 })
     expect(saved.sha256).toMatch(/^[0-9a-f]{64}$/)
     expect(saved.requestId).toMatch(/^[0-9a-f-]{36}$/)
     expect(useToastStore.getState().toasts.map(toast => toast.title)).toContain('Đã lưu mô hình 3D')
@@ -287,6 +287,43 @@ describe('Map version 3D model', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu mô hình 3D' }))
     await waitFor(() => expect(onClose).toHaveBeenCalled())
     expect(bodyOf('/api/technical/map-versions/tang-6-2/model', 'POST')).toMatchObject({ fitMethod: 'IDENTITY', landmarks: null })
+  })
+
+  it('lifts the scan with "Dời Z", reopens at the saved height, undoes to it and saves the new one', async () => {
+    const { onClose, dialog } = showDialog(item(2, model(2, { z0: 1.5 })))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Xem trước trên bản quét' }))
+    const preview = await within(dialog).findByTestId('model-preview')
+    const panel = within(dialog).getByRole('group', { name: 'Căn chỉnh bản quét trên mô hình' })
+    expect(within(panel).getByLabelText('Dời Z (m)')).toHaveValue(1.5)
+    expect(preview).toHaveAttribute('data-z0', '1.5')
+    expect(panel).not.toHaveTextContent('Đã chỉnh tay')
+    fireEvent.change(within(panel).getByLabelText('Dời Z (m)'), { target: { value: '3' } })
+    expect(preview).toHaveAttribute('data-z0', '3')
+    expect(panel).toHaveTextContent('Đã chỉnh tay, chưa lưu')
+    fireEvent.click(within(panel).getByRole('button', { name: 'Đặt lại' }))
+    expect(within(panel).getByLabelText('Dời Z (m)')).toHaveValue(1.5)
+    fireEvent.change(within(panel).getByLabelText('Dời Z (m)'), { target: { value: '80' } })
+    expect(within(panel).getByLabelText('Dời Z (m)')).toHaveValue(50) // the server's ±50 m
+    fireEvent.change(within(panel).getByLabelText('Dời Z (m)'), { target: { value: '-0.4' } })
+    // Turning keeps the height.
+    fireEvent.click(within(panel).getByRole('button', { name: 'Xoay trái 1 độ' }))
+    fireEvent.click(within(panel).getByRole('button', { name: 'Xoay phải 1 độ' }))
+    expect(preview).toHaveAttribute('data-z0', '-0.4')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu mô hình 3D' }))
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    expect(bodyOf('/api/technical/map-versions/tang-6-2/model', 'POST')).toMatchObject({ fitMethod: 'IDENTITY', landmarks: null, z0: -0.4 })
+  })
+
+  it('keeps measured landmark pairs when only the height changes', async () => {
+    const landmarks = [{ mapX: 0, mapY: 0, modelX: 5, modelZ: -2 }, { mapX: 10, mapY: 0, modelX: 15, modelZ: -2 }, { mapX: 0, mapY: 6, modelX: 5, modelZ: -8 }]
+    const { onClose, dialog } = showDialog(item(2, model(2, { fitMethod: 'LANDMARKS', x0: 5, y0: 2, landmarks })))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Xem trước trên bản quét' }))
+    const panel = within(dialog).getByRole('group', { name: 'Căn chỉnh bản quét trên mô hình' })
+    expect(within(panel).getByLabelText('Dời Z (m)')).toHaveValue(0)
+    fireEvent.change(within(panel).getByLabelText('Dời Z (m)'), { target: { value: '2.25' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu mô hình 3D' }))
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    expect(bodyOf('/api/technical/map-versions/tang-6-2/model', 'POST')).toMatchObject({ fitMethod: 'LANDMARKS', landmarks, z0: 2.25 })
   })
 
   it('names a model aligned by hand as such, without a residual', async () => {

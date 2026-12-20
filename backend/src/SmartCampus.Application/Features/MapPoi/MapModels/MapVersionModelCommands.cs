@@ -65,6 +65,8 @@ public sealed class SaveMapVersionModelCommandValidator : AbstractValidator<Save
             RuleFor(command => command.Request.Landmarks).NotEmpty()
                 .When(command => command.Request.FitMethod == MapVersionModels.Landmarks)
                 .WithMessage("Khớp LANDMARKS cần các cặp điểm mốc.");
+            RuleFor(command => command.Request.Z0).Must(z => double.IsFinite(z) && Math.Abs(z) <= MapVersionModels.MaxZ0Meters)
+                .WithMessage($"Dời Z phải trong khoảng ±{MapVersionModels.MaxZ0Meters} m.");
         });
     }
 }
@@ -85,7 +87,7 @@ public sealed class SaveMapVersionModelCommandHandler(IMapVersionRepository maps
         if (await models.FindByRequestAsync(command.ActorUserId, request.RequestId, cancellationToken) is { } earlier)
         {
             if (earlier.MapVersionId != command.MapVersionId || earlier.ModelUrl != url || earlier.SizeBytes != request.SizeBytes
-                || earlier.FitMethod != request.FitMethod || earlier.LandmarksJson != landmarksJson
+                || earlier.FitMethod != request.FitMethod || earlier.LandmarksJson != landmarksJson || earlier.Z0 != request.Z0
                 || !CryptographicOperations.FixedTimeEquals(earlier.ModelSha256, sha))
                 throw new ConflictException("This request ID was already used with different content.", "IDEMPOTENCY_CONFLICT");
             return MapVersionModels.ToView(earlier);
@@ -118,6 +120,7 @@ public sealed class SaveMapVersionModelCommandHandler(IMapVersionRepository maps
             Scale = fit.Scale,
             X0 = fit.X0,
             Y0 = fit.Y0,
+            Z0 = request.Z0,
             LandmarksJson = landmarksJson,
             MedianResidualMeters = fit.MedianResidualMeters,
             MaxResidualMeters = fit.MaxResidualMeters,
@@ -136,7 +139,7 @@ public sealed class SaveMapVersionModelCommandHandler(IMapVersionRepository maps
             DataJson = JsonSerializer.Serialize(new
             {
                 modelId = model.Id, url, request.SizeBytes, fitMethod = request.FitMethod, fit.Theta, fit.Scale, fit.X0, fit.Y0,
-                fit.MedianResidualMeters, fit.MaxResidualMeters
+                z0 = request.Z0, fit.MedianResidualMeters, fit.MaxResidualMeters
             }),
             OccurredAt = now
         });

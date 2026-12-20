@@ -168,3 +168,20 @@ on, a left drag on the view moves the scan along the model floor and a Shift+dra
 wheel still zooms the view. It edits the same hand fit as the panel, so saving is unchanged. With the scan shown, its
 wall cells are also drawn a second time over the model without depth test, so they stay visible through 3D walls and
 floors. Web only.
+
+## Update 20/12/2026: "Dời Z" lifts the scan on the model (schema v1.43)
+
+At the request of team member Thanh, the "Căn chỉnh bản quét trên mô hình" panel gains "Dời Z (m)" next to the angle,
+"Dời X/Y", scale and "Đặt lại": it raises (+) or lowers (−) the scan along the model's up axis (glTF y), measured from
+the model's lowest point, for a model whose floor of this map is not its lowest point (for example one storey of a
+whole building). The value is kept between −50 and 50 m.
+
+The height is not part of the similarity fit: `plan = scale·R(theta)·(x, y) + (x0, y0)`, its landmarks and residuals,
+`IDENTITY`/`LANDMARKS` and `CK_MapVersionModels_Fit` are unchanged. It is stored beside the fit in a new column
+`dbo.MapVersionModels.Z0 FLOAT NOT NULL DEFAULT 0` (schema v1.43, patch `upgrade-v1.42-to-v1.43-map-model-z-offset.sql`),
+so an `IDENTITY` model can carry it too and existing rows stay on the floor. The save body takes optional `z0`
+(default 0; outside ±50 m or not finite is 400), it takes part in the idempotency comparison and the `MAP_MODEL_SAVED`
+audit, and `model` of `GET /api/maps/versions*` and of Student `/view` gains `z0`. Changing only the height keeps the
+placement the model had (measured landmark pairs stay; a hand alignment back at 1:1 is still `IDENTITY`). "Đặt lại"
+returns to the saved height. The preview draws the scan at `lowest point + z0`, and the Twin stands the robot, route and
+markers at that height (`groundY`); a client that reads no `z0` uses 0.

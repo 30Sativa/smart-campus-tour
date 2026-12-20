@@ -101,9 +101,10 @@ export function readTwinModel(raw: unknown): UploadedModelRef | null {
   const value = raw as Record<string, unknown> | null
   const url = typeof value?.url === 'string' ? value.url.trim() : ''
   if (!url.startsWith('https://')) return null
-  const { theta, scale, x0, y0 } = value ?? {}
+  const { theta, scale, x0, y0, z0 } = value ?? {}
   if (!finite(theta) || !finite(scale) || !finite(x0) || !finite(y0) || scale <= 0) return null
-  return { url, theta, scale, x0, y0 }
+  // v1.43: the scan's height on the model; an older server sends none, which is the floor.
+  return { url, theta, scale, x0, y0, z0: finite(z0) ? z0 : 0 }
 }
 
 /** The robot-position answer read tolerantly: anything without a pose and a map key is no position. */

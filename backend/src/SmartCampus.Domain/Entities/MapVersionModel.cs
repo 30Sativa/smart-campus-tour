@@ -26,6 +26,9 @@ public class MapVersionModel
 
     public double Y0 { get; set; }
 
+    /// <summary>v1.43: raises (+) or lowers (-) the scan along the model's vertical axis (glTF y), in metres.</summary>
+    public double Z0 { get; set; }
+
     public string? LandmarksJson { get; set; }
 
     public double? MedianResidualMeters { get; set; }

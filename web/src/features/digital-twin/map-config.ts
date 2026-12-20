@@ -134,8 +134,11 @@ function betaScene(fit: typeof BETA_ON_MODEL = BETA_ON_MODEL): MapConfig['scene'
   }
 }
 
-/** ADR-0100: a map version's saved fit, `plan = scale·R(theta)·(x, y) + (x0, y0)`, the model point (x, z) being plan (x, −z). */
-export type ModelFit = { theta: number; scale: number; x0: number; y0: number }
+/**
+ * ADR-0100: a map version's saved fit, `plan = scale·R(theta)·(x, y) + (x0, y0)`, the model point (x, z) being plan (x, −z).
+ * `z0` (v1.43) is the scan's height above the model's lowest point in metres, where the robot stands; absent = 0.
+ */
+export type ModelFit = { theta: number; scale: number; x0: number; y0: number; z0?: number }
 
 /**
  * The scene of a map version's uploaded model (ADR-0100), placed by its bounding box (`footprint`, measured once the
@@ -150,7 +153,7 @@ export function uploadedModelScene(fit: ModelFit, footprint: CampusFit): MapConf
     calibrated: true,
     modelKey: 'uploaded',
     robotScale: unit,
-    groundY: 0,
+    groundY: unit * (fit.z0 ?? 0),
   }
 }
 

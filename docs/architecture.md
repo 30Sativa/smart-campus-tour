@@ -2380,6 +2380,11 @@ model, fit, preview over the scan, save, remove); the Viewer Twin
 (`web/src/features/digital-twin/use-uploaded-model.ts`) keeps a calibrated `map-config.ts`
 entry first and otherwise loads the uploaded model and applies its fit. The Staff Live Twin
 still uses only `map-config.ts` (follow-up).
+Update 20/12/2026 (schema v1.43): `dbo.MapVersionModels.Z0` (metres, default 0) is the scan's
+height on the model above its lowest point, set by "Dời Z" in the alignment panel and kept
+outside the similarity fit. The save body takes optional `z0` (±50 m, default 0; part of the
+idempotency comparison and the audit), and the `model` of `GET /api/maps/versions*` and of
+Student `/view` gains `z0` (additive). The Twin stands the robot at that height.
 
 Anonymous GET /api/narration-audio/{narrationRevisionId} (ADR-0081) returns an
 APPROVED or SUPERSEDED narration revision's text read by the one configured

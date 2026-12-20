@@ -1,4 +1,4 @@
--- SQLCMD input: SchemaHash is the current v1.42 snapshot hash; prior hashes are used only for controlled upgrades.
+-- SQLCMD input: SchemaHash is the current v1.43 snapshot hash; prior hashes are used only for controlled upgrades.
 -- Upgrade paths preserve the original bootstrap hash and advance only CampusTourSchemaVersion.
 SET NOCOUNT ON;
 DECLARE @hash nvarchar(64) = (
@@ -13,6 +13,7 @@ DECLARE @v18 nvarchar(64) = N'$(SchemaHashV18)';
 DECLARE @v110 nvarchar(64) = N'$(SchemaHashV110)';
 DECLARE @v111 nvarchar(64) = N'$(SchemaHashV111)';
 DECLARE @v112 nvarchar(64) = N'$(SchemaHashV112)';
+DECLARE @v142 nvarchar(64) = N'$(SchemaHashV142)';
 DECLARE @v141 nvarchar(64) = N'$(SchemaHashV141)';
 DECLARE @v140 nvarchar(64) = N'$(SchemaHashV140)';
 DECLARE @v139 nvarchar(64) = N'$(SchemaHashV139)';
@@ -91,6 +92,7 @@ DECLARE @knownPriorHash bit = CASE WHEN @hash IN (
     @v115,
     @v116,
     @v117,
+    @v142,
     @v141,
     @v140,
     @v139,
@@ -498,8 +500,16 @@ DECLARE @v142ObjectsPresent bit = CASE WHEN @v141ObjectsPresent = 1 AND
     OBJECT_ID(N'dbo.CK_Robots_ConfigVersion', N'C') IS NOT NULL
     THEN 1 ELSE 0 END;
 
-IF @schemaVersion = N'1.42' AND @v142ObjectsPresent = 1 AND (@hash = @current OR @knownPriorHash = 1)
+DECLARE @v143ObjectsPresent bit = CASE WHEN @v142ObjectsPresent = 1 AND
+    COL_LENGTH(N'dbo.MapVersionModels', N'Z0') IS NOT NULL
+    THEN 1 ELSE 0 END;
+
+IF @schemaVersion = N'1.43' AND @v143ObjectsPresent = 1 AND (@hash = @current OR @knownPriorHash = 1)
     SELECT 'READY';
+ELSE IF @schemaVersion = N'1.43'
+    THROW 51001, 'Database schema version marker is 1.43 but the snapshot marker or required structure is invalid; inspect and repair from a verified backup.', 1;
+ELSE IF @schemaVersion = N'1.42' AND @v142ObjectsPresent = 1 AND (@hash = @v142 OR @knownPriorHash = 1)
+    SELECT 'UPGRADE_REQUIRED';
 ELSE IF @schemaVersion = N'1.42'
     THROW 51001, 'Database schema version marker is 1.42 but the snapshot marker or required structure is invalid; inspect and repair from a verified backup.', 1;
 ELSE IF @schemaVersion = N'1.41' AND @v141ObjectsPresent = 1 AND (@hash = @v141 OR @knownPriorHash = 1)
