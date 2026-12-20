@@ -112,6 +112,7 @@ export const AUDIT_ACTION_GROUPS: { label: string; actions: Record<string, strin
     ROBOT_CREDENTIAL_ISSUED: 'Cấp khóa robot', ROBOT_CREDENTIAL_ROTATED: 'Cấp lại khóa robot', ROBOT_CREDENTIAL_REVOKED: 'Thu hồi khóa robot',
     ROBOT_NAV_START_REQUESTED: 'Yêu cầu bật dẫn đường robot', ROBOT_NAV_STOP_REQUESTED: 'Yêu cầu tắt dẫn đường robot',
     ROBOT_INITIAL_POSE_SET: 'Đặt vị trí ban đầu cho robot',
+    ROBOT_NAV_START_CONFIRMED_BY_TELEMETRY: 'Xác nhận dẫn đường đã bật theo telemetry',
   } },
 ]
 

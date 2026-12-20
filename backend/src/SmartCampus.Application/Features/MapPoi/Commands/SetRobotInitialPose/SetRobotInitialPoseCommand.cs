@@ -96,6 +96,25 @@ public sealed class SetRobotInitialPoseCommandHandler(
                 openNav.CancelSuperseded(now, "SUPERSEDED");
                 await poiCheckRuns.FlushAsync(ct);
             }
+            else if (IsStartNavConfirmedByTelemetry(openNav, robot))
+            {
+                // The robot answers StartNav ARRIVED from the same Nav2 state its telemetry reports, so telemetry saying
+                // "nav on" after delivery means the start finished and only its result went missing (e.g. dropped on a
+                // stream change after LoadMap). Close it ARRIVED with no reason: a late identical result is then an
+                // exact repeat. Kept on the audit trail.
+                openNav.Finish(RobotCommandStates.Arrived, now, null);
+                poiCheckRuns.AddAuditLog(new AuditLog
+                {
+                    ActorUserId = command.ActorUserId,
+                    RobotId = robot.Id,
+                    Action = "ROBOT_NAV_START_CONFIRMED_BY_TELEMETRY",
+                    EntityType = "RobotCommand",
+                    EntityId = openNav.Id.ToString("D"),
+                    ResultCode = "SUCCESS",
+                    OccurredAt = now
+                });
+                await poiCheckRuns.FlushAsync(ct);
+            }
             else
             {
                 throw new ConflictException("Robot đang bật/tắt dẫn đường.", RobotBusyCode);
@@ -154,6 +173,17 @@ public sealed class SetRobotInitialPoseCommandHandler(
         return new SetRobotInitialPoseResult(
             cmd.Id, robot.Id, map.MapKey, map.FrameId, x, y, yawRad, yawDegNormalized, cmd.State);
     }
+
+    /// <summary>
+    /// A delivered StartNav whose effect telemetry has already reported: NavActive turned on at or after the delivery.
+    /// An undelivered StartNav, or a NavActive left over from before the delivery, proves nothing.
+    /// </summary>
+    public static bool IsStartNavConfirmedByTelemetry(RobotCommand openNav, Robot robot) =>
+        openNav.Kind == RobotCommandKinds.StartNav &&
+        openNav.State is RobotCommandStates.Delivered or RobotCommandStates.Accepted &&
+        openNav.DeliveredAt is { } deliveredAt &&
+        robot.NavActive &&
+        robot.NavChangedAt is { } navChangedAt && navChangedAt >= deliveredAt;
 
     public static void EnsureInsideMapBounds(MapVersion map, decimal x, decimal y)
     {
