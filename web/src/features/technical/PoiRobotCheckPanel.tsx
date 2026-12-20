@@ -187,7 +187,9 @@ function OnSiteConfirmation({ run, poiRevisionId }: { run: PoiCheckRunView; poiR
             </div>
           ))
         ) : (
-          <div className="mt-1.5">
+          // `relative` keeps the sr-only input beside its label inside the scrolling page: without it the input sits
+          // outside the scroller, and focusing it to open the file picker scrolled the page to blank space.
+          <div className="relative mt-1.5">
             <input id={inputId} type="file" accept="image/*" capture="environment" className="peer sr-only"
               onChange={event => { photos.add(Array.from(event.target.files ?? []).slice(0, 1)); event.target.value = '' }} />
             <label htmlFor={inputId}

@@ -61,7 +61,9 @@ export default function TechnicalShell() {
           <TechnicalBell />
           <ConsoleAccountMenu avatarUrl={avatarUrl} name={user?.username || 'Nhân viên kỹ thuật'} role={roleLabel(user?.role)} profilePath="/technical/profile" profileCurrent={onProfile} onLogout={handleLogout} onLogoutAll={handleLogoutAll} onNavigate={drawer.close} />
         </ConsoleHeader>
-        <main id={CONSOLE_MAIN_ID} tabIndex={-1} className={`min-h-0 flex-1 overflow-x-hidden overflow-y-auto focus:outline-none ${softConsoleMain}`}><RouteView /></main>
+        {/* `relative`: an absolutely placed element of a page (a visually hidden file input) scrolls with the page,
+            so focusing it to open the file picker does not scroll the page away to blank space. */}
+        <main id={CONSOLE_MAIN_ID} tabIndex={-1} className={`relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto focus:outline-none ${softConsoleMain}`}><RouteView /></main>
       </div>
     </div>
   )
