@@ -220,6 +220,62 @@ public sealed class MapsFlowAfterScanTests
     }
 
     [Fact]
+    public async Task InitialPose_OpenStartNav_ClosedWhenTelemetryConfirmedNavAfterDelivery_OtherwiseRobotBusy()
+    {
+        // Map switch, then StartNav: telemetry reports nav on but the StartNav result never reached the backend.
+        var now = new DateTimeOffset(2026, 12, 20, 3, 0, 0, TimeSpan.Zero);
+        var map = new MapVersion
+        {
+            Id = Guid.NewGuid(), AreaKey = "room-a", VersionNumber = 2, MapKey = "room-a-v2", FrameId = "map",
+            OriginX = -2.0m, OriginY = -1.0m, OriginYaw = 0m, Resolution = 0.05m, ImageWidth = 100, ImageHeight = 80
+        };
+        var robot = new Robot
+        {
+            Id = Guid.NewGuid(), RobotCode = "amr_02", SourceType = "PHYSICAL", NavActive = true,
+            AssignedMapVersionId = map.Id, AssignedMapVersion = map, RowVersion = [1]
+        };
+        var poiRepo = new StubPoiCheckRunRepo(robot);
+        var handler = new SetRobotInitialPoseCommandHandler(poiRepo,
+            new SimpleMapRepo(new MapArea { AreaKey = "room-a", DisplayName = "Room A" }, map, isChecked: false),
+            new FixedTime(now), new StubRouteTestRepo());
+        var startNav = RobotCommand.StartNav(robot.Id, now.AddMinutes(-2), Guid.NewGuid());
+        poiRepo.Add(startNav);
+        SetRobotInitialPoseCommand Place() => new(robot.Id, 0.5m, 1.0m, 0m, Guid.NewGuid());
+
+        // Undelivered StartNav: the NavActive seen is not its effect.
+        robot.NavChangedAt = now.AddMinutes(-1);
+        Assert.Equal(SetRobotInitialPoseCommandHandler.RobotBusyCode,
+            (await Assert.ThrowsAsync<ConflictException>(() => handler.Handle(Place(), CancellationToken.None))).Code);
+
+        // Delivered, but NavActive turned on before the delivery (left over from the old run).
+        startNav.Deliver(Guid.NewGuid(), now.AddSeconds(-90));
+        robot.NavChangedAt = now.AddMinutes(-3);
+        Assert.Equal(SetRobotInitialPoseCommandHandler.RobotBusyCode,
+            (await Assert.ThrowsAsync<ConflictException>(() => handler.Handle(Place(), CancellationToken.None))).Code);
+        Assert.True(startNav.IsOpen);
+
+        // Telemetry reported nav on after the delivery: StartNav closes ARRIVED and the pose is queued.
+        robot.NavChangedAt = now.AddSeconds(-60);
+        var result = await handler.Handle(Place(), CancellationToken.None);
+        Assert.False(startNav.IsOpen);
+        Assert.Equal(RobotCommandStates.Arrived, startNav.State);
+        Assert.Null(startNav.ReasonCode);
+        Assert.Equal(RobotCommandKinds.SetInitialPose, poiRepo.Commands.Single(c => c.Id == result.CommandId).Kind);
+        Assert.Contains(poiRepo.Audits, a => a.Action == "ROBOT_NAV_START_CONFIRMED_BY_TELEMETRY" && a.EntityId == startNav.Id.ToString("D"));
+
+        // An open StopNav is never skipped.
+        var other = new StubPoiCheckRunRepo(robot);
+        var stopNav = RobotCommand.StopNav(robot.Id, now.AddSeconds(-30), Guid.NewGuid());
+        stopNav.Deliver(Guid.NewGuid(), now.AddSeconds(-20));
+        other.Add(stopNav);
+        var stopHandler = new SetRobotInitialPoseCommandHandler(other,
+            new SimpleMapRepo(new MapArea { AreaKey = "room-a", DisplayName = "Room A" }, map, isChecked: false),
+            new FixedTime(now), new StubRouteTestRepo());
+        Assert.Equal(SetRobotInitialPoseCommandHandler.RobotBusyCode,
+            (await Assert.ThrowsAsync<ConflictException>(() => stopHandler.Handle(Place(), CancellationToken.None))).Code);
+    }
+
+    [Fact]
     public async Task InitialPose_FromLastSaved_PublishesTheStoredPose_AndAuditsTheSource()
     {
         // ADR-0100 update (17/12/2026): "Dùng lại" sends source = lastSaved; the stored pose on the assigned map is
