@@ -12,6 +12,9 @@ export const connectionStatusLabel = (status: PhysicalRobotConnectionStatus) => 
   WRONG_MAP: 'Sai bản đồ',
 })[status]
 
+/** A robot without a map that still polls: it sends no telemetry until it has one (ADR-0090 AWAITING_MAP). */
+export const awaitingMapLabel = 'Đã xác nhận · Chờ gán bản đồ'
+
 /** The MiniPC last seen on this robot is now reporting as another robot (and this robot is not currently connected). */
 export const isHostMoved = (robot: Pick<PhysicalRobotOption, 'connectionStatus' | 'hostMovedToRobotId' | 'hostMovedAt'>) =>
   robot.connectionStatus !== 'CONNECTED' && Boolean(robot.hostMovedToRobotId && robot.hostMovedAt)

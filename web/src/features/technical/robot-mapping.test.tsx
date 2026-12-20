@@ -42,6 +42,10 @@ const connected: PhysicalRobotOption = {
 const assigned: PhysicalRobotOption = { ...connected, id: 'robot-6', robotCode: 'amr_06', displayName: 'Robot 6', assignedMapVersionId: 'map-a', assignedAreaName: 'Sảnh A', assignedVersionNumber: 1, assignedMapKey: 'sanh-a-v1', assignedFrameId: 'map' }
 const neverConnected: PhysicalRobotOption = { ...connected, id: 'robot-7', robotCode: 'amr_07', displayName: 'Robot 7', firstAcceptedSyncAt: null }
 const inTour: PhysicalRobotOption = { ...connected, id: 'robot-8', robotCode: 'amr_08', displayName: 'Robot 8', currentTourId: 'tour-1', currentTourName: 'Tour 1', currentTourState: 'RUNNING' }
+// Offline while holding a map: refused for a new assignment. A robot WITHOUT a map that stopped reporting is only waiting
+// for one (ADR-0090 AWAITING_MAP) and stays assignable (amr_02, 20/12/2026).
+const offlineWithMap: PhysicalRobotOption = { ...connected, id: 'robot-3', robotCode: 'amr_03', displayName: 'Robot 3', connectionStatus: 'DISCONNECTED',
+  lastSyncReceivedAt: '2026-12-13T02:30:00Z', assignedMapVersionId: 'map-x', assignedAreaName: 'Khu X', assignedVersionNumber: 1, assignedMapKey: 'khu-x-v1', assignedFrameId: 'map' }
 const scanning: PhysicalRobotOption = { ...connected, activeMappingSession: { id: 'scan-1', areaKey: 'tang-6-thu', areaName: 'Tầng 6 thử', state: 'RUNNING', startedAt: '2026-12-09T03:00:00Z' } }
 const activeKey: RobotCredentialView = { robotCode: 'amr_05', status: 'ACTIVE', issuedAt: '2026-12-09T00:50:00Z', issuedByUserId: 'tech-1', issuedByName: 'Thành',
   hint: 'ab12', revokedAt: null, revokedByUserId: null, revokedByName: null, configVersion: 1, history: [] }
@@ -448,7 +452,7 @@ describe('ADR-0092 robot mapping on the web', () => {
       mapVersions = [mapScanUnchecked, mapA]
       robots = [
         live(connected),
-        live({ ...connected, id: 'robot-3', robotCode: 'amr_03', displayName: 'Robot 3', connectionStatus: 'DISCONNECTED', lastSyncReceivedAt: '2026-12-13T02:30:00Z' }),
+        live(offlineWithMap),
         { ...live(connected), id: 'robot-2', robotCode: 'amr_02', displayName: 'Robot 2', credentialStatus: 'NOT_ISSUED', connectionStatus: 'UNCONFIRMED', firstAcceptedSyncAt: null, lastSyncReceivedAt: null, lastPollAt: null },
         live({ ...scanning, id: 'robot-9', robotCode: 'amr_09', displayName: 'Robot 9' }),
         live(inTour),
@@ -482,7 +486,7 @@ describe('ADR-0092 robot mapping on the web', () => {
     it('shows the no-connected-robot notice and keeps Lưu bản đồ disabled when all robots are offline or unkeyed', async () => {
       mapVersions = [mapScanUnchecked]
       robots = [
-        live({ ...connected, id: 'robot-3', robotCode: 'amr_03', displayName: 'Robot 3', connectionStatus: 'DISCONNECTED', lastSyncReceivedAt: '2026-12-13T02:30:00Z' }),
+        live(offlineWithMap),
         { ...live(connected), id: 'robot-2', robotCode: 'amr_02', displayName: 'Robot 2', credentialStatus: 'NOT_ISSUED', connectionStatus: 'UNCONFIRMED', firstAcceptedSyncAt: null, lastSyncReceivedAt: null, lastPollAt: null },
       ]
       renderAt('/technical/maps')
@@ -498,11 +502,31 @@ describe('ADR-0092 robot mapping on the web', () => {
 
     it('keeps Lưu bản đồ disabled when opening map assignment for a fixed offline robot', async () => {
       mapVersions = [mapScanUnchecked]
-      robots = [live({ ...connected, id: 'robot-3', robotCode: 'amr_03', displayName: 'Robot 3', connectionStatus: 'DISCONNECTED', lastSyncReceivedAt: '2026-12-13T02:30:00Z' })]
+      robots = [live(offlineWithMap)]
       renderAt('/technical/robots?robot=robot-3&map=map-v2')
       const dialog = within(await screen.findByRole('dialog', { name: 'Bản đồ của amr_03' }))
       expect(await dialog.findByText(/mất kết nối từ \d\d:\d\d/)).toBeInTheDocument()
       expect(dialog.getByRole('button', { name: 'Lưu bản đồ' })).toBeDisabled()
+    })
+
+    // amr_02, 20/12/2026: after "Gỡ gán" the robot sends no telemetry (ADR-0090 AWAITING_MAP), so it read "Mất kết nối"
+    // and Lưu bản đồ stayed disabled: no map could be assigned again. Its MiniPC still polls and takes the LoadMap.
+    it('lets a robot without a map be assigned while it sends no telemetry, shown as waiting for its map', async () => {
+      mapVersions = [mapScanUnchecked]
+      robots = [live({ ...connected, id: 'robot-3', robotCode: 'amr_03', displayName: 'Robot 3', connectionStatus: 'DISCONNECTED', lastSyncReceivedAt: '2026-12-13T02:30:00Z' })]
+      renderAt('/technical/maps')
+      const row = within(await screen.findByRole('listitem', { name: /Tầng 6 thử/ }))
+      fireEvent.click(row.getAllByRole('button', { name: 'Gán robot' })[0])
+      const dialog = within(await screen.findByRole('dialog', { name: 'Gán bản đồ cho robot' }))
+      const radio = await dialog.findByRole('radio', { name: /amr_03/ })
+      expect(radio).toBeEnabled()
+      expect(radio).toHaveTextContent('Đã xác nhận · Chờ gán bản đồ')
+      expect(dialog.queryByText(/mất kết nối từ/)).not.toBeInTheDocument()
+      fireEvent.click(radio)
+      fireEvent.click(dialog.getByRole('button', { name: 'Lưu bản đồ' }))
+      const confirmation = within(await screen.findByRole('dialog', { name: 'Gán bản đồ cho amr_03?' }))
+      fireEvent.click(confirmation.getByRole('button', { name: 'Gán bản đồ' }))
+      await waitFor(() => expect(posted.find(item => item.method === 'PUT' && item.path.endsWith('/map-assignment'))?.body).toMatchObject({ mapVersionId: 'map-new' }))
     })
 
     it('lists every connected robot: the ones that can scan with "online N giây trước", the others greyed with the reason beside the name; robots not connected are hidden', async () => {

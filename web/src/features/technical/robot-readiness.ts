@@ -1,7 +1,7 @@
 import { formatRelative, formatTime } from '../../components/ui/date-time'
 import type { StatusTone } from '../../components/ui/status-tone'
 import type { MapVersion, PhysicalRobotOption, RobotReadiness } from './api/technical'
-import { mappingStartBlockText, mappingText, runningTourText } from './technical-format'
+import { awaitingMapLabel, connectionStatusLabel, mappingStartBlockText, mappingText, runningTourText } from './technical-format'
 import { mapShortLabel } from './poi-labels'
 import { technicalReturnPath } from './technical-nav'
 
@@ -97,6 +97,19 @@ export const hasMapMismatch = (items: Array<{ type: string }> | undefined) => Bo
 
 /** A robot whose last poll is older than this cannot start a scan (the server's ROBOT_OFFLINE rule). */
 export const ROBOT_OFFLINE_AFTER_MS = 30_000
+
+/**
+ * ADR-0090: a robot with no map sends no telemetry (AWAITING_MAP), so its connection reads "Mất kết nối" although its
+ * MiniPC still polls every 0.5 s and takes LoadMap or a scan. True while it has no map and its last poll is recent.
+ */
+export function isAwaitingMap(robot: Pick<PhysicalRobotOption, 'assignedMapKey' | 'connectionStatus' | 'lastPollAt'>, now = Date.now()) {
+  if (robot.assignedMapKey || robot.connectionStatus === 'CONNECTED' || robot.connectionStatus === 'UNCONFIRMED' || !robot.lastPollAt) return false
+  return now - Date.parse(robot.lastPollAt) <= ROBOT_OFFLINE_AFTER_MS
+}
+
+/** The connection in words, "Chờ gán bản đồ" instead of "Mất kết nối" for a robot waiting for its map. */
+export const robotConnectionLabel = (robot: Pick<PhysicalRobotOption, 'assignedMapKey' | 'connectionStatus' | 'lastPollAt'>) =>
+  isAwaitingMap(robot) ? awaitingMapLabel : connectionStatusLabel(robot.connectionStatus)
 
 /** "12 giây trước" under a minute, then "3 phút trước", "2 giờ trước". */
 export function pollAgo(lastPollAt: string, now: number): string {
