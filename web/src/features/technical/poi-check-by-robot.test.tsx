@@ -512,6 +512,25 @@ describe('POI check by real robot UI', () => {
       .toEqual({ confirmed: false, note: null, photoUrl: storedPhoto })
   })
 
+  // 20/12: on a desktop the hidden photo input sat outside the scrolling page, so opening the file picker focused it
+  // and scrolled the page to blank space behind the Windows "Open" dialog.
+  it('keeps the hidden photo input placed inside the run box, so opening the picker does not scroll the page away', async () => {
+    checkRunsView = makeCheckRunsView({ runs: [makeRun({ status: 'Arrived', distanceErrorM: 0.1 })] })
+    upload.mockResolvedValueOnce(storedPhoto)
+    renderApp('/technical/pois')
+    const region = await (await findRunBox()).findByRole('region', { name: 'Xác nhận tại chỗ' })
+    const photoInput = within(region).getByLabelText('Chụp ảnh tại chỗ')
+    expect(photoInput).toHaveClass('sr-only')
+    const placedIn = photoInput.parentElement?.closest('.relative')
+    expect(placedIn).not.toBeNull()
+    expect(region).toContainElement(placedIn as HTMLElement)
+
+    fireEvent.change(photoInput, { target: { files: [cameraPhoto()] } })
+    await waitFor(() => expect(within(region).getByRole('button', { name: 'Xác nhận' })).toBeEnabled())
+    expect(upload).toHaveBeenCalledTimes(1)
+    expect(within(region).getByRole('img', { name: 'Ảnh tại chỗ' })).toBeInTheDocument()
+  })
+
   it('tells another account on arrival to wait for the starter, without photo or buttons', async () => {
     checkRunsView = makeCheckRunsView({ runs: [makeRun({ status: 'Arrived', distanceErrorM: 0.12, yawErrorDeg: 170,
       startedByUserId: 'tech-2', startedByName: 'Kỹ thuật B' })] })

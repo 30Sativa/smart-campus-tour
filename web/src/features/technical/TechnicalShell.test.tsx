@@ -57,6 +57,14 @@ describe('TechnicalShell', () => {
     expect(screen.getByRole('button', { name: 'Đóng menu' })).toHaveFocus()
   })
 
+  it('makes the scrolling page the box hidden inputs are placed in, so a file picker cannot scroll it to blank space', () => {
+    stubDashboard({ success: true, data: DASHBOARD })
+    renderShell()
+    const main = screen.getByRole('main')
+    expect(main).toHaveClass('overflow-y-auto')
+    expect(main).toHaveClass('relative')
+  })
+
   it('names the page once in the breadcrumb, after its menu group', () => {
     stubDashboard({ success: true, data: DASHBOARD })
     renderShell()
