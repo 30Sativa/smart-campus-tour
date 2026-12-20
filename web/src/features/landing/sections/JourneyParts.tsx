@@ -2,40 +2,6 @@ import { useEffect, useRef, useState } from 'react'
 import { MessageCircle } from 'lucide-react'
 import { prefersReducedMotion } from '../landing-motion'
 
-/* Pieces of the "Hành trình" motion layer on the public Home page. Each one
-   renders its finished, readable state first; motion is added on top only
-   when the visitor has not asked for reduced motion. */
-
-/** Route through the three stops drawn on `journey-smartbus.png`, in the picture's 1600×900 space. */
-export const JOURNEY_ROUTE = 'M496 600 C 590 585 650 520 700 470 S 790 330 744 252 C 820 300 930 420 1048 452'
-
-const JOURNEY_STOPS = [
-  { x: 496, y: 600, label: 'Đăng ký đoàn', lx: 532, ly: 618, w: 186 },
-  { x: 744, y: 252, label: 'Phòng chờ', lx: 786, ly: 198, w: 152 },
-  { x: 1048, y: 452, label: 'Xem trực tiếp', lx: 1090, ly: 470, w: 190 },
-] as const
-
-/** Highlighted route, numbered stops and the robot marker laid over the journey illustration. */
-export function JourneyRouteOverlay() {
-  return (
-    <svg className="lp3-route" viewBox="0 0 1600 900" aria-hidden="true" focusable="false">
-      <path className="lp3-route__line" d={JOURNEY_ROUTE} />
-      {JOURNEY_STOPS.map((stop, index) => (
-        <g className="lp3-route__stop" key={stop.label}>
-          <circle className="lp3-route__ring" cx={stop.x} cy={stop.y} r="28" />
-          <circle className="lp3-route__core" cx={stop.x} cy={stop.y} r="26" />
-          <text className="lp3-route__num" x={stop.x} y={stop.y + 1}>{index + 1}</text>
-          <g className="lp3-route__label">
-            <rect x={stop.lx} y={stop.ly} width={stop.w} height="46" rx="12" />
-            <text x={stop.lx + 18} y={stop.ly + 24}>{stop.label}</text>
-          </g>
-        </g>
-      ))}
-      <circle className="lp3-route__bot" cx={JOURNEY_STOPS[0].x} cy={JOURNEY_STOPS[0].y} r="15" />
-    </svg>
-  )
-}
-
 const AI_QUESTION = 'Thư viện có những không gian học tập nào?'
 const AI_ANSWER = 'Thư viện có khu đọc yên tĩnh và phòng học nhóm. Bạn muốn xem khu nào trước?'
 

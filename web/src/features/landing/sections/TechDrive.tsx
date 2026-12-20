@@ -4,7 +4,6 @@ import { ArrowRight, CircuitBoard, Gamepad2, Play } from 'lucide-react'
 import { ViewerBoundary } from '../robot-explode/ViewerBoundary'
 import { canUseWebGL } from '../robot-explode/webgl'
 import { STORY_CHAPTERS } from '../robot-explode/story'
-import { prefersReducedMotion } from '../landing-motion'
 import { ROBOT_DRIVE, ROBOT_INSIDE } from '../landing-content'
 import { IntroVideo } from './IntroVideo'
 
@@ -53,23 +52,11 @@ function Chapter({ index }: { index: number }) {
 
 const renderChapter = (index: number) => <Chapter index={index} />
 
-/**
- * Section 04 / Công nghệ, one screen tall. It opens with a short intro video
- * of the robot (five chapters, their text over it, skippable); meanwhile the
- * 3D robot loads underneath, and at the end of the video the section turns to
- * its parts: the visitor turns it, takes it apart, opens its casing and picks
- * parts. "Lái thử robot" leads to the test-drive page with the maps, "Bên
- * trong robot" to the wiring drawing (`/ben-trong-robot`). Visitors
- * who ask for reduced motion get the parts straight away, the video one click
- * off.
- *
- * Where WebGL is missing, the text stands on a dark backdrop with a status.
- */
+/* Keep the light 3D workbench visible until the visitor requests the video. */
 export function TechDrive() {
-  const [reduced] = useState(prefersReducedMotion)
-  const [phase, setPhase] = useState<'intro' | 'parts'>(reduced ? 'parts' : 'intro')
+  const [phase, setPhase] = useState<'intro' | 'parts'>('parts')
   /** The video's layer, kept a moment after the intro so it can fade. */
-  const [introShown, setIntroShown] = useState(!reduced)
+  const [introShown, setIntroShown] = useState(false)
   const [watched, setWatched] = useState(false)
   const [replay, setReplay] = useState(0)
   const [near, setNear] = useState(false)

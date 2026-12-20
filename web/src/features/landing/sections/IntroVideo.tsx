@@ -90,7 +90,10 @@ export function IntroVideo({ active, leaving, replay, chapter: renderChapter, on
         }}
         onCanPlayThrough={onFlowing}
         onEnded={onDone}
-        onError={onDone}
+        onError={event => {
+          // React also forwards errors from an individual source while other formats can still play.
+          if (event.target === event.currentTarget) onDone()
+        }}
       >
         <source src={`${VIDEO}-720.mp4`} type='video/mp4; codecs="avc1.640020"' media="(max-width: 720px)" />
         <source src={`${VIDEO}.mp4`} type='video/mp4; codecs="avc1.64002a"' />

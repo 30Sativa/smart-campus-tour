@@ -21,8 +21,10 @@ function withReducedMotion(run: () => void) {
 }
 
 describe('TechDrive (section 04)', () => {
-  it('opens on the intro video, its first chapter laid over it, with the links and a way to skip', () => {
+  it('opens the intro video on request, its first chapter laid over it, with the links and a way to skip', () => {
     renderSection()
+    expect(video()).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Xem video giới thiệu' }))
     expect(video()).toHaveAttribute('poster', expect.stringContaining('videos/robot-intro'))
     expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Công nghệ đứng sau mỗi điểm dừng.')
     expect(screen.getByRole('heading', { level: 3 })).toHaveTextContent(`${STORY_CHAPTERS[0].title} ${STORY_CHAPTERS[0].after}`)
@@ -36,6 +38,8 @@ describe('TechDrive (section 04)', () => {
 
   it('follows the video through its chapters, and jumps to one from the list', () => {
     renderSection()
+    expect(video()).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Xem video giới thiệu' }))
     playTo(INTRO_CHAPTER_SECONDS + 0.2)
     expect(screen.getByRole('heading', { level: 3 })).toHaveTextContent(`${STORY_CHAPTERS[1].title} ${STORY_CHAPTERS[1].after}`)
     fireEvent.click(screen.getByRole('button', { name: STORY_CHAPTERS[3].kicker }))
@@ -46,6 +50,8 @@ describe('TechDrive (section 04)', () => {
 
   it('turns to the robot\'s parts when the video ends, the video one click away', () => {
     renderSection()
+    expect(video()).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Xem video giới thiệu' }))
     act(() => { fireEvent.ended(video()) })
     expect(document.getElementById('cong-nghe')).toHaveAttribute('data-phase', 'parts')
     expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Công nghệ đứng sau mỗi điểm dừng.')
@@ -56,8 +62,19 @@ describe('TechDrive (section 04)', () => {
     expect(document.getElementById('cong-nghe')).toHaveAttribute('data-phase', 'intro')
   })
 
+  it('keeps the video open when only one source fails', () => {
+    renderSection()
+    fireEvent.click(screen.getByRole('button', { name: 'Xem video giới thiệu' }))
+    fireEvent.error(video().querySelector('source')!)
+    expect(document.getElementById('cong-nghe')).toHaveAttribute('data-phase', 'intro')
+    fireEvent.error(video())
+    expect(document.getElementById('cong-nghe')).toHaveAttribute('data-phase', 'parts')
+  })
+
   it('skips the video on request', () => {
     renderSection()
+    expect(video()).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Xem video giới thiệu' }))
     fireEvent.click(screen.getByRole('button', { name: /Bỏ qua/ }))
     expect(document.getElementById('cong-nghe')).toHaveAttribute('data-phase', 'parts')
     expect(screen.getByRole('button', { name: 'Xem lại video' })).toBeInTheDocument()
