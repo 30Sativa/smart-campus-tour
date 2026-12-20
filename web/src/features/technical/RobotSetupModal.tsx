@@ -15,7 +15,7 @@ import { ReadinessBadge } from './ReadinessBadge'
 import { RobotCredentialPanel } from './RobotCredentialPanel'
 import { AffectedTours, RobotMapAssignmentModal } from './RobotMapAssignmentModal'
 import { RobotUnassignDialog } from './RobotUnassignDialog'
-import { mapBlockedLine } from './robot-readiness'
+import { isAwaitingMap, mapBlockedLine } from './robot-readiness'
 import {
   connectionTone,
   holdingTourEnded,
@@ -53,6 +53,7 @@ import {
   robotRenameErrorText,
   setupText,
   wrongMapText,
+  awaitingMapLabel,
 } from './technical-format'
 import {
   useActivateRobot,
@@ -77,6 +78,7 @@ import { PillTabPanel, PillTabs } from './TechnicalDialogParts'
 import { LiveDot, SetupSteps, ToneBadge, type SetupStep } from './TechnicalUi'
 
 function ConnectionBadge({ robot }: { robot: PhysicalRobotOption }) {
+  if (isAwaitingMap(robot)) return <ToneBadge tone="info">{awaitingMapLabel}</ToneBadge>
   const status = robot.connectionStatus in connectionTone ? robot.connectionStatus : 'UNCONFIRMED'
   return <ToneBadge tone={connectionTone[status]}>{connectionStatusLabel(status)}</ToneBadge>
 }
@@ -85,6 +87,10 @@ function ConnectionBadge({ robot }: { robot: PhysicalRobotOption }) {
 export function ConnectionLine({ robot, allRobots }: { robot: PhysicalRobotOption; allRobots?: PhysicalRobotOption[] }) {
   if (isHostMoved(robot)) {
     return <span className="flex items-center gap-2 font-semibold text-[#475569]"><LiveDot live={false} />{hostMovedText(robot, allRobots)}</span>
+  }
+  // Unassigned, the robot sends no telemetry but still polls: waiting for a map, not lost (ADR-0090 AWAITING_MAP).
+  if (isAwaitingMap(robot)) {
+    return <span className="flex items-center gap-[7px] text-[#2d3748]"><LiveDot live />{awaitingMapLabel}</span>
   }
   const status = robot.connectionStatus in connectionTone ? robot.connectionStatus : 'UNCONFIRMED'
   return <span className={`flex items-center gap-[7px] ${connectionTone[status] === 'danger' ? 'text-[#b23e31]' : 'text-[#2d3748]'}`}><LiveDot live={status === 'CONNECTED'} />{connectionStatusLabel(status)}</span>

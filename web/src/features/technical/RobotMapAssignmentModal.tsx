@@ -9,9 +9,9 @@ import type { PhysicalRobotOption, RobotAffectedTour } from './api/technical'
 import { CopyValue } from './MiniPcSetupScript'
 import { areaLabel, duplicateAreaNames, mapShortLabel } from './poi-labels'
 import { CardTag, RadioCards, WizardPane, type RadioCard } from './TechnicalDialogParts'
-import { connectionStatusLabel, errorText, isStaleRobotMapAssignment, mapCheckStatus, mapSourceKind, mappingText, robotMapReloadedText, robotMapReviewText, versionOrigin } from './technical-format'
+import { errorText, isStaleRobotMapAssignment, mapCheckStatus, mapSourceKind, mappingText, robotMapReloadedText, robotMapReviewText, versionOrigin } from './technical-format'
 import { onlineRobotsFirst } from './robot-order'
-import { mapBlockedLine, robotOfflineWarning } from './robot-readiness'
+import { isAwaitingMap, mapBlockedLine, robotConnectionLabel, robotOfflineWarning } from './robot-readiness'
 import { useAssignRobotMap, useClearRobotMap, useMapAreas, useMapVersions, usePhysicalRobots, useCachedPhysicalRobot, useRefetchRobotMapData, useRobotAffectedTours } from './technical-hooks'
 
 export const ASSIGNMENT_POLICY_NOTE =
@@ -41,13 +41,17 @@ function assignedMapText(robot: PhysicalRobotOption) {
 /**
  * Same eligibility rules as the scan popup (without "already assigned", since reassigning an online robot is allowed):
  * missing key, offline connection, or an active scan / running Tour.
+ * A confirmed robot without a map is never refused as offline: it sends no telemetry until it has one (ADR-0090
+ * AWAITING_MAP) and its LoadMap waits on the server until its MiniPC polls, so "Gỡ gán" could otherwise never be
+ * followed by "Gán" (amr_02, 20/12/2026).
  */
 function assignBlockReason(robot: PhysicalRobotOption): string | null {
   const reasons: string[] = []
   if (robot.credentialStatus !== undefined && robot.credentialStatus !== 'ACTIVE') {
     reasons.push(mappingText.scanReason.no_key)
   }
-  if (robot.connectionStatus !== 'CONNECTED' && robot.connectionStatus !== 'WRONG_MAP') {
+  if (robot.connectionStatus !== 'CONNECTED' && robot.connectionStatus !== 'WRONG_MAP'
+    && (robot.assignedMapKey || robot.connectionStatus === 'UNCONFIRMED')) {
     const since = robot.lastSyncReceivedAt ?? robot.lastPollAt ?? robot.firstAcceptedSyncAt
     reasons.push(mappingText.scanReason.offline(since ? formatTime(since) : null))
   }
@@ -203,7 +207,8 @@ export function RobotMapAssignmentModal({
   const afterAssign = (before: PhysicalRobotOption, mapVersionId: string, label: string | null) => {
     const robot = cachedRobot(before.id) ?? before
     const done = () => (onAssigned ? onAssigned(robot.id) : onClose())
-    if (robotOfflineWarning(robot)) {
+    // A robot that was waiting for a map (no telemetry, still polling) loads it in seconds: treated as online.
+    if (robotOfflineWarning(robot) && !isAwaitingMap(before)) {
       notify({ tone: 'info', title: assignedOfflineText.title(label, robot.robotCode), detail: assignedOfflineText.detail })
       return done()
     }
@@ -246,7 +251,7 @@ export function RobotMapAssignmentModal({
     return {
       value: item.id,
       title: item.displayName ? `${item.displayName} (${item.robotCode})` : item.robotCode,
-      tag: <CardTag muted={item.connectionStatus !== 'CONNECTED'}>{connectionStatusLabel(item.connectionStatus)}</CardTag>,
+      tag: <CardTag muted={item.connectionStatus !== 'CONNECTED'}>{robotConnectionLabel(item)}</CardTag>,
       detail: blocked ?? (assigned ? `Đang gán: ${assigned}` : 'Chưa gán bản đồ'),
       disabled: Boolean(blocked),
     }
@@ -363,7 +368,7 @@ export function RobotMapAssignmentModal({
             ? <div className="space-y-2 rounded-xl bg-[#eff6ff] p-3 text-[13px] text-[#334155]">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <span className="text-[13.5px] font-bold text-[#0f172a]">{activeRobot.robotCode}</span>
-                <CardTag muted={activeRobot.connectionStatus !== 'CONNECTED'}>{connectionStatusLabel(activeRobot.connectionStatus)}</CardTag>
+                <CardTag muted={activeRobot.connectionStatus !== 'CONNECTED'}>{robotConnectionLabel(activeRobot)}</CardTag>
                 {activeRobot.displayName && <span className="ml-auto text-xs text-[#64748b]">{activeRobot.displayName}</span>}
               </div>
               <dl className="space-y-1">
