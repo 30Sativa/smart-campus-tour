@@ -4,7 +4,7 @@ import { ConfirmationDialog } from '../../components/ui/ConfirmationDialog'
 import { Modal } from '../../components/ui/Drawer'
 import { buttonClass, inputClass, labelClass } from '../../components/ui/ui-classes'
 import type { MapAreaOption, PhysicalRobotOption } from './api/technical'
-import { areaKeyFrom, sameAreaName } from './poi-labels'
+import { areaHoldingName, freeAreaKeyFrom } from './poi-labels'
 import { useNow } from '../staff/use-now'
 import { pollAgo, scanRobotRow, type ScanReason } from './robot-readiness'
 import { apiErrorCode, errorText, isRobotStartGateCode, MAPPING_START_GATE_CODES, mapCheckStatus, mappingStartBlockText, mappingText } from './technical-format'
@@ -64,8 +64,8 @@ export function ScanMapDialog({ area, fixedArea, fixedAreaVersionNumber, initial
     : undefined
   const isRescan = Boolean(existingArea) && !forceNewArea
   const resolvedAreaName = existingArea?.displayName ?? ''
-  const newKey = isRescan ? existingArea!.areaKey : areaKeyFrom(newName)
-  const takenNameArea = !isRescan && newName.trim() ? areas.data?.find(item => sameAreaName(item.displayName, newName)) : undefined
+  const newKey = isRescan ? existingArea!.areaKey : freeAreaKeyFrom(newName, areas.data ?? [])
+  const takenNameArea = !isRescan ? areaHoldingName(areas.data ?? [], newName) : undefined
   const takenKeyArea = !isRescan && newKey && !takenNameArea ? areas.data?.find(item => item.areaKey === newKey) : undefined
   const areaReady = isRescan || (!areas.isPending && !areas.isError && Boolean(newName.trim() && newKey && !takenNameArea && !takenKeyArea))
   const lockArea = fixedArea || fixedAreaVersionNumber != null || forceNewArea
@@ -174,7 +174,7 @@ export function ScanMapDialog({ area, fixedArea, fixedAreaVersionNumber, initial
                   if (lockArea) return
                   const value = event.target.value
                   setNewName(value)
-                  const exact = areas.data?.find(item => sameAreaName(item.displayName, value))
+                  const exact = areaHoldingName(areas.data ?? [], value)
                   setSelectedExistingKey(exact ? exact.areaKey : '')
                   setComboOpen(true)
                   fieldChanged()

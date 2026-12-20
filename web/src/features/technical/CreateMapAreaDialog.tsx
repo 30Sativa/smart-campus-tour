@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Modal } from '../../components/ui/Drawer'
 import { buttonClass, inputClass, labelClass } from '../../components/ui/ui-classes'
-import { areaKeyFrom, sameAreaName } from './poi-labels'
+import { areaHoldingName, freeAreaKeyFrom } from './poi-labels'
 import { useMapAreas } from './technical-hooks'
 import { errorText } from './technical-format'
 
@@ -13,8 +13,8 @@ export function CreateMapAreaDialog({ onImport, onScan, onClose }: {
   const areas = useMapAreas()
   const [name, setName] = useState('')
   const trimmedName = name.trim()
-  const areaKey = areaKeyFrom(trimmedName)
-  const duplicateName = (areas.data ?? []).find(area => sameAreaName(area.displayName, trimmedName))
+  const areaKey = freeAreaKeyFrom(trimmedName, areas.data ?? [])
+  const duplicateName = areaHoldingName(areas.data ?? [], trimmedName)
   const duplicateKey = !duplicateName ? (areas.data ?? []).find(area => area.areaKey === areaKey) : undefined
   const canContinue = Boolean(trimmedName && areaKey) && !duplicateName && !duplicateKey && !areas.isPending && !areas.isError
 

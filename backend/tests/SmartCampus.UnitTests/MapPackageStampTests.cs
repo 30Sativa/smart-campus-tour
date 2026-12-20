@@ -293,7 +293,7 @@ public sealed class MapPackageStampTests
         public List<MapVersion> Versions { get; } = [];
         public List<Robot> Robots { get; } = [];
 
-        public Task<IReadOnlyList<MapArea>> ListMapAreasAsync(CancellationToken cancellationToken) =>
+        public Task<IReadOnlyList<MapArea>> ListAreasHoldingNamesAsync(CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<MapArea>>(Areas.ToArray());
         public Task<IReadOnlyList<MapAreaOption>> ListMapAreaOptionsAsync(CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<MapAreaOption>>([]);

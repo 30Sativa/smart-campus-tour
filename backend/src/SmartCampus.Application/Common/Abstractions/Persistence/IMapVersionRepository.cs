@@ -6,7 +6,11 @@ namespace SmartCampus.Application.Common.Abstractions.Persistence;
 /// <summary>Persistence operations for map versions and their manual deployment checks.</summary>
 public interface IMapVersionRepository
 {
-    Task<IReadOnlyList<MapArea>> ListMapAreasAsync(CancellationToken cancellationToken);
+    /// <summary>
+    /// Areas whose name a new area cannot take (ADR-0066 item 6): every area except one retired as a whole, i.e. with
+    /// versions that are all retired. An area with no version yet still holds its name.
+    /// </summary>
+    Task<IReadOnlyList<MapArea>> ListAreasHoldingNamesAsync(CancellationToken cancellationToken);
     Task<IReadOnlyList<MapAreaOption>> ListMapAreaOptionsAsync(CancellationToken cancellationToken);
     Task<MapArea?> LockAreaAsync(string areaKey, CancellationToken cancellationToken);
     /// <summary>Serializes creating new areas, taken after the area key lock, so two cannot claim one name (ADR-0066).</summary>

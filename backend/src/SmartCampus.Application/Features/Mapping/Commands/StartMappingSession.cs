@@ -67,7 +67,7 @@ public sealed class StartMappingSessionCommandHandler(IMappingSessionRepository 
             var name = newArea.DisplayName.Trim();
             await maps.LockNewAreaNamesAsync(ct);
             var key = CreateMapVersionCommandHandler.AreaNameKey(name);
-            if ((await maps.ListMapAreasAsync(ct)).FirstOrDefault(item => CreateMapVersionCommandHandler.AreaNameKey(item.DisplayName) == key) is { } taken)
+            if ((await maps.ListAreasHoldingNamesAsync(ct)).FirstOrDefault(item => CreateMapVersionCommandHandler.AreaNameKey(item.DisplayName) == key) is { } taken)
                 throw new ConflictException($"Đã có khu vực tên {taken.DisplayName} ({taken.AreaKey}). Chọn Khu vực đã có hoặc đặt tên khác.",
                     CreateMapVersionCommandHandler.AreaNameTakenCode);
             area = new MapArea { AreaKey = areaKey, DisplayName = name, CreatedByUserId = command.ActorUserId, CreatedAt = now };
