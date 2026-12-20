@@ -129,6 +129,12 @@ public sealed class PollRobotCommandCommandHandler(ITourManagementRepository rep
                     navCommand.Deliver(poll.StreamId, now);
                     return new(navCommand);
                 }
+                // ADR-0094 update 2026-12-20: fleet_service restarts the bridge (map loaded, mode change) and a bridge
+                // rotates its stream; a StartNav/StopNav delivered to the old stream would otherwise wait out its whole
+                // answer window while Nav2 is already up. Both are idempotent on the robot (`robot nav-control` answers
+                // NAV_STATE at once), and the same bridge ignores a command id it has already seen.
+                if (RobotCommandKinds.IsNav(navCommand.Kind) && navCommand.DeliveredStreamId != poll.StreamId)
+                    navCommand.Redeliver(poll.StreamId);
                 if (navCommand.DeliveredStreamId == poll.StreamId)
                     return new(navCommand);
                 return new(null);

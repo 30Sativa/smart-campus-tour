@@ -367,7 +367,10 @@ public sealed class ReportCommandResultCommandHandler(ITourManagementRepository 
             throw new ConflictException($"Lệnh {command.Kind} không có LegId.", "RESULT_CONFLICT");
         if (command.DeliveredStreamId is null)
             throw NotAllowed();
-        if (command.DeliveredStreamId != result.StreamId)
+        // ADR-0094 update 2026-12-20: a StartNav/StopNav may be redelivered to a newer stream while the bridge that took
+        // it first still answers on its own (rotated) stream. Its answer is a fact about this robot's Nav2, so any stream
+        // of the robot may give it; the first TERMINAL still wins and a different second one is RESULT_CONFLICT.
+        if (command.DeliveredStreamId != result.StreamId && !RobotCommandKinds.IsNav(command.Kind))
             throw new ConflictException("Kết quả không đến từ stream đã nhận lệnh.", "RESULT_STREAM_MISMATCH");
 
         // Exact repeat checks (no TourId, so idempotency is checked directly against command state).

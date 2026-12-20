@@ -93,6 +93,73 @@ public sealed class PoiCheckAndNavSqlTests
         Assert.Equal(photo, listed.PhotoRef);
     }
 
+    /// <summary>
+    /// ADR-0094 update 2026-12-20 (robot amr_02, 20/12 17:35): fleet_service restarted the bridge right after a map load,
+    /// while that bridge had just taken a StartNav. Nav2 came up but no answer was sent, and the command stayed "Đang bật..."
+    /// for 330 s, refusing the initial pose. Now the restarted bridge's stream gets the same command and its answer closes it.
+    /// </summary>
+    [SchemaV11Fact]
+    public async Task StartNav_TakenByABridgeThatRestarted_IsRedeliveredToTheNewStream_AndItsAnswerClosesIt()
+    {
+        await using var h = await Harness.Create();
+        var nav = await h.Send(new SetRobotNavCommand(h.RobotId, h.TechnicalId, true));
+        var oldStream = Guid.NewGuid();
+        var first = await h.Send(new PollRobotCommandCommand(RobotCode, oldStream));
+        Assert.Equal(nav.CommandId, first.Command!.Id);
+        var deliveredAt = await h.Database.ScalarAsync<DateTimeOffset>($"SELECT DeliveredAt FROM dbo.RobotCommands WHERE Id = '{nav.CommandId}';");
+
+        var newStream = Guid.NewGuid();
+        var again = await h.Send(new PollRobotCommandCommand(RobotCode, newStream));
+        Assert.NotNull(again.Command);
+        Assert.Equal(nav.CommandId, again.Command!.Id);
+        Assert.Equal(RobotCommandKinds.StartNav, again.Command.Kind);
+        Assert.Equal(newStream, await h.Database.ScalarAsync<Guid>($"SELECT DeliveredStreamId FROM dbo.RobotCommands WHERE Id = '{nav.CommandId}';"));
+        // The answer window still counts from the first delivery.
+        Assert.Equal(deliveredAt, await h.Database.ScalarAsync<DateTimeOffset>($"SELECT DeliveredAt FROM dbo.RobotCommands WHERE Id = '{nav.CommandId}';"));
+
+        await h.Send(new ReportCommandResultCommand(RobotCode, nav.CommandId, null, newStream,
+            CommandResultPhases.Accepted, null, null, h.Now));
+        await h.Send(new ReportCommandResultCommand(RobotCode, nav.CommandId, null, newStream,
+            CommandResultPhases.Terminal, RobotCommandStates.Arrived, null, h.Now,
+            new MapLoadResultPayload(null, null, null, null, null, NavActive: true)));
+
+        Assert.Equal(RobotCommandStates.Arrived, await h.Database.ScalarAsync<string>($"SELECT State FROM dbo.RobotCommands WHERE Id = '{nav.CommandId}';"));
+        Assert.True(await h.Database.ScalarAsync<bool>($"SELECT NavActive FROM dbo.Robots WHERE Id = '{h.RobotId}';"));
+        var robot = (await h.Send(new ListPhysicalRobotsQuery(true))).Single(r => r.Id == h.RobotId);
+        Assert.Null(robot.OpenNavCommandKind);
+    }
+
+    /// <summary>
+    /// The same bridge rotated its stream (uncertain report) while it ran a StartNav: the command is redelivered to the new
+    /// stream, the bridge ignores the id it has seen and answers on the stream it took it on. That answer is accepted; a
+    /// different second TERMINAL is still a conflict. Other kinds keep the exact-stream rule (FleetCommandsHttpTests).
+    /// </summary>
+    [SchemaV11Fact]
+    public async Task StartNav_AnsweredOnTheStreamThatTookIt_AfterRedelivery_IsAccepted_OnlyOnce()
+    {
+        await using var h = await Harness.Create();
+        var nav = await h.Send(new SetRobotNavCommand(h.RobotId, h.TechnicalId, true));
+        var takenOn = Guid.NewGuid();
+        await h.Send(new PollRobotCommandCommand(RobotCode, takenOn));
+        await h.Send(new ReportCommandResultCommand(RobotCode, nav.CommandId, null, takenOn,
+            CommandResultPhases.Accepted, null, null, h.Now));
+        var rotated = Guid.NewGuid();
+        Assert.Equal(nav.CommandId, (await h.Send(new PollRobotCommandCommand(RobotCode, rotated))).Command!.Id);
+
+        var ack = await h.Send(new ReportCommandResultCommand(RobotCode, nav.CommandId, null, takenOn,
+            CommandResultPhases.Terminal, RobotCommandStates.Arrived, null, h.Now,
+            new MapLoadResultPayload(null, null, null, null, null, NavActive: true)));
+        Assert.Equal(RobotCommandStates.Arrived, ack.CommandState);
+
+        var conflict = await Assert.ThrowsAsync<ConflictException>(() => h.Send(new ReportCommandResultCommand(RobotCode,
+            nav.CommandId, null, rotated, CommandResultPhases.Terminal, RobotCommandStates.Failed, "NAV_TIMEOUT", h.Now,
+            new MapLoadResultPayload(null, null, null, null, null, NavActive: false))));
+        Assert.Equal("RESULT_CONFLICT", conflict.Code);
+        Assert.True(await h.Database.ScalarAsync<bool>($"SELECT NavActive FROM dbo.Robots WHERE Id = '{h.RobotId}';"));
+        // Once closed, the robot shows no open nav command and nothing is redelivered.
+        Assert.Null((await h.Send(new ListPhysicalRobotsQuery(true))).Single(r => r.Id == h.RobotId).OpenNavCommandKind);
+    }
+
     /// <summary>ADR-0094 update 2026-12-16: Nav2 is on without a position; the run is refused until the initial pose is set.</summary>
     [SchemaV11Fact]
     public async Task PoiCheckRun_BeforeTheRobotHasAPosition_Is409NotLocalized_AndStartsAfterIt()

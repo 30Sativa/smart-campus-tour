@@ -22,7 +22,7 @@ from tf2_ros import (
     TransformListener,
 )
 
-from .command_worker import CommandWorkerConfig, create_command_path
+from .command_worker import CommandWorkerConfig, SupervisorDrain, create_command_path
 from .credentials import read_credential
 from .bridge_version import read_bridge_version
 from .host_identity import read_host_identity
@@ -328,6 +328,9 @@ class FleetBridgeNode(Node):
                 CommandWorkerConfig(float(self.get_parameter('command_poll_period_sec').value), retry_max_sec, 0.0),
                 self._commands, cmd_transport, lambda: report_state.stream_id, self.get_logger().warning)
 
+        if self._command_worker is not None:
+            self._command_worker.drain = SupervisorDrain()
+
         self._head_worker = None
         self._poi_worker = None
         if bool(self.get_parameter('head_enabled').value):
@@ -546,6 +549,11 @@ class FleetBridgeNode(Node):
             report, self.get_logger().warning)
 
     def destroy_node(self):
+        # First, before the workers below each wait for their own HTTPS call: a command polled during that wait would
+        # otherwise still run in a bridge that can no longer report it (ADR-0094 update 2026-12-20).
+        command_worker = getattr(self, '_command_worker', None)
+        if command_worker is not None:
+            command_worker.request_stop()
         preview_worker = getattr(self, '_preview_worker', None)
         if preview_worker is not None:
             preview_worker.stop(join_timeout_sec=self._request_timeout_sec + 1.0)

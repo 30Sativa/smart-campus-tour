@@ -25,6 +25,8 @@ failure only while the flag is true; while it is false a failure is logged and t
 - PENDING becomes DELIVERED with `DeliveredStreamId`, in one transaction under the Tour and command locks.
 - Polling again on the same stream returns the same command.
 - A command delivered to another stream becomes UNKNOWN (`STREAM_CHANGED`) and is not redelivered, using the sweeper's rule.
+  `StartNav`/`StopNav` are the exception (ADR-0094 update 2026-12-20): they go to the polling stream with their `DeliveredAt`
+  unchanged, and their result is accepted from any stream of the robot.
 - A Cancel goes before its GoTo and is always delivered, so a robot that lost dispatch can still be told to stop.
   End Early queues one even for an UNKNOWN GoTo; the current stream receives it, as a best effort that proves
   nothing about the robot stopping.

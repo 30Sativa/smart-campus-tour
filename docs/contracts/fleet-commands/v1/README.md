@@ -48,6 +48,8 @@ Poll behavior:
 - The same stream gets the same command again until it is resolved; deduplicate by `commandId`.
 - When the open GoTo has a Cancel, poll returns the Cancel.
 - A new stream never receives a command that an earlier stream already received; that command becomes `UNKNOWN` on the backend.
+  Exception (ADR-0094 update 2026-12-20): an open `StartNav`/`StopNav` goes to the stream that polls, so a restarted bridge gets it;
+  deduplicate by `commandId`.
 - The example `mapKey` `tang-6-v1` is illustrative and approves no map.
 
 ## Result — `POST /api/fleet/commands/v1/{commandId}/results`
@@ -92,7 +94,7 @@ of the standard envelope:
 | `401` | Credential problem. Stop until corrected. |
 | `404 COMMAND_NOT_FOUND` | Unknown command or another robot's. Drop it. |
 | `409 RESULT_CONFLICT` | Different content for a phase already recorded. Producer bug; drop it. |
-| `409 RESULT_STREAM_MISMATCH` | `streamId` is not the stream that received the command. Drop it. |
+| `409 RESULT_STREAM_MISMATCH` | `streamId` is not the stream that received the command. Drop it. Never for `StartNav`/`StopNav`, whose result any stream of the robot may send (ADR-0094 update 2026-12-20). |
 | `409 RESULT_PHASE_NOT_ALLOWED` | Transition not allowed (e.g. TERMINAL on a Cancel, any result for an expired command). Drop it. |
 | `503 COMMAND_TRANSPORT_DISABLED` | Not sent by current backends (M2.2-f). Keep terminal results and retry later. |
 | network error / `5xx` | Outcome unknown. Retry the exact body with bounded backoff. |

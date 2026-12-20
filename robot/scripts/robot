@@ -644,6 +644,10 @@ class ConfigWatch:
         """The bridge is busy: a change stays noticed, but settles again from the moment the bridge is free."""
         self.pending = None
 
+    def reopen(self):
+        """A settled change could not be applied (the bridge took a command while draining): notice it again."""
+        self.seen, self.pending = None, None
+
     def changed(self):
         """The new stamp once a change has settled, else None."""
         now, cur = time.monotonic(), fleet_config_stamp(self.p)
@@ -1265,6 +1269,52 @@ def fleet_service(p, env):
                 pass
         return (lock_info('workflow') or {}).get('workflow') == 'map'
 
+    # ADR-0094 update 2026-12-20: a bridge stopped while it polls can take a command (StartNav right after a map load)
+    # that it can no longer answer. Before a restart the bridge is asked to stop polling and confirms it.
+    drain_sec = float(os.environ.get('SCT_FLEET_DRAIN_SEC', '12'))
+    drain_path = os.path.join(STATE_DIR, 'fleet-bridge-drain.json')
+    drained_path = os.path.join(STATE_DIR, 'fleet-bridge-drained.json')
+
+    def clear_drain():
+        for path in (drain_path, drained_path):
+            try:
+                os.unlink(path)
+            except OSError:
+                pass
+
+    def drain_bridge(proc):
+        """Ask the bridge to take no new command and wait until it confirms (its poll in flight, if any, is done).
+
+        False when it took a command meanwhile (nav-transition.lock, map scan): the restart would lose it, so the drain is
+        withdrawn and the bridge polls again. A bridge that never confirms (older runtime) is stopped after drain_sec.
+        """
+        clear_drain()
+        try:
+            os.makedirs(STATE_DIR, exist_ok=True)
+            with open(drain_path + '.tmp', 'w') as f:
+                json.dump({'pid': proc.pid}, f)
+            os.replace(drain_path + '.tmp', drain_path)
+        except OSError as exc:
+            note(f'cannot ask fleet_bridge to stop taking commands ({exc}); stopping it anyway')
+            return True
+        end, confirmed = time.monotonic() + drain_sec, False
+        while not confirmed and time.monotonic() < end and proc.poll() is None:
+            try:
+                with open(drained_path) as f:
+                    confirmed = json.load(f).get('pid') == proc.pid
+            except (OSError, ValueError, AttributeError):
+                confirmed = False
+            if not confirmed:
+                time.sleep(0.1)
+        if not confirmed and proc.poll() is None:
+            note(f'fleet_bridge pid {proc.pid} did not confirm it stopped taking commands within {drain_sec:.0f} s; '
+                 'stopping it anyway')
+        if bridge_busy():
+            clear_drain()
+            note('fleet_bridge took a command before it stopped polling; restart postponed until it is done')
+            return False
+        return True
+
     def on_signal(signum, _frame):
         stop.set()
     signal.signal(signal.SIGTERM, on_signal)
@@ -1282,9 +1332,12 @@ def fleet_service(p, env):
             mode = 'commands' if want else 'telemetry'
             busy = child is not None and child.poll() is None and bridge_busy()
             if child is not None and child.poll() is None and mode != st['mode'] and not busy:
-                stop_child(child, f'mode {st["mode"]} -> {mode} ({why})')
-                child.wait()
-                child, next_start, backoff = None, 0.0, bmin
+                if drain_bridge(child):
+                    stop_child(child, f'mode {st["mode"]} -> {mode} ({why})')
+                    child.wait()
+                    child, next_start, backoff = None, 0.0, bmin
+                else:
+                    busy = True
             if child is not None and child.poll() is not None:
                 code = child.returncode
                 ran = time.monotonic() - child_t0
@@ -1313,13 +1366,16 @@ def fleet_service(p, env):
                                       config_change=f'refused: config changed at {at}: {exc}')
                         save()
                     else:
-                        stop_child(child, 'cấu hình đổi (fleet-sync.env/khóa)')
-                        child.wait()
-                        # Not a failure: no restart counted, no backoff; the start below still waits for NTP.
-                        child, next_start, backoff = None, 0.0, bmin
-                        with lock:
-                            st.update(child_pid=None, config_change=f'restarted: config changed at {at}')
-                        save()
+                        if drain_bridge(child):
+                            stop_child(child, 'cấu hình đổi (fleet-sync.env/khóa)')
+                            child.wait()
+                            # Not a failure: no restart counted, no backoff; the start below still waits for NTP.
+                            child, next_start, backoff = None, 0.0, bmin
+                            with lock:
+                                st.update(child_pid=None, config_change=f'restarted: config changed at {at}')
+                            save()
+                        else:
+                            watch.reopen()
                 elif child is None:
                     note('configuration changed; trying again now')
                     next_start, backoff = 0.0, bmin
@@ -1361,8 +1417,10 @@ def fleet_service(p, env):
                     # The bridge executable itself, not "ros2 run": its pid is then the bridge's pid.
                     exe = os.path.join(package_prefix(env, 'fleet_bridge') or '', 'lib', 'fleet_bridge', 'fleet_bridge')
                     cmd = [test_exec, *argv] if test_exec else ([exe, *argv[4:]] if os.path.isfile(exe) else argv)
+                    # SCT_ROBOT_STATE: the bridge finds nav-transition.lock and the drain request where this supervisor looks.
                     cenv = dict(env, **values, ROS_LOG_DIR=os.path.join(session, 'ros_log'), PYTHONUNBUFFERED='1',
-                                RCUTILS_LOGGING_BUFFERED_STREAM='0', SCT_FLEET_SERVICE='1')
+                                RCUTILS_LOGGING_BUFFERED_STREAM='0', SCT_FLEET_SERVICE='1', SCT_ROBOT_STATE=STATE_DIR)
+                    clear_drain()
                     child = subprocess.Popen(cmd, env=cenv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                              start_new_session=True)
                     child_t0 = time.monotonic()

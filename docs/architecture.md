@@ -1750,7 +1750,8 @@ to the speakers; a stop voiced by the browser stays silent in the recording.
 **Tour runtime (M2.2-b, ADR-0043).** `ReportCommandResultCommand` is the Application
 use case the robot results endpoint will call; it locks the Tour, then the command.
 A result is valid only from `DeliveredStreamId` with the command's `legId` and an
-allowed ADR-0042 transition (`RESULT_STREAM_MISMATCH`, `RESULT_CONFLICT`,
+allowed ADR-0042 transition (except `StartNav`/`StopNav`: redelivered to a restarted
+bridge's stream and answered from any stream of the robot, ADR-0094 update 2026-12-20) (`RESULT_STREAM_MISMATCH`, `RESULT_CONFLICT`,
 `RESULT_PHASE_NOT_ALLOWED`). Each recorded phase is one `LEG_ACCEPTED`, `LEG_REJECTED`
 or `LEG_TERMINAL` event carrying the command and leg; an exact repeat returns
 `duplicate: true` with no effect. Only a GoTo result for the Tour's current leg, on a

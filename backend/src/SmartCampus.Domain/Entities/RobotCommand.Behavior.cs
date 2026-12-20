@@ -137,6 +137,12 @@ public partial class RobotCommand
         MoveTo(RobotCommandStates.Delivered);
     }
 
+    /// <summary>
+    /// ADR-0094 update 2026-12-20: a StartNav/StopNav whose bridge restarted before it answered goes to the bridge's new
+    /// stream. State and DeliveredAt stay, so the answer window does not restart and the command still closes on time.
+    /// </summary>
+    public void Redeliver(Guid streamId) => DeliveredStreamId = streamId;
+
     public void Accept(DateTimeOffset at)
     {
         AcceptedAt = at;
