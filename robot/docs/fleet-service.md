@@ -91,6 +91,11 @@ systemd --user (linger)          sct-fleet.service  ->  robot fleet --service   
     được gửi xong về `/results`. Khóa này có TTL tối đa cứng **90 s cộng thời gian chờ Nav2**
     (330 s với mặc định): nếu quá hạn, bộ giám sát `fleet_service` tự động xóa khóa
     để tránh việc khởi động nav bị treo làm kẹt `fleet_bridge`.
+  - Xả lệnh trước khi khởi động lại (ADR-0094 cập nhật 2026-12-20): trước khi dừng bridge để đổi chế độ hoặc áp cấu hình mới,
+    `fleet_service` ghi `fleet-bridge-drain.json` (`{pid}`) trong thư mục state và chờ tối đa `SCT_FLEET_DRAIN_SEC` (12 s) để bridge
+    trả lời bằng `fleet-bridge-drained.json`: bridge ngừng poll (kết quả vẫn gửi), không còn lần poll nào đang dở. Nếu trong lúc đó
+    bridge vừa nhận lệnh (`nav-transition.lock`, đang quét) thì rút yêu cầu, bridge poll tiếp và việc khởi động lại chờ tới khi rảnh.
+    Bridge cũ không trả lời thì vẫn bị dừng sau thời gian chờ.
   - Bridge đang tắt (ADR-0094 cập nhật 2026-12-20): `destroy_node` ngừng nhận lệnh **trước tiên**. Lệnh mà một lần poll đang dở
     trả về sau đó bị bỏ nguyên, không chạy, không báo. Backend giao lại `StartNav`/`StopNav` cho stream của bridge mới; bridge mới
     chạy `nav-control` (trả `NAV_STATE` ngay nếu Nav2 đã bật hoặc đã tắt) và báo kết quả. Trước đây lệnh `StartNav` bấm đúng lúc

@@ -1143,7 +1143,13 @@ d=$(dirname "$0")
 echo "$@" >> "$d/bridge_args"
 if [ -f "$d/bridge_line" ]; then cat "$d/bridge_line"; else echo "[INFO] [1] [robot_01.fleet_bridge]: Fleet Sync acknowledged (accepted)."; fi
 [ -f "$d/bridge_exit" ] && exit "$(cat "$d/bridge_exit")"
-exec sleep 60
+# Answers the supervisor's drain request like the real bridge (ADR-0094 update 2026-12-20), unless bridge_no_drain.
+while :; do
+  if [ ! -f "$d/bridge_no_drain" ] && grep -qs '"pid": '"$$"'}' "$SCT_ROBOT_STATE/fleet-bridge-drain.json"; then
+    echo '{"pid": '"$$"'}' > "$SCT_ROBOT_STATE/fleet-bridge-drained.json"
+  fi
+  sleep 0.1
+done
 '''
 
 
@@ -1365,6 +1371,72 @@ def test_fleet_service_applies_a_config_change_only_after_the_command_or_scan(wo
     finally:
         if fd is not None:
             os.close(fd)
+        stop_service(svc)
+
+
+# 20/12 (amr_02): the restart after a map load stopped a bridge that, half a second later, still polled the StartNav
+# pressed on the web; Nav2 came up but no answer was ever sent. Now the bridge is drained before it is stopped.
+def test_fleet_service_drains_the_bridge_before_a_config_restart(world):
+    fleet_profile(world)
+    svc = start_service(world, SCT_FLEET_SETTLE='0.6')
+    try:
+        assert wait_until(lambda: len(bridge_runs(world)) == 1), service_status(world)
+        first = service_status(world)['child_pid']
+        edit_env(world, 'map2-key', 'tang-1-v1')
+        assert wait_until(lambda: len(bridge_runs(world)) == 2), service_status(world)
+        log = (world['tmp'] / 'service.log').read_text()
+        assert f'stopping fleet_bridge pid {first}' in log
+        assert 'did not confirm' not in log
+        # The request and the answer are cleared before the next bridge starts: it polls normally.
+        assert not (world['state'] / 'fleet-bridge-drain.json').exists()
+        assert not (world['state'] / 'fleet-bridge-drained.json').exists()
+    finally:
+        stop_service(svc)
+
+
+def test_fleet_service_postpones_the_restart_when_the_bridge_takes_a_command_while_draining(world):
+    import fcntl
+    fleet_profile(world)
+    (world['tmp'] / 'bridge_no_drain').write_text('')
+    svc = start_service(world, SCT_FLEET_SETTLE='0.6', SCT_FLEET_DRAIN_SEC='10')
+    fd = None
+    try:
+        assert wait_until(lambda: len(bridge_runs(world)) == 1), service_status(world)
+        pid = service_status(world)['child_pid']
+        edit_env(world, 'map2-key', 'tang-1-v1')
+        request = world['state'] / 'fleet-bridge-drain.json'
+        assert wait_until(lambda: request.exists()), service_status(world)
+        assert json.loads(request.read_text()) == {'pid': pid}
+        # The poll in flight returned a StartNav: the bridge holds nav-transition.lock, then confirms the drain.
+        fd = os.open(world['state'] / 'nav-transition.lock', os.O_RDWR | os.O_CREAT, 0o644)
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        os.write(fd, json.dumps({'pid': pid, 'expiresAt': time.time() + 60}).encode())
+        (world['state'] / 'fleet-bridge-drained.json').write_text(json.dumps({'pid': pid}))
+        assert wait_until(lambda: not request.exists()), service_status(world)   # withdrawn: the bridge polls again
+        time.sleep(2)
+        assert len(bridge_runs(world)) == 1
+        assert 'restart postponed until it is done' in (world['tmp'] / 'service.log').read_text()
+        os.close(fd)
+        fd = None
+        (world['tmp'] / 'bridge_no_drain').unlink()
+        assert wait_until(lambda: len(bridge_runs(world)) == 2), service_status(world)
+        assert 'map_key:=tang-1-v1' in bridge_runs(world)[-1]
+    finally:
+        if fd is not None:
+            os.close(fd)
+        stop_service(svc)
+
+
+def test_fleet_service_stops_a_bridge_that_never_confirms_the_drain(world):
+    fleet_profile(world)
+    (world['tmp'] / 'bridge_no_drain').write_text('')     # an older bridge
+    svc = start_service(world, SCT_FLEET_SETTLE='0.6', SCT_FLEET_DRAIN_SEC='1')
+    try:
+        assert wait_until(lambda: len(bridge_runs(world)) == 1), service_status(world)
+        edit_env(world, 'map2-key', 'tang-1-v1')
+        assert wait_until(lambda: len(bridge_runs(world)) == 2), service_status(world)
+        assert 'did not confirm it stopped taking commands within 1 s' in (world['tmp'] / 'service.log').read_text()
+    finally:
         stop_service(svc)
 
 

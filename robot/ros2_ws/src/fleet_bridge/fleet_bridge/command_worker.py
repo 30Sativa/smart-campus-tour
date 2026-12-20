@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import http.client
 import json
+import os
 import random
 import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 
 from .commands import CommandExecutor, LoadMapCommand, parse_poll_response, readable_command
 from .http_client import HttpResponse, TransportFailure
@@ -22,11 +24,42 @@ class CommandWorkerConfig:
     no_backoff_window_sec: float = 0.0
 
 
+class SupervisorDrain:
+    """ADR-0094 update 2026-12-20: fleet_service asks this bridge to stop polling before it restarts it.
+
+    The request names the bridge's pid, so a request left behind never silences the next bridge. The answer is written
+    by the poll thread itself between two polls, so it also means that no poll is in flight.
+    """
+
+    REQUEST = 'fleet-bridge-drain.json'
+    ANSWER = 'fleet-bridge-drained.json'
+
+    def __init__(self, state_dir: str | Path | None = None, pid: int | None = None):
+        self._dir = Path(state_dir or os.environ.get('SCT_ROBOT_STATE', str(Path.home() / '.local' / 'state' / 'sct-robot')))
+        self._pid = pid if pid is not None else os.getpid()
+
+    def requested(self) -> bool:
+        try:
+            data = json.loads((self._dir / self.REQUEST).read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            return False
+        return isinstance(data, dict) and data.get('pid') == self._pid
+
+    def confirm(self) -> None:
+        tmp = self._dir / f'.{self.ANSWER}.{self._pid}.tmp'
+        try:
+            tmp.write_text(json.dumps({'pid': self._pid}), encoding='utf-8')
+            os.replace(tmp, self._dir / self.ANSWER)
+        except OSError:
+            pass
+
+
 class FleetCommandWorker:
     def __init__(self, config: CommandWorkerConfig, executor: CommandExecutor, transport: object,
                  stream_provider: Callable[[], str], on_log=None, stop_event: threading.Event | None = None,
-                 wait=None, random_source=None, monotonic=None):
+                 wait=None, random_source=None, monotonic=None, drain: SupervisorDrain | None = None):
         self.config = config
+        self.drain = drain
         self.executor = executor
         self.transport = transport
         self.stream_provider = stream_provider
@@ -39,6 +72,7 @@ class FleetCommandWorker:
         self._failures = 0
         self._last_log: str | None = None
         self._last_poll_success: float | None = None
+        self._draining = False
 
     @property
     def last_poll_success(self) -> float | None:
@@ -79,6 +113,14 @@ class FleetCommandWorker:
         Healthy only when both succeeded, so a failing result post still backs off.
         """
         flushed = self._flush_results()
+        if self.drain is not None and self.drain.requested():
+            # fleet_service restarts this bridge next: results still go out, but no new command is taken.
+            if not self._draining:
+                self._draining = True
+                self.on_log('Not taking commands: fleet_service is about to restart this bridge.')
+            self.drain.confirm()
+            return flushed
+        self._draining = False
         polled = self._poll()
         return flushed and polled
 

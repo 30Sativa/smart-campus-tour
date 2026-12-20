@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
 
-from fleet_bridge.command_worker import CommandWorkerConfig, FleetCommandWorker
+from fleet_bridge.command_worker import CommandWorkerConfig, FleetCommandWorker, SupervisorDrain
 from fleet_bridge.commands import (
     CommandExecutor,
     LoadMapCommand,
@@ -449,6 +449,59 @@ class StoppingBridgeTakesNoCommandTests(unittest.TestCase):
             worker.run_once()
         self.assertEqual(launcher.starts, 1)
         self.assertEqual([p['phase'] for p in posted], ['ACCEPTED', 'TERMINAL'])
+
+
+class SupervisorDrainTests(unittest.TestCase):
+    """fleet_service asks the bridge to stop polling before a restart; the bridge confirms between two polls."""
+
+    def _worker(self, drain):
+        polls: list[str] = []
+        posted: list[dict] = []
+
+        class _Transport:
+            def poll(self, body: str) -> HttpResponse:
+                polls.append(body)
+                return HttpResponse(200, {'data': {'command': None}}, None)
+
+            def post_result(self, _cid: str, body: str) -> HttpResponse:
+                posted.append(json.loads(body))
+                return HttpResponse(200, {'data': {'accepted': True, 'duplicate': False}}, None)
+
+        class _NoOpNav:
+            def send_goal(self, *_args, **_kwargs):
+                raise AssertionError('unexpected')
+
+            def cancel(self):
+                pass
+
+        executor = CommandExecutor('map-1', 'map', _NoOpNav(), run_async=lambda fn: fn())
+        return FleetCommandWorker(CommandWorkerConfig(), executor, _Transport(), lambda: 'stream', drain=drain), polls
+
+    def test_a_drained_bridge_stops_polling_and_confirms_then_polls_again_when_withdrawn(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp)
+            drain = SupervisorDrain(state, pid=4242)
+            worker, polls = self._worker(drain)
+            worker.run_once()
+            self.assertEqual(len(polls), 1)
+
+            (state / SupervisorDrain.REQUEST).write_text(json.dumps({'pid': 4242}))
+            self.assertTrue(worker.run_once())
+            self.assertEqual(len(polls), 1)
+            self.assertEqual(json.loads((state / SupervisorDrain.ANSWER).read_text()), {'pid': 4242})
+
+            (state / SupervisorDrain.REQUEST).unlink()      # the supervisor withdrew it (the bridge took a command)
+            worker.run_once()
+            self.assertEqual(len(polls), 2)
+
+    def test_a_request_for_another_bridge_is_ignored(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp)
+            (state / SupervisorDrain.REQUEST).write_text(json.dumps({'pid': 1}))   # left behind by an earlier bridge
+            worker, polls = self._worker(SupervisorDrain(state, pid=4242))
+            worker.run_once()
+            self.assertEqual(len(polls), 1)
+            self.assertFalse((state / SupervisorDrain.ANSWER).exists())
 
 
 class MapCommandHoldsTheBridgeTests(unittest.TestCase):

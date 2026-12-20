@@ -22,7 +22,7 @@ from tf2_ros import (
     TransformListener,
 )
 
-from .command_worker import CommandWorkerConfig, create_command_path
+from .command_worker import CommandWorkerConfig, SupervisorDrain, create_command_path
 from .credentials import read_credential
 from .bridge_version import read_bridge_version
 from .host_identity import read_host_identity
@@ -327,6 +327,9 @@ class FleetBridgeNode(Node):
             self._command_worker = FleetCommandWorker(
                 CommandWorkerConfig(float(self.get_parameter('command_poll_period_sec').value), retry_max_sec, 0.0),
                 self._commands, cmd_transport, lambda: report_state.stream_id, self.get_logger().warning)
+
+        if self._command_worker is not None:
+            self._command_worker.drain = SupervisorDrain()
 
         self._head_worker = None
         self._poi_worker = None
