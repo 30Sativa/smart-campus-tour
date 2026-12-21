@@ -4,7 +4,6 @@ import { useQuery } from '@tanstack/react-query'
 import { Archive, FileText, Maximize2, MapPinOff, Pencil, Plus, RotateCcw, Send, Trash2, Volume2, X } from 'lucide-react'
 import { FilterBar, LoadErrorPanel, PageHeader, SearchField } from '../../../components/ui/ConsolePrimitives'
 import { ActiveFilters, FilterPopover } from '../../../components/ui/FilterPopover'
-import { TypedNameDeleteDialog } from '../../../components/ui/TypedNameDeleteDialog'
 import { ConfirmationDialog } from '../../../components/ui/ConfirmationDialog'
 import { cardClass, buttonClass, inputClass } from '../../../components/ui/ui-classes'
 import { formatDateTime } from '../../../components/ui/date-time'
@@ -329,17 +328,17 @@ function PoiCard({ proposal, n, style, onClose }: { proposal: PoiProposal; n: nu
   )
 }
 
-/** ADR-0102: deletes a POI no route uses, for good, after its name is typed; a refusal stays in the dialog. */
+/** ADR-0102: deletes a POI no route uses, for good, after one confirmation; a refusal stays in the dialog. */
 function DeletePoi({ proposal }: { proposal: PoiProposal }) {
   const [open, setOpen] = useState(false)
   const remove = useDeletePoiProposal()
   const close = () => { setOpen(false); remove.reset() }
   return <>
     <button type="button" onClick={() => setOpen(true)} className={buttonClass('danger', 'sm')}><Trash2 size={14} aria-hidden="true" />Xóa POI</button>
-    {open && <TypedNameDeleteDialog name={proposal.revision.name} title={`Xóa ${proposal.revision.name}?`} confirmLabel="Xóa POI"
+    {open && <ConfirmationDialog open tone="danger" withReason={false} busyLabel="Đang xóa…" title={`Xóa ${proposal.revision.name}?`} confirmLabel="Xóa POI"
       busy={remove.isPending} error={remove.error ? errorText(remove.error) : null} onCancel={close}
       onConfirm={() => remove.mutate(proposal, { onSuccess: () => setOpen(false) })}
-      description="Chưa có tuyến nào dùng điểm này, kể cả tuyến đã ngừng sử dụng. POI, các lần kiểm tra bằng robot, kết quả kiểm chứng và thuyết minh của nó sẽ bị xóa hẳn, không khôi phục được." />}
+      description="Bạn chắc chắn muốn xóa? Chưa có tuyến nào dùng điểm này, kể cả tuyến đã ngừng sử dụng. POI, các lần kiểm tra bằng robot, kết quả kiểm chứng và thuyết minh của nó sẽ bị xóa hẳn, không khôi phục được." />}
   </>
 }
 

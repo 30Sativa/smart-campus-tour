@@ -81,21 +81,15 @@ describe('Map area retire and delete', () => {
     expect(within(tang6Actions).getByRole('button', { name: 'Ngừng sử dụng khu vực' })).toBeInTheDocument()
   })
 
-  it('deletes only after the exact area key is typed', async () => {
+  it('deletes after one confirmation, with no area key to type', async () => {
     renderPage()
     const kho = await openDetail('Kho · v1')
     fireEvent.click(await within(kho).findByRole('button', { name: 'Xóa khu vực' }))
     const dialog = await screen.findByRole('dialog', { name: 'Xóa khu vực Kho?' })
-    const confirm = within(dialog).getByRole('button', { name: 'Xóa khu vực' })
-    const field = within(dialog).getByLabelText(/Gõ mã khu vực/)
-    expect(confirm).toBeDisabled()
-    fireEvent.change(field, { target: { value: 'Kho' } })
-    expect(confirm).toBeDisabled()
-    expect(within(dialog).getByText('Mã chưa khớp.')).toBeInTheDocument()
-    fireEvent.change(field, { target: { value: 'kh' } })
-    expect(confirm).toBeDisabled()
+    expect(within(dialog).getByText(/Bạn chắc chắn muốn xóa\?/)).toBeInTheDocument()
+    expect(within(dialog).queryByRole('textbox')).not.toBeInTheDocument()
     expect(requests.some(request => request.init?.method === 'DELETE')).toBe(false)
-    fireEvent.change(field, { target: { value: 'kho' } })
+    const confirm = within(dialog).getByRole('button', { name: 'Xóa khu vực' })
     expect(confirm).toBeEnabled()
     fireEvent.click(confirm)
 
@@ -133,7 +127,6 @@ describe('Map area retire and delete', () => {
     expect(within(row).queryByRole('button', { name: /Nhập bản đồ|Tải phiên bản mới|Quét lại/ })).not.toBeInTheDocument()
     fireEvent.click(within(row).getByRole('button', { name: 'Xóa khu vực Khu chưa có bản đồ' }))
     const dialog = await screen.findByRole('dialog', { name: 'Xóa khu vực Khu chưa có bản đồ?' })
-    fireEvent.change(within(dialog).getByLabelText(/Gõ mã khu vực/), { target: { value: 'chua-co' } })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Xóa khu vực' }))
     await waitFor(() => expect(requests.find(request => request.init?.method === 'DELETE')?.url.pathname).toBe('/api/technical/map-areas/chua-co'))
   })

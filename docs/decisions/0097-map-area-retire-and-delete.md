@@ -52,7 +52,7 @@
   deletes, and only after its counts are zero; every other writer is unchanged.
 - Robot command history of a deleted area's scans is gone; its audit row records how many commands were deleted.
 - Web: the area detail (and the row's "..." menu) offers "Ngừng sử dụng khu vực" (one confirmation) and "Xóa khu vực"
-  (type the exact area key); the "Ngừng sử dụng" tab lists areas, counts areas, and offers "Khôi phục" per area.
+  (one confirmation since 2026-12-21; the exact area key was typed before); the "Ngừng sử dụng" tab lists areas, counts areas, and offers "Khôi phục" per area.
   Since 2026-12-19 an area with several retired versions offers it on each version instead (the single-version reopen), so
   the user picks which one comes back; the area restore API is unchanged.
 

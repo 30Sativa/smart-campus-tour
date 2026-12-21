@@ -9,7 +9,6 @@
  * Lucian UX/UI Prompt #042 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#042
  * Lucian UX/UI Prompt #044 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#044
  * Lucian UX/UI Prompt #185 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#185
- * Lucian UX/UI Prompt #269 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#269
  * Lucian UX/UI Prompt #273 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#273
  * Lucian UX/UI Prompt #432 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#432
  */
@@ -102,11 +101,6 @@
 .tdlg-key-new { animation: tdlg-key-in .45s cubic-bezier(.2, .8, .2, 1) both; }
 @keyframes tdlg-key-in { from { opacity: 0; transform: translateY(-15px); } to { opacity: 1; transform: none; } }
 
-/* #269 Type the key to delete: matching letters turn red, a wrong letter shakes the field. */
-.tdlg-typed span { transition: color .15s; }
-.tdlg-shake { animation: tdlg-shake .35s; }
-@keyframes tdlg-shake { 25%, 75% { transform: translateX(-4px); } 50% { transform: translateX(4px); } }
-
 /* #273 Detail panel, centred: rises and grows in from slightly smaller; the open row keeps an accent bar. */
 .tdlg-panel { animation: tdlg-panel-in .32s cubic-bezier(.2, .8, .2, 1) both; }
 @keyframes tdlg-panel-in { from { transform: translateY(12px) scale(.97); opacity: 0; } to { transform: none; opacity: 1; } }
@@ -137,7 +131,7 @@
   .tdlg-wz-line > i, .tdlg-wz-dot, .tdlg-wz-dot path, .tdlg-pill,
   .tdlg-ring-fg, .tdlg-ring-num, .tdlg-ring-done, .tdlg-box::before, .tdlg-box path,
   .tdlg-pm, .tdlg-pm::before, .tdlg-pm::after, .tdlg-fold, .tdlg-fold-in,
-  .tdlg-key-old, .tdlg-typed span, .tdlg-dz, .tdlg-dz-ring, .tdlg-dz-ok { transition: none !important; }
-  .tdlg-wz-pane, .tdlg-tabpane > *, .tdlg-key-new, .tdlg-shake,
+  .tdlg-key-old, .tdlg-dz, .tdlg-dz-ring, .tdlg-dz-ok { transition: none !important; }
+  .tdlg-wz-pane, .tdlg-tabpane > *, .tdlg-key-new,
   .tdlg-panel, .tdlg-panel-page, .tdlg-dz-arrow, .tdlg-dz-doc { animation: none !important; }
 }
