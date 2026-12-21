@@ -12,7 +12,8 @@ import { MobileNavScrim } from '../../components/ui/ConsoleSidebar'
 import { ConsoleAccountMenu, ConsoleHeader } from '../../components/ui/ConsoleHeader'
 import { consoleCrumbs } from '../../components/ui/console-crumbs'
 import { GroupedSidebar } from '../../components/ui/GroupedSidebar'
-import { TECHNICAL_NAV, TECHNICAL_NAV_ENTRIES, TECHNICAL_NAV_SECTIONS, technicalActivePath, technicalNavBadges } from './technical-nav'
+import { TECHNICAL_NAV, TECHNICAL_NAV_ENTRIES, TECHNICAL_NAV_SECTIONS, technicalActivePath, technicalNavCounts } from './technical-nav'
+import { useSeenNavBadges } from './nav-badge-seen'
 import { TechnicalBell } from './TechnicalBell'
 import { TECHNICAL_BELL_POLL_MS, useTechnicalDashboard } from './technical-hooks'
 import { useTechnicalPoiSync } from './technical-poi-sync'
@@ -20,7 +21,7 @@ import { useTechnicalPoiSync } from './technical-poi-sync'
 /**
  * The Technical Staff shell: the same sidebar and header as the other consoles.
  * Its bell lists the work the Dashboard already reads, and the POI and route-test entries
- * show how many wait (from the same read), like Staff's registration count. Its one live connection
+ * show how many were sent since the page was last opened (from the same read). Its one live connection
  * (`/hubs/technical`) only tells the POI pages to re-read; it carries no robot
  * state, so the header shows no connection status.
  */
@@ -39,7 +40,8 @@ export default function TechnicalShell() {
   const section = onProfile ? 'Tài khoản' : TECHNICAL_NAV_SECTIONS.find(({ items }) => items.some(({ path }) => path === current))?.label ?? 'Kỹ thuật'
   const crumbs = consoleCrumbs({ section, entry, page: pageTitle ?? (onProfile ? 'Hồ sơ của tôi' : null) })
   // The bell's read and cache: a POI or route Staff sends re-reads it through the hub, so the badges follow at once.
-  const badges = technicalNavBadges(useTechnicalDashboard(TECHNICAL_BELL_POLL_MS).data?.kpis)
+  // Opening the page takes its badge off until something new is sent.
+  const badges = useSeenNavBadges(user?.userId ?? '', technicalNavCounts(useTechnicalDashboard(TECHNICAL_BELL_POLL_MS).data?.kpis), current)
 
   return (
     <div className={`flex h-[100dvh] overflow-hidden ${softConsoleGround}`}>

@@ -37,12 +37,13 @@ function renderShell(path = '/technical/dashboard', client = new QueryClient({ d
     <Route path="/technical" element={<TechnicalShell />}>
       <Route path="dashboard" element={<PageHeader eyebrow="Giám sát" title="Tổng quan" description="" />} />
       <Route path="robots" element={<h1>Danh sách</h1>} />
+      <Route path="pois" element={<h1>POI</h1>} />
       <Route path="monitoring" element={<PageHeader eyebrow="Giám sát" title="Giám sát robot và Mini PC" description="" />} />
     </Route>
   </Routes></MemoryRouter></QueryClientProvider>)
 }
 
-afterEach(() => { useAuthStore.getState().logout(); vi.unstubAllGlobals() })
+afterEach(() => { useAuthStore.getState().logout(); vi.unstubAllGlobals(); localStorage.clear() })
 
 describe('TechnicalShell', () => {
   it('puts the menu button at the top left of the header, not floating over the page', () => {
@@ -86,12 +87,26 @@ describe('TechnicalShell', () => {
     expect(screen.queryByText(/Cập nhật trực tiếp/)).not.toBeInTheDocument()
   })
 
-  it('shows how many POIs and route tests wait on their menu entries, like Staff registrations', async () => {
+  it('shows how many POIs and route tests were sent on their menu entries', async () => {
     stubDashboard({ success: true, data: { ...DASHBOARD, kpis: { ...DASHBOARD.kpis, pendingRouteTestsCount: 1, routeRerunsCount: 1 } } })
     renderShell()
     const nav = within(screen.getByRole('navigation', { name: 'Điều hướng kỹ thuật' }))
-    expect(await nav.findByLabelText('2 POI chờ kiểm chứng')).toHaveTextContent('2')
-    expect(nav.getByLabelText('2 tuyến chờ chạy thử')).toHaveTextContent('2')
+    expect(await nav.findByLabelText('2 POI mới chờ kiểm chứng')).toHaveTextContent('2')
+    expect(nav.getByLabelText('2 tuyến mới chờ chạy thử')).toHaveTextContent('2')
+  })
+
+  it('takes the badge off once its page is open, and keeps it off after leaving', async () => {
+    stubDashboard({ success: true, data: { ...DASHBOARD, kpis: { ...DASHBOARD.kpis, pendingRouteTestsCount: 1 } } })
+    const first = renderShell('/technical/pois')
+    const nav = within(screen.getByRole('navigation', { name: 'Điều hướng kỹ thuật' }))
+    expect(await nav.findByLabelText('1 tuyến mới chờ chạy thử')).toBeInTheDocument()
+    expect(nav.queryByLabelText(/POI mới chờ kiểm chứng/)).not.toBeInTheDocument()
+    first.unmount()
+
+    renderShell('/technical/dashboard')
+    const again = within(screen.getByRole('navigation', { name: 'Điều hướng kỹ thuật' }))
+    expect(await again.findByLabelText('1 tuyến mới chờ chạy thử')).toBeInTheDocument()
+    expect(again.queryByLabelText(/POI mới chờ kiểm chứng/)).not.toBeInTheDocument()
   })
 
   it('shows no menu count when nothing waits', async () => {
