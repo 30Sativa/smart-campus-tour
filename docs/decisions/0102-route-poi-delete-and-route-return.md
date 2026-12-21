@@ -45,7 +45,7 @@ way back to Staff with a reason, the way a POI reads "Không đạt · chờ Sta
 ## Consequences
 
 - Deleting removes test evidence for good; the audit row keeps what was deleted.
-- The web: Staff route page "Xóa tuyến" and Staff POI card "Xóa POI" appear only when `canDelete` and need the exact
-  name typed; otherwise one line names what keeps it ("Đã dùng trong Tour …/tuyến …, chỉ ngừng sử dụng được"). Technical
+- The web: Staff route page "Xóa tuyến" and Staff POI card "Xóa POI" appear only when `canDelete` and need one
+  confirmation (since 2026-12-21; the exact name was typed before); otherwise one line names what keeps it ("Đã dùng trong Tour …/tuyến …, chỉ ngừng sử dụng được"). Technical
   route page: "Trả lại Staff" beside "Chạy thử tuyến" (reason dialog), label "Bị trả lại · chờ Staff" with the reason,
   run button off, and a "Bị trả lại" figure/filter. Staff route page: "Bị trả lại", the reason and "Sửa và gửi lại".

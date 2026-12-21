@@ -28,7 +28,7 @@ import { mapAreaName } from '../../../features/administration/map-labels'
 import { useMapVersions } from '../../../features/technical/technical-hooks'
 import { ApiError } from '../../../api/client'
 import { notify } from '../../../components/ui/toast-store'
-import { TypedNameDeleteDialog } from '../../../components/ui/TypedNameDeleteDialog'
+import { ConfirmationDialog } from '../../../components/ui/ConfirmationDialog'
 import { errorText } from '../../../features/technical/technical-format'
 
 function submitMessage(error: unknown): string {
@@ -252,9 +252,9 @@ export default function StaffManageRouteDetailsPage() {
         </div>
         : value.deleteBlockedBy?.length ? <p className="mt-3 border-t border-[#f3d5cf] pt-3 text-[13px] text-[#475569]">{routeDeleteBlockedText(value)}</p> : null}
     </section>}
-    {deleting && <TypedNameDeleteDialog name={deleting.name} title={`Xóa tuyến ${deleting.name}?`} confirmLabel="Xóa tuyến"
+    {deleting && <ConfirmationDialog open tone="danger" withReason={false} busyLabel="Đang xóa…" title={`Xóa tuyến ${deleting.name}?`} confirmLabel="Xóa tuyến"
       busy={removal.isPending} error={removal.isError ? errorText(removal.error) : null}
-      description="Tuyến, mọi phiên bản, các lần chạy thử bằng robot và kết quả chạy thử của nó sẽ bị xóa hẳn, không khôi phục được. Áp dụng cả với tuyến đã chạy thử đạt."
+      description="Bạn chắc chắn muốn xóa? Tuyến, mọi phiên bản, các lần chạy thử bằng robot và kết quả chạy thử của nó sẽ bị xóa hẳn, không khôi phục được. Áp dụng cả với tuyến đã chạy thử đạt."
       onConfirm={() => removal.mutate(deleting)} onCancel={() => { removal.reset(); setDeleting(null) }} />}
     {deactivating && <DeactivateRouteDialog route={deactivating} busy={availability.isPending} error={availability.isError ? routeAvailabilityError(availability.error) : null}
       onConfirm={requestId => availability.mutate({ target: deactivating, requestId, open: false })} onCancel={() => { availability.reset(); setDeactivating(null) }} />}
