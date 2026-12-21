@@ -1,9 +1,6 @@
-// Lucian UX/UI Prompt #269 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#269
-import { useId, useState, type ChangeEvent } from 'react'
 import { Link } from 'react-router'
 import { ApiError } from '../../api/client'
 import { ConfirmationDialog } from '../../components/ui/ConfirmationDialog'
-import { inputClass } from '../../components/ui/ui-classes'
 import type { MapAreaOption } from './api/technical'
 import { errorText } from './technical-format'
 import { useDeleteMapArea, useRetireMapArea } from './technical-hooks'
@@ -77,44 +74,19 @@ export function RetireMapAreaDialog({ area, title, assignedRobots = [], onClose 
 }
 
 /**
- * "Xóa khu vực" (ADR-0097): only offered when the server says nothing refers to the area (`canDelete`). The delete is
- * confirmed by typing the area key exactly; the server counts the references again and may still refuse (AREA_HAS_DATA).
- * Port of Lucian #269: each letter of the key turns red once typed right, and a wrong letter shakes the field. The
- * element's break-apart and Undo are left out: deleting an area cannot be undone.
+ * "Xóa khu vực" (ADR-0097): only offered when the server says nothing refers to the area (`canDelete`). One
+ * confirmation, as for the other risky actions; the server counts the references again and may still refuse
+ * (AREA_HAS_DATA).
  */
 export function DeleteMapAreaDialog({ area, title, onClose }: { area: MapAreaOption; title: string; onClose: () => void }) {
   const remove = useDeleteMapArea()
-  const [typed, setTyped] = useState('')
-  const [shaking, setShaking] = useState(false)
-  const inputId = useId()
-  const matches = typed.trim() === area.areaKey
-  const value = typed.trimStart()
-  let matched = 0
-  while (matched < value.length && value[matched] === area.areaKey[matched]) matched++
-  const onType = (event: ChangeEvent<HTMLInputElement>) => {
-    const next = event.target.value
-    const nextValue = next.trimStart()
-    // A letter added that breaks the match shakes the field; deleting never does.
-    if (next.length > typed.length && !area.areaKey.startsWith(nextValue.trimEnd())) setShaking(true)
-    setTyped(next)
-  }
   const close = () => { remove.reset(); onClose() }
   return (
     <ConfirmationDialog open tone="danger" withReason={false} title={`Xóa khu vực ${title}?`} confirmLabel="Xóa khu vực"
-      busy={remove.isPending} confirmDisabled={!matches} error={remove.error ? errorText(remove.error) : null}
-      description="Khu vực, mọi phiên bản cùng tệp bản đồ và các phiên quét đã kết thúc của nó sẽ bị xóa hẳn, không khôi phục được."
-      onConfirm={() => { if (matches) remove.mutate(area, { onSuccess: onClose }) }} onCancel={close}>
-      <label htmlFor={inputId} className="block text-[13px] font-medium text-[#334155]">
-        Gõ mã khu vực{' '}
-        <span className="tdlg-typed inline-flex rounded-lg bg-[#f1f5f9] px-2 py-0.5 font-mono font-bold text-[#64748b]">
-          {[...area.areaKey].map((letter, index) => <span key={index} className={index < matched ? 'text-[#b42318]' : undefined}>{letter}</span>)}
-        </span>{' '}
-        để xác nhận
-      </label>
-      <input id={inputId} value={typed} onChange={onType} onAnimationEnd={() => setShaking(false)} autoComplete="off" spellCheck={false}
-        aria-invalid={typed.length > 0 && !matches} className={`${inputClass} mt-2 font-mono ${shaking ? 'tdlg-shake' : ''}`} />
-      {typed.length > 0 && !matches && <p className="mt-1 text-xs text-[#b23e31]">Mã chưa khớp.</p>}
-      {remove.error ? <div className="mt-3"><Refusal error={remove.error} /></div> : null}
+      busy={remove.isPending} error={remove.error ? errorText(remove.error) : null}
+      description="Bạn chắc chắn muốn xóa? Khu vực, mọi phiên bản cùng tệp bản đồ và các phiên quét đã kết thúc của nó sẽ bị xóa hẳn, không khôi phục được."
+      onConfirm={() => remove.mutate(area, { onSuccess: onClose })} onCancel={close}>
+      {remove.error ? <Refusal error={remove.error} /> : null}
     </ConfirmationDialog>
   )
 }
