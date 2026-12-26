@@ -460,8 +460,9 @@ public sealed class RobotMappingSessionTests
             MappingSessionSweep.DueReason(world.Session, commands, T0.AddMinutes(1), T0.AddMinutes(12), mapping, fleet));
 
         world.Clock.Now = T0.AddMinutes(12);
-        var sweep = new SweepMappingSessionHandlers(world.Sessions, world.Previews, world.Lifecycle, mapping, fleet, world.Clock);
-        Assert.Equal([world.Session.Id], await sweep.Handle(new ListDueMappingSessionsQuery(), CancellationToken.None));
+        var due = new ListDueMappingSessionsQueryHandler(world.Sessions, world.Previews, mapping, fleet, world.Clock);
+        var sweep = new SweepMappingSessionCommandHandler(world.Sessions, world.Previews, world.Lifecycle, mapping, fleet, world.Clock);
+        Assert.Equal([world.Session.Id], await due.Handle(new ListDueMappingSessionsQuery(), CancellationToken.None));
         Assert.True(await sweep.Handle(new SweepMappingSessionCommand(world.Session.Id), CancellationToken.None));
         Assert.Equal(MappingSessionStates.Failed, world.Session.State);
         Assert.Equal(MappingEndReasons.RobotLost, world.Session.EndReason);
@@ -537,13 +538,14 @@ public sealed class RobotMappingSessionTests
         await world.StartAsync();
         await world.RobotAnswersAsync(RobotCommandKinds.StartMapping, RobotCommandStates.Arrived);
         var handler = new ReceiveMappingPreviewCommandHandler(world.Sessions, world.Previews, world.Events, new MappingSettings(), world.Clock);
-        var queries = new MappingSessionQueryHandlers(world.Sessions, world.Previews, world.Polls);
+        var get = new GetMappingSessionQueryHandler(world.Sessions, world.Previews, world.Polls);
+        var list = new ListMappingSessionsQueryHandler(world.Sessions, world.Previews, world.Polls);
         var grid = new MappingPreviewGrid(400, 300, 0.05, -10, -7.5, 1, 1200);
 
         world.Clock.Now = T0.AddSeconds(3);
         await handler.Handle(new(world.Robot.RobotCode, world.Session.Id, T0.AddSeconds(2), Png(400, 300), grid,
             new MappingRobotPose(1.5, -2, 0.25)), CancellationToken.None);
-        var view = await queries.Handle(new GetMappingSessionQuery(world.Session.Id),
+        var view = await get.Handle(new GetMappingSessionQuery(world.Session.Id),
             CancellationToken.None);
 
         Assert.Equal(T0.AddSeconds(-2), view.LastPollAt);
@@ -561,7 +563,7 @@ public sealed class RobotMappingSessionTests
         // The same number of known cells: the scan stands still since the last change; no TF: no pose.
         world.Clock.Now = T0.AddSeconds(20);
         await handler.Handle(new(world.Robot.RobotCode, world.Session.Id, T0.AddSeconds(19), Png(400, 300), grid, null), CancellationToken.None);
-        var still = (await queries.Handle(new ListMappingSessionsQuery(true),
+        var still = (await list.Handle(new ListMappingSessionsQuery(true),
             CancellationToken.None)).Single();
         Assert.Equal(T0.AddSeconds(3), still.LastMapChangeAt);
         Assert.Null(still.RobotPose);
