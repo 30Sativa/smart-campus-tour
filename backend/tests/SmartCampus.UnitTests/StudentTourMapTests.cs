@@ -4,7 +4,7 @@ using System.Text;
 using SmartCampus.Application.Common.Abstractions.Invitations;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Application.Features.StudentTour;
+using SmartCampus.Application.Features.StudentTour.Queries.GetStudentTourMap;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.UnitTests;

@@ -1,4 +1,4 @@
-namespace SmartCampus.Application.Features.TourEngagement;
+namespace SmartCampus.Application.Features.TourEngagement.Models;
 
 /// <summary>
 /// One POI over every ended Tour of the period; averages and <see cref="QuestionsPerVisit"/> are null when nothing was visited/measured.

@@ -1,7 +1,4 @@
-using SmartCampus.Domain.Entities;
-using SmartCampus.Application.Common.Models;
-
-namespace SmartCampus.Application.Features.Routes;
+namespace SmartCampus.Application.Features.Routes.Models;
 
 public sealed record RouteRevisionSummaryView(Guid RevisionId, int RevisionNumber, Guid MapVersionId,
     string MapPackageSha256, string ConfigurationFingerprint, bool IsSubmitted, string VerificationStatus,

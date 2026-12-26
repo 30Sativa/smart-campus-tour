@@ -1,4 +1,4 @@
-namespace SmartCampus.Application.Features.MapPoi;
+namespace SmartCampus.Application.Features.MapPoi.Common;
 
 /// <summary>Validation failures carrying one of these codes are answered with 422 and their own message.</summary>
 public static class MapPoiErrorCodes

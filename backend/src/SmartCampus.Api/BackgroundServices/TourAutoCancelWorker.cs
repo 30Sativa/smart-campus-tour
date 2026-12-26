@@ -1,5 +1,6 @@
 using MediatR;
 using SmartCampus.Application.Features.Tours.Commands.AutoCancelOverdueTour;
+using SmartCampus.Application.Features.Tours.Queries.ListOverdueUnstartedTours;
 
 namespace SmartCampus.Api.BackgroundServices;
 

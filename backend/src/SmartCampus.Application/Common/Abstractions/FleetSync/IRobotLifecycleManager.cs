@@ -1,4 +1,6 @@
-using SmartCampus.Application.Features.MapPoi;
+using SmartCampus.Application.Features.MapPoi.Commands.RenamePhysicalRobot;
+using SmartCampus.Application.Features.MapPoi.Models;
+using SmartCampus.Application.Features.MapPoi.Queries.ListRobotAffectedTours;
 
 namespace SmartCampus.Application.Common.Abstractions.FleetSync;
 

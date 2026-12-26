@@ -1,17 +1,19 @@
+using FluentValidation;
 using SmartCampus.Application.Common.Abstractions.FleetSync;
 using SmartCampus.Application.Common.Abstractions.MapPoi;
 using SmartCampus.Application.Common.Abstractions.Persistence;
-using FluentValidation;
 using SmartCampus.Application.Common.Exceptions;
 using SmartCampus.Application.Features.FallbackVideo;
-using SmartCampus.Application.Features.FleetSync;
+using SmartCampus.Application.Features.FleetCommands;
 using SmartCampus.Application.Features.FleetSync.Commands.SyncFleetTelemetry;
 using SmartCampus.Application.Features.MapPoi;
+using SmartCampus.Application.Features.MapPoi.Commands.CancelPoiCheckRun;
+using SmartCampus.Application.Features.MapPoi.Commands.ConfirmPoiCheckCamera;
+using SmartCampus.Application.Features.MapPoi.Commands.SetRobotNav;
+using SmartCampus.Application.Features.MapPoi.Commands.StartPoiCheckRun;
+using SmartCampus.Application.Features.MapPoi.PoiCheckRuns;
+using SmartCampus.Application.Features.MapPoi.PoiImport.Models;
 using SmartCampus.Application.Features.TechnicalEvidence;
-using SmartCampus.Application.Features.Tours;
-using SmartCampus.Application.Features.Tours.Commands.PollRobotCommand;
-using SmartCampus.Application.Features.Tours.Commands.ReportCommandResult;
-using SmartCampus.Application.Features.Tours.Commands.SweepRobotCommand;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.UnitTests;

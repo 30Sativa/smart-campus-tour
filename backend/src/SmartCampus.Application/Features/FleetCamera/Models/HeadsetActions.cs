@@ -1,4 +1,4 @@
-namespace SmartCampus.Application.Features.FleetCamera;
+namespace SmartCampus.Application.Features.FleetCamera.Models;
 
 /// <summary>The two buttons of the ADR-0056 addendum: wake the headset's display, or put it to sleep.</summary>
 public static class HeadsetActions

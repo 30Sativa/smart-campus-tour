@@ -1,4 +1,4 @@
-namespace SmartCampus.Application.Features.FleetCamera;
+namespace SmartCampus.Application.Features.FleetCamera.Models;
 
 /// <summary>
 /// The running Tour as the headset MC needs it. quest-stream turns it into the "arrived" and "departed" events the

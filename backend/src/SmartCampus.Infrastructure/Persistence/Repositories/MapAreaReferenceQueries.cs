@@ -1,5 +1,5 @@
 using Microsoft.EntityFrameworkCore;
-using SmartCampus.Application.Features.MapPoi;
+using SmartCampus.Application.Features.MapPoi.Models;
 
 namespace SmartCampus.Infrastructure.Persistence.Repositories;
 

@@ -1,4 +1,4 @@
-namespace SmartCampus.Application.Features.TourEngagement;
+namespace SmartCampus.Application.Features.TourEngagement.Models;
 
 /// <summary>
 /// One persisted operational event on the Tour timeline. Built solely from real recorded TourEvents / TourStopVisits

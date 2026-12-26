@@ -2,9 +2,11 @@ using System.Text.Json;
 using MediatR;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
+using SmartCampus.Application.Features.MapPoi.Common;
+using SmartCampus.Application.Features.MapPoi.Models;
 using SmartCampus.Domain.Entities;
 
-namespace SmartCampus.Application.Features.MapPoi;
+namespace SmartCampus.Application.Features.MapPoi.Commands.DeleteMapArea;
 
 public sealed class DeleteMapAreaCommandHandler(IMapAreaLifecycleRepository areas, IMapVersionRepository maps, TimeProvider timeProvider)
     : IRequestHandler<DeleteMapAreaCommand, MapAreaDeleteResult>

@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SmartCampus.Api.Common.Responses;
 using SmartCampus.Application.Common.Authentication;
-using SmartCampus.Application.Features.StaffNotifications;
+using SmartCampus.Application.Features.StaffNotifications.Queries.ListStaffNotifications;
 
 namespace SmartCampus.Api.Controllers;
 

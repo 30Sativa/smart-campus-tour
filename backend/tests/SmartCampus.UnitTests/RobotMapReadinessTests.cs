@@ -1,6 +1,6 @@
 using SmartCampus.Application.Common.Abstractions.FleetSync;
 using SmartCampus.Application.Features.FleetSync;
-using SmartCampus.Application.Features.MapPoi;
+using SmartCampus.Application.Features.MapPoi.Common;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.UnitTests;

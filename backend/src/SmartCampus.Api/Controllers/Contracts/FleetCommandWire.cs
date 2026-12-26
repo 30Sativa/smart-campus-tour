@@ -1,8 +1,8 @@
-using SmartCampus.Application.Features.FleetSync;
+using SmartCampus.Application.Features.FleetCommands;
 using SmartCampus.Application.Features.Mapping;
 using SmartCampus.Domain.Entities;
 
-namespace SmartCampus.Api.Controllers;
+namespace SmartCampus.Api.Controllers.Contracts;
 
 /// <summary>
 /// The poll's <c>data.command</c> for each kind (docs/contracts/fleet-commands/v1). Public so the contract test serializes

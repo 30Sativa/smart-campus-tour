@@ -1,4 +1,4 @@
-using SmartCampus.Application.Features.FleetCamera;
+using SmartCampus.Application.Features.FleetCamera.Models;
 using SmartCampus.Infrastructure.Integrations.FleetCamera;
 
 namespace SmartCampus.IntegrationTests;

@@ -1,6 +1,7 @@
 using SmartCampus.Application.Common.Exceptions;
 using SmartCampus.Application.Features.FallbackVideo;
 using SmartCampus.Application.Features.TourCoverImage;
+using SmartCampus.Application.Features.TourCoverImage.Queries.GetTourCoverImageUpload;
 
 namespace SmartCampus.UnitTests;
 

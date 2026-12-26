@@ -2,6 +2,7 @@ using FluentValidation;
 using SmartCampus.Application.Common.Exceptions;
 using SmartCampus.Application.Features.FallbackVideo;
 using SmartCampus.Application.Features.TechnicalEvidence;
+using SmartCampus.Application.Features.TechnicalEvidence.Queries.GetEvidencePhotoUpload;
 
 namespace SmartCampus.UnitTests;
 

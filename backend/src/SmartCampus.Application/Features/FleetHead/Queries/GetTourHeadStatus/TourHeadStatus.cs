@@ -1,4 +1,4 @@
-using SmartCampus.Application.Common.Abstractions.Messaging;
+using SmartCampus.Application.Features.FleetHead.Models;
 
 namespace SmartCampus.Application.Features.FleetHead.Queries.GetTourHeadStatus;
 

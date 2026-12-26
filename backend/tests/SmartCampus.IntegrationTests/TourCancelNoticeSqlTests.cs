@@ -6,7 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using SmartCampus.Api.BackgroundServices;
 using SmartCampus.Application;
 using SmartCampus.Application.Common.Abstractions.Invitations;
-using SmartCampus.Application.Features.Tours;
+using SmartCampus.Application.Features.Tours.Cancellation;
 using SmartCampus.Application.Features.Tours.Commands.CancelTour;
 using SmartCampus.Domain.Entities;
 using SmartCampus.Infrastructure;

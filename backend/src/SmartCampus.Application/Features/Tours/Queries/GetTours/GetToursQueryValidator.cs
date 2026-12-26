@@ -1,4 +1,5 @@
 using FluentValidation;
+using SmartCampus.Application.Features.Tours.Models;
 
 namespace SmartCampus.Application.Features.Tours.Queries.GetTours;
 

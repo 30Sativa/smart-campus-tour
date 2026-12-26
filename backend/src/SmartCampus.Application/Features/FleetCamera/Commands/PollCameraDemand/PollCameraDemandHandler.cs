@@ -2,6 +2,7 @@ using MediatR;
 using SmartCampus.Application.Common.Abstractions.FleetCamera;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Abstractions.Speech;
+using SmartCampus.Application.Features.FleetCamera.Models;
 using SmartCampus.Application.Features.StudentTour;
 
 namespace SmartCampus.Application.Features.FleetCamera.Commands.PollCameraDemand;

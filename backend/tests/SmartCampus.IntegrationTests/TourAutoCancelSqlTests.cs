@@ -2,13 +2,14 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Application.Features.Tours;
+using SmartCampus.Application.Features.Tours.Cancellation;
 using SmartCampus.Application.Features.Tours.Commands.AutoCancelOverdueTour;
 using SmartCampus.Application.Features.Tours.Commands.CancelTour;
 using SmartCampus.Application.Features.Tours.Commands.DeliverCancelNotice;
 using SmartCampus.Application.Features.Tours.Commands.StartTour;
 using SmartCampus.Application.Features.Tours.Queries.GetTour;
 using SmartCampus.Application.Features.Tours.Queries.GetTours;
+using SmartCampus.Application.Features.Tours.Queries.ListOverdueUnstartedTours;
 
 namespace SmartCampus.IntegrationTests;
 

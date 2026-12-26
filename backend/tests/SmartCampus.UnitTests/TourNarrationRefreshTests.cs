@@ -1,4 +1,5 @@
-using SmartCampus.Application.Features.Tours;
+using SmartCampus.Application.Features.Tours.Models;
+using SmartCampus.Application.Features.Tours.Narration;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.UnitTests;

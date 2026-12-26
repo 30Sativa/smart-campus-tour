@@ -1,8 +1,6 @@
-using SmartCampus.Application.Common.Models;
-using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Application.Features.Routes;
+using SmartCampus.Application.Features.Tours.VideoMode;
 
-namespace SmartCampus.Application.Features.Tours;
+namespace SmartCampus.Application.Features.Tours.Models;
 
 /// <summary>
 /// A Tour on a shift names its <see cref="ScheduledStartAt"/>. A quick Tour (ADR-0053) names a

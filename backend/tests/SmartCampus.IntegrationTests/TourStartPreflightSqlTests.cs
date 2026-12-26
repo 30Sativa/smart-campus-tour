@@ -2,11 +2,13 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using SmartCampus.Application.Common.Abstractions.FleetSync;
 using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Application.Features.FleetSync;
-using SmartCampus.Application.Features.MapPoi;
+using SmartCampus.Application.Features.FleetCommands;
+using SmartCampus.Application.Features.MapPoi.Commands.CreateMapVersion;
+using SmartCampus.Application.Features.MapPoi.Commands.RetirePoiProposal;
+using SmartCampus.Application.Features.MapPoi.MapPackage;
 using SmartCampus.Application.Features.Registrations;
-using SmartCampus.Application.Features.Tours;
 using SmartCampus.Application.Features.Tours.Commands.StartTour;
+using SmartCampus.Application.Features.Tours.Execution;
 using SmartCampus.Application.Features.Tours.Queries.GetTourStartChecks;
 using SmartCampus.Domain.Entities;
 

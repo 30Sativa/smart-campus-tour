@@ -1,9 +1,9 @@
 using MediatR;
-using SmartCampus.Application.Common.Abstractions.Messaging;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
+using SmartCampus.Application.Features.Routes.Models;
 
-namespace SmartCampus.Application.Features.Routes;
+namespace SmartCampus.Application.Features.Routes.Queries.ListRouteScheduledTours;
 
 public sealed class ListRouteScheduledToursHandler(IRouteRevisionRepository repo)
     : IRequestHandler<ListRouteScheduledToursQuery, IReadOnlyList<RouteScheduledTourView>>

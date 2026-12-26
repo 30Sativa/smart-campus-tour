@@ -3,7 +3,7 @@ using MediatR;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using SmartCampus.Api.Controllers;
-using SmartCampus.Application.Features.StudentTour;
+using SmartCampus.Application.Features.StudentTour.Queries.GetNarrationAudio;
 
 namespace SmartCampus.IntegrationTests;
 

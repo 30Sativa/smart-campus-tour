@@ -1,27 +1,7 @@
 using System.Globalization;
-using SmartCampus.Application.Common.Abstractions.FleetSync;
-using SmartCampus.Application.Common.Abstractions.Persistence;
-using SmartCampus.Application.Common.Exceptions;
 using SmartCampus.Domain.Entities;
 
-namespace SmartCampus.Application.Features.MapPoi;
-
-public sealed record RobotRunBlocker(string Code, string Message);
-
-/// <summary>The robot a check run uses, or why none can.</summary>
-public sealed record RobotRunChoice(Robot? Robot, RobotRunBlocker? Blocker)
-{
-    /// <summary>The chosen robot; otherwise the 409 with the blocker's code and message.</summary>
-    public Robot Require() => Robot ?? throw new ConflictException(Blocker?.Message ?? "Không có robot sẵn sàng.",
-        Blocker?.Code ?? RobotRunEligibility.NoReadyRobotCode);
-}
-
-/// <summary>
-/// Where the robot conditions are read. Reservations, route test runs and telemetry are optional, so a caller built without them (old
-/// tests) still applies the other conditions.
-/// </summary>
-public sealed record RobotRunSources(IPoiCheckRunRepository Robots, ITourManagementRepository? Tours = null,
-    IRouteRobotTestRepository? RouteTests = null, IFleetTelemetryStore? Telemetry = null);
+namespace SmartCampus.Application.Features.MapPoi.Common;
 
 /// <summary>
 /// The robot conditions every run of the real robot outside a Tour shares: the POI check (ADR-0095) and the route test run

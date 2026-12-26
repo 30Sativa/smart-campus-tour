@@ -1,8 +1,4 @@
-using SmartCampus.Application.Common.Models;
-using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Application.Features.Routes;
-
-namespace SmartCampus.Application.Features.Tours;
+namespace SmartCampus.Application.Features.Tours.Models;
 
 /// <summary>
 /// <see cref="OperatorUserId"/> keeps the Tours that account operates; <see cref="NeedsReconcile"/> keeps the Tours with an

@@ -1,9 +1,6 @@
 using MediatR;
-using SmartCampus.Application.Common.Abstractions.Invitations;
-using SmartCampus.Application.Common.Abstractions.Persistence;
-using SmartCampus.Application.Common.Exceptions;
 
-namespace SmartCampus.Application.Features.StreamRelay;
+namespace SmartCampus.Application.Features.StreamRelay.Queries.GetStudentStreamAccess;
 
 /// <summary>
 /// ADR-0055: a relay token for the Student page. Same session rules as the Tour view; the Tour must use the relay's

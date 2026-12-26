@@ -1,7 +1,3 @@
-using SmartCampus.Application.Common.Models;
-using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Application.Features.Routes;
-
-namespace SmartCampus.Application.Features.Tours;
+namespace SmartCampus.Application.Features.Tours.Models;
 
 public sealed record TourMutationResult(Guid Id);

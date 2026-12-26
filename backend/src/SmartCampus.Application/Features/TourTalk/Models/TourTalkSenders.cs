@@ -1,7 +1,4 @@
-using System.Text;
-using SmartCampus.Application.Common.Exceptions;
-
-namespace SmartCampus.Application.Features.TourTalk;
+namespace SmartCampus.Application.Features.TourTalk.Models;
 
 /// <summary>Who sent a Tour talk message (ADR-0070).</summary>
 public static class TourTalkSenders

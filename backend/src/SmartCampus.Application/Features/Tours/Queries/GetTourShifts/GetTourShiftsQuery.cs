@@ -1,8 +1,5 @@
-using FluentValidation;
-using MediatR;
 using SmartCampus.Application.Common.Abstractions.Messaging;
-using SmartCampus.Application.Common.Abstractions.Persistence;
-using SmartCampus.Application.Features.Tours.Queries.GetTourSlots;
+using SmartCampus.Application.Features.Tours.Models;
 
 namespace SmartCampus.Application.Features.Tours.Queries.GetTourShifts;
 

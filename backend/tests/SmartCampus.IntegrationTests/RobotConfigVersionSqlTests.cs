@@ -1,7 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using SmartCampus.Application.Common.Abstractions.FleetSync;
 using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Application.Features.MapPoi;
+using SmartCampus.Application.Features.MapPoi.Commands.ChangePhysicalRobotMapAssignment;
+using SmartCampus.Application.Features.MapPoi.Commands.RenamePhysicalRobot;
 using SmartCampus.Domain.Entities;
 using SmartCampus.Infrastructure.Persistence.Repositories;
 using static SmartCampus.IntegrationTests.TourStartPreflightSqlTests;

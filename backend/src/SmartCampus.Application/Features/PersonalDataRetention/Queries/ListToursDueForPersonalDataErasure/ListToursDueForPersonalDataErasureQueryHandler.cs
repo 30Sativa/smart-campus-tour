@@ -1,10 +1,7 @@
-using System.Text.Json;
 using MediatR;
-using SmartCampus.Application.Common.Abstractions.Messaging;
 using SmartCampus.Application.Common.Abstractions.Persistence;
-using SmartCampus.Domain.Entities;
 
-namespace SmartCampus.Application.Features.PersonalDataRetention.Commands.ErasePersonalData;
+namespace SmartCampus.Application.Features.PersonalDataRetention.Queries.ListToursDueForPersonalDataErasure;
 
 public sealed class ListToursDueForPersonalDataErasureQueryHandler(IPersonalDataRetentionRepository repository,
     PersonalDataRetentionSettings settings, TimeProvider clock)

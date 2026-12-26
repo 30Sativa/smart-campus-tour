@@ -6,6 +6,8 @@ using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Abstractions.Speech;
 using SmartCampus.Application.Common.Exceptions;
 using SmartCampus.Application.Features.StudentTour;
+using SmartCampus.Application.Features.StudentTour.Queries.GetNarrationAudio;
+using SmartCampus.Application.Features.StudentTour.Queries.GetStudentTourView;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.UnitTests;

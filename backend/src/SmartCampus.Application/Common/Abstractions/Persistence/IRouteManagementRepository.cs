@@ -1,5 +1,5 @@
 using SmartCampus.Application.Common.Models;
-using SmartCampus.Application.Features.Routes;
+using SmartCampus.Application.Features.Routes.Models;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.Application.Common.Abstractions.Persistence;

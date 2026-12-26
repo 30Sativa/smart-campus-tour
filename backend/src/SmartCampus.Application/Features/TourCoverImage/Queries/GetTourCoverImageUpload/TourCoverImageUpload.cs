@@ -1,9 +1,4 @@
-using MediatR;
-using SmartCampus.Application.Common.Abstractions.Persistence;
-using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Application.Features.FallbackVideo;
-
-namespace SmartCampus.Application.Features.TourCoverImage;
+namespace SmartCampus.Application.Features.TourCoverImage.Queries.GetTourCoverImageUpload;
 
 /// <summary>
 /// What the Staff page needs to send a Tour's cover image straight to Cloudinary: POST the file with every field of

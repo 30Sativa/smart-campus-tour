@@ -1,5 +1,6 @@
 using MediatR;
-using SmartCampus.Application.Features.MapPoi;
+using SmartCampus.Application.Common.Abstractions.Messaging;
+using SmartCampus.Application.Common.Abstractions.Notifications;
 
 namespace SmartCampus.Application.Common.Behaviors;
 

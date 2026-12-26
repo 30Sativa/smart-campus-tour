@@ -1,6 +1,7 @@
 using SmartCampus.Application.Common.Abstractions.Messaging;
+using SmartCampus.Application.Features.MapPoi.Models;
 
-namespace SmartCampus.Application.Features.MapPoi;
+namespace SmartCampus.Application.Features.MapPoi.Commands.DeleteMapArea;
 
 /// <summary>
 /// "Xóa khu vực": only an area nothing refers to (never assigned to a robot, even if cleared since; no deployment check,

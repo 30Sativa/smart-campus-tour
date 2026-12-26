@@ -1,4 +1,4 @@
-using SmartCampus.Application.Features.FleetCamera;
+using SmartCampus.Application.Features.FleetCamera.Models;
 
 namespace SmartCampus.Application.Common.Abstractions.FleetCamera;
 

@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using SmartCampus.Api.Common.Authentication;
 using SmartCampus.Api.Common.RateLimiting;
+using SmartCampus.Api.Controllers.Contracts;
 using SmartCampus.Application.Common.Exceptions;
 using SmartCampus.Application.Features.Auth;
 using SmartCampus.Application.Features.Auth.Commands.Login;

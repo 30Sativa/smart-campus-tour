@@ -1,9 +1,7 @@
-using FluentValidation;
 using MediatR;
-using SmartCampus.Application.Common.Abstractions.Messaging;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 
-namespace SmartCampus.Application.Features.StaffNotifications;
+namespace SmartCampus.Application.Features.StaffNotifications.Queries.ListStaffNotifications;
 
 public sealed class ListStaffNotificationsQueryHandler(IStaffNotificationReader reader)
     : IRequestHandler<ListStaffNotificationsQuery, IReadOnlyList<StaffNotification>>

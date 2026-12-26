@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Configuration;
 using SmartCampus.Api.Controllers;
-using SmartCampus.Application.Features.StudentTour;
+using SmartCampus.Application.Features.StudentTour.Queries.GetStudentTourMap;
 
 namespace SmartCampus.IntegrationTests;
 

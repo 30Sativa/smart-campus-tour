@@ -1,7 +1,7 @@
 using MediatR;
 using SmartCampus.Application.Common.Abstractions.Simulation;
 
-namespace SmartCampus.Application.Features.Simulation;
+namespace SmartCampus.Application.Features.Simulation.Commands.PublishPose;
 
 // Transient telemetry deliberately uses IRequest, not a transactional ICommand:
 // it must never resolve a database context or commit high-frequency poses to SQL.

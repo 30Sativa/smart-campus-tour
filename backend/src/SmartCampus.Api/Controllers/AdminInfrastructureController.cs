@@ -3,7 +3,8 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SmartCampus.Api.Common.Responses;
 using SmartCampus.Application.Common.Authentication;
-using SmartCampus.Application.Features.Infrastructure;
+using SmartCampus.Application.Features.Infrastructure.Models;
+using SmartCampus.Application.Features.Infrastructure.Queries.GetInfrastructureHealth;
 
 namespace SmartCampus.Api.Controllers;
 

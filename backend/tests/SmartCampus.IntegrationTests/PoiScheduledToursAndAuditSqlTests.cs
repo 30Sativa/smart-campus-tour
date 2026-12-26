@@ -1,7 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Application.Features.AuditLogs;
-using SmartCampus.Application.Features.MapPoi;
+using SmartCampus.Application.Features.AuditLogs.Queries.ListAuditLogs;
+using SmartCampus.Application.Features.MapPoi.Commands.RetirePoiProposal;
+using SmartCampus.Application.Features.MapPoi.Queries.ListPoiScheduledTours;
 
 namespace SmartCampus.IntegrationTests;
 

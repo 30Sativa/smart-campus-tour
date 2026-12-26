@@ -1,7 +1,6 @@
 using SmartCampus.Application.Common.Models;
-using SmartCampus.Domain.Entities;
 
-namespace SmartCampus.Application.Features.MapPoi;
+namespace SmartCampus.Application.Features.MapPoi.Models;
 
 /// <summary>
 /// CanDiscard: no revision of this proposal ever passed verification (ADR-0051). Narration: the current approved and

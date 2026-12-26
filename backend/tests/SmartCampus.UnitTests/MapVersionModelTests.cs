@@ -3,7 +3,11 @@ using FluentValidation;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
 using SmartCampus.Application.Features.FallbackVideo;
-using SmartCampus.Application.Features.MapPoi;
+using SmartCampus.Application.Features.MapPoi.Commands.RemoveMapVersionModel;
+using SmartCampus.Application.Features.MapPoi.Commands.SaveMapVersionModel;
+using SmartCampus.Application.Features.MapPoi.Common;
+using SmartCampus.Application.Features.MapPoi.MapModels;
+using SmartCampus.Application.Features.MapPoi.Queries.GetMapModelUpload;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.UnitTests;

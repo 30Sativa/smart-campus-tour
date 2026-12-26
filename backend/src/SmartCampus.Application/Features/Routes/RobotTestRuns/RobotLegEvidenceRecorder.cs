@@ -1,10 +1,10 @@
 using SmartCampus.Application.Common.Abstractions.Persistence;
-using SmartCampus.Application.Features.FleetSync;
+using SmartCampus.Application.Features.FleetCommands;
+using SmartCampus.Application.Features.FleetCommands.Commands.ReportCommandResult;
 using SmartCampus.Application.Features.MapPoi;
-using SmartCampus.Application.Features.Tours.Commands.ReportCommandResult;
 using SmartCampus.Domain.Entities;
 
-namespace SmartCampus.Application.Features.Routes;
+namespace SmartCampus.Application.Features.Routes.RobotTestRuns;
 
 /// <summary>
 /// ADR-0098: every leg the real robot drives is kept as cumulative evidence (<c>dbo.RobotLegEvidence</c>): the legs of a route

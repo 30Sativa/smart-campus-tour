@@ -6,9 +6,6 @@ using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.Application.Features.Mapping;
 
-/// <summary>The wire detail of a StartMapping/StopMapping (ADR-0092).</summary>
-public sealed record MappingCommandWire(Guid MappingSessionId, string AreaKey, bool Discard);
-
 /// <summary>
 /// The rules a mapping session follows once robot commands are involved (ADR-0092), shared by the Technical Staff
 /// commands, poll, results and the sweeper. Callers run inside the Tour command transaction.

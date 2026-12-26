@@ -1,4 +1,4 @@
-namespace SmartCampus.Application.Features.TourEngagement;
+namespace SmartCampus.Application.Features.TourEngagement.Models;
 
 /// <summary>
 /// The period report. <see cref="TourCount"/> is executed &amp; ended Tours (Completed + EndedEarly);

@@ -1,11 +1,12 @@
 using System.Text.Json;
-using SmartCampus.Application.Common.Models;
 using FluentValidation;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
+using SmartCampus.Application.Common.Models;
+using SmartCampus.Application.Features.MapPoi.Models;
 using SmartCampus.Domain.Entities;
 
-namespace SmartCampus.Application.Features.MapPoi;
+namespace SmartCampus.Application.Features.MapPoi.Common;
 
 /// <summary>Shared rules of the POI narration draft, approve and discard commands (ADR-0060).</summary>
 internal static class PoiNarrationRules

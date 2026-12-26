@@ -1,4 +1,3 @@
-using SmartCampus.Infrastructure.Persistence.Repositories;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -7,20 +6,20 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Application.Features.Routes;
 using SmartCampus.Application.Features.Routes.Commands.CreateRoute;
-using SmartCampus.Application.Features.Routes.Commands.UpdateRoute;
 using SmartCampus.Application.Features.Routes.Commands.DeleteRoute;
 using SmartCampus.Application.Features.Routes.Commands.SetRouteAvailability;
+using SmartCampus.Application.Features.Routes.Commands.UpdateRoute;
+using SmartCampus.Application.Features.Routes.Models;
 using SmartCampus.Application.Features.Routes.Queries.GetRoute;
-using SmartCampus.Application.Features.Tours;
 using SmartCampus.Application.Features.Tours.Commands.CreateTour;
-using SmartCampus.Application.Features.Tours.Commands.CancelTour;
-using SmartCampus.Application.Features.Tours.Queries.GetTour;
+using SmartCampus.Application.Features.Tours.Models;
+using SmartCampus.Application.Features.Tours.Scheduling;
 using SmartCampus.Domain.Entities;
 using SmartCampus.Infrastructure.Authentication;
 using SmartCampus.Infrastructure.Integrations.FleetSync;
 using SmartCampus.Infrastructure.Persistence;
+using SmartCampus.Infrastructure.Persistence.Repositories;
 
 namespace SmartCampus.IntegrationTests;
 

@@ -1,5 +1,5 @@
 using SmartCampus.Application.Common.Models;
-using SmartCampus.Application.Features.AuditLogs;
+using SmartCampus.Application.Features.AuditLogs.Queries.ListAuditLogs;
 
 namespace SmartCampus.Application.Common.Abstractions.Persistence;
 

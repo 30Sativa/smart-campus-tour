@@ -1,13 +1,7 @@
 using FluentValidation;
 using FluentValidation.Results;
 
-namespace SmartCampus.Application.Features.MapPoi;
-
-/// <summary>One landmark pair: a point of the ROS <c>map</c> frame and the same point in the model (glTF x and z, metres).</summary>
-public sealed record MapModelLandmark(double MapX, double MapY, double ModelX, double ModelZ);
-
-public sealed record MapModelFitResult(double Theta, double Scale, double X0, double Y0, double? MedianResidualMeters,
-    double? MaxResidualMeters);
+namespace SmartCampus.Application.Features.MapPoi.MapModels;
 
 /// <summary>
 /// ADR-0100 decision 4: <c>plan = s·R(θ)·(x, y) + (x0, y0)</c>, drawn at glTF <c>(plan.x, floor, −plan.y)</c>. The server

@@ -1,4 +1,5 @@
 using SmartCampus.Application.Common.Exceptions;
+using SmartCampus.Application.Features.StudentQuestions.Models;
 
 namespace SmartCampus.Application.Features.StudentQuestions;
 

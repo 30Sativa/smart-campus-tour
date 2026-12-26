@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using SmartCampus.Application.Common.Exceptions;
 
-namespace SmartCampus.Application.Features.MapPoi;
+namespace SmartCampus.Application.Features.MapPoi.Common;
 
 internal static class MapPoiRequestIdempotency
 {

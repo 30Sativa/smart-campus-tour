@@ -1,8 +1,11 @@
 using SmartCampus.Application.Common.Models;
-using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Application.Features.Routes;
+using SmartCampus.Application.Features.Routes.Models;
+using SmartCampus.Application.Features.Tours.Execution;
+using SmartCampus.Application.Features.Tours.Narration;
+using SmartCampus.Application.Features.Tours.VideoMode;
+using SmartCampus.Application.Features.Tours.Voting;
 
-namespace SmartCampus.Application.Features.Tours;
+namespace SmartCampus.Application.Features.Tours.Models;
 
 /// <summary>A Tour scheduled from a revision has null Route/ActiveRoute and carries RouteRevision instead.</summary>
 public sealed record TourDetails(TourSummary Tour, RouteDetails? Route, RouteDetails? ActiveRoute,

@@ -1,5 +1,6 @@
 using MediatR;
 using SmartCampus.Application.Common.Abstractions.Messaging;
+using SmartCampus.Application.Features.RegistrationReview.Common;
 
 namespace SmartCampus.Application.Features.RegistrationReview.Commands.RejectRegistration;
 

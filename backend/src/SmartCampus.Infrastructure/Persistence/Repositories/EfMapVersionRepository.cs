@@ -1,6 +1,9 @@
 using Microsoft.EntityFrameworkCore;
 using SmartCampus.Application.Common.Abstractions.Persistence;
-using SmartCampus.Application.Features.MapPoi;
+using SmartCampus.Application.Features.MapPoi.Common;
+using SmartCampus.Application.Features.MapPoi.Models;
+using SmartCampus.Application.Features.MapPoi.Queries.ListMapAreas;
+using SmartCampus.Application.Features.Mapping.Commands.UploadScannedMapPackage;
 using SmartCampus.Domain.Entities;
 using SmartCampus.Infrastructure.Persistence.Internal;
 
@@ -316,7 +319,7 @@ public sealed class EfMapVersionRepository(ApplicationDbContext dbContext) : IMa
         {
             ActorUserId = actorUserId,
             RobotId = robot.Id,
-            Action = SmartCampus.Application.Features.Mapping.Commands.UploadScannedMapPackageCommandHandler.AutoAssignAuditAction,
+            Action = UploadScannedMapPackageCommandHandler.AutoAssignAuditAction,
             EntityType = "Robot",
             EntityId = robot.Id.ToString("D"),
             ResultCode = "SUCCESS",

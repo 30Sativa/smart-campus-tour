@@ -1,5 +1,6 @@
 using MediatR;
 using SmartCampus.Application.Features.PersonalDataRetention.Commands.ErasePersonalData;
+using SmartCampus.Application.Features.PersonalDataRetention.Queries.ListToursDueForPersonalDataErasure;
 
 namespace SmartCampus.Api.BackgroundServices;
 

@@ -1,4 +1,3 @@
-using SmartCampus.Application.Features.Tours;
 using SmartCampus.Application.Features.Tours.Commands.AutoAdvanceTour;
 using SmartCampus.Domain.Entities;
 

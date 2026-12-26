@@ -5,6 +5,7 @@ using SmartCampus.Application.Features.FleetCamera;
 using SmartCampus.Application.Features.FleetCamera.Commands.LeaseCamera;
 using SmartCampus.Application.Features.FleetCamera.Commands.PollCameraDemand;
 using SmartCampus.Application.Features.FleetCamera.Commands.SendHeadsetCommand;
+using SmartCampus.Application.Features.FleetCamera.Models;
 using SmartCampus.Application.Features.FleetCamera.Queries.GetRobotHeadset;
 using SmartCampus.Application.Features.StudentTour;
 

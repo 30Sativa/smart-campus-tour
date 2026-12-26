@@ -1,12 +1,12 @@
 using MediatR;
 using SmartCampus.Application.Common.Abstractions.Invitations;
-using SmartCampus.Application.Common.Abstractions.Messaging;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Abstractions.Speech;
 using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Application.Features.Tours;
+using SmartCampus.Application.Features.Tours.VideoMode;
+using SmartCampus.Application.Features.Tours.Voting;
 
-namespace SmartCampus.Application.Features.StudentTour;
+namespace SmartCampus.Application.Features.StudentTour.Queries.GetStudentTourView;
 
 public sealed class GetStudentTourViewQueryHandler(IStudentAccessRepository access, IStudentTourViewReader reader,
     IInvitationCodeService codes, InvitationSettings settings, TimeProvider clock, ITourVoteRepository votes,

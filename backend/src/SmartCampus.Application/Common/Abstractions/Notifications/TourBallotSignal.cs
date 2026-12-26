@@ -1,4 +1,7 @@
-namespace SmartCampus.Application.Features.Tours;
+using SmartCampus.Application.Features.Tours.Models;
+using SmartCampus.Application.Features.Tours.Voting;
+
+namespace SmartCampus.Application.Common.Abstractions.Notifications;
 
 /// <summary>
 /// A ballot as Staff see it right after a vote committed: the counts without anyone's own vote, the leader by the

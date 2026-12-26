@@ -1,4 +1,5 @@
 using FluentValidation;
+using SmartCampus.Application.Features.FleetCamera.Models;
 
 namespace SmartCampus.Application.Features.FleetCamera.Commands.SendHeadsetCommand;
 

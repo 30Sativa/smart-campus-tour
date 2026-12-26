@@ -13,9 +13,9 @@ using SmartCampus.Application.Features.Accounts.Commands.DeactivateAccount;
 using SmartCampus.Application.Features.Accounts.Commands.ReactivateAccount;
 using SmartCampus.Application.Features.Accounts.Commands.ResetAccountPassword;
 using SmartCampus.Application.Features.Accounts.Commands.UpdateAccount;
-using SmartCampus.Application.Features.Profile;
 using SmartCampus.Application.Features.Accounts.Queries.GetAccounts;
 using SmartCampus.Application.Features.Accounts.Queries.GetAccounts.Dtos;
+using SmartCampus.Application.Features.Profile;
 
 namespace SmartCampus.Api.Controllers;
 

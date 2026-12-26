@@ -1,6 +1,14 @@
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
-using SmartCampus.Application.Features.MapPoi;
+using SmartCampus.Application.Features.MapPoi.Commands.CreatePoiProposal;
+using SmartCampus.Application.Features.MapPoi.Commands.CreatePoiRevision;
+using SmartCampus.Application.Features.MapPoi.Commands.DiscardPoiProposal;
+using SmartCampus.Application.Features.MapPoi.Commands.ReactivatePoiProposal;
+using SmartCampus.Application.Features.MapPoi.Commands.RetirePoiProposal;
+using SmartCampus.Application.Features.MapPoi.Common;
+using SmartCampus.Application.Features.MapPoi.Models;
+using SmartCampus.Application.Features.MapPoi.PoiImport.Models;
+using SmartCampus.Application.Features.MapPoi.Queries.GetPoiProposal;
 
 namespace SmartCampus.IntegrationTests;
 

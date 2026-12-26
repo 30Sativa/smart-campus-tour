@@ -1,7 +1,4 @@
-using SmartCampus.Domain.Entities;
-using SmartCampus.Application.Common.Models;
-
-namespace SmartCampus.Application.Features.Routes;
+namespace SmartCampus.Application.Features.Routes.Models;
 
 /// <summary>
 /// One recorded run. Since nobody types a duration, <c>MeasuredDurationSeconds</c> holds the estimate stored when it was

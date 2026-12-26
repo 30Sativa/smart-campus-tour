@@ -1,8 +1,11 @@
 using System.Reflection;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Application.Features.MapPoi;
+using SmartCampus.Application.Features.MapPoi.Common;
 using SmartCampus.Application.Features.Routes;
+using SmartCampus.Application.Features.Routes.Commands.SaveRouteRevision;
+using SmartCampus.Application.Features.Routes.Commands.SubmitRouteRevision;
+using SmartCampus.Application.Features.Routes.Models;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.UnitTests;

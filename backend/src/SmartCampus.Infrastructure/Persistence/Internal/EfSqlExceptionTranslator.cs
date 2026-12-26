@@ -1,7 +1,7 @@
 using Microsoft.Data.SqlClient;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Application.Features.MapPoi;
+using SmartCampus.Application.Features.MapPoi.Commands.RegisterPhysicalRobot;
 
 namespace SmartCampus.Infrastructure.Persistence.Internal;
 

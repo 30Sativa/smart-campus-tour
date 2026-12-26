@@ -1,7 +1,7 @@
 using MediatR;
 using SmartCampus.Application.Common.Exceptions;
 
-namespace SmartCampus.Application.Features.FallbackVideo;
+namespace SmartCampus.Application.Features.FallbackVideo.Queries.GetFallbackVideoUpload;
 
 public sealed class GetFallbackVideoUploadQueryHandler(CloudinarySettings settings, TimeProvider clock)
     : IRequestHandler<GetFallbackVideoUploadQuery, FallbackVideoUpload>

@@ -2,8 +2,9 @@ using MediatR;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Abstractions.TourTalk;
 using SmartCampus.Application.Common.Exceptions;
+using SmartCampus.Application.Features.TourTalk.Models;
 
-namespace SmartCampus.Application.Features.TourTalk.Queries.GetTourTalk;
+namespace SmartCampus.Application.Features.TourTalk.Queries.GetStaffTourTalk;
 
 public sealed class GetStaffTourTalkQueryHandler(ITourTalkReader reader, ITourTalkStore store, TimeProvider clock)
     : IRequestHandler<GetStaffTourTalkQuery, TourTalkFeed>

@@ -1,7 +1,7 @@
 using MediatR;
-using SmartCampus.Application.Features.FleetSync;
+using SmartCampus.Application.Features.FleetCommands;
 using SmartCampus.Application.Features.Tours.Commands.RecoverTourAfterRestart;
-using SmartCampus.Application.Features.Tours.Commands.SweepRobotCommand;
+using SmartCampus.Application.Features.Tours.Queries.ListRunningTours;
 
 namespace SmartCampus.Api.BackgroundServices;
 

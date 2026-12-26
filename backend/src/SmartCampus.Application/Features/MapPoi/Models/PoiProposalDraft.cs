@@ -1,4 +1,4 @@
-namespace SmartCampus.Application.Features.MapPoi;
+namespace SmartCampus.Application.Features.MapPoi.Models;
 
 public sealed record PoiProposalDraft(
     Guid MapVersionId, string Name, string Purpose, string? Description,

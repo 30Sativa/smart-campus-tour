@@ -1,11 +1,6 @@
-using FluentValidation;
-using MediatR;
-using SmartCampus.Application.Common.Abstractions.FleetSync;
-using SmartCampus.Application.Common.Abstractions.Messaging;
-using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Domain.Entities;
+using SmartCampus.Application.Features.MapPoi.Queries.ListRobotAffectedTours;
 
-namespace SmartCampus.Application.Features.MapPoi;
+namespace SmartCampus.Application.Features.MapPoi.Models;
 
 public sealed record RobotLifecycleResult(Guid Id, string RobotCode, DateTimeOffset? DeactivatedAt, string? DeactivationReason,
     int ConfigVersion, IReadOnlyList<RobotAffectedTour> AffectedTours);

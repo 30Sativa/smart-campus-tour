@@ -1,14 +1,13 @@
-using System.Text;
-using FluentValidation;
 using MediatR;
 using Microsoft.Extensions.Logging;
 using SmartCampus.Application.Common.Abstractions.Assistant;
 using SmartCampus.Application.Common.Abstractions.Invitations;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Application.Features.TourEngagement;
+using SmartCampus.Application.Features.StudentQuestions.Models;
+using SmartCampus.Application.Features.TourEngagement.Models;
 
-namespace SmartCampus.Application.Features.StudentQuestions;
+namespace SmartCampus.Application.Features.StudentQuestions.Commands.AskStudentQuestion;
 
 public sealed class AskStudentQuestionCommandHandler(IStudentAccessRepository repository, IInvitationCodeService codes,
     InvitationSettings settings, IAiAssistantClient assistant, StudentQuestionGate gate, TimeProvider clock,

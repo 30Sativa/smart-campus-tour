@@ -1,7 +1,6 @@
 using System.Text;
-using SmartCampus.Application.Common.Exceptions;
 
-namespace SmartCampus.Application.Features.TourTalk;
+namespace SmartCampus.Application.Features.TourTalk.Models;
 
 /// <summary>Limits of Tour talk (ADR-0070). The browser enforces them too.</summary>
 public static class TourTalkLimits

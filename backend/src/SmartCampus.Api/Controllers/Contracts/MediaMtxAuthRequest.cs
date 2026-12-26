@@ -1,12 +1,6 @@
 using System.Text.Json.Serialization;
-using MediatR;
-using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.RateLimiting;
-using SmartCampus.Api.Common.RateLimiting;
-using SmartCampus.Application.Features.StreamRelay;
 
-namespace SmartCampus.Api.Controllers;
+namespace SmartCampus.Api.Controllers.Contracts;
 
 /// <summary>The body MediaMTX sends to <c>authHTTPAddress</c>; unknown fields are ignored.</summary>
 public sealed record MediaMtxAuthRequest(

@@ -7,12 +7,11 @@ using Microsoft.AspNetCore.RateLimiting;
 using SmartCampus.Api.Common.Authentication;
 using SmartCampus.Api.Common.RateLimiting;
 using SmartCampus.Api.Common.Responses;
-using SmartCampus.Application.Features.FleetSync;
+using SmartCampus.Api.Controllers.Contracts;
+using SmartCampus.Application.Features.FleetCommands;
+using SmartCampus.Application.Features.FleetCommands.Commands.PollRobotCommand;
+using SmartCampus.Application.Features.FleetCommands.Commands.ReportCommandResult;
 using SmartCampus.Application.Features.FleetSync.Commands.ConfirmConnectionOnPoll;
-using SmartCampus.Application.Features.Mapping;
-using SmartCampus.Application.Features.Tours.Commands.PollRobotCommand;
-using SmartCampus.Application.Features.Tours.Commands.ReportCommandResult;
-using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.Api.Controllers;
 

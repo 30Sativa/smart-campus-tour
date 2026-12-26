@@ -1,10 +1,7 @@
 using FluentValidation;
-using MediatR;
-using SmartCampus.Application.Common.Abstractions.Messaging;
-using SmartCampus.Application.Common.Abstractions.Persistence;
-using SmartCampus.Application.Common.Exceptions;
+using SmartCampus.Application.Features.TourEngagement.Models;
 
-namespace SmartCampus.Application.Features.TourEngagement.Queries;
+namespace SmartCampus.Application.Features.TourEngagement.Queries.GetEngagementOverview;
 
 public sealed class GetEngagementOverviewQueryValidator : AbstractValidator<GetEngagementOverviewQuery>
 {

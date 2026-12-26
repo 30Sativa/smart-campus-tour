@@ -1,7 +1,19 @@
 using MediatR;
+using SmartCampus.Application.Common.Abstractions.Messaging;
+using SmartCampus.Application.Common.Abstractions.Notifications;
 using SmartCampus.Application.Common.Behaviors;
 using SmartCampus.Application.Features.Accounts.Commands.DeactivateAccount;
-using SmartCampus.Application.Features.MapPoi;
+using SmartCampus.Application.Features.MapPoi.Commands.CreatePoiProposal;
+using SmartCampus.Application.Features.MapPoi.Commands.CreatePoiRevision;
+using SmartCampus.Application.Features.MapPoi.Commands.DeletePoiProposal;
+using SmartCampus.Application.Features.MapPoi.Commands.DiscardPoiProposal;
+using SmartCampus.Application.Features.MapPoi.Commands.ImportPoiFiles;
+using SmartCampus.Application.Features.MapPoi.Commands.ReactivatePoiProposal;
+using SmartCampus.Application.Features.MapPoi.Commands.RecordPoiVerification;
+using SmartCampus.Application.Features.MapPoi.Commands.ResubmitPoiSamePose;
+using SmartCampus.Application.Features.MapPoi.Commands.RetirePoiProposal;
+using SmartCampus.Application.Features.MapPoi.Commands.SubmitPoiProposal;
+using SmartCampus.Application.Features.MapPoi.Models;
 
 namespace SmartCampus.UnitTests;
 

@@ -6,6 +6,8 @@ using SmartCampus.Application.Common.Abstractions.Invitations;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
 using SmartCampus.Application.Features.StudentQuestions;
+using SmartCampus.Application.Features.StudentQuestions.Commands.AskStudentQuestion;
+using SmartCampus.Application.Features.StudentQuestions.Models;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.UnitTests;

@@ -1,8 +1,9 @@
 using MediatR;
-using SmartCampus.Application.Features.FleetSync;
-using SmartCampus.Application.Features.Mapping.Commands;
-using SmartCampus.Application.Features.Tours.Commands.RecoverTourAfterRestart;
-using SmartCampus.Application.Features.Tours.Commands.SweepRobotCommand;
+using SmartCampus.Application.Features.FleetCommands;
+using SmartCampus.Application.Features.FleetCommands.Commands.SweepRobotCommand;
+using SmartCampus.Application.Features.FleetCommands.Queries.ListDueRobotCommands;
+using SmartCampus.Application.Features.Mapping.Commands.SweepMappingSession;
+using SmartCampus.Application.Features.Mapping.Queries.ListDueMappingSessions;
 
 namespace SmartCampus.Api.BackgroundServices;
 

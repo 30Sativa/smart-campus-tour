@@ -1,4 +1,4 @@
-namespace SmartCampus.Application.Features.RobotDiagnostics;
+namespace SmartCampus.Application.Features.RobotDiagnostics.Models;
 
 public sealed record ImuSensorStatus(
     string Status, // "OK", "WARN", "ERROR", "STALE", "UNKNOWN"

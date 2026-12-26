@@ -5,6 +5,12 @@ using FluentValidation;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
 using SmartCampus.Application.Features.MapPoi;
+using SmartCampus.Application.Features.MapPoi.Commands.CreateMapVersion;
+using SmartCampus.Application.Features.MapPoi.Commands.UploadEditedMapPackage;
+using SmartCampus.Application.Features.MapPoi.MapPackage;
+using SmartCampus.Application.Features.MapPoi.Models;
+using SmartCampus.Application.Features.MapPoi.Queries.GetMapPackage;
+using SmartCampus.Application.Features.MapPoi.Queries.ListMapAreas;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.UnitTests;

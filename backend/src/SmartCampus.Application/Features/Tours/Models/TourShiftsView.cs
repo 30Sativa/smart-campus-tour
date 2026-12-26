@@ -1,8 +1,6 @@
-using SmartCampus.Application.Common.Models;
-using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Application.Features.Routes;
+using SmartCampus.Application.Features.Tours.Scheduling;
 
-namespace SmartCampus.Application.Features.Tours;
+namespace SmartCampus.Application.Features.Tours.Models;
 
 /// <summary>
 /// <see cref="QuickTourWaitMinutes"/>: how long a quick Tour waits to be started (ADR-0053).

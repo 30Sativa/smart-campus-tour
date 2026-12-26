@@ -1,7 +1,5 @@
-using SmartCampus.Application.Common.Models;
-using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Application.Features.Routes;
+using SmartCampus.Application.Features.Routes.Models;
 
-namespace SmartCampus.Application.Features.Tours;
+namespace SmartCampus.Application.Features.Tours.Models;
 
 public sealed record TourTargetView(RouteTestParticipantView? Operator, TourReservationView? Reservation);

@@ -6,8 +6,8 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging.Abstractions;
 using SmartCampus.Api.ExceptionHandling;
 using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Application.Features.MapPoi;
-using SmartCampus.Application.Features.Tours;
+using SmartCampus.Application.Features.MapPoi.Common;
+using SmartCampus.Application.Features.Tours.Execution;
 using SmartCampus.Domain.Exceptions;
 
 namespace SmartCampus.IntegrationTests;

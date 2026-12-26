@@ -2,8 +2,9 @@ using MediatR;
 using SmartCampus.Application.Common.Abstractions.Invitations;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Abstractions.TourTalk;
+using SmartCampus.Application.Features.TourTalk.Models;
 
-namespace SmartCampus.Application.Features.TourTalk.Queries.GetTourTalk;
+namespace SmartCampus.Application.Features.TourTalk.Queries.GetViewerTourTalkAudio;
 
 public sealed class GetViewerTourTalkAudioQueryHandler(
     ITourTalkReader reader,

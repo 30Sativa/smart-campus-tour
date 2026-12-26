@@ -1,6 +1,7 @@
 using MediatR;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Models;
+using SmartCampus.Application.Features.Routes.Models;
 
 namespace SmartCampus.Application.Features.Routes.Queries.GetRoutes;
 

@@ -2,7 +2,8 @@ using System.Text.Json;
 using FluentValidation.TestHelper;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Application.Features.MapPoi;
+using SmartCampus.Application.Features.MapPoi.Commands.RegisterPhysicalRobot;
+using SmartCampus.Application.Features.MapPoi.Commands.RenamePhysicalRobot;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.UnitTests;

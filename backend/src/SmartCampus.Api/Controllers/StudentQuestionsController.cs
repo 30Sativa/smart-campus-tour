@@ -6,7 +6,8 @@ using Microsoft.AspNetCore.RateLimiting;
 using SmartCampus.Api.Common.Authentication;
 using SmartCampus.Api.Common.RateLimiting;
 using SmartCampus.Api.Common.Responses;
-using SmartCampus.Application.Features.StudentQuestions;
+using SmartCampus.Application.Features.StudentQuestions.Commands.AskStudentQuestion;
+using SmartCampus.Application.Features.StudentQuestions.Models;
 
 namespace SmartCampus.Api.Controllers;
 

@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using SmartCampus.Application.Common.Abstractions.FleetHead;
 using SmartCampus.Application.Features.FleetHead;
+using SmartCampus.Application.Features.FleetHead.Models;
 
 namespace SmartCampus.Infrastructure.Integrations.FleetHead;
 

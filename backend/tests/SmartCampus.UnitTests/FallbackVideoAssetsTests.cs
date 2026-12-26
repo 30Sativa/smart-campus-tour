@@ -1,5 +1,6 @@
 using SmartCampus.Application.Common.Exceptions;
 using SmartCampus.Application.Features.FallbackVideo;
+using SmartCampus.Application.Features.FallbackVideo.Queries.GetFallbackVideoUpload;
 
 namespace SmartCampus.UnitTests;
 

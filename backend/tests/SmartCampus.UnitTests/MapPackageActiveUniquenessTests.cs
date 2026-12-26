@@ -2,7 +2,12 @@ using System.IO.Compression;
 using System.Text;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Application.Features.MapPoi;
+using SmartCampus.Application.Features.MapPoi.Commands.CreateMapVersion;
+using SmartCampus.Application.Features.MapPoi.Commands.ReopenMapVersion;
+using SmartCampus.Application.Features.MapPoi.Commands.RetireMapVersion;
+using SmartCampus.Application.Features.MapPoi.MapPackage;
+using SmartCampus.Application.Features.MapPoi.Models;
+using SmartCampus.Application.Features.MapPoi.Queries.ListMapAreas;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.UnitTests;

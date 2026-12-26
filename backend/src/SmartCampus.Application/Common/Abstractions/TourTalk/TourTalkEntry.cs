@@ -1,4 +1,4 @@
-using SmartCampus.Application.Features.TourTalk;
+using SmartCampus.Application.Features.TourTalk.Models;
 
 namespace SmartCampus.Application.Common.Abstractions.TourTalk;
 

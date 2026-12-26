@@ -1,4 +1,6 @@
 using FluentValidation;
+using SmartCampus.Application.Features.Tours.Preparation;
+using SmartCampus.Application.Features.Tours.Scheduling;
 
 namespace SmartCampus.Application.Features.Tours.Commands.CreateTour;
 

@@ -7,6 +7,25 @@ using SmartCampus.Api.Common.Requests;
 using SmartCampus.Api.Common.Responses;
 using SmartCampus.Application.Common.Authentication;
 using SmartCampus.Application.Features.MapPoi;
+using SmartCampus.Application.Features.MapPoi.Commands.CreateMapVersion;
+using SmartCampus.Application.Features.MapPoi.Commands.DeleteMapArea;
+using SmartCampus.Application.Features.MapPoi.Commands.RecordMapDeployment;
+using SmartCampus.Application.Features.MapPoi.Commands.RemoveMapVersionModel;
+using SmartCampus.Application.Features.MapPoi.Commands.ReopenMapVersion;
+using SmartCampus.Application.Features.MapPoi.Commands.RestoreMapArea;
+using SmartCampus.Application.Features.MapPoi.Commands.RetireMapArea;
+using SmartCampus.Application.Features.MapPoi.Commands.RetireMapVersion;
+using SmartCampus.Application.Features.MapPoi.Commands.SaveMapVersionModel;
+using SmartCampus.Application.Features.MapPoi.Commands.UploadEditedMapPackage;
+using SmartCampus.Application.Features.MapPoi.MapModels;
+using SmartCampus.Application.Features.MapPoi.Models;
+using SmartCampus.Application.Features.MapPoi.Queries.GetMapModelUpload;
+using SmartCampus.Application.Features.MapPoi.Queries.GetMapPackage;
+using SmartCampus.Application.Features.MapPoi.Queries.GetMapRetirementImpact;
+using SmartCampus.Application.Features.MapPoi.Queries.GetMapVersion;
+using SmartCampus.Application.Features.MapPoi.Queries.ListMapAreas;
+using SmartCampus.Application.Features.MapPoi.Queries.ListMapDeploymentChecks;
+using SmartCampus.Application.Features.MapPoi.Queries.ListMapVersions;
 
 namespace SmartCampus.Api.Controllers;
 

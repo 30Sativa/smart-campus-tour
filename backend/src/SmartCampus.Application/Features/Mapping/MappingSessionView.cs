@@ -51,34 +51,3 @@ public sealed record MappingSessionView(
         (session.ReassignRobotAfterSave ||
          session.ResultMapVersionId is { } result && session.Robot.AssignedMapVersionId == result);
 }
-
-/// <summary>
-/// The session's StartMapping or StopMapping as the robot answered it. <see cref="Status"/> is RobotCommands.State
-/// (PENDING, DELIVERED, ACCEPTED, ARRIVED, FAILED, CANCELLED, REJECTED, EXPIRED, UNKNOWN, RECONCILED); ARRIVED is success.
-/// <see cref="FailureReason"/> is RobotCommands.ReasonCode, <see cref="UpdatedAt"/> its newest timestamp.
-/// </summary>
-public sealed record MappingCommandStatusView(Guid Id, string Status, string? FailureReason, DateTimeOffset UpdatedAt)
-{
-    public static MappingCommandStatusView? Of(IReadOnlyList<RobotCommand> commands, Guid? commandId) =>
-        commandId is { } id && commands.FirstOrDefault(c => c.Id == id) is { } command
-            ? new(command.Id, command.State, command.ReasonCode,
-                new[] { command.IssuedAt, command.DeliveredAt, command.AcceptedAt, command.CompletedAt, command.ResolvedAt }
-                    .Where(at => at is not null).Max(at => at!.Value))
-            : null;
-}
-
-/// <summary>
-/// Where to draw the robot on the preview PNG: <see cref="Width"/>×<see cref="Height"/> pixels; the grid fields are null when
-/// the bridge did not send them. A map point (x, y) is pixel ((x − OriginX) / Resolution / CellsPerPixel,
-/// Height − (y − OriginY) / Resolution / CellsPerPixel), the PNG's top row being the top of the map.
-/// </summary>
-public sealed record MappingPreviewImageView(int Width, int Height, DateTimeOffset CapturedAt, int? GridWidth, int? GridHeight,
-    double? OriginX, double? OriginY, int? CellsPerPixel)
-{
-    public static MappingPreviewImageView Of(MappingPreviewFrame frame) => new(frame.Width, frame.Height, frame.CapturedAt,
-        frame.Grid?.Width, frame.Grid?.Height, frame.Grid?.OriginX, frame.Grid?.OriginY, frame.Grid?.CellsPerPixel);
-}
-
-/// <summary>The robot list's line for a robot that is scanning.</summary>
-public sealed record ActiveMappingSessionView(Guid Id, string AreaKey, string AreaName, string State, DateTimeOffset StartedAt,
-    DateTimeOffset? FirstPreviewAt);

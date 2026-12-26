@@ -1,8 +1,6 @@
-using SmartCampus.Application.Common.Models;
-using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Application.Features.Routes;
+using SmartCampus.Application.Features.Tours.VideoMode;
 
-namespace SmartCampus.Application.Features.Tours;
+namespace SmartCampus.Application.Features.Tours.Models;
 
 public sealed record TourInput(string Name, string? Description, Guid RouteId,
     DateTimeOffset ScheduledStartAt, string? FallbackVideoUrl,

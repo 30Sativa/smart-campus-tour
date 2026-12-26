@@ -1,5 +1,7 @@
 using SmartCampus.Application.Common.Models;
-using SmartCampus.Application.Features.Tours;
+using SmartCampus.Application.Features.Tours.Models;
+using SmartCampus.Application.Features.Tours.Scheduling;
+using SmartCampus.Application.Features.Tours.VideoMode;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.Application.Common.Abstractions.Persistence;

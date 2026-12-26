@@ -1,11 +1,16 @@
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using SmartCampus.Application.Common.Exceptions;
+using SmartCampus.Application.Features.FleetCommands.Commands.PollRobotCommand;
+using SmartCampus.Application.Features.FleetCommands.Commands.ReportCommandResult;
 using SmartCampus.Application.Features.FleetSync;
 using SmartCampus.Application.Features.FleetSync.Commands.SyncFleetTelemetry;
-using SmartCampus.Application.Features.MapPoi;
-using SmartCampus.Application.Features.Tours.Commands.PollRobotCommand;
-using SmartCampus.Application.Features.Tours.Commands.ReportCommandResult;
+using SmartCampus.Application.Features.MapPoi.Commands.ChangePhysicalRobotMapAssignment;
+using SmartCampus.Application.Features.MapPoi.Commands.CreateMapVersion;
+using SmartCampus.Application.Features.MapPoi.Commands.RecordMapDeployment;
+using SmartCampus.Application.Features.MapPoi.MapPackage;
+using SmartCampus.Application.Features.MapPoi.Queries.GetMapPackage;
+using SmartCampus.Application.Features.MapPoi.Queries.ListPhysicalRobots;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.IntegrationTests;

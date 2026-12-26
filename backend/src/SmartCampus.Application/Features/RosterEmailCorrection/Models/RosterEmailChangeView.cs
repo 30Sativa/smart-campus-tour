@@ -1,4 +1,4 @@
-namespace SmartCampus.Application.Features.RosterEmailCorrection;
+namespace SmartCampus.Application.Features.RosterEmailCorrection.Models;
 
 public sealed record RosterEmailChangeView(Guid Id, Guid RegistrationId, Guid RowId, int RowNumber,
     string CurrentEmail, string ProposedEmail, string State, Guid RequestedByUserId, DateTimeOffset CreatedAt,

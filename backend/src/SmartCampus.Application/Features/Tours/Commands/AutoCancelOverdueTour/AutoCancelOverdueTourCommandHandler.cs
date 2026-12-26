@@ -2,9 +2,10 @@ using System.Text.Json;
 using MediatR;
 using Microsoft.Extensions.Logging;
 using SmartCampus.Application.Common.Abstractions.Invitations;
-using SmartCampus.Application.Common.Abstractions.Messaging;
 using SmartCampus.Application.Common.Abstractions.Persistence;
-using SmartCampus.Application.Features.FleetSync;
+using SmartCampus.Application.Features.FleetCommands;
+using SmartCampus.Application.Features.Tours.Cancellation;
+using SmartCampus.Application.Features.Tours.Preparation;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.Application.Features.Tours.Commands.AutoCancelOverdueTour;

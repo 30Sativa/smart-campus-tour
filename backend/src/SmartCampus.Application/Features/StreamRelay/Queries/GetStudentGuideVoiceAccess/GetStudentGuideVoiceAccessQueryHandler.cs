@@ -2,9 +2,9 @@ using MediatR;
 using SmartCampus.Application.Common.Abstractions.Invitations;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Application.Features.TourTalk;
+using SmartCampus.Application.Features.TourTalk.Models;
 
-namespace SmartCampus.Application.Features.StreamRelay;
+namespace SmartCampus.Application.Features.StreamRelay.Queries.GetStudentGuideVoiceAccess;
 
 public sealed class GetStudentGuideVoiceAccessQueryHandler(IStudentAccessRepository access, IInvitationCodeService codes,
     InvitationSettings invitations, ITourTalkReader reader, StreamRelaySettings settings, GuideVoiceEntitlement entitlement,

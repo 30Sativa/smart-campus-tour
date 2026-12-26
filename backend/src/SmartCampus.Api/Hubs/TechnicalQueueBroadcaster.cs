@@ -1,7 +1,6 @@
 using System.Threading.Channels;
 using Microsoft.AspNetCore.SignalR;
-using SmartCampus.Application.Features.MapPoi;
-using SmartCampus.Application.Features.Routes;
+using SmartCampus.Application.Common.Abstractions.Notifications;
 
 namespace SmartCampus.Api.Hubs;
 

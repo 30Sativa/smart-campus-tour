@@ -1,6 +1,8 @@
+using SmartCampus.Application.Common.Abstractions.Notifications;
 using SmartCampus.Application.Common.Behaviors;
-using SmartCampus.Application.Features.StudentTour;
-using SmartCampus.Application.Features.Tours;
+using SmartCampus.Application.Features.StudentTour.Commands.CastStudentVote;
+using SmartCampus.Application.Features.Tours.Models;
+using SmartCampus.Application.Features.Tours.Voting;
 
 namespace SmartCampus.UnitTests;
 

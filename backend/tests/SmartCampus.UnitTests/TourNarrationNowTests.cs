@@ -1,6 +1,6 @@
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Features.StudentTour;
-using SmartCampus.Application.Features.Tours;
+using SmartCampus.Application.Features.Tours.Narration;
 
 namespace SmartCampus.UnitTests;
 

@@ -1,15 +1,20 @@
-using SmartCampus.Application.Common.Abstractions.RobotDiagnostics;
 using MediatR;
 using SmartCampus.Application.Common.Abstractions.FleetSync;
 using SmartCampus.Application.Common.Abstractions.Persistence;
+using SmartCampus.Application.Common.Abstractions.RobotDiagnostics;
 using SmartCampus.Application.Common.Exceptions;
 using SmartCampus.Application.Features.FleetSync;
-using SmartCampus.Application.Features.MapPoi;
-using SmartCampus.Application.Features.RobotDiagnostics;
+using SmartCampus.Application.Features.MapPoi.Common;
+using SmartCampus.Application.Features.MapPoi.Models;
+using SmartCampus.Application.Features.MapPoi.Queries.ListMapAreas;
+using SmartCampus.Application.Features.MapPoi.Queries.ListPoiVerificationQueue;
 using SmartCampus.Application.Features.RobotDiagnostics.Commands.IngestRobotDiagnostics;
+using SmartCampus.Application.Features.RobotDiagnostics.Models;
 using SmartCampus.Application.Features.RobotDiagnostics.Queries.GetRobotDiagnostics;
 using SmartCampus.Application.Features.RobotDiagnostics.Queries.GetTechnicalDashboard;
-using SmartCampus.Application.Features.Routes;
+using SmartCampus.Application.Features.Routes.Models;
+using SmartCampus.Application.Features.Routes.Queries.ListRouteRerunQueue;
+using SmartCampus.Application.Features.Routes.Queries.ListRouteRevisionQueue;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.UnitTests;

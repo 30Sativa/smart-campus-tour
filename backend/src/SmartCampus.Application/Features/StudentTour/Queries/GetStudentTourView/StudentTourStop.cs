@@ -1,12 +1,6 @@
-using MediatR;
-using SmartCampus.Application.Common.Abstractions.Invitations;
-using SmartCampus.Application.Common.Abstractions.Messaging;
 using SmartCampus.Application.Common.Abstractions.Persistence;
-using SmartCampus.Application.Common.Abstractions.Speech;
-using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Application.Features.Tours;
 
-namespace SmartCampus.Application.Features.StudentTour;
+namespace SmartCampus.Application.Features.StudentTour.Queries.GetStudentTourView;
 
 /// <summary>
 /// <see cref="StopId"/>, <see cref="Progress"/> (VISITED, SKIPPED, CURRENT, NEXT, REMAINING) and <see cref="LockReason"/> are

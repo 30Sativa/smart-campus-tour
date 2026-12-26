@@ -1,10 +1,6 @@
-using System.Security.Cryptography;
-using System.Text;
-using MediatR;
-using SmartCampus.Application.Common.Abstractions.Persistence;
-using SmartCampus.Application.Features.Tours;
+using SmartCampus.Application.Features.StreamRelay.Queries.AuthorizeRelay;
 
-namespace SmartCampus.Application.Features.StreamRelay;
+namespace SmartCampus.Application.Features.StreamRelay.Queries.GetFallbackVideoPosition;
 
 /// <summary>
 /// Where the relay should play the fallback video from. <paramref name="Segment"/> changes each time the Operator chooses

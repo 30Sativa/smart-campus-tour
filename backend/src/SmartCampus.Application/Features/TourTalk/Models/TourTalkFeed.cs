@@ -1,7 +1,4 @@
-using System.Text;
-using SmartCampus.Application.Common.Exceptions;
-
-namespace SmartCampus.Application.Features.TourTalk;
+namespace SmartCampus.Application.Features.TourTalk.Models;
 
 /// <summary>
 /// Messages after the reader's <c>after</c> seq of the same <see cref="Epoch"/>; a new epoch (server restart) sends the

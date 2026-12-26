@@ -2,6 +2,7 @@ using MediatR;
 using SmartCampus.Application.Common.Abstractions.FleetHead;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
+using SmartCampus.Application.Features.FleetHead.Models;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.Application.Features.FleetHead.Commands.SendHeadCommand;

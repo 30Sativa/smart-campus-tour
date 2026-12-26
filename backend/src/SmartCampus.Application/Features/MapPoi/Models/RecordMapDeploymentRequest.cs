@@ -1,4 +1,4 @@
-namespace SmartCampus.Application.Features.MapPoi;
+namespace SmartCampus.Application.Features.MapPoi.Models;
 
 public sealed record RecordMapDeploymentRequest(
     Guid RequestId, string RobotCode, string PackageSha256,

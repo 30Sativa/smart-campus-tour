@@ -1,4 +1,5 @@
-using SmartCampus.Application.Features.Tours;
+using SmartCampus.Application.Features.Tours.Cancellation;
+using SmartCampus.Application.Features.Tours.Models;
 
 namespace SmartCampus.UnitTests;
 

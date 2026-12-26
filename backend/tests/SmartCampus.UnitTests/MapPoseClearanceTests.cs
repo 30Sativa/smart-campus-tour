@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Text;
 using FluentValidation;
 using SmartCampus.Application.Features.MapPoi;
+using SmartCampus.Application.Features.MapPoi.Common;
 
 namespace SmartCampus.UnitTests;
 

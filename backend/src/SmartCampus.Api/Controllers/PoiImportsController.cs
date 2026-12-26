@@ -5,7 +5,10 @@ using SmartCampus.Api.Common.Authentication;
 using SmartCampus.Api.Common.Requests;
 using SmartCampus.Api.Common.Responses;
 using SmartCampus.Application.Common.Authentication;
-using SmartCampus.Application.Features.MapPoi;
+using SmartCampus.Application.Features.MapPoi.Commands.ImportPoiFiles;
+using SmartCampus.Application.Features.MapPoi.PoiImport;
+using SmartCampus.Application.Features.MapPoi.PoiImport.Models;
+using SmartCampus.Application.Features.MapPoi.Queries.PreviewPoiImport;
 
 namespace SmartCampus.Api.Controllers;
 

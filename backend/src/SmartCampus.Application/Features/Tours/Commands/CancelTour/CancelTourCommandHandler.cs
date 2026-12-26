@@ -1,10 +1,12 @@
-using SmartCampus.Application.Common.Models;
 using MediatR;
 using Microsoft.Extensions.Logging;
 using SmartCampus.Application.Common.Abstractions.Invitations;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Application.Features.Registrations;
+using SmartCampus.Application.Common.Models;
+using SmartCampus.Application.Features.Tours.Cancellation;
+using SmartCampus.Application.Features.Tours.Models;
+using SmartCampus.Application.Features.Tours.Preparation;
 
 namespace SmartCampus.Application.Features.Tours.Commands.CancelTour;
 

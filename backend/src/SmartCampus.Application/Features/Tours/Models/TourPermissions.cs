@@ -1,8 +1,6 @@
-using SmartCampus.Application.Common.Models;
 using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Application.Features.Routes;
 
-namespace SmartCampus.Application.Features.Tours;
+namespace SmartCampus.Application.Features.Tours.Models;
 
 /// <summary><see cref="ReadyBlockers"/> lists every READY condition the Tour fails now; empty when it can be marked READY.</summary>
 public sealed record TourPermissions(bool CanEditMetadata, bool CanChangeScheduleAndRoute, bool CanCancel, bool CanDelete = false,

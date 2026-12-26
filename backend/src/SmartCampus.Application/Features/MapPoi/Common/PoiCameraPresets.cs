@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace SmartCampus.Application.Features.MapPoi;
+namespace SmartCampus.Application.Features.MapPoi.Common;
 
 /// <summary>
 /// What the robot's PAN/TILT head (the Quest 3 VR camera) does when a Tour arrives at the POI (FR-49, ADR-0045

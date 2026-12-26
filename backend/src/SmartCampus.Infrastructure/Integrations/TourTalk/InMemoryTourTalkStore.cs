@@ -1,6 +1,6 @@
 using SmartCampus.Application.Common.Abstractions.TourTalk;
 using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Application.Features.TourTalk;
+using SmartCampus.Application.Features.TourTalk.Models;
 
 namespace SmartCampus.Infrastructure.Integrations.TourTalk;
 

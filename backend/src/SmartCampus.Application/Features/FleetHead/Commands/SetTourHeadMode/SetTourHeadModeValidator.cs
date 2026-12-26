@@ -1,4 +1,5 @@
 using FluentValidation;
+using SmartCampus.Application.Features.FleetHead.Models;
 
 namespace SmartCampus.Application.Features.FleetHead.Commands.SetTourHeadMode;
 

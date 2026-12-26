@@ -4,7 +4,7 @@ using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Features.Invitations;
 using SmartCampus.Application.Features.Registrations;
 using SmartCampus.Application.Features.Representative.Commands.RegistrationDraft;
-using SmartCampus.Application.Features.Tours;
+using SmartCampus.Application.Features.Tours.Preparation;
 
 namespace SmartCampus.Application.Features.Representative.Commands.UpdateRegistration;
 

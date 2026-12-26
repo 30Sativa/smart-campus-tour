@@ -1,4 +1,4 @@
-﻿using MediatR;
+using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SmartCampus.Api.Common.Authentication;
@@ -6,7 +6,7 @@ using SmartCampus.Api.Common.Responses;
 using SmartCampus.Application.Common.Authentication;
 using SmartCampus.Application.Features.RobotDiagnostics.Queries.GetRobotDiagnostics;
 using SmartCampus.Application.Features.RobotDiagnostics.Queries.GetTechnicalDashboard;
-using SmartCampus.Application.Features.TechnicalEvidence;
+using SmartCampus.Application.Features.TechnicalEvidence.Queries.GetEvidencePhotoUpload;
 
 namespace SmartCampus.Api.Controllers;
 

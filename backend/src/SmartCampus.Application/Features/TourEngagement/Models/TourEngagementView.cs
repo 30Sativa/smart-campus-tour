@@ -1,4 +1,4 @@
-namespace SmartCampus.Application.Features.TourEngagement;
+namespace SmartCampus.Application.Features.TourEngagement.Models;
 
 public sealed record TourEngagementView(Guid TourId, string Name, string State, DateTimeOffset ScheduledStartAt,
     DateTimeOffset? StartedAt, DateTimeOffset? EndedAt, string? RouteName, IReadOnlyList<AudienceSegmentView> Audience,

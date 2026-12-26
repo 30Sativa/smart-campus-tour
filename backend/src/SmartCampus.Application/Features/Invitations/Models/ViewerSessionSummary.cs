@@ -1,8 +1,4 @@
-using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Application.Features.Registrations;
-using SmartCampus.Domain.Entities;
-
-namespace SmartCampus.Application.Features.Invitations;
+namespace SmartCampus.Application.Features.Invitations.Models;
 
 /// <summary>
 /// Per-invitation aggregate over every BrowserSession (closed ones included), without device/IP data.

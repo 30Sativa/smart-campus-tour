@@ -6,9 +6,9 @@ using SmartCampus.Application.Common.Abstractions.RobotDiagnostics;
 using SmartCampus.Application.Common.Exceptions;
 using SmartCampus.Application.Features.FleetSync;
 using SmartCampus.Application.Features.FleetSync.Commands.SyncFleetTelemetry;
-using SmartCampus.Application.Features.MapPoi;
-using SmartCampus.Application.Features.RobotDiagnostics;
+using SmartCampus.Application.Features.MapPoi.Queries.ListPhysicalRobots;
 using SmartCampus.Application.Features.RobotDiagnostics.Commands.IngestRobotDiagnostics;
+using SmartCampus.Application.Features.RobotDiagnostics.Models;
 using SmartCampus.Application.Features.RobotDiagnostics.Queries.GetRobotDiagnostics;
 using SmartCampus.Domain.Entities;
 

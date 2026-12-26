@@ -1,4 +1,6 @@
-using SmartCampus.Application.Features.Routes;
+using SmartCampus.Application.Features.Routes.Commands.SaveRouteRevision;
+using SmartCampus.Application.Features.Routes.Models;
+using SmartCampus.Application.Features.Routes.Queries.GetRouteRevision;
 
 namespace SmartCampus.IntegrationTests;
 

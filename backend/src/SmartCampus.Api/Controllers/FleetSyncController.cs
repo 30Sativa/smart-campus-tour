@@ -5,8 +5,8 @@ using Microsoft.AspNetCore.RateLimiting;
 using SmartCampus.Api.Common.Authentication;
 using SmartCampus.Api.Common.RateLimiting;
 using SmartCampus.Api.Common.Responses;
+using SmartCampus.Api.Controllers.Contracts;
 using SmartCampus.Api.Hubs;
-using SmartCampus.Application.Common.Abstractions.FleetSync;
 using SmartCampus.Application.Features.FleetSync.Commands.SyncFleetTelemetry;
 
 namespace SmartCampus.Api.Controllers;

@@ -1,6 +1,8 @@
 using SmartCampus.Application.Common.Exceptions;
+using SmartCampus.Application.Features.MapPoi.Models;
+using SmartCampus.Application.Features.MapPoi.Queries.ListMapAreas;
 
-namespace SmartCampus.Application.Features.MapPoi;
+namespace SmartCampus.Application.Features.MapPoi.Common;
 
 public static class MapAreaLifecycleCodes
 {

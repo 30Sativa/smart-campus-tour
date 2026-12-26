@@ -1,6 +1,4 @@
-using SmartCampus.Domain.Entities;
-
-namespace SmartCampus.Application.Features.Routes;
+namespace SmartCampus.Application.Features.Routes.Models;
 
 public sealed record RouteDetails(Guid Id, string Name, string? Description, string MapKey,
     string MapFrame, bool IsActive, int StopCount, DateTimeOffset CreatedAt, DateTimeOffset? UpdatedAt,

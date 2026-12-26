@@ -5,10 +5,11 @@ using Microsoft.AspNetCore.RateLimiting;
 using SmartCampus.Api.Common.Authentication;
 using SmartCampus.Api.Common.RateLimiting;
 using SmartCampus.Api.Common.Responses;
+using SmartCampus.Api.Controllers.Contracts;
 using SmartCampus.Application.Common.Authentication;
-using SmartCampus.Application.Features.FleetHead;
 using SmartCampus.Application.Features.FleetHead.Commands.SendHeadCommand;
 using SmartCampus.Application.Features.FleetHead.Commands.SetTourHeadMode;
+using SmartCampus.Application.Features.FleetHead.Models;
 using SmartCampus.Application.Features.FleetHead.Queries.GetTourHeadStatus;
 
 namespace SmartCampus.Api.Controllers;

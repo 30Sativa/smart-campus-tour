@@ -1,8 +1,9 @@
-using SmartCampus.Application.Common.Abstractions.Persistence;
 using MediatR;
+using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Authentication;
+using SmartCampus.Application.Features.Routes.Models;
 
-namespace SmartCampus.Application.Features.Routes;
+namespace SmartCampus.Application.Features.Routes.Queries.ListRouteTestParticipants;
 
 public sealed class ListRouteTestParticipantsHandler(IRouteRevisionRepository repo)
     : IRequestHandler<ListRouteTestParticipantsQuery, IReadOnlyList<RouteTestParticipantView>>

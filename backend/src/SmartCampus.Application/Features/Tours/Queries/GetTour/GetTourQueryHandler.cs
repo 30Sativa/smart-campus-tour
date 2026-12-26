@@ -1,14 +1,24 @@
 using MediatR;
 using SmartCampus.Application.Common.Abstractions.Persistence;
-using SmartCampus.Application.Common.Abstractions.Tours;
 using SmartCampus.Application.Common.Abstractions.Speech;
+using SmartCampus.Application.Common.Abstractions.Tours;
 using SmartCampus.Application.Common.Exceptions;
 using SmartCampus.Application.Common.Models;
-using SmartCampus.Application.Features.FleetSync;
+using SmartCampus.Application.Features.FleetCommands;
 using SmartCampus.Application.Features.Routes;
+using SmartCampus.Application.Features.Routes.Models;
+using SmartCampus.Application.Features.Routes.Queries.GetRouteRevision;
 using SmartCampus.Application.Features.StudentTour;
+using SmartCampus.Application.Features.Tours.Cancellation;
 using SmartCampus.Application.Features.Tours.Commands.ContinueTourAfterRestart;
 using SmartCampus.Application.Features.Tours.Commands.SkipTourStop;
+using SmartCampus.Application.Features.Tours.Execution;
+using SmartCampus.Application.Features.Tours.Models;
+using SmartCampus.Application.Features.Tours.Narration;
+using SmartCampus.Application.Features.Tours.Preparation;
+using SmartCampus.Application.Features.Tours.Scheduling;
+using SmartCampus.Application.Features.Tours.VideoMode;
+using SmartCampus.Application.Features.Tours.Voting;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.Application.Features.Tours.Queries.GetTour;

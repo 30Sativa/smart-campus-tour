@@ -1,10 +1,7 @@
-using System.Security.Cryptography;
-using FluentValidation;
-using SmartCampus.Application.Common.Abstractions.Persistence;
-using SmartCampus.Application.Features.Routes;
+using SmartCampus.Application.Features.MapPoi.PoiImport.Models;
 using SmartCampus.Domain.Entities;
 
-namespace SmartCampus.Application.Features.MapPoi;
+namespace SmartCampus.Application.Features.MapPoi.PoiImport;
 
 /// <summary>Verified: the file asked for PASS and the robot is ready on the map (ADR-0066); otherwise it waits in the queue.</summary>
 internal sealed record PoiImportPlannedFile(

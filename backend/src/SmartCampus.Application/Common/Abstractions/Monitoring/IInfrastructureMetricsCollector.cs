@@ -1,4 +1,4 @@
-using SmartCampus.Application.Features.Infrastructure;
+using SmartCampus.Application.Features.Infrastructure.Models;
 
 namespace SmartCampus.Application.Common.Abstractions.Monitoring;
 

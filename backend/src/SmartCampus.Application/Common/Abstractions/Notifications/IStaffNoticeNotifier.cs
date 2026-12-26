@@ -1,4 +1,6 @@
-namespace SmartCampus.Application.Features.StaffNotifications;
+using SmartCampus.Application.Common.Abstractions.Messaging;
+
+namespace SmartCampus.Application.Common.Abstractions.Notifications;
 
 /// <summary>
 /// Told after a <see cref="IStaffNoticeCommand"/> has committed. A hint only, like <c>TourUpdated</c>: no payload,

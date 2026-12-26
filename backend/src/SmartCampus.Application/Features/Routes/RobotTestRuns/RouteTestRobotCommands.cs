@@ -1,6 +1,6 @@
 using SmartCampus.Domain.Entities;
 
-namespace SmartCampus.Application.Features.Routes;
+namespace SmartCampus.Application.Features.Routes.RobotTestRuns;
 
 /// <summary>
 /// ROUTE_TEST commands (ADR-0090, ADR-0098). They have the exact shape of the POI_CHECK GoTo and its Cancel by

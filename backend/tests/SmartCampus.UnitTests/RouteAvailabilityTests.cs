@@ -1,5 +1,5 @@
-using SmartCampus.Application.Features.Routes;
-using SmartCampus.Application.Features.Tours;
+using SmartCampus.Application.Features.Routes.Commands.SetVersionedRouteAvailability;
+using SmartCampus.Application.Features.Tours.Models;
 using SmartCampus.Application.Features.Tours.Queries.GetTours;
 using SmartCampus.Domain.Entities;
 

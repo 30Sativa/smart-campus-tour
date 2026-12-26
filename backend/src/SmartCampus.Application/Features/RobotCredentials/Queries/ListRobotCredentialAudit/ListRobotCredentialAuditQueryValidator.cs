@@ -1,10 +1,6 @@
 using FluentValidation;
-using MediatR;
-using SmartCampus.Application.Common.Abstractions.FleetSync;
-using SmartCampus.Application.Common.Abstractions.Messaging;
-using SmartCampus.Application.Common.Models;
 
-namespace SmartCampus.Application.Features.RobotCredentials;
+namespace SmartCampus.Application.Features.RobotCredentials.Queries.ListRobotCredentialAudit;
 
 public sealed class ListRobotCredentialAuditQueryValidator
     : AbstractValidator<ListRobotCredentialAuditQuery>

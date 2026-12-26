@@ -1,10 +1,9 @@
 using MediatR;
-using SmartCampus.Application.Common.Abstractions.Messaging;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Abstractions.Speech;
 using SmartCampus.Application.Common.Exceptions;
 
-namespace SmartCampus.Application.Features.StudentTour;
+namespace SmartCampus.Application.Features.StudentTour.Queries.GetNarrationAudio;
 
 public sealed class GetNarrationAudioQueryHandler(IStudentTourViewReader reader, INarrationSpeech speech)
     : IRequestHandler<GetNarrationAudioQuery, NarrationAudioFile>

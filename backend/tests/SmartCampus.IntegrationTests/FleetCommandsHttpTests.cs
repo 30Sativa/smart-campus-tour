@@ -6,7 +6,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
-using SmartCampus.Api.Controllers;
+using SmartCampus.Api.Controllers.Contracts;
 using SmartCampus.Api.Hubs;
 using SmartCampus.Application.Features.Tours.Commands.EndTourEarly;
 using SmartCampus.Domain.Entities;

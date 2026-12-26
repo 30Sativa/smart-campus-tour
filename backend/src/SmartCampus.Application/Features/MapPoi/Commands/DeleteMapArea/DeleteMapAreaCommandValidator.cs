@@ -1,6 +1,6 @@
 using FluentValidation;
 
-namespace SmartCampus.Application.Features.MapPoi;
+namespace SmartCampus.Application.Features.MapPoi.Commands.DeleteMapArea;
 
 public sealed class DeleteMapAreaCommandValidator : AbstractValidator<DeleteMapAreaCommand>
 {

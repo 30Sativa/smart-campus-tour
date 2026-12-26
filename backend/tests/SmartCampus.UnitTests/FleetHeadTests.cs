@@ -5,6 +5,7 @@ using SmartCampus.Application.Features.FleetHead;
 using SmartCampus.Application.Features.FleetHead.Commands.PollHeadCommands;
 using SmartCampus.Application.Features.FleetHead.Commands.SendHeadCommand;
 using SmartCampus.Application.Features.FleetHead.Commands.SetTourHeadMode;
+using SmartCampus.Application.Features.FleetHead.Models;
 using SmartCampus.Application.Features.FleetHead.Queries.GetRobotHeadPois;
 using SmartCampus.Application.Features.FleetHead.Queries.GetTourHeadStatus;
 using SmartCampus.Domain.Entities;

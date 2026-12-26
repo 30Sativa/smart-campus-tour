@@ -1,8 +1,11 @@
 using Microsoft.AspNetCore.Authentication;
+using SmartCampus.Api.BackgroundServices;
 using SmartCampus.Api.Common.Authentication;
 using SmartCampus.Application.Common.Abstractions.FleetSync;
+using SmartCampus.Application.Common.Abstractions.Notifications;
 using SmartCampus.Application.Common.Abstractions.Tours;
 using SmartCampus.Application.Common.Authentication;
+using SmartCampus.Application.Features.Routes.RobotTestRuns;
 
 namespace SmartCampus.Api.Hubs;
 
@@ -23,17 +26,17 @@ public static class FleetSyncExtensions
         services.AddHostedService(provider => provider.GetRequiredService<TourChangeBroadcaster>());
         // Replaces the Application default: a committed vote reaches the consoles at once (BallotUpdated, ADR-0065 addendum).
         services.AddSingleton<TourBallotBroadcaster>();
-        services.AddSingleton<SmartCampus.Application.Features.Tours.ITourBallotNotifier>(provider => provider.GetRequiredService<TourBallotBroadcaster>());
+        services.AddSingleton<ITourBallotNotifier>(provider => provider.GetRequiredService<TourBallotBroadcaster>());
         services.AddHostedService(provider => provider.GetRequiredService<TourBallotBroadcaster>());
         // Replaces the Application default: a Technical Staff outcome tells the Staff bells to re-read (StaffNotificationsUpdated).
         services.AddSingleton<StaffNoticeBroadcaster>();
-        services.AddSingleton<SmartCampus.Application.Features.StaffNotifications.IStaffNoticeNotifier>(provider => provider.GetRequiredService<StaffNoticeBroadcaster>());
+        services.AddSingleton<IStaffNoticeNotifier>(provider => provider.GetRequiredService<StaffNoticeBroadcaster>());
         services.AddHostedService(provider => provider.GetRequiredService<StaffNoticeBroadcaster>());
         // Replaces the Application defaults: a POI or route change tells the Technical consoles to re-read
         // (PoiQueueUpdated, RouteQueueUpdated).
         services.AddSingleton<TechnicalQueueBroadcaster>();
-        services.AddSingleton<SmartCampus.Application.Features.MapPoi.IPoiQueueNotifier>(provider => provider.GetRequiredService<TechnicalQueueBroadcaster>());
-        services.AddSingleton<SmartCampus.Application.Features.Routes.IRouteQueueNotifier>(provider => provider.GetRequiredService<TechnicalQueueBroadcaster>());
+        services.AddSingleton<IPoiQueueNotifier>(provider => provider.GetRequiredService<TechnicalQueueBroadcaster>());
+        services.AddSingleton<IRouteQueueNotifier>(provider => provider.GetRequiredService<TechnicalQueueBroadcaster>());
         services.AddHostedService(provider => provider.GetRequiredService<TechnicalQueueBroadcaster>());
         services.AddSingleton<MappingSessionBroadcaster>();
         services.AddSingleton<SmartCampus.Application.Common.Abstractions.Mapping.IMappingSessionNotifier>(provider => provider.GetRequiredService<MappingSessionBroadcaster>());
@@ -43,7 +46,7 @@ public static class FleetSyncExtensions
         services.AddHostedService(provider => provider.GetRequiredService<TechnicalNavAndPoiCheckBroadcaster>());
         // ADR-0098: route test runs by the robot (RouteTestRunUpdated).
         services.AddSingleton<RouteTestRunBroadcaster>();
-        services.AddSingleton<SmartCampus.Application.Features.Routes.IRouteTestRunNotifier>(provider => provider.GetRequiredService<RouteTestRunBroadcaster>());
+        services.AddSingleton<IRouteTestRunNotifier>(provider => provider.GetRequiredService<RouteTestRunBroadcaster>());
         services.AddHostedService(provider => provider.GetRequiredService<RouteTestRunBroadcaster>());
         services.AddAuthorization(options => options.AddPolicy(
             FleetOperationsAuthorization.StaffPolicy,

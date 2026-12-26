@@ -1,8 +1,6 @@
 using FluentValidation;
-using MediatR;
-using SmartCampus.Application.Common.Abstractions.Simulation;
 
-namespace SmartCampus.Application.Features.Simulation;
+namespace SmartCampus.Application.Features.Simulation.Commands.PublishPose;
 
 public sealed class PublishPoseValidator : AbstractValidator<PublishPose>
 {

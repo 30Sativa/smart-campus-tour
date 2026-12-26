@@ -2,8 +2,9 @@ using System.Reflection;
 using System.Text.Json;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Features.FallbackVideo;
-using SmartCampus.Application.Features.Routes;
-using SmartCampus.Application.Features.Tours;
+using SmartCampus.Application.Features.Routes.Commands.RecordRouteTestRun;
+using SmartCampus.Application.Features.Routes.Queries.GetRouteRevision;
+using SmartCampus.Application.Features.Tours.Scheduling;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.UnitTests;

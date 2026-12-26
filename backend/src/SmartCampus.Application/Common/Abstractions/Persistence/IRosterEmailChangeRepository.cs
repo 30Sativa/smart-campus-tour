@@ -1,4 +1,4 @@
-using SmartCampus.Application.Features.RosterEmailCorrection;
+using SmartCampus.Application.Features.RosterEmailCorrection.Models;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.Application.Common.Abstractions.Persistence;

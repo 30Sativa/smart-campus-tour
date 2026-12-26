@@ -1,4 +1,4 @@
-namespace SmartCampus.Application.Features.FleetHead;
+namespace SmartCampus.Application.Features.FleetHead.Models;
 
 /// <summary>
 /// Per-Tour head mode: AUTO does what each POI's camera preset says at arrival and turns to the front when the Tour

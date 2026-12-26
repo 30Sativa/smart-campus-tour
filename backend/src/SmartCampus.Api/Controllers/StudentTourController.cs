@@ -4,8 +4,13 @@ using Microsoft.AspNetCore.Mvc;
 using SmartCampus.Api.Common.Authentication;
 using SmartCampus.Api.Common.Responses;
 using SmartCampus.Application.Features.StreamRelay;
-using SmartCampus.Application.Features.StudentTour;
-using SmartCampus.Application.Features.Tours;
+using SmartCampus.Application.Features.StreamRelay.Queries.GetStudentFallbackAccess;
+using SmartCampus.Application.Features.StreamRelay.Queries.GetStudentStreamAccess;
+using SmartCampus.Application.Features.StudentTour.Commands.CastStudentVote;
+using SmartCampus.Application.Features.StudentTour.Queries.GetStudentRobotPosition;
+using SmartCampus.Application.Features.StudentTour.Queries.GetStudentTourMap;
+using SmartCampus.Application.Features.StudentTour.Queries.GetStudentTourView;
+using SmartCampus.Application.Features.Tours.Voting;
 
 namespace SmartCampus.Api.Controllers;
 

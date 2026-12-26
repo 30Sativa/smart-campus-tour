@@ -1,12 +1,11 @@
-using MediatR;
 using FluentValidation;
 using FluentValidation.Results;
+using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SmartCampus.Api.Common.Requests;
 using SmartCampus.Api.Common.Responses;
 using SmartCampus.Application.Common.Authentication;
-using SmartCampus.Application.Features.Routes;
 using SmartCampus.Application.Features.Routes.Queries.GetRoute;
 using SmartCampus.Application.Features.Routes.Queries.GetRoutes;
 

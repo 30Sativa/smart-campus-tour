@@ -3,7 +3,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using SmartCampus.Application.Common.Abstractions.Monitoring;
 using SmartCampus.Application.Common.Abstractions.Persistence;
-using SmartCampus.Application.Features.Infrastructure;
+using SmartCampus.Application.Features.Infrastructure.Models;
 
 namespace SmartCampus.Infrastructure.Monitoring;
 

@@ -1,7 +1,7 @@
 using System.Collections.Concurrent;
 using System.Threading.Channels;
 using Microsoft.AspNetCore.SignalR;
-using SmartCampus.Application.Features.Tours;
+using SmartCampus.Application.Common.Abstractions.Notifications;
 
 namespace SmartCampus.Api.Hubs;
 

@@ -1,4 +1,4 @@
-using SmartCampus.Application.Features.Tours;
+using SmartCampus.Application.Features.Tours.Models;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.Infrastructure.Persistence.Repositories;

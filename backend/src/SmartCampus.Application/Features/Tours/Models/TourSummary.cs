@@ -1,8 +1,8 @@
-using SmartCampus.Application.Common.Models;
 using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Application.Features.Routes;
+using SmartCampus.Application.Features.Routes.Models;
+using SmartCampus.Application.Features.Tours.Cancellation;
 
-namespace SmartCampus.Application.Features.Tours;
+namespace SmartCampus.Application.Features.Tours.Models;
 
 /// <summary>
 /// <see cref="LatestStartAt"/> is the last moment Start is accepted (published time + StartLateLimit);

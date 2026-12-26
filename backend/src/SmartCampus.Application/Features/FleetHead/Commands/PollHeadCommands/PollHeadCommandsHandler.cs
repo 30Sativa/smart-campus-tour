@@ -1,5 +1,6 @@
 using MediatR;
 using SmartCampus.Application.Common.Abstractions.FleetHead;
+using SmartCampus.Application.Features.FleetHead.Models;
 
 namespace SmartCampus.Application.Features.FleetHead.Commands.PollHeadCommands;
 

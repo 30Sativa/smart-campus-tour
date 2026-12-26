@@ -1,4 +1,4 @@
-namespace SmartCampus.Application.Features.Routes;
+namespace SmartCampus.Application.Features.Routes.RobotTestRuns;
 
 /// <summary>
 /// ADR-0098: tells the Technical consoles that a route test run was created or changed state (<c>RouteTestRunUpdated</c> on

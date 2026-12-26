@@ -1,7 +1,6 @@
 using FluentValidation.TestHelper;
-using SmartCampus.Application.Features.FleetSync;
-using SmartCampus.Application.Features.Tours;
-using SmartCampus.Application.Features.Tours.Commands.ReportCommandResult;
+using SmartCampus.Application.Features.FleetCommands;
+using SmartCampus.Application.Features.FleetCommands.Commands.ReportCommandResult;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.UnitTests;

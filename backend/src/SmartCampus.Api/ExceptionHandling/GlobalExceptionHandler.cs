@@ -4,8 +4,10 @@ using Microsoft.AspNetCore.Diagnostics;
 using SmartCampus.Api.Common.Responses;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Application.Features.MapPoi;
-using SmartCampus.Application.Features.Tours;
+using SmartCampus.Application.Features.MapPoi.Common;
+using SmartCampus.Application.Features.MapPoi.MapModels;
+using SmartCampus.Application.Features.MapPoi.PoiCheckRuns;
+using SmartCampus.Application.Features.Tours.Execution;
 using SmartCampus.Domain.Exceptions;
 
 namespace SmartCampus.Api.ExceptionHandling;

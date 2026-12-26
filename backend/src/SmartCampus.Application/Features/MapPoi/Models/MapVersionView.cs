@@ -1,7 +1,4 @@
-using SmartCampus.Application.Common.Models;
-using SmartCampus.Domain.Entities;
-
-namespace SmartCampus.Application.Features.MapPoi;
+namespace SmartCampus.Application.Features.MapPoi.Models;
 
 public sealed record MapVersionView(
     Guid Id, string AreaKey, string AreaName, int VersionNumber, string MapKey,
@@ -17,13 +14,3 @@ public sealed record MapVersionView(
     DateTimeOffset? ScanEndedAt = null,
     // Rule A1 (ADR-0099): populated when this new version replaced an unchecked version and auto-reassigned its robot.
     int? ReplacedVersionNumber = null, Guid? ReassignedRobotId = null, string? ReassignedRobotCode = null);
-
-/// <summary>Stored values of MapVersions.Source (ADR-0092).</summary>
-public static class MapVersionSources
-{
-    public const string Upload = "UPLOAD";
-    public const string RobotScan = "ROBOT_SCAN";
-    public const string Edited = "EDITED";
-
-    public static bool AcceptsEditedPackage(string source) => source is RobotScan or Edited;
-}

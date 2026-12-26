@@ -1,14 +1,7 @@
-using SmartCampus.Application.Common.Models;
-using System.Text.Json;
-using FluentValidation;
-using MediatR;
 using SmartCampus.Application.Common.Abstractions.Messaging;
-using SmartCampus.Application.Common.Abstractions.Persistence;
-using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Application.Features.Routes;
-using SmartCampus.Domain.Entities;
+using SmartCampus.Application.Features.MapPoi.Models;
 
-namespace SmartCampus.Application.Features.MapPoi;
+namespace SmartCampus.Application.Features.MapPoi.Commands.RetirePoiProposal;
 
 /// <summary>
 /// "Ngưng dùng" for a POI that once passed and that a route revision uses, so it cannot be discarded (ADR-0062).

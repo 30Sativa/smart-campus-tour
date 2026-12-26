@@ -1,13 +1,8 @@
-using SmartCampus.Application.Common.Models;
+using SmartCampus.Application.Features.MapPoi.Common;
+using SmartCampus.Application.Features.MapPoi.MapModels;
 using SmartCampus.Domain.Entities;
 
-namespace SmartCampus.Application.Features.MapPoi;
-
-// No `= default` on a struct parameter of a response record: the OpenAPI document generator answers 500 for it.
-public sealed record LatestPassedDeploymentView(string RobotCode, DateTimeOffset RecordedAt, string PackageSha256, Guid RobotId);
-
-/// <summary>An active physical robot whose AssignedMapVersionId is this version ("Đã gán · amr_05").</summary>
-public sealed record AssignedRobotView(Guid RobotId, string RobotCode);
+namespace SmartCampus.Application.Features.MapPoi.Models;
 
 public sealed record MapVersionListItem(MapVersionView Map, MapDeploymentCheckView? LatestDeployment,
     string TechnicalCheckStatus, bool CanUseForPoiPreparation, string? PreparationBlockReasonCode,

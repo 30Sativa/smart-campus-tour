@@ -1,8 +1,5 @@
 using MediatR;
-using SmartCampus.Application.Common.Abstractions.Persistence;
-using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Application.Features.FallbackVideo;
 
-namespace SmartCampus.Application.Features.TourCoverImage;
+namespace SmartCampus.Application.Features.TourCoverImage.Queries.GetTourCoverImageUpload;
 
 public sealed record GetTourCoverImageUploadQuery(Guid TourId) : IRequest<TourCoverImageUpload>;

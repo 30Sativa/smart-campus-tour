@@ -1,4 +1,4 @@
-namespace SmartCampus.Application.Features.TourEngagement;
+namespace SmartCampus.Application.Features.TourEngagement.Models;
 
 /// <summary>One chronological point in Period Analytics trend charts, built strictly from persisted ended Tours.</summary>
 public sealed record EngagementTrendPointView(DateTimeOffset BucketStart, string Label, int TourCount, int CompletedCount,

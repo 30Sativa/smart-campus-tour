@@ -3,9 +3,9 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using SmartCampus.Application.Common.Abstractions.FleetSync;
 using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Application.Common.Models;
-using SmartCampus.Application.Features.MapPoi;
-using SmartCampus.Application.Features.Tours;
+using SmartCampus.Application.Features.MapPoi.Commands.ChangePhysicalRobotMapAssignment;
+using SmartCampus.Application.Features.MapPoi.Common;
+using SmartCampus.Application.Features.Tours.Models;
 using SmartCampus.Domain.Entities;
 using SmartCampus.Infrastructure.Persistence.Internal;
 

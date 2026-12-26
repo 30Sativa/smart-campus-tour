@@ -1,7 +1,4 @@
-using SmartCampus.Domain.Entities;
-using SmartCampus.Application.Common.Models;
-
-namespace SmartCampus.Application.Features.Routes;
+namespace SmartCampus.Application.Features.Routes.Models;
 
 /// <summary>One driven step of a voting-route run, from the stops of the revision the run was recorded on; Name and
 /// StopOrder are null only for an id that revision does not have.</summary>

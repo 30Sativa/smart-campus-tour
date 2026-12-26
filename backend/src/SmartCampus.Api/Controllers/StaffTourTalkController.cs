@@ -5,9 +5,11 @@ using SmartCampus.Api.Common.Authentication;
 using SmartCampus.Api.Common.Responses;
 using SmartCampus.Application.Common.Authentication;
 using SmartCampus.Application.Features.StreamRelay;
-using SmartCampus.Application.Features.TourTalk;
+using SmartCampus.Application.Features.StreamRelay.Queries.GetStaffGuideVoiceAccess;
 using SmartCampus.Application.Features.TourTalk.Commands.SendStaffTalkMessage;
-using SmartCampus.Application.Features.TourTalk.Queries.GetTourTalk;
+using SmartCampus.Application.Features.TourTalk.Models;
+using SmartCampus.Application.Features.TourTalk.Queries.GetStaffTourTalk;
+using SmartCampus.Application.Features.TourTalk.Queries.GetStaffTourTalkAudio;
 
 namespace SmartCampus.Api.Controllers;
 

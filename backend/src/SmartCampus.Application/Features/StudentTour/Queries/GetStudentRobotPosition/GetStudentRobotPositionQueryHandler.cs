@@ -2,12 +2,12 @@ using MediatR;
 using SmartCampus.Application.Common.Abstractions.FleetHead;
 using SmartCampus.Application.Common.Abstractions.FleetSync;
 using SmartCampus.Application.Common.Abstractions.Invitations;
-using SmartCampus.Application.Common.Abstractions.Messaging;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
+using SmartCampus.Application.Features.FleetHead.Models;
 using SmartCampus.Application.Features.FleetSync;
 
-namespace SmartCampus.Application.Features.StudentTour;
+namespace SmartCampus.Application.Features.StudentTour.Queries.GetStudentRobotPosition;
 
 public sealed class GetStudentRobotPositionQueryHandler(IStudentAccessRepository access, IStudentRobotPositionReader reader,
     IFleetTelemetryStore telemetry, IHeadCommandChannel head, IInvitationCodeService codes, InvitationSettings settings,
@@ -43,7 +43,7 @@ public sealed class GetStudentRobotPositionQueryHandler(IStudentAccessRepository
         snapshot.PlannedPath is { } path && now - path.CapturedAt <= fleet.PoseFreshness ? path.Points : null;
 
     /// <summary>The robot's yaw plus the head PAN angle (ADR-0045: positive left), wrapped to (-π, π].</summary>
-    public static double? HeadYaw(double robotYaw, Features.FleetHead.HeadRobotStatus status)
+    public static double? HeadYaw(double robotYaw, HeadRobotStatus status)
     {
         if (!status.Connected || status.Head is not { Referenced: true, PanDeg: { } pan } || !double.IsFinite(pan)) return null;
         var yaw = robotYaw + pan * Math.PI / 180;

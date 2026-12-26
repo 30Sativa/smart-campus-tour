@@ -1,5 +1,5 @@
 using SmartCampus.Application.Common.Abstractions.FleetSync;
-using SmartCampus.Application.Features.RobotCredentials;
+using SmartCampus.Application.Features.RobotCredentials.Commands.ChangeRobotCredential;
 
 namespace SmartCampus.UnitTests;
 

@@ -1,5 +1,6 @@
-using SmartCampus.Application.Features.Tours;
 using SmartCampus.Application.Features.Tours.Commands.SetTourVideoMode;
+using SmartCampus.Application.Features.Tours.Models;
+using SmartCampus.Application.Features.Tours.VideoMode;
 
 namespace SmartCampus.UnitTests;
 

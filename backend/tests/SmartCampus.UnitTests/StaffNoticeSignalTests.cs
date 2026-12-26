@@ -1,9 +1,13 @@
 using MediatR;
+using SmartCampus.Application.Common.Abstractions.Messaging;
+using SmartCampus.Application.Common.Abstractions.Notifications;
 using SmartCampus.Application.Common.Behaviors;
 using SmartCampus.Application.Features.Accounts.Commands.DeactivateAccount;
-using SmartCampus.Application.Features.MapPoi;
-using SmartCampus.Application.Features.Routes;
-using SmartCampus.Application.Features.StaffNotifications;
+using SmartCampus.Application.Features.MapPoi.Commands.ImportPoiFiles;
+using SmartCampus.Application.Features.MapPoi.Commands.RecordMapDeployment;
+using SmartCampus.Application.Features.MapPoi.Commands.RecordPoiVerification;
+using SmartCampus.Application.Features.Routes.Commands.RecordRouteTestRun;
+using SmartCampus.Application.Features.StaffNotifications.Queries.ListStaffNotifications;
 using SmartCampus.Application.Features.Tours.Commands.ReleaseRobotInspection;
 
 namespace SmartCampus.UnitTests;

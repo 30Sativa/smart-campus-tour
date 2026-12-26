@@ -1,7 +1,19 @@
 using Microsoft.EntityFrameworkCore;
 using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Application.Features.MapPoi;
-using SmartCampus.Application.Features.Routes;
+using SmartCampus.Application.Features.MapPoi.Commands.CreatePoiProposal;
+using SmartCampus.Application.Features.MapPoi.Commands.CreatePoiRevision;
+using SmartCampus.Application.Features.MapPoi.Commands.DiscardPoiProposal;
+using SmartCampus.Application.Features.MapPoi.Commands.RecordPoiVerification;
+using SmartCampus.Application.Features.MapPoi.Commands.ResubmitPoiSamePose;
+using SmartCampus.Application.Features.MapPoi.Commands.SubmitPoiProposal;
+using SmartCampus.Application.Features.MapPoi.Models;
+using SmartCampus.Application.Features.MapPoi.Queries.GetPoiHistory;
+using SmartCampus.Application.Features.MapPoi.Queries.GetPoiProposal;
+using SmartCampus.Application.Features.MapPoi.Queries.ListPoiProposals;
+using SmartCampus.Application.Features.MapPoi.Queries.ListPoiVerificationQueue;
+using SmartCampus.Application.Features.Routes.Models;
+using SmartCampus.Application.Features.Routes.Queries.GetRouteRevision;
+using SmartCampus.Application.Features.Routes.Queries.ListVersionedRoutes;
 
 namespace SmartCampus.IntegrationTests;
 

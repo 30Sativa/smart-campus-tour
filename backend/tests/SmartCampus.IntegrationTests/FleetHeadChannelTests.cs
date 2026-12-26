@@ -1,8 +1,9 @@
 using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using SmartCampus.Api.Controllers;
+using SmartCampus.Api.Controllers.Contracts;
 using SmartCampus.Application.Features.FleetHead;
+using SmartCampus.Application.Features.FleetHead.Models;
 using SmartCampus.Infrastructure.Integrations.FleetHead;
 
 namespace SmartCampus.IntegrationTests;

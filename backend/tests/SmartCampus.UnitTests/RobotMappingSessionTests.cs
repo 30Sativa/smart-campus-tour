@@ -5,13 +5,24 @@ using SmartCampus.Application.Common.Abstractions.FleetSync;
 using SmartCampus.Application.Common.Abstractions.Mapping;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Application.Common.Models;
+using SmartCampus.Application.Features.FleetCommands;
+using SmartCampus.Application.Features.FleetCommands.Commands.PollRobotCommand;
 using SmartCampus.Application.Features.FleetSync;
-using SmartCampus.Application.Features.MapPoi;
+using SmartCampus.Application.Features.MapPoi.Commands.UploadEditedMapPackage;
+using SmartCampus.Application.Features.MapPoi.Common;
+using SmartCampus.Application.Features.MapPoi.Models;
+using SmartCampus.Application.Features.MapPoi.Queries.ListMapAreas;
+using SmartCampus.Application.Features.MapPoi.Queries.ListPhysicalRobots;
 using SmartCampus.Application.Features.Mapping;
-using SmartCampus.Application.Features.Mapping.Commands;
-using SmartCampus.Application.Features.Tours;
-using SmartCampus.Application.Features.Tours.Commands.PollRobotCommand;
+using SmartCampus.Application.Features.Mapping.Commands.CancelMappingSession;
+using SmartCampus.Application.Features.Mapping.Commands.ReceiveMappingPreview;
+using SmartCampus.Application.Features.Mapping.Commands.StartMappingSession;
+using SmartCampus.Application.Features.Mapping.Commands.StopMappingSession;
+using SmartCampus.Application.Features.Mapping.Commands.SweepMappingSession;
+using SmartCampus.Application.Features.Mapping.Commands.UploadScannedMapPackage;
+using SmartCampus.Application.Features.Mapping.Queries.GetMappingSession;
+using SmartCampus.Application.Features.Mapping.Queries.ListDueMappingSessions;
+using SmartCampus.Application.Features.Mapping.Queries.ListMappingSessions;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.UnitTests;
@@ -526,13 +537,13 @@ public sealed class RobotMappingSessionTests
         await world.StartAsync();
         await world.RobotAnswersAsync(RobotCommandKinds.StartMapping, RobotCommandStates.Arrived);
         var handler = new ReceiveMappingPreviewCommandHandler(world.Sessions, world.Previews, world.Events, new MappingSettings(), world.Clock);
-        var queries = new SmartCampus.Application.Features.Mapping.Queries.MappingSessionQueryHandlers(world.Sessions, world.Previews, world.Polls);
+        var queries = new MappingSessionQueryHandlers(world.Sessions, world.Previews, world.Polls);
         var grid = new MappingPreviewGrid(400, 300, 0.05, -10, -7.5, 1, 1200);
 
         world.Clock.Now = T0.AddSeconds(3);
         await handler.Handle(new(world.Robot.RobotCode, world.Session.Id, T0.AddSeconds(2), Png(400, 300), grid,
             new MappingRobotPose(1.5, -2, 0.25)), CancellationToken.None);
-        var view = await queries.Handle(new SmartCampus.Application.Features.Mapping.Queries.GetMappingSessionQuery(world.Session.Id),
+        var view = await queries.Handle(new GetMappingSessionQuery(world.Session.Id),
             CancellationToken.None);
 
         Assert.Equal(T0.AddSeconds(-2), view.LastPollAt);
@@ -550,7 +561,7 @@ public sealed class RobotMappingSessionTests
         // The same number of known cells: the scan stands still since the last change; no TF: no pose.
         world.Clock.Now = T0.AddSeconds(20);
         await handler.Handle(new(world.Robot.RobotCode, world.Session.Id, T0.AddSeconds(19), Png(400, 300), grid, null), CancellationToken.None);
-        var still = (await queries.Handle(new SmartCampus.Application.Features.Mapping.Queries.ListMappingSessionsQuery(true),
+        var still = (await queries.Handle(new ListMappingSessionsQuery(true),
             CancellationToken.None)).Single();
         Assert.Equal(T0.AddSeconds(3), still.LastMapChangeAt);
         Assert.Null(still.RobotPose);

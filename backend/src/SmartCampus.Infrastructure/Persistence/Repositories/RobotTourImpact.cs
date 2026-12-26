@@ -1,12 +1,6 @@
 using System.Data;
-using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
-using SmartCampus.Application.Common.Abstractions.FleetSync;
-using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Application.Common.Models;
-using SmartCampus.Application.Features.MapPoi;
-using SmartCampus.Domain.Entities;
-using SmartCampus.Infrastructure.Persistence.Internal;
+using SmartCampus.Application.Features.MapPoi.Queries.ListRobotAffectedTours;
 
 namespace SmartCampus.Infrastructure.Persistence.Repositories;
 

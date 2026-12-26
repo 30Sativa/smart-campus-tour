@@ -1,14 +1,4 @@
-using FluentValidation;
-using FluentValidation.Results;
-using MediatR;
-using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.RateLimiting;
-using SmartCampus.Api.Common.Authentication;
-using SmartCampus.Api.Common.RateLimiting;
-using SmartCampus.Api.Common.Responses;
-using SmartCampus.Application.Features.StudentQuestions;
-
-namespace SmartCampus.Api.Controllers;
+namespace SmartCampus.Api.Common.RateLimiting;
 
 public static class StudentQuestionsRateLimit
 {

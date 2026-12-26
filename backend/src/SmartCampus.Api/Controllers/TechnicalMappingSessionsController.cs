@@ -3,18 +3,17 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SmartCampus.Api.Common.Authentication;
 using SmartCampus.Api.Common.Responses;
+using SmartCampus.Api.Controllers.Contracts;
 using SmartCampus.Application.Common.Authentication;
 using SmartCampus.Application.Features.Mapping;
-using SmartCampus.Application.Features.Mapping.Commands;
-using SmartCampus.Application.Features.Mapping.Queries;
+using SmartCampus.Application.Features.Mapping.Commands.CancelMappingSession;
+using SmartCampus.Application.Features.Mapping.Commands.StartMappingSession;
+using SmartCampus.Application.Features.Mapping.Commands.StopMappingSession;
+using SmartCampus.Application.Features.Mapping.Queries.GetMappingPreview;
+using SmartCampus.Application.Features.Mapping.Queries.GetMappingSession;
+using SmartCampus.Application.Features.Mapping.Queries.ListMappingSessions;
 
 namespace SmartCampus.Api.Controllers;
-
-public sealed record StartMappingSessionRequest(Guid RequestId, Guid RobotId, string? AreaKey, NewMappingAreaRequest? NewArea);
-
-public sealed record NewMappingAreaRequest(string AreaKey, string DisplayName);
-
-public sealed record CancelMappingSessionRequest(string? Reason);
 
 /// <summary>ADR-0092: Technical Staff scan a map with a robot that holds no map.</summary>
 [ApiController]

@@ -3,10 +3,13 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SmartCampus.Api.Common.Authentication;
 using SmartCampus.Api.Common.Responses;
-using SmartCampus.Application.Common.Authentication;
+using SmartCampus.Api.Controllers.Contracts;
 using SmartCampus.Application.Common.Abstractions.FleetSync;
-using SmartCampus.Application.Features.MapPoi;
-using SmartCampus.Application.Features.RobotCredentials;
+using SmartCampus.Application.Common.Authentication;
+using SmartCampus.Application.Features.MapPoi.Queries.ListPhysicalRobots;
+using SmartCampus.Application.Features.RobotCredentials.Commands.ChangeRobotCredential;
+using SmartCampus.Application.Features.RobotCredentials.Queries.GetRobotCredential;
+using SmartCampus.Application.Features.RobotCredentials.Queries.ListRobotCredentialAudit;
 
 namespace SmartCampus.Api.Controllers;
 

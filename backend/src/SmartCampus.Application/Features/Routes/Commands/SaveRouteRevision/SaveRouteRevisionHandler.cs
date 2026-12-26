@@ -1,18 +1,22 @@
 using System.Security.Cryptography;
-using SmartCampus.Application.Common.Models;
 using System.Text.Json;
 using FluentValidation;
 using MediatR;
-using SmartCampus.Application.Common.Abstractions.Messaging;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
+using SmartCampus.Application.Common.Models;
 using SmartCampus.Application.Features.MapPoi;
+using SmartCampus.Application.Features.MapPoi.Common;
+using SmartCampus.Application.Features.Routes.Models;
+using SmartCampus.Application.Features.Routes.Queries.GetRouteRevision;
+using SmartCampus.Application.Features.Tours.Execution;
+using SmartCampus.Application.Features.Tours.Scheduling;
 using SmartCampus.Domain.Entities;
 
-namespace SmartCampus.Application.Features.Routes;
+namespace SmartCampus.Application.Features.Routes.Commands.SaveRouteRevision;
 
 public sealed class SaveRouteRevisionHandler(IRouteRevisionRepository repo, IMapVersionRepository mapRepository, MapPoiSettings settings, RouteRuleSettings rules,
-    Tours.TourScheduleSettings schedule, TimeProvider clock)
+    TourScheduleSettings schedule, TimeProvider clock)
     : IRequestHandler<SaveRouteRevisionCommand, RouteRevisionView>
 {
     public async Task<RouteRevisionView> Handle(SaveRouteRevisionCommand c, CancellationToken ct)
@@ -95,7 +99,7 @@ public sealed class SaveRouteRevisionHandler(IRouteRevisionRepository repo, IMap
         // docs/lich-tour-theo-ca.md §4: dwell alone, before any travel, already longer than the longest shift can hold.
         var totalDwell = i.Stops.Sum(stop => stop.DwellSeconds);
         if (totalDwell > schedule.LongestShiftMaxSeconds)
-            throw new ConflictException($"Tổng thời gian dừng {totalDwell / 60} phút {totalDwell % 60} giây vượt thời lượng tối đa của ca dài nhất ({schedule.LongestShiftMaxSeconds / 60} phút). Giảm thời gian dừng hoặc bớt điểm dừng.", Tours.TourSchedule.RouteTooLongForShift);
+            throw new ConflictException($"Tổng thời gian dừng {totalDwell / 60} phút {totalDwell % 60} giây vượt thời lượng tối đa của ca dài nhất ({schedule.LongestShiftMaxSeconds / 60} phút). Giảm thời gian dừng hoặc bớt điểm dừng.", TourSchedule.RouteTooLongForShift);
         var package = MapPackageValidator.Validate(map.PackageBytes);
         var previous = current?.MapVersionId == map.Id ? current : null;
         EnsureWrittenPose(package, i.StartX, i.StartY, i.StartYaw, previous?.StartX, previous?.StartY);
@@ -162,7 +166,7 @@ public sealed class SaveRouteRevisionHandler(IRouteRevisionRepository repo, IMap
             TraversedStops: RouteVerification.TraversedStops(inheritedRun.TraversedStopIdsJson, inheritedRuns[^1].RevisionStops),
             EvidencePhotoUrls: TechnicalEvidence.TechnicalEvidencePhotos.Read(inheritedRun.EvidencePhotoUrlsJson))];
         // docs/lich-tour-theo-ca.md §4: estimated from dwell and the stop positions, the same sum a reservation uses.
-        var expected = Tours.TourSchedule.EstimatedDurationSeconds(revision, stopRows, schedule.EstimatedSpeedMetersPerSecond);
+        var expected = TourSchedule.EstimatedDurationSeconds(revision, stopRows, schedule.EstimatedSpeedMetersPerSecond);
         var applied = RouteVerification.Evaluate(revision, stopRows, inheritedRuns);
         return new RouteRevisionView(routeId, revision.Id, number, revision.Name, revision.Description, map.Id, map.MapKey,
             Convert.ToHexString(map.PackageSha256).ToLowerInvariant(), revision.StartX, revision.StartY, revision.StartYaw,
@@ -179,7 +183,7 @@ public sealed class SaveRouteRevisionHandler(IRouteRevisionRepository repo, IMap
             }).ToArray(), inheritedTestRuns, [new RouteRevisionSummaryView(revision.Id, number, map.Id,
                 Convert.ToHexString(map.PackageSha256).ToLowerInvariant(), Convert.ToHexString(fingerprint).ToLowerInvariant(), false,
                 applied.Status, applied.Effective?.Id, revision.CreatedAt, revision.ViewerChoosesNextStop, applied.LegCoverage)], [],
-            ScheduleFit: Tours.TourSchedule.ScheduleFit(schedule, expected), ExpectedDurationSeconds: expected,
+            ScheduleFit: TourSchedule.ScheduleFit(schedule, expected), ExpectedDurationSeconds: expected,
             ViewerChoosesNextStop: revision.ViewerChoosesNextStop, LegCoverage: applied.LegCoverage,
             MapAreaName: map.AreaKeyNavigation?.DisplayName, MapVersionNumber: map.VersionNumber);
     }
@@ -297,7 +301,7 @@ public sealed class SaveRouteRevisionHandler(IRouteRevisionRepository repo, IMap
         }
         return true;
     }
-    public const string DwellShorterThanNarrationCode = Tours.TourReadiness.DwellShorterThanNarrationCode;
+    public const string DwellShorterThanNarrationCode = TourReadiness.DwellShorterThanNarrationCode;
     public const string PoiNarrationNotApprovedCode = "POI_NARRATION_NOT_APPROVED";
 
     internal static string Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null! : value.Trim();

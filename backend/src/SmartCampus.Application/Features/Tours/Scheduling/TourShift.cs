@@ -1,0 +1,4 @@
+namespace SmartCampus.Application.Features.Tours.Scheduling;
+
+/// <summary>A shift is the robot hold; the Tour starts 15 minutes after it opens (docs/lich-tour-theo-ca.md §3).</summary>
+public sealed record TourShift(string Code, string Name, TimeOnly Start, TimeOnly End);

@@ -5,13 +5,13 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
-using SmartCampus.Application.Features.MapPoi;
+using SmartCampus.Application.Features.MapPoi.Common;
+using SmartCampus.Application.Features.MapPoi.MapPackage;
 using SmartCampus.Application.Features.TechnicalEvidence;
-using SmartCampus.Domain.Entities;
 using SmartCampus.Infrastructure.Authentication;
 using SmartCampus.Infrastructure.Integrations.FleetSync;
-using SmartCampus.Infrastructure.Persistence;
 using SmartCampus.Infrastructure.Integrations.Invitations;
+using SmartCampus.Infrastructure.Persistence;
 using static SmartCampus.IntegrationTests.RepresentativeEndpointTests;
 
 namespace SmartCampus.IntegrationTests;

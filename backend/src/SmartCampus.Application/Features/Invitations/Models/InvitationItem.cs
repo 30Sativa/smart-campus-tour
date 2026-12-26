@@ -1,8 +1,4 @@
-using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Application.Features.Registrations;
-using SmartCampus.Domain.Entities;
-
-namespace SmartCampus.Application.Features.Invitations;
+namespace SmartCampus.Application.Features.Invitations.Models;
 
 public sealed record InvitationItem(Guid Id, int RowNumber, string RowType, string DisplayName, string Email,
     string RowVersion, int AccessVersion, DateTimeOffset ExpiresAt, DateTimeOffset? RevokedAt,

@@ -1,4 +1,4 @@
-namespace SmartCampus.Application.Features.TourEngagement;
+namespace SmartCampus.Application.Features.TourEngagement.Models;
 
 /// <summary>
 /// Participation of one invitation type: <see cref="AcceptedRows"/> invited, <see cref="JoinedRows"/> opened the Tour at least

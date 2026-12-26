@@ -4,10 +4,13 @@ using SmartCampus.Application.Common.Abstractions.Mapping;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
 using SmartCampus.Application.Features.FleetSync;
-using SmartCampus.Application.Features.MapPoi;
+using SmartCampus.Application.Features.MapPoi.Commands.SetRobotInitialPose;
+using SmartCampus.Application.Features.MapPoi.Common;
+using SmartCampus.Application.Features.MapPoi.Models;
+using SmartCampus.Application.Features.MapPoi.Queries.ListMapAreas;
 using SmartCampus.Application.Features.Mapping;
-using SmartCampus.Application.Features.Mapping.Commands;
-using SmartCampus.Application.Features.Routes;
+using SmartCampus.Application.Features.Mapping.Commands.StartMappingSession;
+using SmartCampus.Application.Features.Routes.RobotTestRuns;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.UnitTests;

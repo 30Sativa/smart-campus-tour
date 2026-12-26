@@ -1,11 +1,12 @@
-using SmartCampus.Application.Common.Models;
 using MediatR;
 using Microsoft.Extensions.Logging;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Application.Features.FleetSync;
-using SmartCampus.Application.Features.Registrations;
-using SmartCampus.Application.Features.Routes;
+using SmartCampus.Application.Common.Models;
+using SmartCampus.Application.Features.FleetCommands;
+using SmartCampus.Application.Features.Tours.Execution;
+using SmartCampus.Application.Features.Tours.Models;
+using SmartCampus.Application.Features.Tours.Preparation;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.Application.Features.Tours.Commands.StartTour;

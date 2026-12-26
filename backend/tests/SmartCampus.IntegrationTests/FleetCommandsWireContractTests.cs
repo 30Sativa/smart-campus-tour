@@ -2,8 +2,8 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using SmartCampus.Api.Common.Responses;
-using SmartCampus.Api.Controllers;
-using SmartCampus.Application.Features.FleetSync;
+using SmartCampus.Api.Controllers.Contracts;
+using SmartCampus.Application.Features.FleetCommands;
 using SmartCampus.Application.Features.Mapping;
 using SmartCampus.Domain.Entities;
 

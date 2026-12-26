@@ -1,9 +1,8 @@
 using MediatR;
-using SmartCampus.Application.Common.Abstractions.Messaging;
 using SmartCampus.Application.Common.Exceptions;
 using SmartCampus.Application.Features.FallbackVideo;
 
-namespace SmartCampus.Application.Features.TechnicalEvidence;
+namespace SmartCampus.Application.Features.TechnicalEvidence.Queries.GetEvidencePhotoUpload;
 
 public sealed class GetEvidencePhotoUploadQueryHandler(CloudinarySettings settings, TimeProvider clock)
     : IRequestHandler<GetEvidencePhotoUploadQuery, EvidencePhotoUploadTicket>

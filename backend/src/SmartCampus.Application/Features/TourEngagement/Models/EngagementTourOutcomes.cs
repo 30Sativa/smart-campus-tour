@@ -1,4 +1,4 @@
-namespace SmartCampus.Application.Features.TourEngagement;
+namespace SmartCampus.Application.Features.TourEngagement.Models;
 
 /// <summary>Business outcome classification derived from Tour state and timestamps (no new Tour state added).</summary>
 public static class EngagementTourOutcomes

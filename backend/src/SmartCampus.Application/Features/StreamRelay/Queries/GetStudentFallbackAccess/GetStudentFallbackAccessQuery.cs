@@ -1,9 +1,6 @@
 using MediatR;
-using SmartCampus.Application.Common.Abstractions.Invitations;
-using SmartCampus.Application.Common.Abstractions.Persistence;
-using SmartCampus.Application.Common.Exceptions;
 
-namespace SmartCampus.Application.Features.StreamRelay;
+namespace SmartCampus.Application.Features.StreamRelay.Queries.GetStudentFallbackAccess;
 
 /// <summary>
 /// ADR-0063: a relay token for the Tour's fallback video, asked by the Student page when the live picture is lost.
