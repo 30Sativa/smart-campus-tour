@@ -1,5 +1,4 @@
 using MediatR;
-using SmartCampus.Application.Common.Abstractions.FleetSync;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
 using SmartCampus.Application.Features.FleetCommands;
@@ -11,21 +10,19 @@ namespace SmartCampus.Application.Features.Routes.Queries.ListRouteRevisionRobot
 
 public sealed class ListRouteRevisionRobotTestRunsQueryHandler(
     IRouteRevisionRepository revisions,
-    IPoiCheckRunRepository robots,
     IRouteRobotTestRepository runs,
+    RobotRunSources robotSources,
     FleetCommandSettings settings,
-    TimeProvider clock,
-    ITourManagementRepository? tours = null,
-    TourScheduleSettings? schedule = null,
-    IFleetTelemetryStore? telemetry = null)
+    TourScheduleSettings schedule,
+    TimeProvider clock)
     : IRequestHandler<ListRouteRevisionRobotTestRunsQuery, RouteRevisionRobotTestRunsView>
 {
     public async Task<RouteRevisionRobotTestRunsView> Handle(ListRouteRevisionRobotTestRunsQuery query, CancellationToken ct)
     {
         var revision = await revisions.FindRevisionAsync(query.RouteRevisionId, ct)
             ?? throw new NotFoundException("Route revision", query.RouteRevisionId);
-        var ready = await RouteRobotTestPreconditions.EvaluateAsync(revisions, new RobotRunSources(robots, tours, runs, telemetry), revision, settings,
-            schedule?.EstimatedSpeedMetersPerSecond ?? TourScheduleSettings.DefaultEstimatedSpeedMetersPerSecond, clock.GetUtcNow(),
+        var ready = await RouteRobotTestPreconditions.EvaluateAsync(revisions, robotSources, revision, settings,
+            schedule.EstimatedSpeedMetersPerSecond, clock.GetUtcNow(),
             lockRobot: false, ct);
         var history = await runs.ListRunsForRevisionAsync(revision.Id, ct);
         return new RouteRevisionRobotTestRunsView(revision.Id, ready.CanStart, ready.BlockerCode, ready.BlockerMessage, ready.UnverifiedPois,

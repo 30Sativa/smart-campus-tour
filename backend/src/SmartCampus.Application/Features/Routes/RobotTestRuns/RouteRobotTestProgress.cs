@@ -29,6 +29,7 @@ namespace SmartCampus.Application.Features.Routes.RobotTestRuns;
 /// </summary>
 public sealed class RouteRobotTestProgress(
     IRouteRobotTestRepository runs,
+    IRobotCommandRepository robotCommands,
     IRouteRevisionRepository revisions,
     FleetCommandSettings settings,
     IRouteTestRunNotifier? notifier = null,
@@ -64,8 +65,8 @@ public sealed class RouteRobotTestProgress(
     public async Task<RobotCommand?> PollAsync(Robot robot, FleetTelemetryReport report, Guid streamId, DateTimeOffset now,
         Func<FleetTelemetryReport, RobotCommand, bool> stillReady, CancellationToken ct)
     {
-        if (await runs.FindOpenCancelForRobotAsync(robot.Id, ct) is not null &&
-            await runs.LockOpenCancelForRobotAsync(robot.Id, ct) is { } standaloneCancel)
+        if (await robotCommands.FindOpenCancelAsync(robot.Id, RobotCommandPurposes.RouteTest, ct) is not null &&
+            await robotCommands.LockOpenCancelAsync(robot.Id, RobotCommandPurposes.RouteTest, ct) is { } standaloneCancel)
         {
             if (RobotCommandTimeouts.Decide(standaloneCancel, streamId, now, settings) is { } standaloneTimeout)
                 standaloneCancel.MarkUnknown(now, standaloneTimeout.Reason);
@@ -76,10 +77,10 @@ public sealed class RouteRobotTestProgress(
             }
         }
 
-        if (await runs.FindOpenGoToAsync(robot.Id, ct) is null) return null;
-        var goTo = await runs.LockOpenGoToAsync(robot.Id, ct);
+        if (await robotCommands.FindOpenGoToAsync(robot.Id, RobotCommandPurposes.RouteTest, ct) is null) return null;
+        var goTo = await robotCommands.LockOpenGoToAsync(robot.Id, RobotCommandPurposes.RouteTest, ct);
         if (goTo is null) return null;
-        var cancel = await runs.LockOpenCancelAsync(goTo.Id, ct);
+        var cancel = await robotCommands.LockOpenCancelOfAsync(goTo.Id, ct);
         if (RobotCommandTimeouts.Decide(goTo, streamId, now, settings) is { } timeout)
             cancel = await TimeOutAsync(goTo, timeout, now, ct) ?? cancel;
         if (cancel is not null && RobotCommandTimeouts.Decide(cancel, streamId, now, settings) is { } cancelTimeout)
@@ -111,7 +112,7 @@ public sealed class RouteRobotTestProgress(
             command.MarkUnknown(now, timeout.Reason);
             return null;
         }
-        var cancel = await runs.LockOpenCancelAsync(command.Id, ct);
+        var cancel = await robotCommands.LockOpenCancelOfAsync(command.Id, ct);
         if (timeout.State == RobotCommandStates.Expired)
             command.Expire(now, timeout.Reason);
         else
@@ -120,7 +121,7 @@ public sealed class RouteRobotTestProgress(
             if (cancel is null)
             {
                 cancel = RouteTestRobotCommands.CancelOf(command, now, null);
-                runs.Add(cancel);
+                robotCommands.Add(cancel);
             }
         }
 
@@ -139,7 +140,7 @@ public sealed class RouteRobotTestProgress(
     /// <summary>A ROUTE_TEST GoTo just reached a terminal or REJECTED state; moves its leg and run.</summary>
     public async Task OnGoToFinishedAsync(RobotCommand goTo, CommandArrivedPose? pose, DateTimeOffset now, CancellationToken ct)
     {
-        if (await runs.LockOpenCancelAsync(goTo.Id, ct) is { } openCancel)
+        if (await robotCommands.LockOpenCancelOfAsync(goTo.Id, ct) is { } openCancel)
             openCancel.CloseCancel(now);
         var run = await runs.LockRunByCommandIdAsync(goTo.Id, ct);
         if (run is null || !RouteRobotTestRunStatuses.IsOpen(run.Status)) return;
@@ -246,7 +247,7 @@ public sealed class RouteRobotTestProgress(
         await runs.FlushAsync(ct);
         var nextGoTo = RouteTestRobotCommands.GoTo(run.RobotId, goTo.MapKey!, goTo.FrameId!, next.TargetX, next.TargetY, next.TargetYaw,
             now, now + settings.AcceptWindow, run.StartedByUserId);
-        runs.Add(nextGoTo);
+        robotCommands.Add(nextGoTo);
         next.RobotCommandId = nextGoTo.Id;
         run.CurrentLegIndex = next.LegIndex;
         notifier?.RouteTestRunUpdated(run.Id, run.RouteRevisionId, run.Status);

@@ -9,8 +9,8 @@ namespace SmartCampus.Application.Features.Routes.Commands.CancelRouteRobotTestR
 
 public sealed class CancelRouteRobotTestRunCommandHandler(
     IRouteRobotTestRepository runs,
+    IRobotCommandRepository robotCommands,
     IRouteRevisionRepository revisions,
-    ITourManagementRepository tourManagement,
     TimeProvider clock,
     IRouteTestRunNotifier? notifier = null)
     : IRequestHandler<CancelRouteRobotTestRunCommand, RouteRobotTestRunView>
@@ -25,13 +25,13 @@ public sealed class CancelRouteRobotTestRunCommandHandler(
 
         var now = clock.GetUtcNow();
         var leg = run.RouteRobotTestLegs.FirstOrDefault(item => item.LegIndex == run.CurrentLegIndex);
-        if (leg?.RobotCommandId is { } commandId && await tourManagement.LockCommandAsync(commandId, ct) is { IsOpen: true } goTo)
+        if (leg?.RobotCommandId is { } commandId && await robotCommands.LockAsync(commandId, ct) is { IsOpen: true } goTo)
         {
             if (goTo.State == RobotCommandStates.Pending)
                 goTo.Expire(now, CancelPoiCheckRunCommandHandler.CancelledByStaffReason);
             else if (goTo.State is RobotCommandStates.Delivered or RobotCommandStates.Accepted &&
-                     await runs.LockOpenCancelAsync(goTo.Id, ct) is null)
-                runs.Add(RouteTestRobotCommands.CancelOf(goTo, now, command.ActorUserId));
+                     await robotCommands.LockOpenCancelOfAsync(goTo.Id, ct) is null)
+                robotCommands.Add(RouteTestRobotCommands.CancelOf(goTo, now, command.ActorUserId));
         }
         if (leg is not null && RouteRobotTestLegStatuses.IsOpen(leg.Status) && leg.RobotCommandId is not null)
         {

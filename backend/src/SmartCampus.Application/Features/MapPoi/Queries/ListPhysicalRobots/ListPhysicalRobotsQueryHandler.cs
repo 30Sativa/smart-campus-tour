@@ -8,6 +8,7 @@ namespace SmartCampus.Application.Features.MapPoi.Queries.ListPhysicalRobots;
 
 public sealed class ListPhysicalRobotsQueryHandler(
     IPhysicalRobotRepository repository,
+    IRobotCommandRepository robotCommands,
     IFleetTelemetryStore telemetryStore,
     FleetSyncSettings fleetSyncSettings,
     TimeProvider timeProvider,
@@ -24,9 +25,8 @@ public sealed class ListPhysicalRobotsQueryHandler(
         var robots = await repository.ListPhysicalRobotsAsync(ct);
         var latestDeploymentByRobot = (await repository.ListLatestDeploymentChecksAsync(ct))
             .ToDictionary(check => check.RobotId);
-        var openLoadMapByRobot = (await repository.ListOpenLoadMapCommandsAsync(ct))
-            .ToDictionary(command => command.RobotId);
-        var openNavByRobot = (await repository.ListOpenNavCommandsAsync(ct))
+        // At most one per robot (UX_RobotCommands_OneOpenPrimary).
+        var openPrimaryByRobot = (await robotCommands.ListOpenPrimaryAsync(ct))
             .ToDictionary(command => command.RobotId);
         var openPoiCheckRobotIds = poiCheckRuns is null
             ? new HashSet<Guid>()
@@ -36,10 +36,6 @@ public sealed class ListPhysicalRobotsQueryHandler(
         var mappingByRobot = mappingSessions is null ? new Dictionary<Guid, Domain.Entities.MappingSession>()
             : (await mappingSessions.ListAsync(activeOnly: true, take: 100, ct)).ToDictionary(session => session.RobotId);
         var now = timeProvider.GetUtcNow();
-        var openCommandsByRobot = mappingSessions is null ? new Dictionary<Guid, Domain.Entities.RobotCommand[]>()
-            : (await mappingSessions.ListOpenPrimaryCommandsAsync(ct)).GroupBy(c => c.RobotId)
-                .ToDictionary(g => g.Key, g => g.ToArray());
-        var openByRobot = openCommandsByRobot.ToDictionary(kvp => kvp.Key, kvp => kvp.Value.Any(Mapping.MappingStartRules.Blocks));
         var reservedByRobot = mappingSessions is null ? new Dictionary<Guid, string>()
             : await mappingSessions.ListEffectiveReservationTourNamesAsync(now, ct);
         var startSettings = mappingSettings ?? new Mapping.MappingSettings();
@@ -65,7 +61,8 @@ public sealed class ListPhysicalRobotsQueryHandler(
                 telemetryStore.GetLatestRejected(robot.RobotCode), now, fleetSyncSettings);
             var connectionStatus = FleetConnectionStatus.Of(robot, latest, lastRejected, now, fleetSyncSettings);
             latestDeploymentByRobot.TryGetValue(robot.Id, out var latestDeployment);
-            openLoadMapByRobot.TryGetValue(robot.Id, out var openLoadMap);
+            openPrimaryByRobot.TryGetValue(robot.Id, out var openPrimary);
+            var openLoadMap = openPrimary?.Kind == Domain.Entities.RobotCommandKinds.LoadMap ? openPrimary : null;
             var credentialStatus = robot.CredentialStatus;
             var mapLoad = BuildMapLoadView(robot, openLoadMap, latest, now, fleetSyncSettings);
             var reportingOnAssigned = RobotMapReadiness.IsReportingOnAssignedMap(robot, latest, now, fleetSyncSettings);
@@ -75,10 +72,9 @@ public sealed class ListPhysicalRobotsQueryHandler(
             var lastPollAt = polls?.LastPollAt(robot.Id);
             var mappingStart = Mapping.MappingStartView.From(Mapping.MappingStartRules.Check(new Mapping.MappingStartFacts(robot, lastPollAt, scan,
                 reservedByRobot.TryGetValue(robot.Id, out var reservedFor) ? reservedFor : null,
-                openByRobot.TryGetValue(robot.Id, out var blocking) && blocking), now, startSettings));
-            openNavByRobot.TryGetValue(robot.Id, out var openNav);
-            var hasOpenPrimary = openCommandsByRobot.TryGetValue(robot.Id, out var primaryCommands) && primaryCommands.Length > 0;
-            var navStartGate = BuildNavStartGate(robot, scan is not null, hasOpenPrimary || openPoiCheckRobotIds.Contains(robot.Id));
+                openPrimary is not null && Mapping.MappingStartRules.Blocks(openPrimary)), now, startSettings));
+            var openNav = openPrimary?.Purpose == Domain.Entities.RobotCommandPurposes.Nav ? openPrimary : null;
+            var navStartGate = BuildNavStartGate(robot, scan is not null, openPrimary is not null || openPoiCheckRobotIds.Contains(robot.Id));
             return new PhysicalRobotStatus(robot.Id, robot.RobotCode, robot.DisplayName,
                 robot.FirstAcceptedSyncAt, robot.FirstAcceptedMapKey, robot.FirstAcceptedFrameId,
                 connectionStatus, latest?.ReceivedAt, credentialStatus,

@@ -5,9 +5,6 @@ namespace SmartCampus.Application.Common.Abstractions.Persistence;
 public interface IPhysicalRobotRepository
 {
     Task<IReadOnlyList<Robot>> ListPhysicalRobotsAsync(CancellationToken cancellationToken);
-    Task<IReadOnlyList<RobotCommand>> ListOpenLoadMapCommandsAsync(CancellationToken cancellationToken);
-    Task<IReadOnlyList<RobotCommand>> ListOpenNavCommandsAsync(CancellationToken cancellationToken) =>
-        Task.FromResult<IReadOnlyList<RobotCommand>>([]);
     Task<IReadOnlyList<MapDeploymentCheck>> ListLatestDeploymentChecksAsync(CancellationToken cancellationToken);
     /// <summary>
     /// SCHEDULED or READY Tours that have not begun running, starting in [<paramref name="from"/>, <paramref name="to"/>), with

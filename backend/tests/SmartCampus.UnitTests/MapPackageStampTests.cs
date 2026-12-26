@@ -338,7 +338,6 @@ public sealed class MapPackageStampTests
         public Task<IReadOnlyList<Robot>> ListAssignedPhysicalRobotsAsync(CancellationToken cancellationToken) => throw new NotImplementedException();
         public Task<Robot?> ReadRobotForReadinessAsync(Guid robotId, CancellationToken cancellationToken) => throw new NotImplementedException();
         public Task<RobotMapLoad?> ReadRobotMapLoadAsync(Guid robotId, CancellationToken cancellationToken) => throw new NotImplementedException();
-        public Task<RobotCommand?> FindOpenLoadMapAsync(Guid robotId, CancellationToken cancellationToken) => throw new NotImplementedException();
         public Task<MapDeploymentCheck?> FindDeploymentRequestAsync(Guid actorUserId, Guid requestId, CancellationToken cancellationToken) => throw new NotImplementedException();
         public Task LockRobotDeploymentStateAsync(Guid robotId, CancellationToken cancellationToken) => throw new NotImplementedException();
         public Task<bool> LockAndReadConnectionConfirmationAsync(Guid robotId, CancellationToken cancellationToken) => throw new NotImplementedException();

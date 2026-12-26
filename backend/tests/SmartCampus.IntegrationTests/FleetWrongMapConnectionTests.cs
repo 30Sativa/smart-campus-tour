@@ -6,6 +6,7 @@ using SmartCampus.Application.Features.FleetSync;
 using SmartCampus.Application.Features.FleetSync.Commands.SyncFleetTelemetry;
 using SmartCampus.Application.Features.MapPoi.Queries.ListPhysicalRobots;
 using SmartCampus.Domain.Entities;
+using SmartCampus.UnitTests.Support;
 using SmartCampus.Infrastructure.Integrations.FleetSync;
 
 namespace SmartCampus.IntegrationTests;
@@ -148,7 +149,7 @@ public sealed class FleetWrongMapConnectionTests
     }
 
     private async Task<PhysicalRobotStatus> ListAsync() => Assert.Single(
-        await new ListPhysicalRobotsQueryHandler(new Robots(robot), store, Settings, clock).Handle(new ListPhysicalRobotsQuery(), default));
+        await new ListPhysicalRobotsQueryHandler(new Robots(robot), new InMemoryRobotCommands(), store, Settings, clock).Handle(new ListPhysicalRobotsQuery(), default));
 
     private static MapVersion Map(string areaKey, string areaName) => new()
     {
@@ -173,8 +174,6 @@ public sealed class FleetWrongMapConnectionTests
     {
         public Task<IReadOnlyList<Robot>> ListPhysicalRobotsAsync(CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<Robot>>([robot]);
-        public Task<IReadOnlyList<RobotCommand>> ListOpenLoadMapCommandsAsync(CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<RobotCommand>>([]);
         public Task<IReadOnlyList<MapDeploymentCheck>> ListLatestDeploymentChecksAsync(CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<MapDeploymentCheck>>([]);
         public Task<IReadOnlyList<UpcomingTourTarget>> ListUpcomingTourTargetsAsync(DateTimeOffset from, DateTimeOffset to,

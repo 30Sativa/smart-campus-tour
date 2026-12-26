@@ -9,6 +9,7 @@ namespace SmartCampus.Application.Features.MapPoi.Commands.SetRobotNav;
 
 public sealed class SetRobotNavCommandHandler(
     IPoiCheckRunRepository poiCheckRuns,
+    IRobotCommandRepository robotCommands,
     TimeProvider clock,
     ITechnicalNavAndPoiCheckNotifier? notifier = null)
     : IRequestHandler<SetRobotNavCommand, RobotNavCommandView>
@@ -26,7 +27,7 @@ public sealed class SetRobotNavCommandHandler(
             throw new ConflictException("Robot chưa nạp bản đồ đang được gán.", "NAV_NO_MAP");
 
         if (robot.CurrentTourId is not null ||
-            await poiCheckRuns.HasOpenPrimaryCommandAsync(robot.Id, ct) ||
+            await robotCommands.HasOpenPrimaryAsync(robot.Id, ct) ||
             await poiCheckRuns.HasOpenPoiCheckRunAsync(robot.Id, ct))
             throw new ConflictException("Robot đang bận thực hiện lệnh hoặc phiên kiểm tra khác.", "NAV_BUSY");
 
@@ -34,7 +35,7 @@ public sealed class SetRobotNavCommandHandler(
         var navCommand = command.Active
             ? RobotCommand.StartNav(robot.Id, now, command.ActorUserId)
             : RobotCommand.StopNav(robot.Id, now, command.ActorUserId);
-        poiCheckRuns.Add(navCommand);
+        robotCommands.Add(navCommand);
         notifier?.RobotNavUpdated(robot.Id, robot.NavActive, navCommand.Kind);
 
         return new RobotNavCommandView(navCommand.Id, robot.Id, navCommand.Kind, navCommand.State);

@@ -16,6 +16,7 @@ namespace SmartCampus.Application.Features.MapPoi.Commands.RecordMapDeployment;
 
 public sealed class RecordMapDeploymentCommandHandler(
     IMapVersionRepository repository,
+    IRobotCommandRepository robotCommands,
     IMapPoiRequestLock requestLock,
     IFleetTelemetryStore telemetryStore,
     FleetSyncSettings fleetSyncSettings,
@@ -88,7 +89,7 @@ public sealed class RecordMapDeploymentCommandHandler(
         // and fresh telemetry on that map after MapLoadedAt.
         if (passed)
         {
-            var openLoadMap = await repository.FindOpenLoadMapAsync(robot.Id, cancellationToken);
+            var openLoadMap = await robotCommands.FindOpenLoadMapAsync(robot.Id, cancellationToken);
             if (openLoadMap is not null)
                 throw new ConflictException(
                     $"Robot {current.RobotCode} đang nạp bản đồ {map.AreaKeyNavigation.DisplayName} · v{map.VersionNumber}. Chờ robot nạp xong rồi ghi kiểm tra.",

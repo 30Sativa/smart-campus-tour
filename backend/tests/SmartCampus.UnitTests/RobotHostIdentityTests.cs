@@ -11,6 +11,7 @@ using SmartCampus.Application.Features.RobotDiagnostics.Commands.IngestRobotDiag
 using SmartCampus.Application.Features.RobotDiagnostics.Models;
 using SmartCampus.Application.Features.RobotDiagnostics.Queries.GetRobotDiagnostics;
 using SmartCampus.Domain.Entities;
+using SmartCampus.UnitTests.Support;
 
 namespace SmartCampus.UnitTests;
 
@@ -93,7 +94,7 @@ public sealed class RobotHostIdentityTests
             NullLogger<SyncFleetTelemetryHandler>.Instance, tracker);
         var diagHandler = new IngestRobotDiagnosticsHandler(
             diagStore, clock, tracker, NullLogger<IngestRobotDiagnosticsHandler>.Instance);
-        var listHandler = new ListPhysicalRobotsQueryHandler(repo, telemetryStore, Settings, clock);
+        var listHandler = new ListPhysicalRobotsQueryHandler(repo, new InMemoryRobotCommands(), telemetryStore, Settings, clock);
         var detailHandler = new GetRobotDiagnosticsQueryHandler(repo, telemetryStore, diagStore, Settings, clock);
 
         // 1. Robot A reports (hostId, hostname) via Fleet Sync
@@ -542,7 +543,6 @@ public sealed class RobotHostIdentityTests
         }
 
         public Task<IReadOnlyList<Robot>> ListPhysicalRobotsAsync(CancellationToken cancellationToken) => Task.FromResult(robots);
-        public Task<IReadOnlyList<RobotCommand>> ListOpenLoadMapCommandsAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<RobotCommand>>([]);
         public Task<IReadOnlyList<MapDeploymentCheck>> ListLatestDeploymentChecksAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<MapDeploymentCheck>>([]);
         public Task<IReadOnlyList<UpcomingTourTarget>> ListUpcomingTourTargetsAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<UpcomingTourTarget>>([]);
         public Task<IReadOnlyList<string>> ListRobotCodesAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<string>>(robots.Select(r => r.RobotCode).ToArray());

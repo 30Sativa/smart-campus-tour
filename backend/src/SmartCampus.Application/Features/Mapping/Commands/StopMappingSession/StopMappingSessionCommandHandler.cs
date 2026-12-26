@@ -6,7 +6,7 @@ using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.Application.Features.Mapping.Commands.StopMappingSession;
 
-public sealed class StopMappingSessionCommandHandler(IMappingSessionRepository sessions, MappingEventQueue events, TimeProvider clock)
+public sealed class StopMappingSessionCommandHandler(IMappingSessionRepository sessions, IRobotCommandRepository robotCommands, MappingEventQueue events, TimeProvider clock)
     : IRequestHandler<StopMappingSessionCommand, MappingSessionView>
 {
     public const string NotRunningCode = "MAPPING_SESSION_NOT_RUNNING";
@@ -24,15 +24,15 @@ public sealed class StopMappingSessionCommandHandler(IMappingSessionRepository s
             return await ViewAsync(session.Id, ct);
         if (session.State != MappingSessionStates.Running)
             throw new ConflictException("Phiên quét đã kết thúc.", NotRunningCode);
-        var commands = await sessions.ListSessionCommandsAsync(session.Id, ct);
+        var commands = await robotCommands.ListForMappingSessionAsync(session.Id, ct);
         if (!MappingSessionLifecycle.RobotMapRunning(session, commands))
             throw new ConflictException("Robot chưa báo đã bắt đầu quét. Chờ robot bắt đầu rồi bấm Kết thúc, hoặc Hủy phiên.", NotStartedCode);
-        if ((await sessions.LockOpenPrimaryCommandsAsync(session.RobotId, ct)).Count > 0)
+        if ((await robotCommands.LockOpenPrimaryAsync(session.RobotId, ct)).Count > 0)
             throw new ConflictException("Robot còn lệnh đang chạy; chờ robot báo xong rồi thử lại.", MappingStartRules.CommandOpenCode);
 
         var now = clock.GetUtcNow();
         var stop = RobotCommand.StopMapping(session.RobotId, session.Id, now, command.ActorUserId);
-        sessions.Add(stop);
+        robotCommands.Add(stop);
         await sessions.FlushAsync(ct);
         session.BeginSaving(stop.Id);
         sessions.AddAuditLog(new AuditLog
@@ -49,6 +49,6 @@ public sealed class StopMappingSessionCommandHandler(IMappingSessionRepository s
     private async Task<MappingSessionView> ViewAsync(Guid id, CancellationToken ct)
     {
         var read = await sessions.ReadAsync(id, ct) ?? throw new NotFoundException("Không tìm thấy phiên quét.", "MAPPING_SESSION_NOT_FOUND");
-        return MappingSessionView.From(read, await sessions.ListSessionCommandsAsync(id, ct), null);
+        return MappingSessionView.From(read, await robotCommands.ListForMappingSessionAsync(id, ct), null);
     }
 }

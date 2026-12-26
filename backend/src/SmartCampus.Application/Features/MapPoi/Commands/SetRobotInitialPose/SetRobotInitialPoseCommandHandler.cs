@@ -15,6 +15,7 @@ namespace SmartCampus.Application.Features.MapPoi.Commands.SetRobotInitialPose;
 /// </summary>
 public sealed class SetRobotInitialPoseCommandHandler(
     IPoiCheckRunRepository poiCheckRuns,
+    IRobotCommandRepository robotCommands,
     IMapVersionRepository mapVersions,
     TimeProvider clock,
     IRouteRobotTestRepository? routeTests = null)
@@ -46,7 +47,7 @@ public sealed class SetRobotInitialPoseCommandHandler(
         if (robot.CurrentTourId is not null || await poiCheckRuns.HasActiveMappingSessionAsync(robot.Id, ct))
             throw new ConflictException("Robot đang bận thực hiện Tour hoặc quét bản đồ.", RobotBusyCode);
 
-        var openNav = await poiCheckRuns.LockOpenNavCommandAsync(robot.Id, ct);
+        var openNav = await robotCommands.LockOpenNavAsync(robot.Id, ct);
         var now = clock.GetUtcNow();
         if (openNav is not null)
         {
@@ -80,7 +81,7 @@ public sealed class SetRobotInitialPoseCommandHandler(
                 throw new ConflictException("Robot đang bật/tắt dẫn đường.", RobotBusyCode);
             }
         }
-        else if (await poiCheckRuns.HasOpenPrimaryCommandAsync(robot.Id, ct))
+        else if (await robotCommands.HasOpenPrimaryAsync(robot.Id, ct))
         {
             throw new ConflictException("Robot đang có lệnh khác chưa hoàn tất.", RobotBusyCode);
         }
@@ -106,7 +107,7 @@ public sealed class SetRobotInitialPoseCommandHandler(
 
         var cmd = RobotCommand.SetInitialPose(
             robot.Id, map.MapKey, map.FrameId, x, y, yawRad, now, command.ActorUserId);
-        poiCheckRuns.Add(cmd);
+        robotCommands.Add(cmd);
         poiCheckRuns.AddAuditLog(new AuditLog
         {
             ActorUserId = command.ActorUserId,

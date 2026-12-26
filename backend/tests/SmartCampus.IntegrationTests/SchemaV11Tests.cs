@@ -2515,6 +2515,7 @@ public sealed class SchemaV11Tests
             services.AddScoped<IApplicationDbContext>(provider => provider.GetRequiredService<ApplicationDbContext>());
             services.AddScoped<IMapPoiRequestLock, EfMapPoiRequestLock>();
             services.AddScoped<IMapVersionRepository, EfMapVersionRepository>();
+            services.AddScoped<IRobotCommandRepository, EfRobotCommandRepository>();
             services.AddScoped<IPoiProposalRepository, EfPoiProposalRepository>();
             services.AddScoped<IPoiImportRepository, EfPoiImportRepository>();
             services.AddScoped<IPoiVerificationRepository, EfPoiVerificationRepository>();

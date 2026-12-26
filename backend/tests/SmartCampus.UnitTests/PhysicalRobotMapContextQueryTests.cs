@@ -3,6 +3,7 @@ using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Features.FleetSync;
 using SmartCampus.Application.Features.MapPoi.Queries.ListPhysicalRobots;
 using SmartCampus.Domain.Entities;
+using SmartCampus.UnitTests.Support;
 
 namespace SmartCampus.UnitTests;
 
@@ -23,7 +24,7 @@ public sealed class PhysicalRobotMapContextQueryTests
         var repository = new RobotRepository([configured, unconfigured, failed], [latest, failedLatest]);
         var settings = new FleetSyncSettings(TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(30),
             TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5));
-        var handler = new ListPhysicalRobotsQueryHandler(repository, new EmptyTelemetryStore(), settings, TimeProvider.System);
+        var handler = new ListPhysicalRobotsQueryHandler(repository, new InMemoryRobotCommands(), new EmptyTelemetryStore(), settings, TimeProvider.System);
 
         var result = await handler.Handle(new ListPhysicalRobotsQuery(), default);
         var configuredView = Assert.Single(result, robot => robot.RobotCode == configured.RobotCode);
@@ -60,7 +61,7 @@ public sealed class PhysicalRobotMapContextQueryTests
         var free = new Robot { Id = Guid.NewGuid(), RobotCode = "amr-free", SourceType = "PHYSICAL", RowVersion = new byte[8] };
         var settings = new FleetSyncSettings(TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(30),
             TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5));
-        var handler = new ListPhysicalRobotsQueryHandler(new RobotRepository([held, free], []), new EmptyTelemetryStore(),
+        var handler = new ListPhysicalRobotsQueryHandler(new RobotRepository([held, free], []), new InMemoryRobotCommands(), new EmptyTelemetryStore(),
             settings, TimeProvider.System);
 
         var result = await handler.Handle(new ListPhysicalRobotsQuery(), default);
@@ -100,7 +101,7 @@ public sealed class PhysicalRobotMapContextQueryTests
             });
         var settings = new FleetSyncSettings(TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(30),
             TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5));
-        var handler = new ListPhysicalRobotsQueryHandler(new RobotRepository([reporting, refused, silent], []), store, settings, TimeProvider.System);
+        var handler = new ListPhysicalRobotsQueryHandler(new RobotRepository([reporting, refused, silent], []), new InMemoryRobotCommands(), store, settings, TimeProvider.System);
 
         var result = await handler.Handle(new ListPhysicalRobotsQuery(), default);
         var reportingView = Assert.Single(result, robot => robot.RobotCode == "amr_01");
@@ -142,7 +143,7 @@ public sealed class PhysicalRobotMapContextQueryTests
         foreach (var (snapshot, expected) in new[] { (withoutPose, false), (withPose, true) })
         {
             var store = new FixedTelemetryStore([snapshot], new Dictionary<string, FleetRejectedReport>());
-            var view = Assert.Single(await new ListPhysicalRobotsQueryHandler(new RobotRepository([robot], []), store, settings, TimeProvider.System)
+            var view = Assert.Single(await new ListPhysicalRobotsQueryHandler(new RobotRepository([robot], []), new InMemoryRobotCommands(), store, settings, TimeProvider.System)
                 .Handle(new ListPhysicalRobotsQuery(), default));
             Assert.True(view.NavActive);
             Assert.True(view.MapLoad!.MatchesAssignedMap);
@@ -168,7 +169,6 @@ public sealed class PhysicalRobotMapContextQueryTests
     private sealed class RobotRepository(IReadOnlyList<Robot> robots, IReadOnlyList<MapDeploymentCheck> latest) : IPhysicalRobotRepository
     {
         public Task<IReadOnlyList<Robot>> ListPhysicalRobotsAsync(CancellationToken cancellationToken) => Task.FromResult(robots);
-        public Task<IReadOnlyList<RobotCommand>> ListOpenLoadMapCommandsAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<RobotCommand>>([]);
         public Task<IReadOnlyList<MapDeploymentCheck>> ListLatestDeploymentChecksAsync(CancellationToken cancellationToken) => Task.FromResult(latest);
         public Task<IReadOnlyList<UpcomingTourTarget>> ListUpcomingTourTargetsAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<UpcomingTourTarget>>([]);
         public Task<IReadOnlyList<string>> ListRobotCodesAsync(CancellationToken cancellationToken) => throw new NotSupportedException();

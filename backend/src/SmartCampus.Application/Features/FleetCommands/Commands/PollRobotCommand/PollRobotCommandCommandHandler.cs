@@ -18,7 +18,7 @@ namespace SmartCampus.Application.Features.FleetCommands.Commands.PollRobotComma
 /// Tour, a dispatchable robot and a robot still reporting ready. The flag only stops movement: with it off the stream check, the timeouts and Cancel
 /// delivery still run, so turning it off never strands a Cancel.
 /// </summary>
-public sealed class PollRobotCommandCommandHandler(ITourManagementRepository repository, IRegistrationRepository registrations,
+public sealed class PollRobotCommandCommandHandler(ITourManagementRepository repository, IRobotCommandRepository robotCommands, IRegistrationRepository registrations,
     IRouteRevisionRepository revisions, IFleetTelemetryStore telemetry, FleetCommandSettings settings, TimeProvider clock,
     MappingSessionLifecycle? mapping = null, IRobotCommandPollTracker? polls = null,
     IPoiCheckRunRepository? poiCheckRuns = null, ITechnicalNavAndPoiCheckNotifier? navNotifier = null,
@@ -72,11 +72,11 @@ public sealed class PollRobotCommandCommandHandler(ITourManagementRepository rep
 
         // ADR-0092 decision 2: no LoadMap reaches a robot that is scanning, EXCEPT the auto-unload LoadMap(null)
         // queued at the start of a rescan waiting for unload (StartCommandId == null, Rule A2).
-        if (robot is not null && await repository.FindOpenLoadMapAsync(robot.Id, ct) is { } openLoadProbe &&
+        if (robot is not null && await robotCommands.FindOpenLoadMapAsync(robot.Id, ct) is { } openLoadProbe &&
             (mapping is null || await mapping.FindActiveForRobotAsync(robot.Id, ct) is not { } activeForLoad ||
              (openLoadProbe.MapVersionId is null && activeForLoad.StartCommandId is null)))
         {
-            var loadMap = await repository.LockOpenLoadMapAsync(robot.Id, ct);
+            var loadMap = await robotCommands.LockOpenLoadMapAsync(robot.Id, ct);
             if (loadMap is not null)
             {
                 if (RobotCommandTimeouts.Decide(loadMap, null, now, settings) is { } loadTimeout)
@@ -85,7 +85,7 @@ public sealed class PollRobotCommandCommandHandler(ITourManagementRepository rep
                         loadMap.Expire(now, loadTimeout.Reason);
                     else
                         loadMap.Finish(RobotCommandStates.Failed, now, loadTimeout.Reason);
-                    await repository.RecordMapLoadFailureAsync(loadMap.RobotId, loadTimeout.Reason, now, ct);
+                    await robotCommands.RecordMapLoadFailureAsync(loadMap.RobotId, loadTimeout.Reason, now, ct);
                     return new(null);
                 }
                 if (loadMap.State == RobotCommandStates.Pending)
@@ -100,10 +100,10 @@ public sealed class PollRobotCommandCommandHandler(ITourManagementRepository rep
         }
 
         // StartNav/StopNav are delivered before the stream check (Nav2 may not be running yet).
-        if (robot is not null && poiCheckRuns is not null && await poiCheckRuns.FindOpenNavCommandAsync(robot.Id, ct) is not null)
+        if (robot is not null && poiCheckRuns is not null && await robotCommands.FindOpenNavAsync(robot.Id, ct) is not null)
         {
             var lockedRobot = await poiCheckRuns.LockPhysicalRobotAsync(robot.Id, ct);
-            var navCommand = await poiCheckRuns.LockOpenNavCommandAsync(robot.Id, ct);
+            var navCommand = await robotCommands.LockOpenNavAsync(robot.Id, ct);
             if (navCommand is not null)
             {
                 if (RobotCommandTimeouts.Decide(navCommand, null, now, settings) is { } navTimeout)
@@ -145,9 +145,9 @@ public sealed class PollRobotCommandCommandHandler(ITourManagementRepository rep
         // POI_CHECK GoTo & Cancel run regardless of Tour's FleetCommands:Enabled.
         if (robot is not null && poiCheckRuns is not null)
         {
-            if (await poiCheckRuns.FindOpenPoiCheckCancelForRobotAsync(robot.Id, ct) is not null)
+            if (await robotCommands.FindOpenCancelAsync(robot.Id, RobotCommandPurposes.PoiCheck, ct) is not null)
             {
-                var standaloneCancel = await poiCheckRuns.LockOpenPoiCheckCancelForRobotAsync(robot.Id, ct);
+                var standaloneCancel = await robotCommands.LockOpenCancelAsync(robot.Id, RobotCommandPurposes.PoiCheck, ct);
                 if (standaloneCancel is not null)
                 {
                     if (RobotCommandTimeouts.Decide(standaloneCancel, poll.StreamId, now, settings) is { } cancelTimeout)
@@ -161,12 +161,12 @@ public sealed class PollRobotCommandCommandHandler(ITourManagementRepository rep
                 }
             }
 
-            if (await poiCheckRuns.FindOpenPoiCheckGoToAsync(robot.Id, ct) is not null)
+            if (await robotCommands.FindOpenGoToAsync(robot.Id, RobotCommandPurposes.PoiCheck, ct) is not null)
             {
-                var poiGoTo = await poiCheckRuns.LockOpenPoiCheckGoToAsync(robot.Id, ct);
+                var poiGoTo = await robotCommands.LockOpenGoToAsync(robot.Id, RobotCommandPurposes.PoiCheck, ct);
                 if (poiGoTo is not null)
                 {
-                    var poiCancel = await poiCheckRuns.LockOpenPoiCheckCancelAsync(poiGoTo.Id, ct);
+                    var poiCancel = await robotCommands.LockOpenCancelOfAsync(poiGoTo.Id, ct);
                     var run = await poiCheckRuns.LockByCommandIdAsync(poiGoTo.Id, ct);
 
                     if (RobotCommandTimeouts.Decide(poiGoTo, poll.StreamId, now, settings) is { } goToTimeout)
@@ -179,7 +179,7 @@ public sealed class PollRobotCommandCommandHandler(ITourManagementRepository rep
                             if (poiCancel is null)
                             {
                                 poiCancel = RobotCommand.CancelOfPoiCheck(poiGoTo, now, null);
-                                poiCheckRuns.Add(poiCancel);
+                                robotCommands.Add(poiCancel);
                             }
                         }
                         if (run is not null && PoiCheckRunStatuses.IsOpen(run.Status))
@@ -242,10 +242,10 @@ public sealed class PollRobotCommandCommandHandler(ITourManagementRepository rep
             await routeTests.PollAsync(robot, snapshot.Report, poll.StreamId, now, RobotStillReady, ct) is { } routeTestCommand)
             return new(routeTestCommand);
 
-        if (robot is null || await repository.FindOpenCommandTourAsync(robot.Id, ct) is not { } tourId) return new(null);
+        if (robot is null || await robotCommands.FindOpenTourIdAsync(robot.Id, ct) is not { } tourId) return new(null);
         var tour = await registrations.LockTourAsync(tourId, ct) ?? throw new NotFoundException("Không tìm thấy Tour của lệnh.");
-        if (await repository.LockOpenGoToAsync(tourId, ct) is not { } goTo) return new(null);
-        var cancel = await repository.LockOpenCancelAsync(goTo.Id, ct);
+        if (await robotCommands.LockOpenTourGoToAsync(tourId, ct) is not { } goTo) return new(null);
+        var cancel = await robotCommands.LockOpenCancelOfAsync(goTo.Id, ct);
 
         foreach (var command in new[] { goTo, cancel })
             if (command is not null && RobotCommandTimeouts.Decide(command, poll.StreamId, now, settings) is { } timeout)

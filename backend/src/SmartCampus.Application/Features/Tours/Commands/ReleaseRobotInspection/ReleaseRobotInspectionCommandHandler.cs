@@ -13,7 +13,7 @@ namespace SmartCampus.Application.Features.Tours.Commands.ReleaseRobotInspection
 /// Technical Staff confirm on site that a held robot is safe (ADR-0043 D13): the Tour holding it has ended and it has no
 /// open command. Clears the hold and the inspection flag in one conditional update, with an audit row.
 /// </summary>
-public sealed class ReleaseRobotInspectionCommandHandler(ITourManagementRepository repository, IRegistrationRepository registrations,
+public sealed class ReleaseRobotInspectionCommandHandler(ITourManagementRepository repository, IRobotCommandRepository robotCommands, IRegistrationRepository registrations,
     IRouteRevisionRepository revisions, TimeProvider clock) : IRequestHandler<ReleaseRobotInspectionCommand, ReleaseRobotInspectionResult>
 {
     public async Task<ReleaseRobotInspectionResult> Handle(ReleaseRobotInspectionCommand command, CancellationToken ct)
@@ -38,7 +38,7 @@ public sealed class ReleaseRobotInspectionCommandHandler(ITourManagementReposito
             throw new ConflictException("Robot không bị giữ và không chờ kiểm tra.", "ROBOT_NOT_HELD");
         if (tour is not null && tour.State is not (TourRuntime.Completed or TourRuntime.Cancelled))
             throw new ConflictException("Tour đang giữ robot chưa kết thúc.", "ROBOT_TOUR_ACTIVE");
-        if (await repository.HasOpenCommandAsync(robot.Id, ct))
+        if (await robotCommands.HasOpenAsync(robot.Id, ct))
             throw new ConflictException("Robot còn lệnh đang mở hoặc chưa đối soát.", "ROBOT_COMMAND_OPEN");
         if (!await repository.ReleaseInspectionAsync(robot.Id, robot.ConfigVersion, robot.CurrentTourId, ct))
             throw RobotConfigVersion.Stale();

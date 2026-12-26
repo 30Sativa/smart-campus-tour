@@ -9,7 +9,7 @@ namespace SmartCampus.Application.Features.MapPoi.Commands.CancelPoiCheckRun;
 
 public sealed class CancelPoiCheckRunCommandHandler(
     IPoiCheckRunRepository poiCheckRuns,
-    ITourManagementRepository tourManagement,
+    IRobotCommandRepository robotCommands,
     TimeProvider clock,
     ITechnicalNavAndPoiCheckNotifier? notifier = null)
     : IRequestHandler<CancelPoiCheckRunCommand, PoiCheckRunView>
@@ -25,7 +25,7 @@ public sealed class CancelPoiCheckRunCommandHandler(
             throw new ConflictException("Lượt kiểm tra không còn ở trạng thái đang chạy.", "RUN_NOT_ACTIVE");
 
         var now = clock.GetUtcNow();
-        var goTo = await tourManagement.LockCommandAsync(run.RobotCommandId, ct);
+        var goTo = await robotCommands.LockAsync(run.RobotCommandId, ct);
         if (goTo is not null && goTo.IsOpen)
         {
             if (goTo.State == RobotCommandStates.Pending)
@@ -33,9 +33,9 @@ public sealed class CancelPoiCheckRunCommandHandler(
                 goTo.Expire(now, CancelledByStaffReason);
             }
             else if (goTo.State is RobotCommandStates.Delivered or RobotCommandStates.Accepted &&
-                     await poiCheckRuns.LockOpenPoiCheckCancelAsync(goTo.Id, ct) is null)
+                     await robotCommands.LockOpenCancelOfAsync(goTo.Id, ct) is null)
             {
-                poiCheckRuns.Add(RobotCommand.CancelOfPoiCheck(goTo, now, command.ActorUserId));
+                robotCommands.Add(RobotCommand.CancelOfPoiCheck(goTo, now, command.ActorUserId));
             }
         }
 

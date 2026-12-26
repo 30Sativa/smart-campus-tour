@@ -14,7 +14,7 @@ namespace SmartCampus.Application.Features.Tours.Execution;
 /// </summary>
 internal static class TourAdvance
 {
-    public static async Task GoAsync(ITourManagementRepository repository, FleetCommandSettings settings,
+    public static async Task GoAsync(ITourManagementRepository repository, IRobotCommandRepository robotCommands, FleetCommandSettings settings,
         Tour tour, MapVersion map, TourLegTarget? target, Guid? actor, DateTimeOffset now, CancellationToken ct)
     {
         var robotId = tour.AssignedRobotId!.Value;
@@ -33,6 +33,6 @@ internal static class TourAdvance
             return;
         }
         if (tour.OperationalStatus != TourRuntime.Normal) tour.ClearAssistance(now);
-        TourLegDispatch.Begin(repository, settings, tour, robotId, map, target, actor, now);
+        TourLegDispatch.Begin(repository, robotCommands, settings, tour, robotId, map, target, actor, now);
     }
 }

@@ -15,7 +15,7 @@ namespace SmartCampus.Application.Features.Tours.Commands.AutoAdvanceTour;
 /// movement check passes, the Operator's console connection included. A blocked attempt moves nothing and is not repeated:
 /// the robot must never leave minutes after the time the Operator expected. The Operator can always press Next.
 /// </summary>
-public sealed class AutoAdvanceTourCommandHandler(ITourManagementRepository repository, IRegistrationRepository registrations,
+public sealed class AutoAdvanceTourCommandHandler(ITourManagementRepository repository, IRobotCommandRepository robotCommands, IRegistrationRepository registrations,
     IRouteRevisionRepository revisions, TourStartPreflight preflight, FleetCommandSettings settings,
     ITourAutoAdvanceStore store, TimeProvider clock, ITourVoteRepository votes) : IRequestHandler<AutoAdvanceTourCommand, bool>
 {
@@ -43,7 +43,7 @@ public sealed class AutoAdvanceTourCommandHandler(ITourManagementRepository repo
         Robot? robot = null;
         if (target is not null)
         {
-            if (await repository.HasOpenCommandAsync(robotId, ct)) return Blocked(tour, robotId, "Robot còn lệnh đang mở.", now);
+            if (await robotCommands.HasOpenAsync(robotId, ct)) return Blocked(tour, robotId, "Robot còn lệnh đang mở.", now);
             robot = await TourTarget.FindReservedRobotAsync(revisions, robotId, ct);
             if (robot is null) return Blocked(tour, robotId, "Không tìm thấy robot của Tour.", now);
             var checks = await preflight.EvaluateMovementAsync(tour, robot, map, ct);
@@ -54,7 +54,7 @@ public sealed class AutoAdvanceTourCommandHandler(ITourManagementRepository repo
             TourId = tour.Id, EventType = TourLifecycleEvents.AutoAdvanced, OccurredAt = now, RobotId = robotId,
             RouteId = tour.ActiveRouteId, StopVisitId = tour.CurrentStopVisitId
         });
-        await TourAdvance.GoAsync(repository, settings, tour, map, target, null, now, ct);
+        await TourAdvance.GoAsync(repository, robotCommands, settings, tour, map, target, null, now, ct);
         return true;
     }
 

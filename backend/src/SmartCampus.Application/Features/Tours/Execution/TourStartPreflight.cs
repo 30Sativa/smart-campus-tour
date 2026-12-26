@@ -16,7 +16,7 @@ namespace SmartCampus.Application.Features.Tours.Execution;
 /// input runs only when that check passed, otherwise it is listed as not passed with the reason and left out.
 /// The start-checks read and the Start request evaluate the same list.
 /// </summary>
-public sealed class TourStartPreflight(ITourManagementRepository repository, IRegistrationRepository registrations,
+public sealed class TourStartPreflight(ITourManagementRepository repository, IRobotCommandRepository robotCommands, IRegistrationRepository registrations,
     IRouteRevisionRepository revisions, IMapVersionRepository maps, IFleetTelemetryStore telemetry,
     IOperatorConsolePresence consoles, FleetCommandSettings settings, TimeProvider clock)
 {
@@ -63,7 +63,7 @@ public sealed class TourStartPreflight(ITourManagementRepository repository, IRe
         var robot = reservation is null ? null : await TourTarget.FindReservedRobotAsync(revisions, reservation.RobotId, ct);
         var robotIssue = robot is null || revision is null ? null : await TourTarget.ReservedRobotIssueAsync(revisions, robot, revision, ct);
         var incident = robot is not null && await repository.HasRobotTourNeedingAssistanceAsync(robot.Id, null, ct);
-        var openCommand = robot is not null && await repository.HasOpenCommandAsync(robot.Id, ct);
+        var openCommand = robot is not null && await robotCommands.HasOpenAsync(robot.Id, ct);
         var pending = await registrations.HasPendingDecisionsAsync(tour.Id, ct);
         var accepted = !pending && (tour.IsShortNotice || await registrations.HasAcceptedRowsAsync(tour.Id, ct));
         var snapshot = robot is null ? null
@@ -166,7 +166,7 @@ public sealed class TourStartPreflight(ITourManagementRepository repository, IRe
     {
         // This Tour's own assistance is what Retry resolves, so it is not an incident against its own new command.
         var incident = await repository.HasRobotTourNeedingAssistanceAsync(robot.Id, tour.Id, ct);
-        var openCommand = await repository.HasOpenCommandAsync(robot.Id, ct);
+        var openCommand = await robotCommands.HasOpenAsync(robot.Id, ct);
         var list = new Checklist();
         list.Add("robotNotNeedsInspection", "DB", !robot.NeedsInspection,
             robot.NeedsInspection ? "Robot đang chờ kiểm tra tại chỗ." : "Robot không chờ kiểm tra.");

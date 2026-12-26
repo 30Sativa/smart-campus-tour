@@ -18,7 +18,7 @@ namespace SmartCampus.Application.Features.Tours.Commands.StartTour;
 /// With <see cref="StartTourRequest.HoldAtStart"/> it opens the Tour at <c>INITIALIZING</c> and creates no command:
 /// the first leg is the Operator's Next, after the camera, map and robot were checked on the opened Tour.
 /// </summary>
-public sealed class StartTourCommandHandler(ITourManagementRepository repository, IRegistrationRepository registrations,
+public sealed class StartTourCommandHandler(ITourManagementRepository repository, IRobotCommandRepository robotCommands, IRegistrationRepository registrations,
     IRouteRevisionRepository revisions, TourStartPreflight preflight, FleetCommandSettings settings, TimeProvider clock,
     ILogger<StartTourCommandHandler> logger) : IRequestHandler<StartTourCommand, TourMutationResult>
 {
@@ -69,7 +69,7 @@ public sealed class StartTourCommandHandler(ITourManagementRepository repository
                 : $"Start sớm {(int)Math.Ceiling(early.TotalSeconds)} giây trước giờ bắt đầu; {viewers.Joined}/{viewers.Accepted} điểm xem đã vào phòng chờ."
         });
         if (hold) tour.WaitAtStart(now);
-        else TourLegDispatch.Begin(repository, settings, tour, reservation.RobotId, map, TourLegTarget.To(first), command.Actor, now);
+        else TourLegDispatch.Begin(repository, robotCommands, settings, tour, reservation.RobotId, map, TourLegTarget.To(first), command.Actor, now);
         TourRequestReceipt.Append(repository, tour, command.Actor, command.Request.RequestId,
             TourLifecycleEvents.Started, fingerprint, now, "state");
         return new(tour.Id);

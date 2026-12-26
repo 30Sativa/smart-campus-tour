@@ -116,6 +116,7 @@ public static class DependencyInjection
         services.AddScoped<IPhysicalRobotCredentialManager, EfPhysicalRobotCredentialManager>();
         services.AddScoped<IRobotLifecycleManager, EfRobotLifecycleManager>();
         services.AddScoped<IMappingSessionRepository, EfMappingSessionRepository>();
+        services.AddScoped<IRobotCommandRepository, EfRobotCommandRepository>();
 
         services.AddScoped<IRouteManagementRepository, EfRouteManagementRepository>();
         services.AddScoped<IRouteRevisionRepository, EfRouteRevisionRepository>();

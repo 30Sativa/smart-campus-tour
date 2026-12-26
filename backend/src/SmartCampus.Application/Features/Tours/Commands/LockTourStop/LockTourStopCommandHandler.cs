@@ -16,7 +16,7 @@ namespace SmartCampus.Application.Features.Tours.Commands.LockTourStop;
 /// locked only once that leg has really stopped (when Retry is allowed); the visit the robot left then decides again and
 /// Retry goes to its decision. Every Viewer sees the reason.
 /// </summary>
-public sealed class LockTourStopCommandHandler(ITourManagementRepository repository, IRegistrationRepository registrations,
+public sealed class LockTourStopCommandHandler(ITourManagementRepository repository, IRobotCommandRepository robotCommands, IRegistrationRepository registrations,
     IRouteRevisionRepository revisions, ITourVoteRepository votes, TimeProvider clock)
     : IRequestHandler<LockTourStopCommand, TourMutationResult>
 {
@@ -44,7 +44,7 @@ public sealed class LockTourStopCommandHandler(ITourManagementRepository reposit
             // The target of the current leg: refused while its GoTo still runs or is unknown (a pause asked but not yet
             // reported included); allowed once the leg has really stopped, which is exactly when Retry is allowed.
             var target = tour.CurrentStep == TourRuntime.Navigating && tour.CurrentRevisionStopId == stop.Id;
-            var previous = target && tour.CurrentLegId is { } legId ? await repository.FindLegCommandAsync(legId, ct) : null;
+            var previous = target && tour.CurrentLegId is { } legId ? await robotCommands.FindLegGoToAsync(legId, ct) : null;
             if (target && !RetryTourLegCommandHandler.CanRetry(tour, previous)) throw Invalid("Robot đang đi tới điểm tham quan này.");
             Lock(state, stop, active, reason, command.Actor, now, stoppedTarget: target);
         }

@@ -1,5 +1,4 @@
 using MediatR;
-using SmartCampus.Application.Common.Abstractions.FleetSync;
 using SmartCampus.Application.Common.Abstractions.MapPoi;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
@@ -12,12 +11,11 @@ namespace SmartCampus.Application.Features.MapPoi.Commands.StartPoiCheckRun;
 
 public sealed class StartPoiCheckRunCommandHandler(
     IPoiCheckRunRepository poiCheckRuns,
+    IRobotCommandRepository robotCommands,
+    RobotRunSources robotSources,
     FleetCommandSettings settings,
     TimeProvider clock,
-    ITechnicalNavAndPoiCheckNotifier? notifier = null,
-    ITourManagementRepository? tours = null,
-    IRouteRobotTestRepository? routeTests = null,
-    IFleetTelemetryStore? telemetry = null)
+    ITechnicalNavAndPoiCheckNotifier? notifier = null)
     : IRequestHandler<StartPoiCheckRunCommand, PoiCheckRunView>
 {
     public async Task<PoiCheckRunView> Handle(StartPoiCheckRunCommand command, CancellationToken ct)
@@ -38,7 +36,7 @@ public sealed class StartPoiCheckRunCommandHandler(
         var mapVersionNumber = revision.MapVersion.VersionNumber;
 
         // The robot conditions and their 409 codes are shared with the route test run (ADR-0098).
-        var chosen = (await RobotRunEligibility.ChooseAsync(new RobotRunSources(poiCheckRuns, tours, routeTests, telemetry),
+        var chosen = (await RobotRunEligibility.ChooseAsync(robotSources,
             robot => robot.AssignedMapVersionId == revision.MapVersionId && robot.RobotMapLoad?.LoadedMapVersionId == revision.MapVersionId,
             mapAreaName, mapVersionNumber, clock.GetUtcNow(), settings.AcceptWindow + settings.LegResultTimeout, lockChosen: true, ct)).Require();
 
@@ -53,7 +51,7 @@ public sealed class StartPoiCheckRunCommandHandler(
             now,
             now + settings.AcceptWindow,
             command.ActorUserId);
-        poiCheckRuns.Add(goTo);
+        robotCommands.Add(goTo);
 
         var run = new PoiCheckRun
         {

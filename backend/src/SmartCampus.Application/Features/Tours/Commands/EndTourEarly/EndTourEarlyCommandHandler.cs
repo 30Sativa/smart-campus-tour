@@ -22,7 +22,7 @@ namespace SmartCampus.Application.Features.Tours.Commands.EndTourEarly;
 /// inspection and stays held. A Tour with no open GoTo (stopped at the start, a POI or after a paused leg) releases the robot
 /// instead. The robot hold ends now in both cases. Notices are queued atomically and delivered after commit.
 /// </summary>
-public sealed class EndTourEarlyCommandHandler(ITourManagementRepository repository, IRegistrationRepository registrations, TimeProvider clock,
+public sealed class EndTourEarlyCommandHandler(ITourManagementRepository repository, IRobotCommandRepository robotCommands, IRegistrationRepository registrations, TimeProvider clock,
     IRouteRevisionRepository revisions, ITourVoteRepository votes, TourScheduleSettings settings,
     InvitationSettings invitations, ILogger<EndTourEarlyCommandHandler> logger)
     : IRequestHandler<EndTourEarlyCommand, TourMutationResult>
@@ -49,7 +49,7 @@ public sealed class EndTourEarlyCommandHandler(ITourManagementRepository reposit
         RowVersionToken.EnsureCurrent(tour.RowVersion, command.Request.ExpectedRowVersion);
 
         var robotId = tour.AssignedRobotId!.Value;
-        var goTo = await repository.LockOpenGoToAsync(tour.Id, ct);
+        var goTo = await robotCommands.LockOpenTourGoToAsync(tour.Id, ct);
         if (goTo is not null)
             await StopLegAsync(tour, goTo, command.Actor, reason, now, ct);
         // ADR-0065 rule 4: an open ballot closes; nothing is chosen since the robot does not go on.
@@ -87,12 +87,12 @@ public sealed class EndTourEarlyCommandHandler(ITourManagementRepository reposit
         var withdrawn = goTo.State == RobotCommandStates.Pending;
         // A Pause the robot has not answered yet already holds the leg's one open Cancel: that request stands for the end too.
         // Its late result no longer pauses anything, since the Tour is no longer running.
-        var cancel = withdrawn ? null : await repository.LockOpenCancelAsync(goTo.Id, ct);
+        var cancel = withdrawn ? null : await robotCommands.LockOpenCancelOfAsync(goTo.Id, ct);
         if (withdrawn) goTo.Expire(now, "WITHDRAWN");
         else if (cancel is null)
         {
             cancel = RobotCommand.CancelOf(goTo, now, actor);
-            repository.Add(cancel);
+            robotCommands.Add(cancel);
         }
         repository.AddEvent(new TourEvent
         {

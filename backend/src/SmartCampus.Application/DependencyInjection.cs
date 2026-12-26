@@ -10,6 +10,7 @@ using SmartCampus.Application.Features.Auth;
 using SmartCampus.Application.Features.FleetSync;
 using SmartCampus.Application.Features.Invitations;
 using SmartCampus.Application.Features.Mapping;
+using SmartCampus.Application.Features.MapPoi.Common;
 using SmartCampus.Application.Features.Routes.RobotTestRuns;
 using SmartCampus.Application.Features.StreamRelay;
 using SmartCampus.Application.Features.StudentQuestions;
@@ -59,6 +60,7 @@ public static class DependencyInjection
         services.AddScoped<MappingSessionLifecycle>();
         // ADR-0098: route test runs by the robot and the cumulative leg evidence; the Fleet command handlers ask them.
         services.AddScoped<RouteRobotTestProgress>();
+        services.AddScoped<RobotRunSources>();
         services.AddScoped<RobotLegEvidenceRecorder>();
 
         // Scoped use-case collaborators

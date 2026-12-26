@@ -1,6 +1,5 @@
 using System.Text.Json;
 using MediatR;
-using SmartCampus.Application.Common.Abstractions.FleetSync;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
 using SmartCampus.Application.Features.FleetCommands;
@@ -13,14 +12,13 @@ namespace SmartCampus.Application.Features.Routes.Commands.StartRouteRobotTestRu
 
 public sealed class StartRouteRobotTestRunCommandHandler(
     IRouteRevisionRepository revisions,
-    IPoiCheckRunRepository robots,
+    IRobotCommandRepository robotCommands,
     IRouteRobotTestRepository runs,
+    RobotRunSources robotSources,
     FleetCommandSettings settings,
+    TourScheduleSettings schedule,
     TimeProvider clock,
-    ITourManagementRepository? tours = null,
-    TourScheduleSettings? schedule = null,
-    IRouteTestRunNotifier? notifier = null,
-    IFleetTelemetryStore? telemetry = null)
+    IRouteTestRunNotifier? notifier = null)
     : IRequestHandler<StartRouteRobotTestRunCommand, RouteRobotTestRunView>
 {
     public async Task<RouteRobotTestRunView> Handle(StartRouteRobotTestRunCommand command, CancellationToken ct)
@@ -28,8 +26,8 @@ public sealed class StartRouteRobotTestRunCommandHandler(
         var revision = await revisions.FindRevisionAsync(command.RouteRevisionId, ct)
             ?? throw new NotFoundException("Route revision", command.RouteRevisionId);
         var now = clock.GetUtcNow();
-        var ready = await RouteRobotTestPreconditions.EvaluateAsync(revisions, new RobotRunSources(robots, tours, runs, telemetry), revision, settings,
-            schedule?.EstimatedSpeedMetersPerSecond ?? TourScheduleSettings.DefaultEstimatedSpeedMetersPerSecond, now,
+        var ready = await RouteRobotTestPreconditions.EvaluateAsync(revisions, robotSources, revision, settings,
+            schedule.EstimatedSpeedMetersPerSecond, now,
             lockRobot: true, ct);
         if (!ready.CanStart || ready.Robot is not { } robot)
             throw RouteRobotTestPreconditions.ToConflict(ready);
@@ -38,7 +36,7 @@ public sealed class StartRouteRobotTestRunCommandHandler(
         var approach = plan[0];
         var goTo = RouteTestRobotCommands.GoTo(robot.Id, ready.Map.MapKey, ready.Map.FrameId, approach.X, approach.Y, approach.Yaw,
             now, now + settings.AcceptWindow, command.ActorUserId);
-        runs.Add(goTo);
+        robotCommands.Add(goTo);
 
         var run = new RouteRobotTestRun
         {

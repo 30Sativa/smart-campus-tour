@@ -1,5 +1,4 @@
 using MediatR;
-using SmartCampus.Application.Common.Abstractions.FleetSync;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
 using SmartCampus.Application.Features.FleetCommands;
@@ -11,11 +10,9 @@ namespace SmartCampus.Application.Features.MapPoi.Queries.ListPoiRevisionCheckRu
 
 public sealed class ListPoiRevisionCheckRunsQueryHandler(
     IPoiCheckRunRepository poiCheckRuns,
-    FleetCommandSettings? settings = null,
-    TimeProvider? clock = null,
-    ITourManagementRepository? tours = null,
-    IRouteRobotTestRepository? routeTests = null,
-    IFleetTelemetryStore? telemetry = null)
+    RobotRunSources robotSources,
+    FleetCommandSettings settings,
+    TimeProvider clock)
     : IRequestHandler<ListPoiRevisionCheckRunsQuery, PoiRevisionCheckRunsView>
 {
     public async Task<PoiRevisionCheckRunsView> Handle(ListPoiRevisionCheckRunsQuery query, CancellationToken ct)
@@ -56,10 +53,9 @@ public sealed class ListPoiRevisionCheckRunsQueryHandler(
         }
 
         // The same robot conditions and messages as start, without locks (shared with the route test run, ADR-0098).
-        var fleet = settings ?? new FleetCommandSettings();
-        var choice = await RobotRunEligibility.ChooseAsync(new RobotRunSources(poiCheckRuns, tours, routeTests, telemetry),
+        var choice = await RobotRunEligibility.ChooseAsync(robotSources,
             robot => robot.AssignedMapVersionId == revision.MapVersionId && robot.RobotMapLoad?.LoadedMapVersionId == revision.MapVersionId,
-            mapAreaName, mapVersionNumber, (clock ?? TimeProvider.System).GetUtcNow(), fleet.AcceptWindow + fleet.LegResultTimeout,
+            mapAreaName, mapVersionNumber, clock.GetUtcNow(), settings.AcceptWindow + settings.LegResultTimeout,
             lockChosen: false, ct);
         if (choice.Robot is { } ready)
             return (true, null, null, ready);

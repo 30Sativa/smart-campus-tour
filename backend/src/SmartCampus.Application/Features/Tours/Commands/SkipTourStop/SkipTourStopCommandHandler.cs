@@ -17,7 +17,7 @@ namespace SmartCampus.Application.Features.Tours.Commands.SkipTourStop;
 /// or after a paused or failed leg that Retry could resume. The skipped POI is recorded (STOP_SKIPPED); nothing else of
 /// the route changes. Movement checks apply when a new leg is created.
 /// </summary>
-public sealed class SkipTourStopCommandHandler(ITourManagementRepository repository, IRegistrationRepository registrations,
+public sealed class SkipTourStopCommandHandler(ITourManagementRepository repository, IRobotCommandRepository robotCommands, IRegistrationRepository registrations,
     IRouteRevisionRepository revisions, TourStartPreflight preflight, FleetCommandSettings settings,
     TimeProvider clock, ITourVoteRepository votes) : IRequestHandler<SkipTourStopCommand, TourMutationResult>
 {
@@ -32,12 +32,12 @@ public sealed class SkipTourStopCommandHandler(ITourManagementRepository reposit
         if (tour.OperatorUserId != command.Actor)
             throw new ForbiddenException("Chỉ người vận hành được giao cho Tour mới bỏ qua điểm dừng được.");
         RowVersionToken.EnsureCurrent(tour.RowVersion, command.Request.ExpectedRowVersion);
-        var previous = tour.CurrentLegId is { } legId ? await repository.FindLegCommandAsync(legId, ct) : null;
+        var previous = tour.CurrentLegId is { } legId ? await robotCommands.FindLegGoToAsync(legId, ct) : null;
         if (!CanSkip(tour, previous))
             throw new ConflictException("Chỉ bỏ qua điểm dừng khi robot đang đứng yên: ở điểm xuất phát, tại POI hoặc sau khi chặng đã dừng.",
                 "TOUR_STATE_INVALID");
         var robotId = tour.AssignedRobotId!.Value;
-        if (await repository.HasOpenCommandAsync(robotId, ct))
+        if (await robotCommands.HasOpenAsync(robotId, ct))
             throw new ConflictException("Robot còn lệnh đang mở.", "TOUR_COMMAND_OPEN");
 
         var revision = await revisions.FindRevisionAsync(tour.RouteRevisionId!.Value, ct)
@@ -94,7 +94,7 @@ public sealed class SkipTourStopCommandHandler(ITourManagementRepository reposit
                 TourId = tour.Id, EventType = TourLifecycleEvents.Departed, OccurredAt = now, RobotId = robotId,
                 RouteId = tour.ActiveRouteId, ActorUserId = command.Actor
             });
-        await TourAdvance.GoAsync(repository, settings, tour, map, target, command.Actor, now, ct);
+        await TourAdvance.GoAsync(repository, robotCommands, settings, tour, map, target, command.Actor, now, ct);
         TourRequestReceipt.Append(repository, tour, command.Actor, command.Request.RequestId,
             TourLifecycleEvents.Skip, fingerprint, now, "state");
         return new(tour.Id);

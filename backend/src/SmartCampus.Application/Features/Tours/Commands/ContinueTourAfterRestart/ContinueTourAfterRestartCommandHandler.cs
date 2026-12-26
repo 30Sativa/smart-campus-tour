@@ -15,7 +15,7 @@ namespace SmartCampus.Application.Features.Tours.Commands.ContinueTourAfterResta
 /// as the result would have applied it (a POI visit opens, or the end leg completes the Tour). A leg that ended otherwise
 /// is Retry's; an open, UNKNOWN or RECONCILED leg is refused, since the robot may still be driving it.
 /// </summary>
-public sealed class ContinueTourAfterRestartCommandHandler(ITourManagementRepository repository, IRegistrationRepository registrations,
+public sealed class ContinueTourAfterRestartCommandHandler(ITourManagementRepository repository, IRobotCommandRepository robotCommands, IRegistrationRepository registrations,
     IRouteRevisionRepository revisions, TimeProvider clock, ITourVoteRepository votes)
     : IRequestHandler<ContinueTourAfterRestartCommand, TourMutationResult>
 {
@@ -30,7 +30,7 @@ public sealed class ContinueTourAfterRestartCommandHandler(ITourManagementReposi
         if (tour.OperatorUserId != command.Actor)
             throw new ForbiddenException("Chỉ người vận hành được giao cho Tour mới tiếp tục Tour được.");
         RowVersionToken.EnsureCurrent(tour.RowVersion, command.Request.ExpectedRowVersion);
-        var current = tour.CurrentLegId is { } legId ? await repository.FindLegCommandAsync(legId, ct) : null;
+        var current = tour.CurrentLegId is { } legId ? await robotCommands.FindLegGoToAsync(legId, ct) : null;
         if (!tour.CanContinueAfterRestart(current))
             throw new ConflictException(NotAllowedMessage, NotAllowedCode);
 

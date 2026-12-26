@@ -17,7 +17,7 @@ namespace SmartCampus.Application.Features.Tours.Commands.RetryTourLeg;
 /// command: the old goal may still run. The movement checks include executionIdle and mapContextMatches, so a BUSY or
 /// MAP_MISMATCH rejection cannot retry in a loop.
 /// </summary>
-public sealed class RetryTourLegCommandHandler(ITourManagementRepository repository, IRegistrationRepository registrations,
+public sealed class RetryTourLegCommandHandler(ITourManagementRepository repository, IRobotCommandRepository robotCommands, IRegistrationRepository registrations,
     IRouteRevisionRepository revisions, TourStartPreflight preflight, FleetCommandSettings settings, TimeProvider clock,
     ITourVoteRepository votes)
     : IRequestHandler<RetryTourLegCommand, TourMutationResult>
@@ -33,7 +33,7 @@ public sealed class RetryTourLegCommandHandler(ITourManagementRepository reposit
         if (tour.OperatorUserId != command.Actor)
             throw new ForbiddenException("Chỉ người vận hành được giao cho Tour mới thử lại chặng được.");
         RowVersionToken.EnsureCurrent(tour.RowVersion, command.Request.ExpectedRowVersion);
-        var previous = tour.CurrentLegId is { } legId ? await repository.FindLegCommandAsync(legId, ct) : null;
+        var previous = tour.CurrentLegId is { } legId ? await robotCommands.FindLegGoToAsync(legId, ct) : null;
         if (!CanRetry(tour, previous))
             throw new ConflictException("Chỉ thử lại được chặng đã kết thúc thật sự với FAILED, bị từ chối, hoặc hết hạn khi robot chưa nhận.", "TOUR_RETRY_NOT_ALLOWED");
 
@@ -54,7 +54,7 @@ public sealed class RetryTourLegCommandHandler(ITourManagementRepository reposit
             await revisions.GetStopsAsync(revision.Id, ct), command.Actor, now, ct);
         if (blocked) throw TourVoting.AllLocked();
         tour.ClearAssistance(now);
-        TourLegDispatch.Begin(repository, settings, tour, robotId, map, target, command.Actor, now);
+        TourLegDispatch.Begin(repository, robotCommands, settings, tour, robotId, map, target, command.Actor, now);
         TourRequestReceipt.Append(repository, tour, command.Actor, command.Request.RequestId,
             TourLifecycleEvents.LegRetried, fingerprint, now, "state");
         return new(tour.Id);

@@ -25,6 +25,7 @@ namespace SmartCampus.Application.Features.Tours.Queries.GetTour;
 
 public sealed class GetTourQueryHandler(
     ITourManagementRepository repository,
+    IRobotCommandRepository robotCommands,
     IRouteManagementRepository routes,
     IRouteRevisionRepository revisions,
     IRegistrationRepository registrations,
@@ -68,10 +69,10 @@ public sealed class GetTourQueryHandler(
             MaxCapacity = settings.MaxCapacity
         };
         var currentCommand = tour.CurrentLegId is { } legId
-            ? await repository.FindLegCommandAsync(legId, ct)
+            ? await robotCommands.FindLegGoToAsync(legId, ct)
             : null;
         var cancelRequested = currentCommand is { Kind: RobotCommandKinds.GoTo, IsOpen: true }
-            && await repository.HasOpenCancelAsync(currentCommand.Id, ct);
+            && await robotCommands.HasOpenCancelOfAsync(currentCommand.Id, ct);
 
         var execution = new TourExecutionView(
             tour.State, tour.OperationalStatus, tour.AssistanceReason, tour.CurrentStep,
@@ -174,7 +175,7 @@ public sealed class GetTourQueryHandler(
             return Refused("Chỉ đi tiếp khi Tour đang chạy bình thường và đang quan sát tại POI.", "TOUR_STATE_INVALID");
         if (tour.OperatorUserId != viewer)
             return Refused("Chỉ người vận hành được giao cho Tour mới đi tiếp được.", "callerIsOperator");
-        if (await repository.HasOpenCommandAsync(tour.AssignedRobotId!.Value, ct))
+        if (await robotCommands.HasOpenAsync(tour.AssignedRobotId!.Value, ct))
             return Refused("Robot còn lệnh đang mở.", "noUnresolvedCommand");
 
         var (revision, robot, map, stops) = await context.LoadAsync(ct);

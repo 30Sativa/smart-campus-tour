@@ -10,7 +10,7 @@ namespace SmartCampus.Application.Features.Mapping;
 /// The rules a mapping session follows once robot commands are involved (ADR-0092), shared by the Technical Staff
 /// commands, poll, results and the sweeper. Callers run inside the Tour command transaction.
 /// </summary>
-public sealed class MappingSessionLifecycle(IMappingSessionRepository sessions, IMappingPreviewStore previews,
+public sealed class MappingSessionLifecycle(IMappingSessionRepository sessions, IRobotCommandRepository robotCommands, IMappingPreviewStore previews,
     MappingEventQueue events)
 {
     public const string ResultSessionMismatchCode = "RESULT_CONFLICT";
@@ -41,9 +41,9 @@ public sealed class MappingSessionLifecycle(IMappingSessionRepository sessions, 
 
     /// <summary>The robot's open StartMapping/StopMapping, tracked with UPDLOCK; call after <see cref="LockRobotAsync"/>.</summary>
     public async Task<RobotCommand?> LockOpenCommandAsync(Guid robotId, CancellationToken ct) =>
-        (await sessions.LockOpenPrimaryCommandsAsync(robotId, ct)).FirstOrDefault(c => RobotCommandKinds.IsMapping(c.Kind));
+        (await robotCommands.LockOpenPrimaryAsync(robotId, ct)).FirstOrDefault(c => RobotCommandKinds.IsMapping(c.Kind));
 
-    public Task<bool> HasOpenCommandAsync(Guid robotId, CancellationToken ct) => sessions.HasOpenMappingCommandAsync(robotId, ct);
+    public Task<bool> HasOpenCommandAsync(Guid robotId, CancellationToken ct) => robotCommands.HasOpenMappingAsync(robotId, ct);
 
     /// <summary>The robot's RUNNING/SAVING session, if any (ADR-0092 decision 2: the robot is MAPPING).</summary>
     public Task<MappingSession?> FindActiveForRobotAsync(Guid robotId, CancellationToken ct) => sessions.FindActiveForRobotAsync(robotId, ct);
@@ -60,7 +60,7 @@ public sealed class MappingSessionLifecycle(IMappingSessionRepository sessions, 
             return false;
 
         await sessions.FlushAsync(ct);
-        var openCommands = await sessions.LockOpenPrimaryCommandsAsync(robotId, ct);
+        var openCommands = await robotCommands.LockOpenPrimaryAsync(robotId, ct);
         var openUnload = openCommands.FirstOrDefault(c => c.Kind == RobotCommandKinds.LoadMap && c.MapVersionId is null && c.IsOpen);
         if (openUnload is not null)
         {
@@ -74,7 +74,7 @@ public sealed class MappingSessionLifecycle(IMappingSessionRepository sessions, 
             return false;
 
         var start = RobotCommand.StartMapping(robotId, session.Id, now, session.StartedByUserId);
-        sessions.Add(start);
+        robotCommands.Add(start);
         await sessions.FlushAsync(ct);
         session.StartCommandId = start.Id;
         await sessions.FlushAsync(ct);
@@ -96,7 +96,7 @@ public sealed class MappingSessionLifecycle(IMappingSessionRepository sessions, 
     {
         session.Close(state, reason, note, now);
         // An undelivered command of the session never reached the robot: withdraw it instead of sending it.
-        foreach (var open in await sessions.LockOpenPrimaryCommandsAsync(session.RobotId, ct))
+        foreach (var open in await robotCommands.LockOpenPrimaryAsync(session.RobotId, ct))
             if (open.MappingSessionId == session.Id && open.State == RobotCommandStates.Pending)
                 open.CancelSuperseded(now, reason);
         await sessions.FlushAsync(ct);
@@ -119,11 +119,11 @@ public sealed class MappingSessionLifecycle(IMappingSessionRepository sessions, 
     public async Task EnsureDiscardAsync(MappingSession session, Guid? actorUserId, DateTimeOffset now, CancellationToken ct)
     {
         if (session.IsActive) return;
-        var commands = await sessions.ListSessionCommandsAsync(session.Id, ct);
+        var commands = await robotCommands.ListForMappingSessionAsync(session.Id, ct);
         if (!RobotMapRunning(session, commands)) return;
         if (commands.Any(c => c.Kind == RobotCommandKinds.StopMapping && c.Id != session.StopCommandId && c.IsOpen)) return;
-        if ((await sessions.LockOpenPrimaryCommandsAsync(session.RobotId, ct)).Any(c => c.IsOpen)) return;
-        sessions.Add(RobotCommand.StopMapping(session.RobotId, session.Id, now, actorUserId));
+        if ((await robotCommands.LockOpenPrimaryAsync(session.RobotId, ct)).Any(c => c.IsOpen)) return;
+        robotCommands.Add(RobotCommand.StopMapping(session.RobotId, session.Id, now, actorUserId));
     }
 
     /// <summary>
@@ -146,8 +146,8 @@ public sealed class MappingSessionLifecycle(IMappingSessionRepository sessions, 
         start.Finish(RobotCommandStates.Failed, now, MappingEndReasons.StreamChanged);
         await AfterCommandClosedAsync(start, MappingEndReasons.StreamChanged, now, ct);
         await sessions.FlushAsync(ct);
-        if (start.MappingSessionId is { } sessionId && (await sessions.LockOpenPrimaryCommandsAsync(start.RobotId, ct)).All(c => !c.IsOpen))
-            sessions.Add(RobotCommand.StopMapping(start.RobotId, sessionId, now, null));
+        if (start.MappingSessionId is { } sessionId && (await robotCommands.LockOpenPrimaryAsync(start.RobotId, ct)).All(c => !c.IsOpen))
+            robotCommands.Add(RobotCommand.StopMapping(start.RobotId, sessionId, now, null));
     }
 
     /// <summary>
@@ -200,10 +200,10 @@ public sealed class MappingSessionLifecycle(IMappingSessionRepository sessions, 
             && await sessions.ReadAsync(session.Id, ct) is var read
             && (session.ReassignRobotAfterSave || read?.Robot?.AssignedMapVersionId == resultId))
         {
-            if ((await sessions.LockOpenPrimaryCommandsAsync(session.RobotId, ct)).All(c => !c.IsOpen))
+            if ((await robotCommands.LockOpenPrimaryAsync(session.RobotId, ct)).All(c => !c.IsOpen))
             {
                 if (read?.ResultMapVersion is { } resultVersion && read.Robot?.AssignedMapVersionId == resultVersion.Id)
-                    sessions.Add(RobotCommand.LoadMap(session.RobotId, resultVersion.Id, resultVersion.MapKey,
+                    robotCommands.Add(RobotCommand.LoadMap(session.RobotId, resultVersion.Id, resultVersion.MapKey,
                         resultVersion.FrameId, resultVersion.PackageSha256, now, session.StartedByUserId));
             }
             events.SessionUpdated(session.Id, session.State);

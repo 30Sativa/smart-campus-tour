@@ -9,7 +9,7 @@ using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.Application.Features.FleetCommands.Commands.SweepRobotCommand;
 
-public sealed class SweepRobotCommandCommandHandler(ITourManagementRepository repository, IRegistrationRepository registrations,
+public sealed class SweepRobotCommandCommandHandler(ITourManagementRepository repository, IRobotCommandRepository robotCommands, IRegistrationRepository registrations,
     IRouteRevisionRepository revisions, IFleetTelemetryStore telemetry, FleetCommandSettings settings, TimeProvider clock,
     MappingSessionLifecycle? mapping = null, IPoiCheckRunRepository? poiCheckRuns = null,
     ITechnicalNavAndPoiCheckNotifier? navNotifier = null, RouteRobotTestProgress? routeTests = null,
@@ -18,12 +18,12 @@ public sealed class SweepRobotCommandCommandHandler(ITourManagementRepository re
 {
     public async Task<bool> Handle(SweepRobotCommandCommand sweep, CancellationToken ct)
     {
-        if (await repository.FindCommandAsync(sweep.CommandId, ct) is not { } known) return false;
+        if (await robotCommands.FindAsync(sweep.CommandId, ct) is not { } known) return false;
         if (RobotCommandKinds.IsMapping(known.Kind))
         {
             if (mapping is null) return false;
             await mapping.LockRobotAsync(known.RobotId, ct);
-            if (await repository.LockCommandAsync(sweep.CommandId, ct) is not { } mappingCommand) return false;
+            if (await robotCommands.LockAsync(sweep.CommandId, ct) is not { } mappingCommand) return false;
             var nowMapping = clock.GetUtcNow();
             if (RobotCommandTimeouts.Decide(mappingCommand, null, nowMapping, settings) is null) return false;
             await mapping.OnTimeoutAsync(mappingCommand, nowMapping, ct);
@@ -31,21 +31,21 @@ public sealed class SweepRobotCommandCommandHandler(ITourManagementRepository re
         }
         if (known.Kind == RobotCommandKinds.LoadMap)
         {
-            if (await repository.LockCommandAsync(sweep.CommandId, ct) is not { } loadMap) return false;
+            if (await robotCommands.LockAsync(sweep.CommandId, ct) is not { } loadMap) return false;
             var nowLoad = clock.GetUtcNow();
             if (RobotCommandTimeouts.Decide(loadMap, null, nowLoad, settings) is not { } loadTimeout) return false;
             if (loadTimeout.State == RobotCommandStates.Expired)
                 loadMap.Expire(nowLoad, loadTimeout.Reason);
             else
                 loadMap.Finish(RobotCommandStates.Failed, nowLoad, loadTimeout.Reason);
-            await repository.RecordMapLoadFailureAsync(loadMap.RobotId, loadTimeout.Reason, nowLoad, ct);
+            await robotCommands.RecordMapLoadFailureAsync(loadMap.RobotId, loadTimeout.Reason, nowLoad, ct);
             return true;
         }
         if (RobotCommandKinds.IsNavGroup(known.Kind))
         {
             if (poiCheckRuns is null) return false;
             var robot = await poiCheckRuns.LockPhysicalRobotAsync(known.RobotId, ct);
-            if (await repository.LockCommandAsync(sweep.CommandId, ct) is not { } navCommand) return false;
+            if (await robotCommands.LockAsync(sweep.CommandId, ct) is not { } navCommand) return false;
             var nowNav = clock.GetUtcNow();
             if (RobotCommandTimeouts.Decide(navCommand, null, nowNav, settings) is not { } navTimeout) return false;
             if (navTimeout.State == RobotCommandStates.Expired)
@@ -66,7 +66,7 @@ public sealed class SweepRobotCommandCommandHandler(ITourManagementRepository re
         {
             if (poiCheckRuns is null) return false;
             await poiCheckRuns.LockPhysicalRobotAsync(known.RobotId, ct);
-            if (await repository.LockCommandAsync(sweep.CommandId, ct) is not { } poiCommand) return false;
+            if (await robotCommands.LockAsync(sweep.CommandId, ct) is not { } poiCommand) return false;
             var nowPoi = clock.GetUtcNow();
             var poiSnapshot = RobotTelemetry.Latest(telemetry, await revisions.GetRobotCodeAsync(poiCommand.RobotId, ct));
             if (RobotCommandTimeouts.Decide(poiCommand, poiSnapshot?.Report.StreamId, nowPoi, settings) is not { } poiTimeout)
@@ -79,8 +79,8 @@ public sealed class SweepRobotCommandCommandHandler(ITourManagementRepository re
                 else
                 {
                     poiCommand.Finish(RobotCommandStates.Failed, nowPoi, poiTimeout.Reason);
-                    if (await poiCheckRuns.LockOpenPoiCheckCancelAsync(poiCommand.Id, ct) is null)
-                        poiCheckRuns.Add(RobotCommand.CancelOfPoiCheck(poiCommand, nowPoi, null));
+                    if (await robotCommands.LockOpenCancelOfAsync(poiCommand.Id, ct) is null)
+                        robotCommands.Add(RobotCommand.CancelOfPoiCheck(poiCommand, nowPoi, null));
                 }
 
                 var run = await poiCheckRuns.LockByCommandIdAsync(poiCommand.Id, ct);
@@ -115,7 +115,7 @@ public sealed class SweepRobotCommandCommandHandler(ITourManagementRepository re
             // silent for RouteRobotTestProgress.DisconnectedAfter with a delivered leg is a lost connection (18/12/2026).
             if (routeTests is null) return false;
             if (poiCheckRuns is not null) await poiCheckRuns.LockPhysicalRobotAsync(known.RobotId, ct);
-            if (await repository.LockCommandAsync(sweep.CommandId, ct) is not { } routeCommand) return false;
+            if (await robotCommands.LockAsync(sweep.CommandId, ct) is not { } routeCommand) return false;
             var nowRoute = clock.GetUtcNow();
             var routeSnapshot = RobotTelemetry.Latest(telemetry, await revisions.GetRobotCodeAsync(routeCommand.RobotId, ct));
             if ((RobotCommandTimeouts.Decide(routeCommand, routeSnapshot?.Report.StreamId, nowRoute, settings) ??
@@ -125,7 +125,7 @@ public sealed class SweepRobotCommandCommandHandler(ITourManagementRepository re
             return true;
         }
         if (known.TourId is not { } tourId || await registrations.LockTourAsync(tourId, ct) is not { } tour) return false;
-        if (await repository.LockCommandAsync(sweep.CommandId, ct) is not { } command) return false;
+        if (await robotCommands.LockAsync(sweep.CommandId, ct) is not { } command) return false;
 
         var now = clock.GetUtcNow();
         var snapshot = RobotTelemetry.Latest(telemetry, await revisions.GetRobotCodeAsync(command.RobotId, ct));

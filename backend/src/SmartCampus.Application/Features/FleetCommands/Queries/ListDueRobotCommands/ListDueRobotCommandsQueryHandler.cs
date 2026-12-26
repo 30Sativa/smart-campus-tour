@@ -6,7 +6,7 @@ using SmartCampus.Application.Features.Routes.RobotTestRuns;
 
 namespace SmartCampus.Application.Features.FleetCommands.Queries.ListDueRobotCommands;
 
-public sealed class ListDueRobotCommandsQueryHandler(ITourManagementRepository repository, IRouteRevisionRepository revisions,
+public sealed class ListDueRobotCommandsQueryHandler(IRobotCommandRepository robotCommands, IRouteRevisionRepository revisions,
     IFleetTelemetryStore telemetry, FleetCommandSettings settings, TimeProvider clock, IRobotCommandPollTracker? polls = null)
     : IRequestHandler<ListDueRobotCommandsQuery, IReadOnlyList<Guid>>
 {
@@ -14,7 +14,7 @@ public sealed class ListDueRobotCommandsQueryHandler(ITourManagementRepository r
     {
         var now = clock.GetUtcNow();
         var due = new List<Guid>();
-        foreach (var command in await repository.ListOpenCommandsAsync(ct))
+        foreach (var command in await robotCommands.ListOpenAsync(ct))
         {
             var snapshot = RobotTelemetry.Latest(telemetry, await revisions.GetRobotCodeAsync(command.RobotId, ct));
             if (RobotCommandTimeouts.Decide(command, snapshot?.Report.StreamId, now, settings) is not null ||

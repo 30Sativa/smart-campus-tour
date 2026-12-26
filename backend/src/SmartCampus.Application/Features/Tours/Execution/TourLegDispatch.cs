@@ -12,7 +12,7 @@ namespace SmartCampus.Application.Features.Tours.Execution;
 /// </summary>
 internal static class TourLegDispatch
 {
-    public static void Begin(ITourManagementRepository repository, FleetCommandSettings settings, Tour tour, Guid robotId, MapVersion map,
+    public static void Begin(ITourManagementRepository repository, IRobotCommandRepository robotCommands, FleetCommandSettings settings, Tour tour, Guid robotId, MapVersion map,
         TourLegTarget target, Guid? actor, DateTimeOffset now)
     {
         var legId = Guid.NewGuid();
@@ -20,7 +20,7 @@ internal static class TourLegDispatch
         tour.BeginLeg(legId, legKind, target.Stop?.Id, now);
         var command = RobotCommand.GoTo(robotId, tour.Id, legId, legKind, target.Stop?.Id, map.MapKey, map.FrameId,
             target.X, target.Y, target.Yaw, now, now + settings.AcceptWindow, actor);
-        repository.Add(command);
+        robotCommands.Add(command);
         repository.AddEvent(new TourEvent
         {
             TourId = tour.Id, EventType = TourLifecycleEvents.LegDispatchRequested, OccurredAt = now, RobotId = robotId,

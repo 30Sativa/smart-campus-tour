@@ -1,4 +1,5 @@
 using System.Globalization;
+using SmartCampus.Application.Features.FleetSync;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.Application.Features.MapPoi.Common;
@@ -76,18 +77,16 @@ public static class RobotRunEligibility
     {
         if (robot.CurrentTourId is not null || robot.NeedsInspection)
             return new(HeldForTourCode, $"Robot {robot.RobotCode} đang được giữ cho một Tour.");
-        if (sources.Tours is not null &&
-            (await sources.Tours.GetActiveReservationsAsync(robot.Id, now, now + holdWindow, ct)).FirstOrDefault() is { } hold)
+        if ((await sources.Tours.GetActiveReservationsAsync(robot.Id, now, now + holdWindow, ct)).FirstOrDefault() is { } hold)
             return new(HeldForTourCode,
                 $"Robot {robot.RobotCode} đang được giữ cho Tour {hold.TourName} ({Time(hold.StartsAt)}–{Time(hold.EndsAt)}).");
         if (await sources.Robots.HasActiveMappingSessionAsync(robot.Id, ct) ||
-            await sources.Robots.HasOpenPrimaryCommandAsync(robot.Id, ct) ||
+            await sources.Commands.HasOpenPrimaryAsync(robot.Id, ct) ||
             await sources.Robots.HasOpenPoiCheckRunAsync(robot.Id, ct) ||
-            (sources.RouteTests is not null && await sources.RouteTests.HasOpenRunForRobotAsync(robot.Id, ct)))
+            await sources.RouteTests.HasOpenRunForRobotAsync(robot.Id, ct))
             return new(BusyCode, BusyMessage(mapAreaName, mapVersionNumber));
         // The same Localized the delivery of a GoTo asks for (PollRobotCommand), so a run is refused now, not expired later.
-        var report = sources.Telemetry?.GetLatest()
-            .FirstOrDefault(item => string.Equals(item.Robot.RobotCode, robot.RobotCode, StringComparison.Ordinal))?.Report;
+        var report = RobotTelemetry.Latest(sources.Telemetry, robot.RobotCode)?.Report;
         if (report is not null && report.Localized != true)
             return new(NotLocalizedCode, NotLocalizedMessage(robot.RobotCode));
         return null;

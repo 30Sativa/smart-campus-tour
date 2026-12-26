@@ -12,7 +12,7 @@ namespace SmartCampus.Application.Features.Tours.Commands.ReconcileRobotCommand;
 /// needs inspection and a running Tour stays NEEDS_ASSISTANCE: only End Early remains. Works on an ended Tour too, because
 /// its UNKNOWN command blocks the robot's release.
 /// </summary>
-public sealed class ReconcileRobotCommandCommandHandler(ITourManagementRepository repository, IRegistrationRepository registrations, TimeProvider clock)
+public sealed class ReconcileRobotCommandCommandHandler(ITourManagementRepository repository, IRobotCommandRepository robotCommands, IRegistrationRepository registrations, TimeProvider clock)
     : IRequestHandler<ReconcileRobotCommandCommand, TourMutationResult>
 {
     public async Task<TourMutationResult> Handle(ReconcileRobotCommandCommand command, CancellationToken ct)
@@ -26,7 +26,7 @@ public sealed class ReconcileRobotCommandCommandHandler(ITourManagementRepositor
         var tour = await registrations.LockTourAsync(command.TourId, ct) ?? throw new NotFoundException("Không tìm thấy Tour.");
         if (tour.OperatorUserId != command.Actor)
             throw new ForbiddenException("Chỉ người vận hành được giao cho Tour mới đối soát được lệnh.");
-        var target = await repository.LockCommandAsync(command.CommandId, ct);
+        var target = await robotCommands.LockAsync(command.CommandId, ct);
         if (target is null || target.TourId != tour.Id)
             throw new NotFoundException("Không tìm thấy lệnh của Tour này.");
         if (target.Kind != RobotCommandKinds.GoTo || target.State != RobotCommandStates.Unknown)
@@ -34,7 +34,7 @@ public sealed class ReconcileRobotCommandCommandHandler(ITourManagementRepositor
 
         var now = clock.GetUtcNow();
         target.Reconcile(command.Actor, reason, now);
-        if (await repository.LockOpenCancelAsync(target.Id, ct) is { } cancel) cancel.CloseCancel(now);
+        if (await robotCommands.LockOpenCancelOfAsync(target.Id, ct) is { } cancel) cancel.CloseCancel(now);
         await repository.MarkRobotNeedsInspectionAsync(target.RobotId, ct);
         repository.AddEvent(new TourEvent
         {

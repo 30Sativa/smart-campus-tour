@@ -13,7 +13,7 @@ namespace SmartCampus.Application.Features.Mapping.Commands.StartMappingSession;
 /// ADR-0092 decision 1: a robot scans only while it holds no map. The robot-side conditions are
 /// <see cref="MappingStartRules"/> (shared with the robot list's <c>mappingStart</c>); one session per area. Queues StartMapping.
 /// </summary>
-public sealed class StartMappingSessionCommandHandler(IMappingSessionRepository sessions, IMapVersionRepository maps,
+public sealed class StartMappingSessionCommandHandler(IMappingSessionRepository sessions, IRobotCommandRepository robotCommands, IMapVersionRepository maps,
     MappingEventQueue events, MappingSettings settings, IRobotCommandPollTracker polls, TimeProvider clock,
     IPoiCheckRunRepository? poiCheckRuns = null,
     Common.Abstractions.MapPoi.ITechnicalNavAndPoiCheckNotifier? navNotifier = null)
@@ -64,7 +64,7 @@ public sealed class StartMappingSessionCommandHandler(IMappingSessionRepository 
         await sessions.LockRobotAsync(command.RobotId, ct);
         var robot = await sessions.ReadPhysicalRobotAsync(command.RobotId, ct)
             ?? throw new NotFoundException("Không tìm thấy robot.", "ROBOT_NOT_FOUND");
-        var openCommands = await sessions.LockOpenPrimaryCommandsAsync(robot.Id, ct);
+        var openCommands = await robotCommands.LockOpenPrimaryAsync(robot.Id, ct);
         var assignedMap = robot.AssignedMapVersionId is { } assignedId
             ? await maps.FindMapVersionAsync(assignedId, includePackage: false, ct)
             : null;
@@ -119,7 +119,7 @@ public sealed class StartMappingSessionCommandHandler(IMappingSessionRepository 
             await sessions.FlushAsync(ct);
             // Queue unload LoadMap(null); StartMapping is queued once unload confirms or after 60 s (Rule A2).
             var unload = RobotCommand.LoadMap(robot.Id, null, null, null, null, now, command.ActorUserId);
-            sessions.Add(unload);
+            robotCommands.Add(unload);
             sessions.AddAuditLog(new AuditLog
             {
                 ActorUserId = command.ActorUserId, RobotId = robot.Id, CorrelationId = command.RequestId, EntityType = "MappingSession",
@@ -147,7 +147,7 @@ public sealed class StartMappingSessionCommandHandler(IMappingSessionRepository 
         await sessions.FlushAsync(ct);
         // The session and its StartMapping point at each other: the session row first, then the command, then the link.
         var start = RobotCommand.StartMapping(robot.Id, normalSession.Id, now, command.ActorUserId);
-        sessions.Add(start);
+        robotCommands.Add(start);
         await sessions.FlushAsync(ct);
         normalSession.StartCommandId = start.Id;
         sessions.AddAuditLog(new AuditLog
@@ -164,6 +164,6 @@ public sealed class StartMappingSessionCommandHandler(IMappingSessionRepository 
     private async Task<MappingSessionView> ViewAsync(Guid id, CancellationToken ct)
     {
         var read = await sessions.ReadAsync(id, ct) ?? throw new NotFoundException("Không tìm thấy phiên quét.", "MAPPING_SESSION_NOT_FOUND");
-        return MappingSessionView.From(read, await sessions.ListSessionCommandsAsync(id, ct), null);
+        return MappingSessionView.From(read, await robotCommands.ListForMappingSessionAsync(id, ct), null);
     }
 }

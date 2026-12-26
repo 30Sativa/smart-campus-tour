@@ -66,38 +66,11 @@ public sealed class EfMappingSessionRepository(ApplicationDbContext db) : IMappi
         return await query.OrderByDescending(m => m.StartedAt).ThenBy(m => m.Id).Take(take).ToArrayAsync(ct);
     }
 
-    public async Task<IReadOnlyList<RobotCommand>> LockOpenPrimaryCommandsAsync(Guid robotId, CancellationToken ct) =>
-        await db.RobotCommands
-            .FromSqlInterpolated($"SELECT * FROM dbo.RobotCommands WITH (UPDLOCK, ROWLOCK) WHERE RobotId = {robotId} AND Kind <> {RobotCommandKinds.Cancel} AND IsOpen = 1")
-            .ToArrayAsync(ct);
-
-    public async Task<IReadOnlyList<RobotCommand>> ListOpenPrimaryCommandsAsync(CancellationToken ct) =>
-        await db.RobotCommands.AsNoTracking().Where(c => c.IsOpen && c.Kind != RobotCommandKinds.Cancel).ToArrayAsync(ct);
-
     public async Task<IReadOnlyDictionary<Guid, string>> ListEffectiveReservationTourNamesAsync(DateTimeOffset now, CancellationToken ct) =>
         (await db.TourRobotReservations.AsNoTracking()
             .Where(r => r.ReleasedAt == null && r.EndsAt > now)
             .OrderBy(r => r.StartsAt).Select(r => new { r.RobotId, TourName = r.Tour.Name }).ToArrayAsync(ct))
         .GroupBy(r => r.RobotId).ToDictionary(g => g.Key, g => g.First().TourName);
-
-    public Task<bool> HasOpenMappingCommandAsync(Guid robotId, CancellationToken ct) =>
-        db.RobotCommands.AsNoTracking().AnyAsync(c => c.RobotId == robotId && c.IsOpen &&
-            (c.Kind == RobotCommandKinds.StartMapping || c.Kind == RobotCommandKinds.StopMapping), ct);
-
-    public Task<RobotCommand?> FindCommandAsync(Guid commandId, CancellationToken ct) =>
-        db.RobotCommands.AsNoTracking().SingleOrDefaultAsync(c => c.Id == commandId, ct);
-
-    public async Task<IReadOnlyList<RobotCommand>> ListSessionCommandsAsync(Guid sessionId, CancellationToken ct)
-    {
-        // Tracked changes not yet flushed would be missed by an untracked read: prefer the tracked copy.
-        var stored = await db.RobotCommands.AsNoTracking().Where(c => c.MappingSessionId == sessionId)
-            .OrderBy(c => c.IssuedAt).ThenBy(c => c.Id).ToListAsync(ct);
-        var tracked = db.ChangeTracker.Entries<RobotCommand>().Select(e => e.Entity)
-            .Where(c => c.MappingSessionId == sessionId).ToDictionary(c => c.Id);
-        var merged = stored.Select(c => tracked.Remove(c.Id, out var live) ? live : c).ToList();
-        merged.AddRange(tracked.Values);
-        return merged.OrderBy(c => c.IssuedAt).ThenBy(c => c.Id).ToArray();
-    }
 
     public Task FlushAsync(CancellationToken ct) => db.SaveChangesAsync(ct);
 
@@ -110,8 +83,6 @@ public sealed class EfMappingSessionRepository(ApplicationDbContext db) : IMappi
                 .SetProperty(m => m.LastPreviewAt, at), ct);
 
     public void Add(MappingSession session) => db.MappingSessions.Add(session);
-
-    public void Add(RobotCommand command) => db.RobotCommands.Add(command);
 
     public void AddAuditLog(AuditLog auditLog) => db.AuditLogs.Add(auditLog);
 

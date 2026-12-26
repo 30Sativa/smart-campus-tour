@@ -25,6 +25,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\SmartCampus.UnitTests\Support\InMemoryRobotCommands.cs" Link="Support\InMemoryRobotCommands.cs" />
+    <Compile Include="..\SmartCampus.UnitTests\Support\Stub.cs" Link="Support\Stub.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <None Include="..\..\database\smart-campus-tour-schema-v1.1.sql" Link="Schema\snapshot.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\database\smart-campus-tour-schema-v1.2.sql" Link="Schema\snapshot-v1.2.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\database\smart-campus-tour-schema-v1.3.sql" Link="Schema\snapshot-v1.3.sql" CopyToOutputDirectory="PreserveNewest" />

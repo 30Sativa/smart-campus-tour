@@ -5,7 +5,7 @@ using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.Application.Features.Mapping.Commands.CancelMappingSession;
 
-public sealed class CancelMappingSessionCommandHandler(IMappingSessionRepository sessions, MappingSessionLifecycle lifecycle,
+public sealed class CancelMappingSessionCommandHandler(IMappingSessionRepository sessions, IRobotCommandRepository robotCommands, MappingSessionLifecycle lifecycle,
     TimeProvider clock) : IRequestHandler<CancelMappingSessionCommand, MappingSessionView>
 {
     public const string EndedCode = "MAPPING_SESSION_ENDED";
@@ -31,6 +31,6 @@ public sealed class CancelMappingSessionCommandHandler(IMappingSessionRepository
     private async Task<MappingSessionView> ViewAsync(Guid id, CancellationToken ct)
     {
         var read = await sessions.ReadAsync(id, ct) ?? throw new NotFoundException("Không tìm thấy phiên quét.", "MAPPING_SESSION_NOT_FOUND");
-        return MappingSessionView.From(read, await sessions.ListSessionCommandsAsync(id, ct), null);
+        return MappingSessionView.From(read, await robotCommands.ListForMappingSessionAsync(id, ct), null);
     }
 }

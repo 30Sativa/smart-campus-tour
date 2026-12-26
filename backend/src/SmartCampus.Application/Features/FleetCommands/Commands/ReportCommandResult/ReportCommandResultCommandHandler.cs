@@ -18,7 +18,7 @@ namespace SmartCampus.Application.Features.FleetCommands.Commands.ReportCommandR
 /// no further effect, and only a result for the Tour's current leg moves the Tour; any other is recorded and changes nothing.
 /// Accepted whatever <c>FleetCommands:Enabled</c> says: what the robot reports it did is never refused.
 /// </summary>
-public sealed class ReportCommandResultCommandHandler(ITourManagementRepository repository, IRegistrationRepository registrations,
+public sealed class ReportCommandResultCommandHandler(ITourManagementRepository repository, IRobotCommandRepository robotCommands, IRegistrationRepository registrations,
     IRouteRevisionRepository revisions, TimeProvider clock, ITourVoteRepository votes, MappingSessionLifecycle? mapping = null,
     IPoiCheckRunRepository? poiCheckRuns = null, FleetCommandSettings? settings = null,
     ITechnicalNavAndPoiCheckNotifier? navNotifier = null, RouteRobotTestProgress? routeTests = null,
@@ -27,7 +27,7 @@ public sealed class ReportCommandResultCommandHandler(ITourManagementRepository 
 {
     public async Task<CommandResultAck> Handle(ReportCommandResultCommand result, CancellationToken ct)
     {
-        var known = await repository.FindCommandAsync(result.CommandId, ct);
+        var known = await robotCommands.FindAsync(result.CommandId, ct);
         if (known is null || await revisions.GetRobotCodeAsync(known.RobotId, ct) != result.RobotCode)
             throw new NotFoundException("Không tìm thấy lệnh của robot này.", "COMMAND_NOT_FOUND");
         if (known.Kind == RobotCommandKinds.LoadMap)
@@ -44,7 +44,7 @@ public sealed class ReportCommandResultCommandHandler(ITourManagementRepository 
             return await HandleRouteTestAsync(known.RobotId, result, ct);
 
         var tour = await registrations.LockTourAsync(known.TourId!.Value, ct) ?? throw new NotFoundException("Không tìm thấy Tour của lệnh.");
-        var command = await repository.LockCommandAsync(result.CommandId, ct) ?? throw new NotFoundException("Không tìm thấy lệnh của robot này.", "COMMAND_NOT_FOUND");
+        var command = await robotCommands.LockAsync(result.CommandId, ct) ?? throw new NotFoundException("Không tìm thấy lệnh của robot này.", "COMMAND_NOT_FOUND");
 
         if (result.LegId is null || command.LegId != result.LegId)
             throw new ConflictException("Kết quả không thuộc chặng của lệnh.", "RESULT_CONFLICT");
@@ -76,7 +76,7 @@ public sealed class ReportCommandResultCommandHandler(ITourManagementRepository 
         // An open Cancel on a running Tour's current leg is the Operator's pause (End Early leaves the Tour CANCELLED).
         var pauseRequested = false;
         if (command.Kind == RobotCommandKinds.GoTo && !command.IsOpen &&
-            await repository.LockOpenCancelAsync(command.Id, ct) is { } cancel)
+            await robotCommands.LockOpenCancelOfAsync(command.Id, ct) is { } cancel)
         {
             cancel.CloseCancel(now);
             pauseRequested = true;
@@ -93,7 +93,7 @@ public sealed class ReportCommandResultCommandHandler(ITourManagementRepository 
     {
         if (mapping is null) throw NotAllowed();
         await mapping.LockRobotAsync(robotId, ct);
-        var command = await repository.LockCommandAsync(result.CommandId, ct)
+        var command = await robotCommands.LockAsync(result.CommandId, ct)
             ?? throw new NotFoundException("Không tìm thấy lệnh của robot này.", "COMMAND_NOT_FOUND");
         if (CheckConfigurationResult(command, result) is { } repeat) return repeat;
 
@@ -121,7 +121,7 @@ public sealed class ReportCommandResultCommandHandler(ITourManagementRepository 
         if (poiCheckRuns is null) throw NotAllowed();
         var robot = await poiCheckRuns.LockPhysicalRobotAsync(robotId, ct)
             ?? throw new NotFoundException("Physical robot", robotId);
-        var command = await repository.LockCommandAsync(result.CommandId, ct)
+        var command = await robotCommands.LockAsync(result.CommandId, ct)
             ?? throw new NotFoundException("Không tìm thấy lệnh của robot này.", "COMMAND_NOT_FOUND");
         if (CheckConfigurationResult(command, result) is { } repeat) return repeat;
 
@@ -171,7 +171,7 @@ public sealed class ReportCommandResultCommandHandler(ITourManagementRepository 
         if (poiCheckRuns is null) throw NotAllowed();
         var robot = await poiCheckRuns.LockPhysicalRobotAsync(robotId, ct)
             ?? throw new NotFoundException("Physical robot", robotId);
-        var command = await repository.LockCommandAsync(result.CommandId, ct)
+        var command = await robotCommands.LockAsync(result.CommandId, ct)
             ?? throw new NotFoundException("Không tìm thấy lệnh của robot này.", "COMMAND_NOT_FOUND");
         if (CheckConfigurationResult(command, result) is { } repeat) return repeat;
 
@@ -199,7 +199,7 @@ public sealed class ReportCommandResultCommandHandler(ITourManagementRepository 
     {
         if (poiCheckRuns is null) throw NotAllowed();
         await poiCheckRuns.LockPhysicalRobotAsync(robotId, ct);
-        var command = await repository.LockCommandAsync(result.CommandId, ct)
+        var command = await robotCommands.LockAsync(result.CommandId, ct)
             ?? throw new NotFoundException("Không tìm thấy lệnh của robot này.", "COMMAND_NOT_FOUND");
         if (CheckConfigurationResult(command, result) is { } repeat) return repeat;
 
@@ -217,7 +217,7 @@ public sealed class ReportCommandResultCommandHandler(ITourManagementRepository 
             return new(true, false, command.State);
 
         var run = await poiCheckRuns.LockByCommandIdAsync(command.Id, ct);
-        if (!command.IsOpen && await poiCheckRuns.LockOpenPoiCheckCancelAsync(command.Id, ct) is { } cancel)
+        if (!command.IsOpen && await robotCommands.LockOpenCancelOfAsync(command.Id, ct) is { } cancel)
             cancel.CloseCancel(now);
 
         if (run is null || !PoiCheckRunStatuses.IsOpen(run.Status))
@@ -329,7 +329,7 @@ public sealed class ReportCommandResultCommandHandler(ITourManagementRepository 
     {
         if (routeTests is null) throw NotAllowed();
         if (poiCheckRuns is not null) await poiCheckRuns.LockPhysicalRobotAsync(robotId, ct);
-        var command = await repository.LockCommandAsync(result.CommandId, ct)
+        var command = await robotCommands.LockAsync(result.CommandId, ct)
             ?? throw new NotFoundException("Không tìm thấy lệnh của robot này.", "COMMAND_NOT_FOUND");
         if (CheckConfigurationResult(command, result) is { } repeat) return repeat;
 
@@ -388,7 +388,7 @@ public sealed class ReportCommandResultCommandHandler(ITourManagementRepository 
 
     private async Task<CommandResultAck> HandleLoadMapAsync(ReportCommandResultCommand result, CancellationToken ct)
     {
-        var command = await repository.LockCommandAsync(result.CommandId, ct)
+        var command = await robotCommands.LockAsync(result.CommandId, ct)
             ?? throw new NotFoundException("Không tìm thấy lệnh của robot này.", "COMMAND_NOT_FOUND");
         if (CheckConfigurationResult(command, result) is { } repeat) return repeat;
 
@@ -400,7 +400,7 @@ public sealed class ReportCommandResultCommandHandler(ITourManagementRepository 
                 return new(true, false, command.State);
             case (CommandResultPhases.Rejected, RobotCommandStates.Delivered):
                 command.Reject(now, result.Reason);
-                await repository.RecordMapLoadFailureAsync(command.RobotId, result.Reason ?? "REJECTED", now, ct);
+                await robotCommands.RecordMapLoadFailureAsync(command.RobotId, result.Reason ?? "REJECTED", now, ct);
                 if (command.MapVersionId is null && mapping is not null)
                 {
                     await mapping.LockRobotAsync(command.RobotId, ct);
@@ -419,12 +419,12 @@ public sealed class ReportCommandResultCommandHandler(ITourManagementRepository 
                             throw new ConflictException("packageSha256 trong kết quả không khớp lệnh.", "RESULT_CONFLICT");
                     }
                     command.Finish(RobotCommandStates.Arrived, now, result.Reason);
-                    await repository.RecordMapLoadSuccessAsync(command.RobotId, command.MapVersionId, command.PackageSha256, now, ct);
+                    await robotCommands.RecordMapLoadSuccessAsync(command.RobotId, command.MapVersionId, command.PackageSha256, now, ct);
                 }
                 else if (result.Outcome == RobotCommandStates.Failed)
                 {
                     command.Finish(RobotCommandStates.Failed, now, result.Reason);
-                    await repository.RecordMapLoadFailureAsync(command.RobotId, result.Reason ?? "LOAD_FAILED", now, ct);
+                    await robotCommands.RecordMapLoadFailureAsync(command.RobotId, result.Reason ?? "LOAD_FAILED", now, ct);
                 }
                 else
                 {
