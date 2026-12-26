@@ -9,7 +9,7 @@ internal static class RouteRobotTestRunEnd
 {
     public const string EntityType = "RouteRobotTestRun";
 
-    public static void Apply(IRouteRobotTestRepository runs, IRouteTestRunNotifier? notifier, RouteRobotTestRun run, string status,
+    public static void Apply(IRouteRobotTestRepository runs, IRouteTestRunNotifier notifier, RouteRobotTestRun run, string status,
         string? code, string? message, DateTimeOffset now, Guid? actorUserId, string? abortReason = null)
     {
         run.Status = status;
@@ -31,6 +31,6 @@ internal static class RouteRobotTestRunEnd
             EntityType = EntityType, EntityId = run.Id.ToString("D"), ResultCode = code ?? status, OccurredAt = now,
             DataJson = JsonSerializer.Serialize(new { run.RouteRevisionId, run.CurrentLegIndex, run.RouteTestRunId, run.AbortReason })
         });
-        notifier?.RouteTestRunUpdated(run.Id, run.RouteRevisionId, run.Status);
+        notifier.RouteTestRunUpdated(run.Id, run.RouteRevisionId, run.Status);
     }
 }

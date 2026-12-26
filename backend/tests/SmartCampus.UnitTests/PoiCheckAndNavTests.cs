@@ -185,7 +185,7 @@ public sealed class PoiCheckAndNavTests
         var repo = new FakePoiCheckRunRepository();
         var notifier = new RecordingNavNotifier();
         var clock = new FixedClock(new DateTimeOffset(2026, 12, 9, 12, 0, 0, TimeSpan.Zero));
-        var handler = new StartPoiCheckRunCommandHandler(repo, repo.RobotCommands, repo.RunSources(new TelemetryStub()), DefaultSettings, clock, notifier);
+        var handler = new StartPoiCheckRunCommandHandler(repo, repo.RobotCommands, repo.RunSources(new TelemetryStub()), DefaultSettings, clock, new(repo, notifier));
 
         var mapId = Guid.NewGuid();
         var rev = MakeRevision(mapId, "Cổng chính", 3, submitted: false);
@@ -221,7 +221,7 @@ public sealed class PoiCheckAndNavTests
         // NOT_LOCALIZED: Nav2 runs but the robot has no position on the map yet
         repo.OpenPoiCheckRobots.Remove(robot.Id);
         var telemetry = new TelemetryStub();
-        var withTelemetry = new StartPoiCheckRunCommandHandler(repo, repo.RobotCommands, repo.RunSources(telemetry), DefaultSettings, clock, notifier);
+        var withTelemetry = new StartPoiCheckRunCommandHandler(repo, repo.RobotCommands, repo.RunSources(telemetry), DefaultSettings, clock, new(repo, notifier));
         void Report(FleetPose? pose, bool? localized)
         {
             telemetry.Latest.Clear();
@@ -472,10 +472,10 @@ public sealed class PoiCheckAndNavTests
         var repo = new FakePoiCheckRunRepository();
         var notifier = new RecordingNavNotifier();
         var clock = new FixedClock(new DateTimeOffset(2026, 12, 9, 12, 5, 0, TimeSpan.Zero));
-        var handler = new CancelPoiCheckRunCommandHandler(repo, repo.RobotCommands, clock, notifier);
+        var handler = new CancelPoiCheckRunCommandHandler(repo, repo.RobotCommands, clock, new(repo, notifier));
 
         var robot = MakeRobot(Guid.NewGuid(), Guid.NewGuid(), navActive: true);
-        var goTo = RobotCommand.PoiCheckGoTo(robot.Id, "m", "map", 1m, 2m, 0m, clock.GetUtcNow().AddMinutes(-1), clock.GetUtcNow().AddMinutes(1), Guid.NewGuid());
+        var goTo = RobotCommand.RunGoTo(RobotCommandPurposes.PoiCheck, robot.Id, "m", "map", 1m, 2m, 0m, clock.GetUtcNow().AddMinutes(-1), clock.GetUtcNow().AddMinutes(1), Guid.NewGuid());
         repo.Commands.Add(goTo);
 
         var run = new PoiCheckRun
@@ -503,8 +503,8 @@ public sealed class PoiCheckAndNavTests
             handler.Handle(new CancelPoiCheckRunCommand(run.Id, Guid.NewGuid()), CancellationToken.None));
         Assert.Equal("RUN_NOT_ACTIVE", exNotActive.Code);
 
-        // Running (Delivered GoTo) enqueues CancelOfPoiCheck
-        var goTo2 = RobotCommand.PoiCheckGoTo(robot.Id, "m", "map", 1m, 2m, 0m, clock.GetUtcNow().AddMinutes(-1), clock.GetUtcNow().AddMinutes(1), Guid.NewGuid());
+        // Running (Delivered GoTo) enqueues a Cancel of it
+        var goTo2 = RobotCommand.RunGoTo(RobotCommandPurposes.PoiCheck, robot.Id, "m", "map", 1m, 2m, 0m, clock.GetUtcNow().AddMinutes(-1), clock.GetUtcNow().AddMinutes(1), Guid.NewGuid());
         goTo2.Deliver(Guid.NewGuid(), clock.GetUtcNow());
         repo.Commands.Add(goTo2);
         var run2 = new PoiCheckRun

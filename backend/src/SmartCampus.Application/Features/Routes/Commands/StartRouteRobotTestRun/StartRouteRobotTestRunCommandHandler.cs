@@ -18,7 +18,7 @@ public sealed class StartRouteRobotTestRunCommandHandler(
     FleetCommandSettings settings,
     TourScheduleSettings schedule,
     TimeProvider clock,
-    IRouteTestRunNotifier? notifier = null)
+    IRouteTestRunNotifier notifier)
     : IRequestHandler<StartRouteRobotTestRunCommand, RouteRobotTestRunView>
 {
     public async Task<RouteRobotTestRunView> Handle(StartRouteRobotTestRunCommand command, CancellationToken ct)
@@ -34,7 +34,7 @@ public sealed class StartRouteRobotTestRunCommandHandler(
 
         var plan = RouteRobotTestLegPlan.For(revision, ready.Stops);
         var approach = plan[0];
-        var goTo = RouteTestRobotCommands.GoTo(robot.Id, ready.Map.MapKey, ready.Map.FrameId, approach.X, approach.Y, approach.Yaw,
+        var goTo = RobotCommand.RunGoTo(RobotCommandPurposes.RouteTest, robot.Id, ready.Map.MapKey, ready.Map.FrameId, approach.X, approach.Y, approach.Yaw,
             now, now + settings.AcceptWindow, command.ActorUserId);
         robotCommands.Add(goTo);
 
@@ -75,7 +75,7 @@ public sealed class StartRouteRobotTestRunCommandHandler(
             OccurredAt = now,
             DataJson = JsonSerializer.Serialize(new { RouteRevisionId = revision.Id, revision.RevisionNumber, robot.RobotCode, LegCount = plan.Count })
         });
-        notifier?.RouteTestRunUpdated(run.Id, run.RouteRevisionId, run.Status);
+        notifier.RouteTestRunUpdated(run.Id, run.RouteRevisionId, run.Status);
         var starter = await revisions.FindUserAsync(command.ActorUserId, ct);
         return RouteRobotTestRunMapper.ToView(run, ready.Stops, robot, starter?.FullName);
     }

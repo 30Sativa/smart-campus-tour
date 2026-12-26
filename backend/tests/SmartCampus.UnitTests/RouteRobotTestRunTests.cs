@@ -255,7 +255,7 @@ public sealed class RouteRobotTestRunTests
         var late = w.OpenGoTo();
         late.Deliver(Guid.NewGuid(), Now);
         late.Accept(Now);
-        await progress.TimeOutAsync(late, new RobotCommandTimeout(RobotCommandStates.Unknown, "LEG_RESULT_TIMEOUT"), Now, CancellationToken.None);
+        Assert.True(await w.Fleet(Now + Settings.LegResultTimeout + TimeSpan.FromSeconds(1)).SweepAsync(late));
 
         Assert.Equal((RouteRobotTestRunStatuses.Aborted, RouteRobotTestAbortReasons.Timeout, "LEG_RESULT_TIMEOUT"),
             (run.Status, run.AbortReason, run.FailureCode));
@@ -298,7 +298,7 @@ public sealed class RouteRobotTestRunTests
         var goTo = rejected.OpenGoTo();
         goTo.Deliver(Guid.NewGuid(), Now);
         goTo.Reject(Now, "ESTOP_ENGAGED");
-        await rejected.Progress().OnGoToFinishedAsync(goTo, null, Now, CancellationToken.None);
+        await rejected.Progress().OnFinishedAsync(goTo, null, Now, CancellationToken.None);
         Assert.Equal((RouteRobotTestRunStatuses.Aborted, RouteRobotTestAbortReasons.EStop), (rejectedRun.Status, rejectedRun.AbortReason));
     }
 
@@ -308,19 +308,24 @@ public sealed class RouteRobotTestRunTests
         var w = new World();
         var goTo = await StartedAndDelivered(w);
         // No poll for 30 s while the leg is delivered: lost connection. Less, or no poll known (API restarted), proves nothing.
-        Assert.Null(RouteRobotTestProgress.Disconnected(goTo, Now.AddSeconds(-29), Now));
-        Assert.Null(RouteRobotTestProgress.Disconnected(goTo, null, Now));
-        var silent = RouteRobotTestProgress.Disconnected(goTo, Now.AddSeconds(-31), Now);
-        Assert.Equal((RobotCommandStates.Failed, RouteRobotTestProgress.DisconnectedCode), (silent!.State, silent.Reason));
-        await w.Progress().TimeOutAsync(goTo, silent, Now, CancellationToken.None);
+        Assert.Null(RobotCommandTimeouts.Disconnected(goTo, Now.AddSeconds(-29), Now));
+        Assert.Null(RobotCommandTimeouts.Disconnected(goTo, null, Now));
+        var silent = RobotCommandTimeouts.Disconnected(goTo, Now.AddSeconds(-31), Now);
+        Assert.Equal((RobotCommandStates.Failed, RobotCommandTimeouts.RobotDisconnected), (silent!.State, silent.Reason));
+        var fleet = w.Fleet(Now);
+        Assert.False(await fleet.SweepAsync(goTo));
+        fleet.Polls.Record(w.Robot.Id, Now.AddSeconds(-31));
+        Assert.True(await fleet.SweepAsync(goTo));
         var run = w.Runs.Runs.Single();
         Assert.Equal((RouteRobotTestRunStatuses.Aborted, RouteRobotTestAbortReasons.Disconnected), (run.Status, run.AbortReason));
         Assert.StartsWith("Mất kết nối với robot", run.FailureMessage);
 
         var restarted = new World();
         var streamGoTo = await StartedAndDelivered(restarted);
-        await restarted.Progress().TimeOutAsync(streamGoTo, new RobotCommandTimeout(RobotCommandStates.Failed, RobotCommandTimeouts.StreamChanged), Now,
-            CancellationToken.None);
+        var restartedFleet = restarted.Fleet(Now);
+        restartedFleet.Telemetry.Hear(restarted.Robot.RobotCode, Guid.NewGuid(), Now, restarted.Map.MapKey);
+        Assert.True(await restartedFleet.SweepAsync(streamGoTo));
+        Assert.Equal(RobotCommandTimeouts.StreamChanged, streamGoTo.ReasonCode);
         Assert.Equal(RouteRobotTestAbortReasons.Disconnected, restarted.Runs.Runs.Single().AbortReason);
 
         // The robot's own local link loss is the same heavy stop.
@@ -355,7 +360,7 @@ public sealed class RouteRobotTestRunTests
         var mismatchGoTo = mismatch.OpenGoTo();
         mismatchGoTo.Deliver(Guid.NewGuid(), Now);
         mismatchGoTo.Finish(RobotCommandStates.Arrived, Now, null);
-        await mismatch.Progress().OnGoToFinishedAsync(mismatchGoTo,
+        await mismatch.Progress().OnFinishedAsync(mismatchGoTo,
             new CommandArrivedPose((double)mismatch.Revision.StartX, (double)mismatch.Revision.StartY, 0, "odom", mismatch.Map.Id), Now, CancellationToken.None);
         Assert.Equal(RouteRobotTestRunStatuses.Failed, mismatchRun.Status);
         Assert.Equal(PoiArrivalEvaluator.MapMismatchCode, mismatchRun.FailureCode);
@@ -613,7 +618,11 @@ public sealed class RouteRobotTestRunTests
 
         private RobotRunSources RunSources() => new(RobotRepository(), RobotCommands, TourRepository(), Runs, new TelemetryStub());
 
-        public RouteRobotTestProgress Progress() => new(Runs, RobotCommands, RevisionRepository(), Settings, Notifier, staffNotices: StaffNotices);
+        public RouteRobotTestProgress Progress() => new(Runs, RobotCommands, RevisionRepository(), Settings, Notifier, new NoRouteQueueNotifier(), StaffNotices);
+
+        /// <summary>Fleet Commands as the robot and the sweeper reach this world, at <paramref name="at"/>.</summary>
+        public FleetCommandHarness Fleet(DateTimeOffset at) =>
+            new(Robot, new TestClock(at), Settings) { Commands = RobotCommands, RouteProgress = Progress() };
 
         public async Task<RouteRobotTestRun> Start()
         {
@@ -628,7 +637,7 @@ public sealed class RouteRobotTestRunTests
         {
             goTo.Deliver(Guid.NewGuid(), Now);
             goTo.Finish(RobotCommandStates.Arrived, Now, null);
-            await progress.OnGoToFinishedAsync(goTo, new CommandArrivedPose(x, y, 30, "map", Map.Id), Now, CancellationToken.None);
+            await progress.OnFinishedAsync(goTo, new CommandArrivedPose(x, y, 30, "map", Map.Id), Now, CancellationToken.None);
         }
 
         /// <summary>The robot reports the GoTo FAILED with <paramref name="reason"/> (no pose).</summary>
@@ -636,7 +645,7 @@ public sealed class RouteRobotTestRunTests
         {
             goTo.Deliver(Guid.NewGuid(), Now);
             goTo.Finish(RobotCommandStates.Failed, Now, reason);
-            await progress.OnGoToFinishedAsync(goTo, null, Now, CancellationToken.None);
+            await progress.OnFinishedAsync(goTo, null, Now, CancellationToken.None);
         }
 
         public Guid ProposalOf(RouteRevisionStop stop) => pois[stop.PoiProposalRevisionId].ProposalId;

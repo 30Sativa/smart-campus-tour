@@ -1,12 +1,13 @@
 using SmartCampus.Application.Common.Abstractions.Mapping;
-using SmartCampus.Application.Common.Abstractions.MapPoi;
 using SmartCampus.Application.Common.Abstractions.Notifications;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Features.FleetCommands;
 using SmartCampus.Application.Features.FleetCommands.Commands.PollRobotCommand;
 using SmartCampus.Application.Features.FleetCommands.Commands.ReportCommandResult;
 using SmartCampus.Application.Features.FleetCommands.Commands.SweepRobotCommand;
+using SmartCampus.Application.Features.FleetCommands.Flows;
 using SmartCampus.Application.Features.Mapping;
+using SmartCampus.Application.Features.MapPoi.PoiCheckRuns;
 using SmartCampus.Application.Features.Routes.RobotTestRuns;
 using SmartCampus.Domain.Entities;
 
@@ -49,6 +50,7 @@ internal sealed class FleetCommandHarness
     public IRouteRobotTestRepository RouteTests { get; init; } = Stub.Empty<IRouteRobotTestRepository>();
     public IMappingSessionRepository MappingSessions { get; init; } = Stub.Empty<IMappingSessionRepository>();
     public MappingSessionLifecycle? Mapping { get; init; }
+    public RouteRobotTestProgress? RouteProgress { get; init; }
     public TelemetryStub Telemetry { get; } = new();
     public PollTrackerStub Polls { get; init; } = new();
     public FleetCommandSettings Settings { get; }
@@ -64,20 +66,24 @@ internal sealed class FleetCommandHarness
 
     public Task<bool> SweepAsync(RobotCommand command) => SweepHandler().Handle(new(command.Id), CancellationToken.None);
 
-    public PollRobotCommandCommandHandler PollHandler() =>
-        new(Tours, Commands, Registrations, Revisions, Telemetry, Settings, Clock, Lifecycle, Polls, PoiCheckRuns, Notices, RouteProgress);
+    public PollRobotCommandCommandHandler PollHandler() => new(Revisions, Flows(), Polls, Telemetry, Settings, Clock);
 
-    public ReportCommandResultCommandHandler ReportHandler() =>
-        new(Tours, Commands, Registrations, Revisions, Clock, Votes, Lifecycle, PoiCheckRuns, Settings, Notices, RouteProgress);
+    public ReportCommandResultCommandHandler ReportHandler() => new(Commands, Revisions, Flows());
 
-    public SweepRobotCommandCommandHandler SweepHandler() =>
-        new(Tours, Commands, Registrations, Revisions, Telemetry, Settings, Clock, Lifecycle, PoiCheckRuns, Notices, RouteProgress, Polls);
+    public SweepRobotCommandCommandHandler SweepHandler() => new(Commands, Flows());
 
-    private MappingSessionLifecycle Lifecycle =>
-        Mapping ?? new(MappingSessions, Commands, Stub.Empty<IMappingPreviewStore>(), new MappingEventQueue());
+    private RobotCommandFlows Flows()
+    {
+        var mapping = Mapping ?? new(MappingSessions, Commands, Stub.Empty<IMappingPreviewStore>(), new MappingEventQueue());
+        return new(new(mapping, Commands, Settings, Clock), new(Commands, mapping, Settings, Clock),
+            new(PoiCheckRuns, Commands, Notices, Settings, Clock),
+            Run(new PoiCheckRunProgress(PoiCheckRuns, new(PoiCheckRuns, Notices), Settings)),
+            Run(RouteProgress ?? new(RouteTests, Commands, Revisions, Settings, new NoRouteTestRunNotifier(), new NoRouteQueueNotifier(), new NoStaffNoticeNotifier())),
+            new(Tours, Commands, Registrations, Revisions, Votes, new(RouteTests, Revisions, Settings), Telemetry, Settings, Clock));
+    }
 
-    private RouteRobotTestProgress RouteProgress =>
-        new(RouteTests, Commands, Revisions, Settings, Stub.Empty<IRouteTestRunNotifier>(), Stub.Empty<IRouteQueueNotifier>(), Stub.Empty<IStaffNoticeNotifier>());
+    private RunCommandFlow<TRun> Run<TRun>(TRun run) where TRun : IRobotRunProgress =>
+        new(run, Commands, PoiCheckRuns, Revisions, Telemetry, Polls, Settings, Clock);
 
     private object? Record(AuditLog audit)
     {

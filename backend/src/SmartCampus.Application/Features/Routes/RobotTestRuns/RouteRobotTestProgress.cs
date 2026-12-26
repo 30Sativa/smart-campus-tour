@@ -1,10 +1,10 @@
 using System.Globalization;
 using System.Text.Json;
-using SmartCampus.Application.Common.Abstractions.FleetSync;
 using SmartCampus.Application.Common.Abstractions.Notifications;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Features.FleetCommands;
 using SmartCampus.Application.Features.FleetCommands.Commands.ReportCommandResult;
+using SmartCampus.Application.Features.FleetCommands.Flows;
 using SmartCampus.Application.Features.MapPoi;
 using SmartCampus.Application.Features.MapPoi.Common;
 using SmartCampus.Application.Features.Routes.Commands.SaveRouteRevision;
@@ -20,7 +20,7 @@ namespace SmartCampus.Application.Features.Routes.RobotTestRuns;
 /// the threshold (Deviated) or the robot reported FAILED with a Nav2 code (Failed, it stands still) — and the next leg is
 /// queued with its own target, so the robot drives it from where it stands. A heavy failure stops the run at once as
 /// <see cref="RouteRobotTestRunStatuses.Aborted"/> with an <see cref="RouteRobotTestAbortReasons"/> reason: the leg timed
-/// out, the robot lost its connection (a new stream, LOCAL_LINK_LOSS, or no poll for <see cref="DisconnectedAfter"/>), it
+/// out, the robot lost its connection (a new stream, LOCAL_LINK_LOSS, or no poll for <see cref="RobotCommandTimeouts.DisconnectedAfter"/>), it
 /// was cancelled, or it reported an e-stop/safety code. A map mismatch or a REJECTED GoTo still ends the run Failed. After
 /// the last leg the run is Passed (the route's PASS through <see cref="RouteTestRunRecorder"/>) only when every leg arrived;
 /// otherwise it is Failed and the revision stays untested. Every caller holds the command's update lock and runs inside the
@@ -32,9 +32,9 @@ public sealed class RouteRobotTestProgress(
     IRobotCommandRepository robotCommands,
     IRouteRevisionRepository revisions,
     FleetCommandSettings settings,
-    IRouteTestRunNotifier? notifier = null,
-    IRouteQueueNotifier? queue = null,
-    IStaffNoticeNotifier? staffNotices = null)
+    IRouteTestRunNotifier notifier,
+    IRouteQueueNotifier queue,
+    IStaffNoticeNotifier staffNotices) : IRobotRunProgress
 {
     public const string DeviatedCode = "DEVIATED";
     public const string NavigationFailedCode = "NAVIGATION_FAILED";
@@ -42,106 +42,41 @@ public sealed class RouteRobotTestProgress(
     public const string CancelledByRobotCode = "CANCELLED";
     /// <summary>The run ended with at least one failed leg (Deviated or Failed).</summary>
     public const string LegsFailedCode = "LEGS_FAILED";
-    /// <summary>The robot did not poll Fleet Commands for <see cref="DisconnectedAfter"/> while a leg was delivered.</summary>
-    public const string DisconnectedCode = "ROBOT_DISCONNECTED";
-    /// <summary>How long a robot with a delivered route test leg may go without polling before the run stops (18/12/2026).</summary>
-    public static readonly TimeSpan DisconnectedAfter = TimeSpan.FromSeconds(30);
 
-    /// <summary>
-    /// A delivered or accepted ROUTE_TEST GoTo whose robot has not polled for <see cref="DisconnectedAfter"/>. A robot this API
-    /// instance has not seen poll since it started (null) proves nothing; the leg timeout still covers it.
-    /// </summary>
-    public static RobotCommandTimeout? Disconnected(RobotCommand command, DateTimeOffset? lastPollAt, DateTimeOffset now) =>
-        command.Purpose == RobotCommandPurposes.RouteTest && command.Kind == RobotCommandKinds.GoTo &&
-        command.State is RobotCommandStates.Delivered or RobotCommandStates.Accepted &&
-        lastPollAt is { } polled && now - polled > DisconnectedAfter
-            ? new RobotCommandTimeout(RobotCommandStates.Failed, DisconnectedCode)
-            : null;
+    public string Purpose => RobotCommandPurposes.RouteTest;
 
-    /// <summary>
-    /// The robot's open ROUTE_TEST command for this poll, or null. An open Cancel goes first; a pending GoTo is delivered only
-    /// while Nav2 runs and <paramref name="stillReady"/> holds, like the POI check's.
-    /// </summary>
-    public async Task<RobotCommand?> PollAsync(Robot robot, FleetTelemetryReport report, Guid streamId, DateTimeOffset now,
-        Func<FleetTelemetryReport, RobotCommand, bool> stillReady, CancellationToken ct)
+    public async Task OnDeliveredAsync(RobotCommand goTo, DateTimeOffset now, CancellationToken ct)
     {
-        if (await robotCommands.FindOpenCancelAsync(robot.Id, RobotCommandPurposes.RouteTest, ct) is not null &&
-            await robotCommands.LockOpenCancelAsync(robot.Id, RobotCommandPurposes.RouteTest, ct) is { } standaloneCancel)
+        var run = await runs.LockRunByCommandIdAsync(goTo.Id, ct);
+        if (run is null || !RouteRobotTestRunStatuses.IsOpen(run.Status)) return;
+        if (LegOf(run, goTo.Id) is { Status: RouteRobotTestLegStatuses.Pending } leg)
         {
-            if (RobotCommandTimeouts.Decide(standaloneCancel, streamId, now, settings) is { } standaloneTimeout)
-                standaloneCancel.MarkUnknown(now, standaloneTimeout.Reason);
-            if (standaloneCancel.IsOpen)
-            {
-                if (standaloneCancel.State == RobotCommandStates.Pending) standaloneCancel.Deliver(streamId, now);
-                return standaloneCancel;
-            }
+            leg.Status = RouteRobotTestLegStatuses.Running;
+            leg.StartedAt = now;
         }
-
-        if (await robotCommands.FindOpenGoToAsync(robot.Id, RobotCommandPurposes.RouteTest, ct) is null) return null;
-        var goTo = await robotCommands.LockOpenGoToAsync(robot.Id, RobotCommandPurposes.RouteTest, ct);
-        if (goTo is null) return null;
-        var cancel = await robotCommands.LockOpenCancelOfAsync(goTo.Id, ct);
-        if (RobotCommandTimeouts.Decide(goTo, streamId, now, settings) is { } timeout)
-            cancel = await TimeOutAsync(goTo, timeout, now, ct) ?? cancel;
-        if (cancel is not null && RobotCommandTimeouts.Decide(cancel, streamId, now, settings) is { } cancelTimeout)
-            cancel.MarkUnknown(now, cancelTimeout.Reason);
-        if (cancel is { IsOpen: true })
+        if (run.Status == RouteRobotTestRunStatuses.Queued)
         {
-            if (cancel.State == RobotCommandStates.Pending) cancel.Deliver(streamId, now);
-            return cancel;
+            run.Status = RouteRobotTestRunStatuses.Running;
+            Audit(run, "ROUTE_TEST_RUN_RUNNING", "DELIVERED", now, new { run.CurrentLegIndex });
         }
-        if (!goTo.IsOpen || goTo.State == RobotCommandStates.Unknown) return null;
-        if (goTo.State == RobotCommandStates.Pending)
-        {
-            if (!(robot.NavActive && stillReady(report, goTo))) return null;
-            goTo.Deliver(streamId, now);
-            await DeliveredAsync(goTo, now, ct);
-        }
-        return goTo;
+        notifier.RouteTestRunUpdated(run.Id, run.RouteRevisionId, run.Status);
     }
 
-    /// <summary>
-    /// A ROUTE_TEST command past its time or whose robot went silent (poll and the sweeper): a Cancel turns UNKNOWN; an
-    /// undelivered GoTo expires; a delivered one closes FAILED and a Cancel by targetCommandId is queued, and its run is
-    /// Aborted (TIMEOUT, or DISCONNECTED for a new stream or a silent robot). Returns the open Cancel.
-    /// </summary>
-    public async Task<RobotCommand?> TimeOutAsync(RobotCommand command, RobotCommandTimeout timeout, DateTimeOffset now, CancellationToken ct)
+    /// <summary>The run is Aborted: DISCONNECTED for a new stream or a silent robot, otherwise TIMEOUT.</summary>
+    public async Task OnTimedOutAsync(RobotCommand goTo, DateTimeOffset now, CancellationToken ct)
     {
-        if (command.Kind == RobotCommandKinds.Cancel)
-        {
-            command.MarkUnknown(now, timeout.Reason);
-            return null;
-        }
-        var cancel = await robotCommands.LockOpenCancelOfAsync(command.Id, ct);
-        if (timeout.State == RobotCommandStates.Expired)
-            command.Expire(now, timeout.Reason);
-        else
-        {
-            command.Finish(RobotCommandStates.Failed, now, timeout.Reason);
-            if (cancel is null)
-            {
-                cancel = RouteTestRobotCommands.CancelOf(command, now, null);
-                robotCommands.Add(cancel);
-            }
-        }
-
-        var run = await runs.LockRunByCommandIdAsync(command.Id, ct);
-        if (run is not null && RouteRobotTestRunStatuses.IsOpen(run.Status) && LegOf(run, command.Id) is { } leg)
-        {
-            var reason = RouteRobotTestAbortReasons.FromTimeout(timeout.Reason);
-            var names = await NamesAsync(run, ct);
-            Abort(run, leg, reason, timeout.Reason, reason == RouteRobotTestAbortReasons.Disconnected
-                ? $"Mất kết nối với robot ở chặng {LegLabel(leg, names)}."
-                : $"Quá thời gian chờ robot ở chặng {LegLabel(leg, names)}.", now);
-        }
-        return cancel;
+        var run = await runs.LockRunByCommandIdAsync(goTo.Id, ct);
+        if (run is null || !RouteRobotTestRunStatuses.IsOpen(run.Status) || LegOf(run, goTo.Id) is not { } leg) return;
+        var reason = RouteRobotTestAbortReasons.FromTimeout(goTo.ReasonCode!);
+        var names = await NamesAsync(run, ct);
+        Abort(run, leg, reason, goTo.ReasonCode!, reason == RouteRobotTestAbortReasons.Disconnected
+            ? $"Mất kết nối với robot ở chặng {LegLabel(leg, names)}."
+            : $"Quá thời gian chờ robot ở chặng {LegLabel(leg, names)}.", now);
     }
 
     /// <summary>A ROUTE_TEST GoTo just reached a terminal or REJECTED state; moves its leg and run.</summary>
-    public async Task OnGoToFinishedAsync(RobotCommand goTo, CommandArrivedPose? pose, DateTimeOffset now, CancellationToken ct)
+    public async Task OnFinishedAsync(RobotCommand goTo, CommandArrivedPose? pose, DateTimeOffset now, CancellationToken ct)
     {
-        if (await robotCommands.LockOpenCancelOfAsync(goTo.Id, ct) is { } openCancel)
-            openCancel.CloseCancel(now);
         var run = await runs.LockRunByCommandIdAsync(goTo.Id, ct);
         if (run is null || !RouteRobotTestRunStatuses.IsOpen(run.Status)) return;
         if (LegOf(run, goTo.Id) is not { } leg || !RouteRobotTestLegStatuses.IsOpen(leg.Status)) return;
@@ -238,19 +173,19 @@ public sealed class RouteRobotTestProgress(
             else
             {
                 Finish(run, RouteRobotTestRunStatuses.Failed, LegsFailedCode, $"Tuyến chưa đạt · {failed} điểm lỗi.", now);
-                staffNotices?.StaffNoticesChanged();
+                staffNotices.StaffNoticesChanged();
             }
             return;
         }
         // One open primary command per robot (UX_RobotCommands_OneOpenPrimary): the arrived GoTo is written closed before the
         // next one is inserted, inside the same transaction.
         await runs.FlushAsync(ct);
-        var nextGoTo = RouteTestRobotCommands.GoTo(run.RobotId, goTo.MapKey!, goTo.FrameId!, next.TargetX, next.TargetY, next.TargetYaw,
+        var nextGoTo = RobotCommand.RunGoTo(Purpose, run.RobotId, goTo.MapKey!, goTo.FrameId!, next.TargetX, next.TargetY, next.TargetYaw,
             now, now + settings.AcceptWindow, run.StartedByUserId);
         robotCommands.Add(nextGoTo);
         next.RobotCommandId = nextGoTo.Id;
         run.CurrentLegIndex = next.LegIndex;
-        notifier?.RouteTestRunUpdated(run.Id, run.RouteRevisionId, run.Status);
+        notifier.RouteTestRunUpdated(run.Id, run.RouteRevisionId, run.Status);
     }
 
     /// <summary>
@@ -294,24 +229,7 @@ public sealed class RouteRobotTestProgress(
                 ElapsedSeconds = elapsed, MaxDeviationM = maxDeviation, VerificationMethod = RouteVerificationMethods.RobotRun }), now, ct);
         run.RouteTestRunId = recorded.Run.Id;
         Finish(run, RouteRobotTestRunStatuses.Passed, null, null, now);
-        queue?.RouteQueueChanged();
-    }
-
-    private async Task DeliveredAsync(RobotCommand goTo, DateTimeOffset now, CancellationToken ct)
-    {
-        var run = await runs.LockRunByCommandIdAsync(goTo.Id, ct);
-        if (run is null || !RouteRobotTestRunStatuses.IsOpen(run.Status)) return;
-        if (LegOf(run, goTo.Id) is { Status: RouteRobotTestLegStatuses.Pending } leg)
-        {
-            leg.Status = RouteRobotTestLegStatuses.Running;
-            leg.StartedAt = now;
-        }
-        if (run.Status == RouteRobotTestRunStatuses.Queued)
-        {
-            run.Status = RouteRobotTestRunStatuses.Running;
-            Audit(run, "ROUTE_TEST_RUN_RUNNING", "DELIVERED", now, new { run.CurrentLegIndex });
-        }
-        notifier?.RouteTestRunUpdated(run.Id, run.RouteRevisionId, run.Status);
+        queue.RouteQueueChanged();
     }
 
     /// <summary>Ends an open run with its audit and hub event.</summary>

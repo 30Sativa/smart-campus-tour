@@ -28,5 +28,5 @@ public static class RouteRobotTestAbortReasons
 
     /// <summary>A command timeout's reason: a new Fleet Sync stream or a silent robot is a lost connection, the rest a timeout.</summary>
     public static string FromTimeout(string timeoutReason) =>
-        timeoutReason is RobotCommandTimeouts.StreamChanged or RouteRobotTestProgress.DisconnectedCode ? Disconnected : Timeout;
+        timeoutReason is RobotCommandTimeouts.StreamChanged or RobotCommandTimeouts.RobotDisconnected ? Disconnected : Timeout;
 }

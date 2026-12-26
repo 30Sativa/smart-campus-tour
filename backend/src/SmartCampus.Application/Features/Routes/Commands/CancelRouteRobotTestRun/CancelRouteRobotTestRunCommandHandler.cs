@@ -12,7 +12,7 @@ public sealed class CancelRouteRobotTestRunCommandHandler(
     IRobotCommandRepository robotCommands,
     IRouteRevisionRepository revisions,
     TimeProvider clock,
-    IRouteTestRunNotifier? notifier = null)
+    IRouteTestRunNotifier notifier)
     : IRequestHandler<CancelRouteRobotTestRunCommand, RouteRobotTestRunView>
 {
     public const string RunNotActiveCode = "RUN_NOT_ACTIVE";
@@ -31,7 +31,7 @@ public sealed class CancelRouteRobotTestRunCommandHandler(
                 goTo.Expire(now, CancelPoiCheckRunCommandHandler.CancelledByStaffReason);
             else if (goTo.State is RobotCommandStates.Delivered or RobotCommandStates.Accepted &&
                      await robotCommands.LockOpenCancelOfAsync(goTo.Id, ct) is null)
-                robotCommands.Add(RouteTestRobotCommands.CancelOf(goTo, now, command.ActorUserId));
+                robotCommands.Add(RobotCommand.CancelOf(goTo, now, command.ActorUserId));
         }
         if (leg is not null && RouteRobotTestLegStatuses.IsOpen(leg.Status) && leg.RobotCommandId is not null)
         {

@@ -17,12 +17,15 @@ public partial class RobotCommand
         return command;
     }
 
-    /// <summary>A request to stop <paramref name="goTo"/>. A Cancel has no target and no AcceptBy, so undelivered it stays deliverable.</summary>
+    /// <summary>
+    /// A request to stop <paramref name="goTo"/>, for the same purpose. A Cancel has no target pose and no AcceptBy, so
+    /// undelivered it stays deliverable. Outside a Tour the robot finds its Nav2 goal by targetCommandId.
+    /// </summary>
     public static RobotCommand CancelOf(RobotCommand goTo, DateTimeOffset issuedAt, Guid? issuedByUserId)
     {
         var command = new RobotCommand
         {
-            Id = Guid.NewGuid(), RobotId = goTo.RobotId, Purpose = RobotCommandPurposes.Tour, TourId = goTo.TourId, LegId = goTo.LegId, LegKind = goTo.LegKind,
+            Id = Guid.NewGuid(), RobotId = goTo.RobotId, Purpose = goTo.Purpose, TourId = goTo.TourId, LegId = goTo.LegId, LegKind = goTo.LegKind,
             Kind = RobotCommandKinds.Cancel, TargetCommandId = goTo.Id, IssuedAt = issuedAt, IssuedByUserId = issuedByUserId
         };
         command.MoveTo(RobotCommandStates.Pending);
@@ -98,25 +101,15 @@ public partial class RobotCommand
         return command;
     }
 
-    public static RobotCommand PoiCheckGoTo(Guid robotId, string mapKey, string frameId, decimal x, decimal y, decimal yaw,
+    /// <summary>A GoTo of a run outside a Tour (POI_CHECK, ROUTE_TEST): no Tour and no LegId.</summary>
+    public static RobotCommand RunGoTo(string purpose, Guid robotId, string mapKey, string frameId, decimal x, decimal y, decimal yaw,
         DateTimeOffset issuedAt, DateTimeOffset acceptBy, Guid? issuedByUserId)
     {
         var command = new RobotCommand
         {
-            Id = Guid.NewGuid(), RobotId = robotId, Purpose = RobotCommandPurposes.PoiCheck, Kind = RobotCommandKinds.GoTo,
+            Id = Guid.NewGuid(), RobotId = robotId, Purpose = purpose, Kind = RobotCommandKinds.GoTo,
             MapKey = mapKey, FrameId = frameId, X = x, Y = y, Yaw = yaw,
             IssuedAt = issuedAt, AcceptBy = acceptBy, IssuedByUserId = issuedByUserId
-        };
-        command.MoveTo(RobotCommandStates.Pending);
-        return command;
-    }
-
-    public static RobotCommand CancelOfPoiCheck(RobotCommand goTo, DateTimeOffset issuedAt, Guid? issuedByUserId)
-    {
-        var command = new RobotCommand
-        {
-            Id = Guid.NewGuid(), RobotId = goTo.RobotId, Purpose = RobotCommandPurposes.PoiCheck,
-            Kind = RobotCommandKinds.Cancel, TargetCommandId = goTo.Id, IssuedAt = issuedAt, IssuedByUserId = issuedByUserId
         };
         command.MoveTo(RobotCommandStates.Pending);
         return command;

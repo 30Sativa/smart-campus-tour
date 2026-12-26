@@ -15,7 +15,7 @@ public sealed class StartPoiCheckRunCommandHandler(
     RobotRunSources robotSources,
     FleetCommandSettings settings,
     TimeProvider clock,
-    ITechnicalNavAndPoiCheckNotifier? notifier = null)
+    PoiCheckRunJournal journal)
     : IRequestHandler<StartPoiCheckRunCommand, PoiCheckRunView>
 {
     public async Task<PoiCheckRunView> Handle(StartPoiCheckRunCommand command, CancellationToken ct)
@@ -41,7 +41,8 @@ public sealed class StartPoiCheckRunCommandHandler(
             mapAreaName, mapVersionNumber, clock.GetUtcNow(), settings.AcceptWindow + settings.LegResultTimeout, lockChosen: true, ct)).Require();
 
         var now = clock.GetUtcNow();
-        var goTo = RobotCommand.PoiCheckGoTo(
+        var goTo = RobotCommand.RunGoTo(
+            RobotCommandPurposes.PoiCheck,
             chosen.Id,
             revision.MapVersion.MapKey,
             revision.MapVersion.FrameId,
@@ -66,7 +67,7 @@ public sealed class StartPoiCheckRunCommandHandler(
             Status = PoiCheckRunStatuses.Queued
         };
         poiCheckRuns.Add(run);
-        notifier?.PoiCheckRunUpdated(run.Id, run.PoiRevisionId, run.ProposalId, run.Status, run.Result);
+        journal.Notify(run);
 
         return PoiCheckRunMapper.ToView(run, chosen);
     }

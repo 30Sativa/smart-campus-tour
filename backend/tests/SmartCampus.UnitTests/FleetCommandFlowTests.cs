@@ -1,4 +1,4 @@
-using SmartCampus.Application.Common.Abstractions.FleetSync;
+using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
 using SmartCampus.Application.Features.FleetCommands.Commands.ReportCommandResult;
 using SmartCampus.Application.Features.MapPoi;
@@ -138,6 +138,16 @@ public sealed class FleetCommandFlowTests
     }
 
     [Fact]
+    public async Task Poll_DeliveringAPoiCheckWhoseRunHasEnded_LeavesTheRunAlone()
+    {
+        var (goTo, run) = PoiCheck();
+        run.Status = PoiCheckRunStatuses.Cancelled;
+        Assert.Same(goTo, (await fleet.PollAsync(stream)).Command);
+        Assert.Equal(PoiCheckRunStatuses.Cancelled, run.Status);
+        Assert.Empty(fleet.Audits);
+    }
+
+    [Fact]
     public async Task PollAndSweep_ExpireAPoiCheckTheRobotNeverTook_WithoutACancel()
     {
         foreach (var sweep in new[] { false, true })
@@ -186,7 +196,7 @@ public sealed class FleetCommandFlowTests
     {
         var (goTo, _) = PoiCheck();
         await fleet.PollAsync(stream);
-        var cancel = Queue(RobotCommand.CancelOfPoiCheck(goTo, T0, null));
+        var cancel = Queue(RobotCommand.CancelOf(goTo, T0, null));
         Assert.Same(cancel, (await fleet.PollAsync(stream)).Command);
         Assert.Same(cancel, (await fleet.PollAsync(stream)).Command);
 
@@ -207,7 +217,7 @@ public sealed class FleetCommandFlowTests
         var (goTo, run) = PoiCheck();
         goTo.Finish(RobotCommandStates.Failed, T0, "X");
         run.Status = PoiCheckRunStatuses.Cancelled;
-        var cancel = Queue(RobotCommand.CancelOfPoiCheck(goTo, T0, null));
+        var cancel = Queue(RobotCommand.CancelOf(goTo, T0, null));
         clock.Now = T0.AddHours(1);
         Assert.False(await fleet.SweepAsync(cancel));
         cancel.Deliver(stream, clock.Now);
@@ -431,7 +441,7 @@ public sealed class FleetCommandFlowTests
     public async Task Report_PoiCheckEnded_ClosesItsOpenCancel_AndARunAlreadyEndedStaysAsItWas()
     {
         var (goTo, run) = PoiCheck(running: true);
-        var cancel = Queue(RobotCommand.CancelOfPoiCheck(goTo, T0, null));
+        var cancel = Queue(RobotCommand.CancelOf(goTo, T0, null));
         cancel.Deliver(stream, T0);
         run.Status = PoiCheckRunStatuses.Cancelled;
 
@@ -461,7 +471,7 @@ public sealed class FleetCommandFlowTests
     {
         var (goTo, _) = PoiCheck(running: true);
         goTo.Finish(RobotCommandStates.Failed, T0, "LEG_RESULT_TIMEOUT");
-        var cancel = Queue(RobotCommand.CancelOfPoiCheck(goTo, T0, null));
+        var cancel = Queue(RobotCommand.CancelOf(goTo, T0, null));
         cancel.Deliver(stream, T0);
 
         var ack = await fleet.ReportAsync(new("robot-01", cancel.Id, null, stream, phase,
@@ -471,6 +481,27 @@ public sealed class FleetCommandFlowTests
         Assert.Equal((true, false, state), Ack(ack));
         Assert.Equal((state, reason, false), (cancel.State, cancel.ReasonCode, cancel.IsOpen));
         Assert.Empty(fleet.Audits);
+    }
+
+    /// <summary>ADR-0042: a Tour's Cancel is accepted or refused; its end is the GoTo's own terminal result.</summary>
+    [Fact]
+    public async Task Report_ATourCancel_HasNoTerminalResult()
+    {
+        var tour = new Tour { Id = Guid.NewGuid() };
+        var goTo = RobotCommand.GoTo(robot.Id, tour.Id, Guid.NewGuid(), RobotLegKinds.ToPoi, null, "campus-v1", "map", 1, 2, 0, T0, T0.AddSeconds(30), null);
+        var cancel = RobotCommand.CancelOf(goTo, T0, null);
+        cancel.Deliver(stream, T0);
+        var onTour = new FleetCommandHarness(robot, clock)
+        {
+            Commands = new(goTo, cancel), Tours = Stub.Empty<ITourManagementRepository>(),
+            Registrations = Stub.Of<IRegistrationRepository>((method, _) => method.Name == nameof(IRegistrationRepository.LockTourAsync)
+                ? Task.FromResult<Tour?>(tour) : throw new NotSupportedException(method.Name))
+        };
+
+        var refused = await Assert.ThrowsAsync<ConflictException>(() =>
+            onTour.ReportAsync(Terminal(cancel, RobotCommandStates.Cancelled) with { LegId = cancel.LegId }));
+        Assert.Equal("RESULT_PHASE_NOT_ALLOWED", refused.Code);
+        Assert.Equal((true, false, RobotCommandStates.Accepted), Ack(await onTour.ReportAsync(Accepted(cancel) with { LegId = cancel.LegId })));
     }
 
     // ---- Setup
@@ -500,7 +531,7 @@ public sealed class FleetCommandFlowTests
     /// <summary>A POI check at (1, 2, 0°): its GoTo is pending and the run queued, or both already on the robot.</summary>
     private (RobotCommand GoTo, PoiCheckRun Run) PoiCheck(bool running = false)
     {
-        var goTo = Queue(RobotCommand.PoiCheckGoTo(robot.Id, "campus-v1", "map", 1, 2, 0, T0, T0.AddSeconds(30), null));
+        var goTo = Queue(RobotCommand.RunGoTo(RobotCommandPurposes.PoiCheck, robot.Id, "campus-v1", "map", 1, 2, 0, T0, T0.AddSeconds(30), null));
         if (running) goTo.Deliver(stream, T0);
         var run = new PoiCheckRun
         {
@@ -521,14 +552,8 @@ public sealed class FleetCommandFlowTests
         HearRobot();
     }
 
-    private void HearRobot(Guid? from = null, bool localized = true, string status = "IDLE")
-    {
-        fleet.Telemetry.Latest.Clear();
-        fleet.Telemetry.Latest.Add(new FleetTelemetrySnapshot(
-            new FleetRobotIdentity(robot.RobotCode, "PHYSICAL", null, false, "campus-v1", "map"),
-            new FleetTelemetryReport(robot.RobotCode, from ?? stream, 1, clock.Now, "campus-v1", "map", null, status, null, localized, true, null, null),
-            clock.Now));
-    }
+    private void HearRobot(Guid? from = null, bool localized = true, string status = "IDLE") =>
+        fleet.Telemetry.Hear(robot.RobotCode, from ?? stream, clock.Now, "campus-v1", localized, status);
 
     private ReportCommandResultCommand Accepted(RobotCommand command) =>
         new(robot.RobotCode, command.Id, null, stream, CommandResultPhases.Accepted, null, null, T0);

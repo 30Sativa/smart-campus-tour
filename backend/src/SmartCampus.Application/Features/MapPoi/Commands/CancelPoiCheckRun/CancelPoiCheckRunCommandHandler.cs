@@ -11,7 +11,7 @@ public sealed class CancelPoiCheckRunCommandHandler(
     IPoiCheckRunRepository poiCheckRuns,
     IRobotCommandRepository robotCommands,
     TimeProvider clock,
-    ITechnicalNavAndPoiCheckNotifier? notifier = null)
+    PoiCheckRunJournal journal)
     : IRequestHandler<CancelPoiCheckRunCommand, PoiCheckRunView>
 {
     public const string CancelledByStaffReason = "CANCELLED_BY_STAFF";
@@ -21,7 +21,7 @@ public sealed class CancelPoiCheckRunCommandHandler(
         var run = await poiCheckRuns.LockByIdAsync(command.RunId, ct)
             ?? throw new NotFoundException("POI check run", command.RunId);
 
-        if (!PoiCheckRunStatuses.IsOpen(run.Status))
+        if (!run.IsOpen)
             throw new ConflictException("Lượt kiểm tra không còn ở trạng thái đang chạy.", "RUN_NOT_ACTIVE");
 
         var now = clock.GetUtcNow();
@@ -35,28 +35,12 @@ public sealed class CancelPoiCheckRunCommandHandler(
             else if (goTo.State is RobotCommandStates.Delivered or RobotCommandStates.Accepted &&
                      await robotCommands.LockOpenCancelOfAsync(goTo.Id, ct) is null)
             {
-                robotCommands.Add(RobotCommand.CancelOfPoiCheck(goTo, now, command.ActorUserId));
+                robotCommands.Add(RobotCommand.CancelOf(goTo, now, command.ActorUserId));
             }
         }
 
-        run.Status = PoiCheckRunStatuses.Cancelled;
-        run.Result = PoiCheckRunResults.Fail;
-        run.FailureCode = CancelledByStaffReason;
-        run.FailureMessage = "Kỹ thuật viên đã hủy lượt kiểm tra.";
-        run.FinishedAt = now;
-
-        poiCheckRuns.AddAuditLog(new AuditLog
-        {
-            ActorUserId = command.ActorUserId,
-            RobotId = run.PhysicalRobotId,
-            Action = "POI_CHECK_RUN_CANCELLED",
-            EntityType = "PoiCheckRun",
-            EntityId = run.Id.ToString("D"),
-            ResultCode = CancelledByStaffReason,
-            OccurredAt = now
-        });
-
-        notifier?.PoiCheckRunUpdated(run.Id, run.PoiRevisionId, run.ProposalId, run.Status, run.Result);
+        run.Fail(PoiCheckRunStatuses.Cancelled, CancelledByStaffReason, "Kỹ thuật viên đã hủy lượt kiểm tra.", now);
+        journal.Record(run, now, command.ActorUserId);
         return PoiCheckRunMapper.ToView(run);
     }
 }

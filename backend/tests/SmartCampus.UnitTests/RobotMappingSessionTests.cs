@@ -7,6 +7,7 @@ using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
 using SmartCampus.Application.Features.FleetCommands;
 using SmartCampus.Application.Features.FleetCommands.Commands.PollRobotCommand;
+using SmartCampus.Application.Features.FleetCommands.Commands.ReportCommandResult;
 using SmartCampus.Application.Features.FleetSync;
 using SmartCampus.Application.Features.MapPoi.Commands.UploadEditedMapPackage;
 using SmartCampus.Application.Features.MapPoi.Common;
@@ -692,6 +693,44 @@ public sealed class RobotMappingSessionTests
         Assert.Equal((RobotCommandStates.Accepted, MappingSessionStates.Running), (start.State, world.Session.State));
     }
 
+    [Theory]
+    [InlineData(RobotCommandStates.Arrived)]
+    [InlineData(RobotCommandStates.Failed)]
+    [InlineData(RobotCommandStates.Rejected)]
+    public async Task Rescan_DeliversItsAutoUnload_ThenStartsMappingHoweverTheUnloadEnded(string answer)
+    {
+        var world = new World();
+        var (session, unload) = world.RescanWaitingForItsUnload();
+        var (fleet, stream) = (world.Fleet(), Guid.NewGuid());
+
+        Assert.Same(unload, (await fleet.PollAsync(stream)).Command);
+        Assert.Null(session.StartCommandId);
+        await fleet.ReportAsync(new(world.Robot.RobotCode, unload.Id, null, stream,
+            answer == RobotCommandStates.Rejected ? CommandResultPhases.Rejected : CommandResultPhases.Terminal,
+            answer == RobotCommandStates.Rejected ? null : answer, null, T0));
+
+        var start = Assert.Single(world.Sessions.Commands, command => command.Kind == RobotCommandKinds.StartMapping);
+        Assert.Equal((Guid?)start.Id, session.StartCommandId);
+        Assert.Same(start, (await fleet.PollAsync(stream)).Command);
+    }
+
+    [Fact]
+    public async Task Rescan_WhoseUnloadNeverEnds_StartsMappingAfter60Seconds_InTheSamePoll()
+    {
+        var world = new World();
+        var (session, unload) = world.RescanWaitingForItsUnload();
+        var (fleet, stream) = (world.Fleet(), Guid.NewGuid());
+        await fleet.PollAsync(stream);
+        world.Clock.Now = T0.AddSeconds(59);
+        Assert.Same(unload, (await fleet.PollAsync(stream)).Command);
+        world.Clock.Now = T0.AddSeconds(60);
+
+        var next = (await fleet.PollAsync(stream)).Command;
+
+        Assert.Equal((RobotCommandStates.Cancelled, "UNLOAD_TIMEOUT"), (unload.State, unload.ReasonCode));
+        Assert.Equal((RobotCommandKinds.StartMapping, session.StartCommandId), (next!.Kind, (Guid?)next.Id));
+    }
+
     [Fact]
     public async Task Poll_NeverDeliversALoadMap_WhileTheRobotIsMapping()
     {
@@ -798,6 +837,16 @@ public sealed class RobotMappingSessionTests
             new StartMappingSessionCommandHandler(Sessions, RobotCommands, Maps.Proxy, Events, Settings, Polls, Clock)
                 .Handle(new(Actor, requestId ?? Guid.NewGuid(), Robot.Id, areaKey, newArea), CancellationToken.None);
 
+        /// <summary>Rule A2 (ADR-0099): the rescan first unloads the robot's map, so StartMapping is not queued yet.</summary>
+        public (MappingSession Session, RobotCommand Unload) RescanWaitingForItsUnload()
+        {
+            var session = MappingSession.Start(Robot.Id, "tang-6", Actor, Guid.NewGuid(), Clock.Now, reassignRobotAfterSave: true);
+            Sessions.Add(session);
+            var unload = RobotCommand.LoadMap(Robot.Id, null, null, null, null, Clock.Now, Actor);
+            RobotCommands.Add(unload);
+            return (session, unload);
+        }
+
         public async Task ScanUntilSavingAsync()
         {
             var view = await StartAsync();
@@ -805,17 +854,19 @@ public sealed class RobotMappingSessionTests
             await new StopMappingSessionCommandHandler(Sessions, RobotCommands, Events, Clock).Handle(new(Actor, view.Id), CancellationToken.None);
         }
 
-        /// <summary>What the result handler does for a mapping command: deliver if needed, move the state, then the lifecycle.</summary>
-        public async Task RobotAnswersAsync(string kind, string outcome, string? reason = null, string? sha = null)
+        /// <summary>The robot takes its last command of <paramref name="kind"/>, if it has not yet, and reports its end.</summary>
+        public Task RobotAnswersAsync(string kind, string outcome, string? reason = null, string? sha = null)
         {
             var command = Sessions.Commands.Last(c => c.Kind == kind);
             if (command.State == RobotCommandStates.Pending) command.Deliver(Guid.NewGuid(), Clock.Now);
-            command.Finish(outcome, Clock.Now, reason);
-            await Lifecycle.OnResultAsync(command, sha, Clock.Now, CancellationToken.None);
+            return Fleet().ReportAsync(new(Robot.RobotCode, command.Id, null, command.DeliveredStreamId!.Value, CommandResultPhases.Terminal,
+                outcome, reason, Clock.Now, new(null, sha, null, null, null)));
         }
 
-        public PollRobotCommandCommandHandler PollHandler() =>
-            new FleetCommandHarness(Robot, Clock) { Commands = RobotCommands, MappingSessions = Sessions, Mapping = Lifecycle, Polls = Polls }.PollHandler();
+        public FleetCommandHarness Fleet() =>
+            new(Robot, Clock) { Commands = RobotCommands, MappingSessions = Sessions, Mapping = Lifecycle, Polls = Polls };
+
+        public PollRobotCommandCommandHandler PollHandler() => Fleet().PollHandler();
 
         public UploadScannedMapPackageCommandHandler UploadHandler() =>
             new(Sessions, Maps.Proxy, Lifecycle, Previews, Events, Clock);
