@@ -41,7 +41,7 @@ public sealed class SweepRobotCommandCommandHandler(ITourManagementRepository re
             await repository.RecordMapLoadFailureAsync(loadMap.RobotId, loadTimeout.Reason, nowLoad, ct);
             return true;
         }
-        if (RobotCommandKinds.IsNav(known.Kind))
+        if (RobotCommandKinds.IsNavGroup(known.Kind))
         {
             if (poiCheckRuns is null) return false;
             var robot = await poiCheckRuns.LockPhysicalRobotAsync(known.RobotId, ct);
@@ -52,7 +52,8 @@ public sealed class SweepRobotCommandCommandHandler(ITourManagementRepository re
                 navCommand.Expire(nowNav, navTimeout.Reason);
             else
                 navCommand.Finish(RobotCommandStates.Failed, nowNav, navTimeout.Reason);
-            if (robot is not null)
+            // A lost /initialpose says nothing about Nav2 itself, so it leaves no navigation error (as in poll).
+            if (robot is not null && navCommand.Kind != RobotCommandKinds.SetInitialPose)
             {
                 robot.LastNavErrorCode = navTimeout.Reason;
                 robot.LastNavErrorMessage = "Quá thời gian chờ phản hồi lệnh dẫn đường.";

@@ -174,6 +174,44 @@ public sealed class RobotSelfLoadMapTests
     }
 
     [Fact]
+    public async Task Sweeper_ClosesAnUnansweredSetInitialPose_WithoutRecordingANavigationError()
+    {
+        var settings = new FleetCommandSettings(navCommandTimeoutSeconds: 90);
+        var robot = new Robot { Id = Guid.NewGuid(), RobotCode = "AMR-POSE", SourceType = "PHYSICAL", NavActive = true };
+        var poiChecks = CreateProxy<IPoiCheckRunRepository>((method, _) => method.Name switch
+        {
+            nameof(IPoiCheckRunRepository.LockPhysicalRobotAsync) => Task.FromResult<Robot?>(robot),
+            _ => throw new NotSupportedException($"Unexpected POI repository call: {method.Name}")
+        });
+        var clock = new FixedClock(T0.AddSeconds(90));
+
+        // 1. The robot went offline before it polled: only the sweeper is left to close the command.
+        var pending = RobotCommand.SetInitialPose(robot.Id, "room-a-v1", "map", 1m, 2m, 0m, T0, null);
+        var state = new TourRepoState(pending);
+        var sweeper = new SweepRobotCommandCommandHandler(state.CreateProxy(), ThrowProxy<IRegistrationRepository>(),
+            RouteRevisionsProxy(robot), new StubTelemetryStore(), settings, clock, poiCheckRuns: poiChecks);
+        Assert.False(await sweeper.Handle(new SweepRobotCommandCommand(pending.Id), CancellationToken.None));
+        Assert.True(pending.IsOpen);
+
+        clock.Now = T0.AddSeconds(91);
+        Assert.True(await sweeper.Handle(new SweepRobotCommandCommand(pending.Id), CancellationToken.None));
+        Assert.Equal(RobotCommandStates.Expired, pending.State);
+        Assert.Equal("INITIAL_POSE_TIMEOUT", pending.ReasonCode);
+        Assert.False(pending.IsOpen);
+
+        // 2. Delivered but never answered: it fails, and Nav2 itself is not reported as broken (as when poll closes it).
+        var delivered = RobotCommand.SetInitialPose(robot.Id, "room-a-v1", "map", 1m, 2m, 0m, T0, null);
+        delivered.Deliver(Guid.NewGuid(), T0.AddSeconds(1));
+        state.Current = delivered;
+        clock.Now = T0.AddSeconds(92);
+        Assert.True(await sweeper.Handle(new SweepRobotCommandCommand(delivered.Id), CancellationToken.None));
+        Assert.Equal(RobotCommandStates.Failed, delivered.State);
+        Assert.Equal("INITIAL_POSE_TIMEOUT", delivered.ReasonCode);
+        Assert.Null(robot.LastNavErrorCode);
+        Assert.True(robot.NavActive);
+    }
+
+    [Fact]
     public async Task Sweeper_NeverExpiresAnUndeliveredLoadMap_AndFailsADeliveredOneLoadTimeoutAfterDelivery_WithoutTouchingAnyTour()
     {
         var settings = new FleetCommandSettings(legResultTimeoutSeconds: 60);
