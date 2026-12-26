@@ -81,6 +81,8 @@ public sealed class PoiCaptureFileParserTests
     [InlineData("id: A\nname: A\nmap_yaml: m.yaml\nframe_id: map\npose: {x: 1, y: 1, yaw: 0, quaternion: {x: 0, y: 0, z: 0, w: 0}}\nverified: true\n", "INVALID_FIELD")]
     [InlineData("id: A\nname: A\nmap_yaml: m.yaml\nframe_id: map\npose: {x: 1, y: 1, yaw: 0}\nverified: true\ncamera_preset: LEFT\n", "UNKNOWN_FIELD")]
     [InlineData("id: &a A\nname: *a\nmap_yaml: m.yaml\nframe_id: map\npose: {x: 1, y: 1, yaw: 0}\nverified: true\n", "INVALID_YAML")]
+    // GHSA-r5w3-c3gf-w53h: a self-aliasing sequence as a mapping key crashed YamlDotNet < 18.1.2 through YamlStream.
+    [InlineData("&a [*a]: x\nid: A\nname: A\nmap_yaml: m.yaml\nframe_id: map\npose: {x: 1, y: 1, yaw: 0}\nverified: true\n", "INVALID_YAML")]
     [InlineData("id: !!python/object:os.system A\nname: A\nmap_yaml: m.yaml\nframe_id: map\npose: {x: 1, y: 1, yaw: 0}\nverified: true\n", "INVALID_YAML")]
     [InlineData("id: A\n---\nid: B\n", "INVALID_YAML")]
     [InlineData("- id: A\n", "INVALID_YAML")]
