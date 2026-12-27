@@ -7,7 +7,8 @@ import { scanRobotRow } from './robot-readiness'
 import { DeploymentCheckForm } from './DeploymentCheckForm'
 import { MapVersionTable } from './MapVersionTable'
 import { ScanMapDialog } from './ScanMapDialog'
-import type { MapVersion, MapVersionItem, PhysicalRobotOption } from './api/technical'
+import type { PhysicalRobotOption } from '../robots/api/robots'
+import type { MapVersion, MapVersionItem } from '../maps/api/maps'
 
 function makeMapVersion(overrides: Partial<MapVersion> = {}): MapVersion {
   return {

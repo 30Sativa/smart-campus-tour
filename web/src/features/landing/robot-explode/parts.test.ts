@@ -4,7 +4,8 @@ import { Box3, Mesh, Vector3 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { describe, expect, it } from 'vitest'
-import { ASSEMBLY_ORDER, CASING, OPEN, PART_GROUPS, explodeOffset, groupOfNode, openOffset, orderMoves, pairMoves, partGroup, planAssembly, stepApart, stepAt } from './parts'
+import { ASSEMBLY_ORDER, CASING, OPEN, explodeOffset, openOffset, orderMoves, pairMoves, planAssembly, stepApart, stepAt } from './parts'
+import { PART_GROUPS, groupOfNode, partGroup } from '../../digital-twin/robot-parts'
 
 describe('robot part catalog', () => {
   it('names each group once and reads the group from a model node name', () => {

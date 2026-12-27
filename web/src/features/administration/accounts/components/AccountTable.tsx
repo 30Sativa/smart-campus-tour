@@ -1,9 +1,9 @@
 import { roleLabel } from '../../../../auth/roles'
-import { formatStamp } from '../../admin-format'
+import { formatDateTime } from '../../../../components/ui/date-time'
 import { AdminStatusBadge } from '../../AdminUi'
 import { buttonClass, rowClass, tdClass, thClass } from '../../../../components/ui/ui-classes'
-import { TableFrame } from '../../AdminUi'
 import type { AccountListItem, AccountSort, AccountSortField } from '../types'
+import { TableFrame } from '../../../../components/ui/ConsoleTable'
 
 export type AccountLifecycleAction = 'deactivate' | 'reactivate'
 
@@ -90,8 +90,8 @@ export function AccountTable({ accounts, sort, onSort, onLifecycleAction, onEdit
               <td className={`${tdClass} text-[#334155]`}>{account.fullName}</td>
               <td className={tdClass}><RoleValue role={account.role} /></td>
               <td className={tdClass}><AdminStatusBadge status={account.isActive ? 'account-active' : 'account-inactive'} /></td>
-              <td className={`${tdClass} whitespace-nowrap text-xs text-[#64748b]`}>{formatStamp(account.createdAt)}</td>
-              <td className={`${tdClass} whitespace-nowrap text-xs text-[#64748b]`}>{formatStamp(account.updatedAt)}</td>
+              <td className={`${tdClass} whitespace-nowrap text-xs text-[#64748b]`}>{formatDateTime(account.createdAt)}</td>
+              <td className={`${tdClass} whitespace-nowrap text-xs text-[#64748b]`}>{formatDateTime(account.updatedAt)}</td>
               <td className={`${tdClass} sticky right-0 bg-white text-center shadow-[inset_1px_0_0_#eef1f4]`}><AccountAction account={account} onAction={onLifecycleAction} onEdit={onEdit} /></td>
             </tr>
           ))}
@@ -110,8 +110,8 @@ export function AccountTable({ accounts, sort, onSort, onLifecycleAction, onEdit
             </div>
             <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
               <div><dt className="text-xs text-[#64748b]">Vai trò</dt><dd className="mt-1"><RoleValue role={account.role} /></dd></div>
-              <div><dt className="text-xs text-[#64748b]">Tạo</dt><dd className="mt-1 text-xs text-[#475569]">{formatStamp(account.createdAt)}</dd></div>
-              <div><dt className="text-xs text-[#64748b]">Cập nhật</dt><dd className="mt-1 text-xs text-[#475569]">{formatStamp(account.updatedAt)}</dd></div>
+              <div><dt className="text-xs text-[#64748b]">Tạo</dt><dd className="mt-1 text-xs text-[#475569]">{formatDateTime(account.createdAt)}</dd></div>
+              <div><dt className="text-xs text-[#64748b]">Cập nhật</dt><dd className="mt-1 text-xs text-[#475569]">{formatDateTime(account.updatedAt)}</dd></div>
             </dl>
             {account.role !== 'Admin' && account.role !== null && <AccountAction account={account} onAction={onLifecycleAction} onEdit={onEdit} />}
           </li>

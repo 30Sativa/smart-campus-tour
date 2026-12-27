@@ -4,9 +4,9 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useToastStore } from '../../components/ui/toast-store'
 import { useAuthStore } from '../../stores/auth-store'
-import type { RouteLegEvidenceView, RouteRevisionRobotTestRunsView, RouteRobotTestLegView, RouteRobotTestRunView } from './api/technical'
 import { robotSetupPath, routeReturnPath } from './robot-readiness'
 import { RouteRobotTestPanel } from './RouteRobotTestPanel'
+import type { RouteLegEvidenceView, RouteRevisionRobotTestRunsView, RouteRobotTestLegView, RouteRobotTestRunView } from './api/route-tests'
 
 /** A stop as the revision carries it; the map only reads its order and its pose. */
 const stop = (poiRevisionId: string, name: string, stopOrder: number, x: number, y: number) => ({

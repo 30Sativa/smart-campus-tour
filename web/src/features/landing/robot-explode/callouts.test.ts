@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { CALLOUTS, layoutCallouts } from './callouts'
-import { PART_GROUPS } from './parts'
+import { PART_GROUPS } from '../../digital-twin/robot-parts'
 
 const frame = { width: 800, top: 60, bottom: 540, height: 26, gap: 6 }
 

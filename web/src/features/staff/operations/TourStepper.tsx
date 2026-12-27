@@ -4,7 +4,7 @@ import type { CSSProperties } from 'react'
 import { Link } from 'react-router'
 import { buttonClass } from '../../../components/ui/ui-classes'
 import { useTourOrigin } from './tour-origin'
-import type { TourDetails } from '../../administration/tours/types'
+import type { TourDetails } from '../../tours/types'
 import { tourSteps, type StepStatus, type TourPageKind } from './tour-steps'
 
 const CIRCLE: Record<StepStatus, string> = {

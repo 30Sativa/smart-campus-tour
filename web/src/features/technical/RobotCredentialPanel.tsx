@@ -5,8 +5,10 @@ import { formatDateTime } from '../../components/ui/date-time'
 import { Modal } from '../../components/ui/Drawer'
 import { buttonClass } from '../../components/ui/ui-classes'
 import { KeyLeaveDialog, MiniPcSetupScript } from './MiniPcSetupScript'
-import { credentialStatusLine, credentialText, errorText, runningTourText } from './technical-format'
-import { useRobotCredential, useRobotCredentialChange } from './technical-hooks'
+import { runningTourText } from './robot-text'
+import { errorText } from '../../api/error-text'
+import { useRobotCredential, useRobotCredentialChange } from './robot-hooks'
+import { credentialStatusLine, credentialText } from './robot-key-text'
 
 /**
  * For a lost key, a new MiniPC or a key that may have leaked; a first key is issued in the setup's Danh tính MiniPC step.

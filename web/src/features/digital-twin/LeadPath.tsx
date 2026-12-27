@@ -4,27 +4,9 @@ import { useEffect, useMemo, useRef, type ComponentRef } from 'react'
 import { mapToScenePose, type Affine2D } from './map-config'
 import { LEAD_DASH_SIZE, LEAD_GAP_SIZE, leadDashShift, leadLook } from './lead-look'
 import type { ScenePoint } from './trail'
+import type { MapPoint, TwinLead } from './twin-scene-types'
 
-type MapPoint = { x: number; y: number }
 type LineRef = ComponentRef<typeof Line>
-
-/**
- * The way the robot is driving now, to the stop it will stop at (ADR-0091 update): map-frame points, the robot first
- * and the stop last. Drawn only while the robot drives a leg; the caller drops it once the robot is at the stop.
- */
-export type TwinLead = {
-  points: MapPoint[]
-  /** Where the robot is drawn at `now` (ms, `performance.now()`): the line starts there each frame, on the gliding robot. */
-  start?: (now: number) => MapPoint | null
-  transform?: Affine2D
-  groundY?: number
-  /** The scene's size against the default (a model drawn smaller shortens the dashes with it). */
-  scale?: number
-  /** Brighter, wider and glowing: the viewer follows the robot. */
-  emphasis: boolean
-  /** The robot's position is old: the line is faded, like the robot. */
-  faded?: boolean
-}
 
 /** Moves of the start smaller than this (scene metres) do not rebuild the line. */
 const START_STEP = 0.02

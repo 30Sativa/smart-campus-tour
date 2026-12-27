@@ -1,6 +1,6 @@
 import type { StatusTone } from '../../../components/ui/status-tone'
 import { formatDate, formatDuration, formatRelative, formatTime } from '../../../components/ui/date-time'
-import type { RobotCommandState, TourLegKind, TourOperationalStatus, TourStep } from '../../administration/tours/types'
+import type { RobotCommandState, TourLegKind, TourOperationalStatus, TourStep } from '../../tours/types'
 
 /**
  * The words of Tour operation (ADR-0042/0043), translated once. The API keeps its

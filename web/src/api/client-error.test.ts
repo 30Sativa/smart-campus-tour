@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError, apiErrorTraceId, apiServerErrorText } from './client'
-import { errorText } from '../features/technical/technical-format'
 import { readAdminError } from '../features/administration/admin-status'
 import { readRepError } from '../features/representative/rep-format'
 import { accountFormError } from '../features/administration/accounts/errors'
-import { poiRequestError } from '../features/administration/pois/errors'
-import { routeAvailabilityError } from '../features/administration/routes/route-messages'
+import { poiRequestError } from '../features/pois/errors'
+import { routeAvailabilityError } from '../features/tour-routes/route-messages'
 import { scheduleBlockError } from '../features/administration/schedule/schedule-blocks'
+import { errorText } from './error-text'
 
 describe('500 error formatting with traceId', () => {
   it('formats traceId from JSON body or X-Trace-Id header and never shows raw unexpected message', () => {

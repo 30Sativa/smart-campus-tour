@@ -8,28 +8,27 @@ import { Notice } from '../../components/ui/Notice'
 import { CopyButton } from '../../components/ui/CopyButton'
 import { formatDateTime } from '../../components/ui/date-time'
 import { buttonClass, inputClass, labelClass } from '../../components/ui/ui-classes'
-import type { PhysicalRobotOption, PhysicalRobotRegistration } from '../../features/technical/api/technical'
 import { RobotCredentialPanel } from '../../features/technical/RobotCredentialPanel'
 import { RobotMapAssignmentModal } from '../../features/technical/RobotMapAssignmentModal'
 import { DeploymentCheckModal } from '../../features/technical/DeploymentCheckForm'
-import { BridgeLine, ConnectionLine, RobotDetailModal, RobotReadinessCell, WrongMapLine } from '../../features/technical/RobotSetupModal'
+import { RobotDetailModal } from '../../features/technical/RobotSetupModal'
 import { onlineRobotsFirst } from '../../features/technical/robot-order'
 import { isBusy, isHeld, isReady, runsTour, SETUP_REFRESH_MS, SETUP_STEP } from '../../features/technical/robot-setup-helpers'
 import { techTable } from '../../features/technical/tech-table'
 import { WizardPane, WizardSteps } from '../../features/technical/TechnicalDialogParts'
-import { errorText, returnStripText, robotNameHint, robotRegistrationText } from '../../features/technical/technical-format'
-import {
-  useAllMapVersions,
-  useAllPhysicalRobots,
-  useMapShortLabel,
-  usePoiProposals,
-  usePoiVerificationQueue,
-  useRegisterPhysicalRobot,
-  useRouteTestQueue,
-  useSubmittedRoutes,
-} from '../../features/technical/technical-hooks'
+import { returnStripText, robotNameHint, robotRegistrationText } from '../../features/technical/robot-text'
 import { mappingSessionPath, returnTarget, technicalReturnPath } from '../../features/technical/technical-nav'
-import { SlidingSwitch, TechPanelHead, TechnicalPage, ToneBadge, techGhostButtonClass, techLineButtonClass, techPanelClass } from '../../features/technical/TechnicalUi'
+import { SlidingSwitch, TechPanelHead, TechnicalPage, techGhostButtonClass, techLineButtonClass, techPanelClass } from '../../features/technical/TechnicalUi'
+import { errorText } from '../../api/error-text'
+import { ToneBadge } from '../../components/ui/ToneBadge'
+import type { PhysicalRobotOption, PhysicalRobotRegistration } from '../../features/robots/api/robots'
+import { useAllPhysicalRobots } from '../../features/robots/hooks'
+import { useAllMapVersions, useMapShortLabel } from '../../features/maps/hooks'
+import { usePoiProposals } from '../../features/pois/hooks'
+import { useRegisterPhysicalRobot } from '../../features/technical/robot-hooks'
+import { usePoiVerificationQueue } from '../../features/technical/poi-check-hooks'
+import { useRouteTestQueue, useSubmittedRoutes } from '../../features/technical/route-test-hooks'
+import { BridgeLine, ConnectionLine, RobotReadinessCell, WrongMapLine } from '../../features/technical/RobotStatusLines'
 
 type RobotFilter = 'active' | 'deactivated' | 'all'
 const filterCountText: Record<RobotFilter, string> = { active: 'đang dùng', deactivated: 'ngừng sử dụng', all: 'trong hệ thống' }

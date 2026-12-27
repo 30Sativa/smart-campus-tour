@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { TourNarrationNow } from '../../../administration/tours/types'
-import { playableAudioUrl } from '../../../student/invitation/student-tour-view'
-import { STREAM_DELAY_MS } from '../../../student/use-narration-voice'
+import type { TourNarrationNow } from '../../../tours/types'
+import { STREAM_DELAY_MS } from '../../../narration/use-narration-voice'
+import { playableAudioUrl } from '../../../narration/narration-audio'
 
 /**
  * ADR-0080: the Operator records the robot camera on the live console, in the browser, to use as a fallback video.

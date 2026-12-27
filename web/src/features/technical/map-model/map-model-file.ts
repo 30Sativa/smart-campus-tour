@@ -1,7 +1,8 @@
 import { ApiError } from '../../../api/client'
 import { CloudinaryUploadError, megabytes, uploadToCloudinary } from '../../../api/cloudinary-upload'
-import { technicalApi, type MapModelLandmark } from '../api/technical'
-import { errorText } from '../technical-format'
+import { errorText } from '../../../api/error-text'
+import type { MapModelLandmark } from '../../maps/api/maps'
+import { mapAdminApi } from '../api/map-admin'
 
 /**
  * ADR-0100: a 3D model is one self-contained binary glTF (.glb) in metres. The page checks the file before asking the
@@ -57,7 +58,7 @@ export async function uploadMapModel(mapVersionId: string, file: File, onProgres
   const problem = glbProblem(file.name, bytes)
   if (problem) throw new MapModelFileError(problem)
   const sha256 = await sha256Hex(bytes)
-  const ticket = await technicalApi.getMapModelUpload(mapVersionId, signal)
+  const ticket = await mapAdminApi.getMapModelUpload(mapVersionId, signal)
   if (!ticket) throw new MapModelFileError('Máy chủ không trả về thông tin tải mô hình lên.')
   if (file.size > ticket.maxBytes) throw new MapModelFileError(`${file.name}: file vượt giới hạn dung lượng của máy chủ.`)
   await uploadToCloudinary(ticket.uploadUrl, ticket.fields, file, 'mô hình 3D', onProgress, signal)

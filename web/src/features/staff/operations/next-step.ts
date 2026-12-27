@@ -1,4 +1,4 @@
-import type { TourSummary } from '../../administration/tours/types'
+import type { TourSummary } from '../../tours/types'
 
 /** The one next step for a Tour, by its state. The page it opens says what the server allows. */
 export function nextStep(tour: Pick<TourSummary, 'id' | 'state'>): { to: string; label: string } {

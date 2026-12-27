@@ -1,24 +1,7 @@
-/** Date helpers for administration. Local campus time; the server stores instants. */
-
-const pad = (value: number) => String(value).padStart(2, '0')
-
-/** `dd/mm/yyyy hh:mm`, the one timestamp format admin screens print. */
-export function formatStamp(value?: string | null): string {
-  if (!value) return '-'
-  const d = new Date(value)
-  if (!Number.isFinite(d.getTime())) return '-'
-  return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`
-}
+/** Date helpers of the retired administration dashboard, in the browser's own zone. */
+import { pad, dayKey } from '../tours/local-input'
 
 const WEEKDAY = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7']
-
-/** A Tour's slot: "T2 21/09/2026 14:30". */
-export function formatSlot(value?: string | null): string {
-  if (!value) return '-'
-  const d = new Date(value)
-  if (!Number.isFinite(d.getTime())) return '-'
-  return `${WEEKDAY[d.getDay()]} ${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`
-}
 
 /** Weekday and day: "T3 22/09", for a row that already shows the time. */
 export function formatShortDay(value?: string | null): string {
@@ -26,11 +9,6 @@ export function formatShortDay(value?: string | null): string {
   const d = new Date(value)
   if (!Number.isFinite(d.getTime())) return '-'
   return `${WEEKDAY[d.getDay()]} ${pad(d.getDate())}/${pad(d.getMonth() + 1)}`
-}
-
-/** `yyyy-mm-dd` of a local date. */
-export function dayKey(date: Date): string {
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
 }
 
 export type DateRangeKey = 'all' | 'today' | 'week' | 'custom'
@@ -47,21 +25,6 @@ export function rangeFor(key: DateRangeKey, now: Date = new Date(), custom: { fr
   }
   if (key === 'custom') return { from: custom.from || undefined, to: custom.to || undefined }
   return {}
-}
-
-/** ISO instant → value for `<input type="datetime-local">`. */
-export function toLocalInput(value?: string | null): string {
-  if (!value) return ''
-  const d = new Date(value)
-  if (!Number.isFinite(d.getTime())) return ''
-  return `${dayKey(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`
-}
-
-/** `<input type="datetime-local">` value → ISO instant, or '' when empty/invalid. */
-export function fromLocalInput(value: string): string {
-  if (!value) return ''
-  const d = new Date(value)
-  return Number.isFinite(d.getTime()) ? d.toISOString() : ''
 }
 
 /** "sau 3 giờ", "sau 2 ngày", "đã qua" - how far away a Tour is. */

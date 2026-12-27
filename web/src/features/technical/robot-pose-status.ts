@@ -1,5 +1,5 @@
 import { formatDayMonth, formatTime } from '../../components/ui/date-time'
-import type { PhysicalRobotOption } from './api/technical'
+import type { PhysicalRobotOption } from '../robots/api/robots'
 
 type ReportedPose = { capturedAt: string } | null | undefined
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { formatTime } from '../../components/ui/date-time'
 import type { MappingSessionView } from './api/mapping-sessions'
 import { poseOnPreview, scanStatusLine } from './scan-status'
-import { mappingEndReasonText } from './technical-format'
+import { mappingEndReasonText } from './mapping-text'
 
 const NOW = Date.parse('2026-12-10T03:00:00Z')
 const ago = (ms: number) => new Date(NOW - ms).toISOString()

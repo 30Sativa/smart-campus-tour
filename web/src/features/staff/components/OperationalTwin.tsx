@@ -1,7 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { Eye, EyeOff, Layers, LoaderCircle, Map as MapIcon, Maximize2, Minimize2 } from 'lucide-react'
 import type { AmrStatus, TourOperation } from '../../../api/contracts/staff'
-import type { TwinRobot, TwinRoute } from '../../digital-twin/TwinScene'
 import { statusInfo } from '../status'
 import { type StatusTone } from '../../../components/ui/status-tone'
 import { LiveDot } from '../StaffUi'
@@ -9,6 +8,7 @@ import { POSE_STALE_SECONDS } from '../attention'
 import { PatrolDemo } from '../../digital-twin/PatrolDemo'
 import { twinIconButton } from '../../digital-twin/twin-classes'
 import { mapConfigFor } from '../../digital-twin/map-config'
+import type { TwinRobot, TwinRoute } from '../../digital-twin/twin-scene-types'
 
 const TwinScene = lazy(() => import('../../digital-twin/TwinScene'))
 

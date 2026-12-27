@@ -31,71 +31,8 @@ import { COUNTDOWN_MATERIAL, STOP_STATE_LOOK, VOTE_COLUMN_GEOMETRY, VOTE_COLUMN_
 import { StopButton } from './StopButton'
 import { END_POINT_ID, stopNameShown, useStopReveal } from './stop-reveal'
 import { FOCUS_DISTANCE, focusDistance } from './focus-distance'
-import { LeadPath, type TwinLead } from './LeadPath'
-
-export type TwinRobot = {
-  id: string
-  name: string
-  pose: MapPose
-  transform?: Affine2D
-  /** Status colour, already resolved from the tone table. */
-  color: string
-  /** Driving right now: gets the pulse ring. */
-  active: boolean
-  focused: boolean
-  /** Pose too old to show as live: greyed, no motion. */
-  stale: boolean
-  /** Camera head relative to the body, radians. */
-  headYaw: number
-  /** Draw where the camera head looks (ADR-0091); only when the head angle was actually reported. */
-  showViewCone?: boolean
-  scale?: number
-  groundY?: number
-  exactPose?: boolean
-  traffic?: 'hold' | 'yield' | 'clear'
-  /** A simulated robot drawn beside real ones: patrol styling, dimmed, labelled "Mô phỏng". Defaults to the scene's `syntheticPatrol`. */
-  synthetic?: boolean
-  /** Replaces the label's " · dữ liệu cũ", e.g. "dữ liệu cũ, 3 phút trước". */
-  labelNote?: string
-  /** Plain-language state printed after the name of a live robot, e.g. "đang chạy". */
-  statusLabel?: string
-  /** No name tag over the robot: the locator ring alone marks it (the Viewer's one Tour robot while its position is live). */
-  hideLabel?: boolean
-  /** Draw the real robot model instead of the light marker. Defaults to `synthetic` (simulated robots are always the model). */
-  cad?: boolean
-  /** Read every frame instead of `pose` (the simulated patrol, which advances outside React). */
-  livePose?: () => MapPose & { yaw: number }
-}
-
-/** What the `?perf=1` overlay shows, sampled about twice a second. */
-export type TwinPerfSample = { fps: number; calls: number; triangles: number; textures: number; geometries: number }
-
-/**
- * A request to fly the camera to a scene point; a new `id` repeats the flight to the same point. `distance` (metres from
- * the point) defaults to `focusDistance`: the robot with the floor around it; `cameraOffset` sets an explicit eye-level vantage point.
- */
-export type TwinFocus = { id: number; position: [number, number, number]; distance?: number; cameraOffset?: [number, number, number] }
-
-export type TwinRoute = {
-  stops: RouteStop[]
-  /** Absent where the route's end point is not known to the viewer (the Viewer Twin, ADR-0091): no flag is drawn. */
-  endPoint?: { name: string; position: MapPose }
-  /** Index of the POI being approached or visited; null when heading to the end point. */
-  targetIndex: number | null
-  heading: 'poi' | 'end' | 'none'
-  /** ROS map -> scene for the stops, from the map's calibration; identity when absent. */
-  transform?: Affine2D
-  groundY?: number
-  /** Size of the stop markers against the default; a model drawn smaller (NVH V3) shrinks them with its robots. */
-  markerScale?: number
-  /**
-   * ADR-0065, a Tour where Viewers choose the next stop: the legs already driven, in the order driven, and the next one,
-   * from the server's progress. Absent on a fixed-order Tour, which draws no line.
-   */
-  legs?: TwinLeg[]
-}
-export type TwinFollow = { id: string; point: ScenePoint; rear?: { paused: boolean } }
-export type TwinLeg = { from: MapPose; to: MapPose; kind: 'visited' | 'next' }
+import { LeadPath } from './LeadPath'
+import type { TwinRobot, TwinPerfSample, TwinFocus, TwinRoute, TwinFollow, TwinStopVote, TwinProjectPoint, TwinLead } from './twin-scene-types'
 
 export type TwinSceneProps = {
   modelKey?: CampusModelKey
@@ -172,11 +109,6 @@ export type TwinSceneProps = {
   /** ADR-0091 (Viewer Twin): the leg the robot is driving now, from the robot to the stop it will stop at. */
   lead?: TwinLead | null
 }
-
-export type TwinScreenPoint = { x: number; y: number }
-/** One candidate's vote button: `mine` holds this row's vote, `pending` while a vote is on its way. */
-export type TwinStopVote = { mine: boolean; pending: boolean }
-export type TwinProjectPoint = { point: ScenePoint; onScreen: (screen: TwinScreenPoint | null) => void }
 
 /** DPR range; PerformanceMonitor moves inside it and AdaptiveDpr drops to its floor while the camera moves. */
 const DPR_MIN = 1

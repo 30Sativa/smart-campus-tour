@@ -3,10 +3,10 @@ import { Box } from 'lucide-react'
 import { Drawer } from '../../../components/ui/Drawer'
 import { buttonClass } from '../../../components/ui/ui-classes'
 import { formatDateTime } from '../../../components/ui/date-time'
-import { useMapRaster } from '../../administration/pois/map/use-map-raster'
-import type { MapVersionItem, MapVersionModel } from '../api/technical'
+import { useMapRaster } from '../../maps/raster/use-map-raster'
 import { isManualLandmarks, type MapModelFit } from './map-model-file'
 import type { PreviewSource } from './MapModelPreview'
+import type { MapVersionItem, MapVersionModel } from '../../maps/api/maps'
 
 const MapModelPreview = lazy(() => import('./MapModelPreview'))
 

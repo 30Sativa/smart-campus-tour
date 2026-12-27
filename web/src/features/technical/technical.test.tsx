@@ -9,7 +9,7 @@ import TechnicalRobotsPage from '../../routes/technical/TechnicalRobotsPage'
 import { useAuthStore } from '../../stores/auth-store'
 import { useToastStore } from '../../components/ui/toast-store'
 import { buttonClass } from '../../components/ui/ui-classes'
-import type { PhysicalRobotOption, RobotCredentialView, RobotReadiness } from './api/technical'
+import type { PhysicalRobotOption, RobotCredentialView, RobotReadiness } from '../robots/api/robots'
 
 const map = {
   id: 'map-v1', areaKey: 'library', areaName: 'Library', versionNumber: 1, mapKey: 'library-v1',

@@ -61,7 +61,7 @@ Source ownership:
   (locks, versions, gate, review metadata), and list/detail read models in query DTO folders. Only approval revalidates
   stored rows/emails and issues invitations. No generic repository/workflow framework.
 - Web live review owns API/types/hooks/presentation/errors/drawer under
-  web/src/features/administration/registrations. The roster renderer, row type and
+  web/src/features/staff/registrations. The roster renderer, row type and
   SQL registration-state vocabulary have two real consumers and live under
   web/src/features/registrations. The sidebar "Chờ duyệt" badge reads the live
   SUBMITTED total; the simulated dashboard and bell keep their own counts.

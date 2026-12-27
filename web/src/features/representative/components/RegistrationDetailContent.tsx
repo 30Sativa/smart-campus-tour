@@ -4,12 +4,12 @@ import { Info, Mail, RefreshCw, Users } from 'lucide-react'
 import type { RepresentativeRegistration } from '../api/types'
 import { useCancelRegistration, useRepRegistration } from '../representative-hooks'
 import { closedNote, formatDateTime, groupLine, isClosedRegistration, isNotOpenError, isReviewExpired, readRepError, tourCancelReasonText } from '../rep-format'
-import { InvitationPanel } from '../../registrations/invitations/InvitationPanel'
 import { repButton } from '../rep-classes'
 import { registrationClosesAt } from '../registration-deadline'
 import { Callout, ConfirmationDialog, ErrorState, GatedAction, InfoList, NotOpenState, Panel, RegistrationStatusBadge, RepPageHeader, TourStateBadge } from './RepUi'
 import { RegistrationRows } from './RegistrationRows'
 import { RegistrationEmailChanges } from './RegistrationEmailChanges'
+import { RepInvitationPanel } from './RepInvitationPanel'
 
 const tabs = [{ id: 'info', label: 'Thông tin', Icon: Info }, { id: 'roster', label: 'Danh sách', Icon: Users }, { id: 'invitations', label: 'Lời mời', Icon: Mail }, { id: 'email-change', label: 'Đổi email', Icon: RefreshCw }]
 
@@ -91,7 +91,7 @@ export function RegistrationDetailContent({ registrationId }: { registrationId: 
     </>}
     {tab === 'roster' && <Panel title="Kết quả từng dòng"><RegistrationRows registration={r} emailLink={row => link('email-change', row)} invitationsLink={link('invitations')} /></Panel>}
     {tab === 'invitations' && tourCancelled && <Callout tone="muted" title="Buổi đã hủy, lời mời không còn dùng được." role="status" />}
-    {tab === 'invitations' && !tourCancelled && <div className="rep-invitation-scope"><InvitationPanel registrationId={summary.id} rowVersion={r.rowVersion} tourRowVersion={r.tourRowVersion} variant="representative" /></div>}
+    {tab === 'invitations' && !tourCancelled && <div className="rep-invitation-scope"><RepInvitationPanel registrationId={summary.id} rowVersion={r.rowVersion} tourRowVersion={r.tourRowVersion} /></div>}
     {tab === 'email-change' && <RegistrationEmailChanges registration={r} selectedRow={params.get('row')} refresh={refresh} selectRow={id => { const next = new URLSearchParams(params); next.set('row', id); setParams(next) }} />}
     </div><ConfirmationDialog open={Boolean(confirm)} title="Hủy đăng ký đoàn?" confirmLabel="Xác nhận hủy" tone="danger" busy={cancel.isPending} onClose={() => setConfirm(null)} onConfirm={() => void onCancel()}>
       <p>Đăng ký và quyền tham gia liên quan sẽ bị hủy theo quy tắc của buổi. Kiểm tra tên đoàn trước khi xác nhận: {confirm?.summary.groupName}.</p>

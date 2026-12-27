@@ -9,20 +9,25 @@ import { Notice } from '../../components/ui/Notice'
 import { formatDateTime, formatMinutesSeconds, formatTime } from '../../components/ui/date-time'
 import type { StatusTone } from '../../components/ui/status-tone'
 import { buttonClass } from '../../components/ui/ui-classes'
-import { useNow } from '../../features/staff/use-now'
+import { useNow } from '../../components/ui/use-now'
 import { DeploymentCheckModal } from '../../features/technical/DeploymentCheckForm'
 import { MapPreview } from '../../features/technical/MapVersionTable'
 import { MapPackageDownloadButton } from '../../features/technical/MapPackageDownloadButton'
 import { RobotMapAssignmentModal } from '../../features/technical/RobotMapAssignmentModal'
-import { DetailFact, TechnicalPage, ToneBadge, TechPanelHead, techPanelClass } from '../../features/technical/TechnicalUi'
+import { DetailFact, TechnicalPage, TechPanelHead, techPanelClass } from '../../features/technical/TechnicalUi'
 import type { MappingSessionView } from '../../features/technical/api/mapping-sessions'
-import { apiErrorCode, errorText, mapCheckStatus, mapSourceLabel, mapText, mappingEndReasonText, mappingText } from '../../features/technical/technical-format'
-import { isOpenMappingSession, useCancelMappingSession, useMapVersions, useMappingPreview, useMappingSession, useStopMappingSession } from '../../features/technical/technical-hooks'
 import { mappingStartPath } from '../../features/technical/technical-nav'
 import { scanStatusLine, type ScanStatusLine } from '../../features/technical/scan-status'
 import { ScanSteps } from '../../features/technical/ScanSteps'
 import { scanSteps } from '../../features/technical/scan-steps'
 import { ScanLiveMap } from '../../features/technical/ScanLiveMap'
+import { apiErrorCode, errorText } from '../../api/error-text'
+import { ToneBadge } from '../../components/ui/ToneBadge'
+import { mapKeys, useMapVersions } from '../../features/maps/hooks'
+import { robotKeys } from '../../features/robots/hooks'
+import { isOpenMappingSession, useCancelMappingSession, useMappingPreview, useMappingSession, useStopMappingSession } from '../../features/technical/mapping-hooks'
+import { mapCheckStatus, mapSourceLabel, mapText } from '../../features/technical/map-text'
+import { mappingEndReasonText, mappingText } from '../../features/technical/mapping-text'
 
 /** How long a running scan may wait for its first picture before the page points at the robot side. */
 const NO_PREVIEW_WARN_MS = 60_000
@@ -87,9 +92,9 @@ function SessionBody({ session }: { session: MappingSessionView }) {
     if (session.state !== 'COMPLETED' || invalidatedCompleted.current === session.id) return
     invalidatedCompleted.current = session.id
     void Promise.all([
-      queryClient.invalidateQueries({ queryKey: ['technical', 'maps'] }),
-      queryClient.invalidateQueries({ queryKey: ['technical', 'map-areas'] }),
-      queryClient.invalidateQueries({ queryKey: ['technical', 'physical-robots'] }),
+      queryClient.invalidateQueries({ queryKey: mapKeys.all }),
+      queryClient.invalidateQueries({ queryKey: mapKeys.areas }),
+      queryClient.invalidateQueries({ queryKey: robotKeys.all }),
     ])
   }, [queryClient, session.id, session.state])
   const open = isOpenMappingSession(session)

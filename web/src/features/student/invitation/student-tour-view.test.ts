@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { apiClient } from '../../../api/client'
 import { readScanMap, robotOnRouteMap } from '../viewer-twin/scan-map'
-import { buildLiveSnapshot, getStudentRobotPosition, getStudentTourView, playableAudioUrl, readMapPose, readRobotPosition, readTwinModel, type StudentTourInfo, type StudentTourProgress, type StudentTourView, type ViewerRobotPosition } from './student-tour-view'
+import { buildLiveSnapshot, getStudentRobotPosition, getStudentTourView, readMapPose, readRobotPosition, readTwinModel, type StudentTourInfo, type StudentTourProgress, type StudentTourView, type ViewerRobotPosition } from './student-tour-view'
+import { playableAudioUrl } from '../../narration/narration-audio'
 
 const info: StudentTourInfo = { tourId: 't', tourName: 'Tour', tourState: 'RUNNING', scheduledStartAt: '2026-10-20T02:00:00Z',
   invitationExpiresAt: '2026-10-21T02:00:00Z', rowType: 'INDIVIDUAL', hasFallbackVideo: false }

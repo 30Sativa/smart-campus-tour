@@ -2,13 +2,14 @@
  * Invited Student page data (docs/architecture.md §3.2.3): the session's Tour info and the read-only route view,
  * mapped onto the snapshot shape the Tour screens (waiting room, live view, end screen) already render.
  */
-import { apiClient, apiUrl } from '../../../api/client'
+import { apiClient } from '../../../api/client'
 import type { ApiResponse } from '../../../api/contracts/shared'
 import type { PoiDetail, StudentOperationalStep, StudentTourSnapshot, TourState } from '../student-types'
 import { readBallot, readProgress, type StopProgress, type TourBallot } from '../../tour-vote/vote'
 import type { MapPose } from '../../digital-twin/map-config'
 import { readScanMap } from '../viewer-twin/scan-map'
 import type { UploadedModelRef } from '../../digital-twin/use-uploaded-model'
+import { playableAudioUrl } from '../../narration/narration-audio'
 
 /** Returned by POST join/session for the per-Tour Student cookie. */
 export type StudentTourInfo = {
@@ -182,15 +183,6 @@ function stepOf(progress: StudentTourProgress): StudentOperationalStep {
     default:
       return 'in_progress'
   }
-}
-
-/**
- * ADR-0081: the server voice's file is served by the API (`/api/narration-audio/...`), which is another origin than
- * this page; any other path is a file on this site.
- */
-export function playableAudioUrl(url: string | null | undefined): string | undefined {
-  if (!url) return undefined
-  return url.startsWith('/api/') ? apiUrl(url) : url
 }
 
 /** ADR-0091/0099: the stop keeps its pose in the route's map frame, where the 2D scanned map and the 3D Twin place it. */

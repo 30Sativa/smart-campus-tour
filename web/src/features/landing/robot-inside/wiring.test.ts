@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { PART_GROUPS } from '../robot-explode/parts'
 import { COMPONENTS, PART_TO_INSIDE, WIRES, WIRE_KINDS, component, isInsideId, wiresOf, type InsideComponent } from './wiring'
 import type { Point3 } from './iso'
+import { PART_GROUPS } from '../../digital-twin/robot-parts'
 
 // The firmware's pin map is the source for every STM32 pin the page names.
 const pinMap = readFileSync(resolve(process.cwd(), '../robot/firmware/stm32/motor_controller/docs/PIN_MAP.md'), 'utf8')

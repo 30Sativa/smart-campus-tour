@@ -1,7 +1,7 @@
 import { formatMinutesSeconds, formatTime } from '../../components/ui/date-time'
 import type { MappingSessionView } from './api/mapping-sessions'
-import { mappingCommandFailureText, mappingText } from './technical-format'
 import { pollAgo } from './robot-readiness'
+import { mappingCommandFailureText, mappingText } from './mapping-text'
 
 /** How long the start command may wait for the MiniPC before the line turns to a warning. */
 export const START_COMMAND_WARN_MS = 60_000

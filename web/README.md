@@ -78,15 +78,12 @@ and fall back to the sample picture when the Tour has none or the variable is un
 
 Login, refresh and logout use the backend through `/api/auth/*`; configure
 `VITE_API_BASE_URL` for the API host. Access tokens stay in memory and the
-backend refresh cookie restores a session after reload. Business features that
-do not yet have live API bindings continue to use labelled fixtures in
-`src/mocks/`.
-
-Fixtures are a data source, not a fallback: nothing here is served in response to
-a failed request.
+backend refresh cookie restores a session after reload. Every business screen reads
+the backend; there is no mock layer, and nothing invented is shown in place of a
+failed request.
 
 Sign-in requires an account provisioned by the system. There is no public
-self-registration route. The business fixtures do not provide login accounts.
+self-registration route.
 
 `VITE_*` values ship to the browser, so never put a secret in one.
 

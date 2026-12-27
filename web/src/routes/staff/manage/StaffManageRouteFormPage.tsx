@@ -5,33 +5,35 @@ import { Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from 'lucide
 import { ApiError } from '../../../api/client'
 import { ActionBar, PageHeader, panelClass } from '../../../components/ui/ConsolePrimitives'
 import { buttonClass, inputClass } from '../../../components/ui/ui-classes'
-import { SaveBlockedHint } from '../../../features/technical/TechnicalUi'
-import { AdminPage } from '../../../features/administration/AdminUi'
 import { Notice } from '../../../components/ui/Notice'
 import { celebrate, notify } from '../../../components/ui/toast-store'
-import { technicalApi, type MapVersionItem, type PoiProposal } from '../../../features/technical/api/technical'
-import { MAP_NOT_CHECKED_NOTE, staffMapLabels, staffMapNote } from '../../../features/administration/map-labels'
-import { apiErrorCode, errorText } from '../../../features/technical/technical-format'
-import { narrationStatus, usableForRoute } from '../../../features/technical/poi-labels'
-import { defaultDwellSeconds, estimatedNarrationSeconds } from '../../../features/technical/narration-estimate'
-import { ToneBadge } from '../../../features/technical/TechnicalUi'
-import { useMapPoiProposals, usePoiProposals } from '../../../features/technical/technical-hooks'
-import { versionedRoutesApi, type VersionedRouteDraft } from '../../../features/administration/routes/versioned-api'
-import { RouteScheduledToursList } from '../../../features/administration/routes/RouteScheduledTours'
-import { RouteFailBanner } from '../../../features/administration/routes/RouteFailBanner'
-import { routeChanges, saveResultText } from '../../../features/administration/routes/route-messages'
-import { useRouteScheduledTours } from '../../../features/administration/routes/hooks'
-import { PoiPosePicker, type PickerPose } from '../../../features/administration/pois/map/PoiPosePicker'
-import { latestRouteMap } from '../../../features/administration/routes/route-map-update'
-import { RouteMap } from '../../../features/administration/routes/RouteMap'
-import { ShiftLengthWarning } from '../../../features/administration/routes/ShiftLengthWarning'
+import { MAP_NOT_CHECKED_NOTE, staffMapLabels, staffMapNote } from '../../../features/maps/staff-map-labels'
+import { defaultDwellSeconds, estimatedNarrationSeconds } from '../../../features/narration/narration-estimate'
+import { versionedRoutesApi, type VersionedRouteDraft } from '../../../features/tour-routes/versioned-api'
+import { RouteScheduledToursList } from '../../../features/tours/route-usage/RouteScheduledTours'
+import { RouteFailBanner } from '../../../features/tour-routes/RouteFailBanner'
+import { routeChanges, saveResultText } from '../../../features/tour-routes/route-messages'
+import { useRouteScheduledTours } from '../../../features/tour-routes/hooks'
+import { PoiPosePicker, type PickerPose } from '../../../features/pois/PoiPosePicker'
+import { latestRouteMap } from '../../../features/tour-routes/route-map-update'
+import { RouteMap } from '../../../features/tour-routes/RouteMap'
+import { ShiftLengthWarning } from '../../../features/tours/route-usage/ShiftLengthWarning'
 import { campusDateKey, formatExpectedDuration, formatMinutesSeconds } from '../../../components/ui/date-time'
-import { estimatedRouteSeconds } from '../../../features/administration/routes/route-estimate'
-import { useTourShifts } from '../../../features/administration/tours/hooks'
-import { UnsavedChangesGuard } from '../../../features/administration/UnsavedChangesGuard'
-import { AFTER_SAVE } from '../../../features/administration/after-save'
-import { clearanceMessage, poseClearance, yawDegrees } from '../../../features/administration/pois/map/occupancy-grid'
-import { useMapRaster } from '../../../features/administration/pois/map/use-map-raster'
+import { estimatedRouteSeconds } from '../../../features/tour-routes/route-estimate'
+import { useTourShifts } from '../../../features/tours/hooks'
+import { UnsavedChangesGuard } from '../../../components/ui/UnsavedChangesGuard'
+import { AFTER_SAVE } from '../../../components/ui/after-save'
+import { clearanceMessage, poseClearance, yawDegrees } from '../../../features/maps/raster/occupancy-grid'
+import { useMapRaster } from '../../../features/maps/raster/use-map-raster'
+import { apiErrorCode, errorText } from '../../../api/error-text'
+import { ToneBadge } from '../../../components/ui/ToneBadge'
+import { SaveBlockedHint } from '../../../components/ui/SaveBlockedHint'
+import { ConsolePage } from '../../../components/ui/ConsolePage'
+import { type MapVersionItem, mapsApi } from '../../../features/maps/api/maps'
+import type { PoiProposal } from '../../../features/pois/api/pois'
+import { narrationStatus, usableForRoute } from '../../../features/pois/poi-labels'
+import { useMapPoiProposals, usePoiProposals } from '../../../features/pois/hooks'
+import { mapKeys } from '../../../features/maps/hooks'
 
 type StopDraft = { poiRevisionId: string; dwellSeconds: number; headSteps: Array<{ preset: 'FRONT' | 'LEFT' | 'RIGHT'; holdSeconds: number }> }
 type Draft = { name: string; description: string; mapVersionId: string; startX: number | null; startY: number | null; startYaw: number | null; endMode: 'LAST_POI' | 'POSE'; endX: number | null; endY: number | null; endYaw: number | null; viewerChoosesNextStop: boolean }
@@ -84,7 +86,7 @@ export default function StaffManageRouteFormPage() {
   // Saving makes a new revision; these Tours keep the one they were created on (ADR-0034).
   const scheduledTours = useRouteScheduledTours(routeId)
   const proposals = usePoiProposals()
-  const maps = useQuery({ queryKey: ['technical', 'maps'], queryFn: technicalApi.listMaps })
+  const maps = useQuery({ queryKey: mapKeys.all, queryFn: mapsApi.listMaps })
   const [draftOverride, setDraftOverride] = useState<Draft | null>(null)
   const [stopsOverride, setStopsOverride] = useState<StopDraft[] | null>(null)
   const [step, setStep] = useState(0)
@@ -291,8 +293,8 @@ export default function StaffManageRouteFormPage() {
     } catch (cause) { setError(routeSaveError(cause)) }
     finally { setBusy(false) }
   }
-  if ((routeId && source.isPending) || proposals.isPending || maps.isPending || latestMapPois.isLoading) return <AdminPage><p className="p-8">Đang tải dữ liệu…</p></AdminPage>
-  if (source.error || proposals.error || maps.error || latestMapPois.error) return <AdminPage><p role="alert" className="p-4 text-sm text-red-700">Không tải được tuyến, POI đã kiểm chứng hoặc map.</p></AdminPage>
+  if ((routeId && source.isPending) || proposals.isPending || maps.isPending || latestMapPois.isLoading) return <ConsolePage><p className="p-8">Đang tải dữ liệu…</p></ConsolePage>
+  if (source.error || proposals.error || maps.error || latestMapPois.error) return <ConsolePage><p role="alert" className="p-4 text-sm text-red-700">Không tải được tuyến, POI đã kiểm chứng hoặc map.</p></ConsolePage>
 
   const last = step === STEPS.length - 1
   // B1: whether this save keeps the result of the edited one, needs a new run, or starts with none.
@@ -317,7 +319,7 @@ export default function StaffManageRouteFormPage() {
   const unchanged = Boolean(pathChange && !pathChange.changes.length)
   const saveHint = firstOpen !== -1 ? 'route-step-missing' : unchanged ? 'route-unchanged' : undefined
   const missingHere = missingByStep[step]
-  return <AdminPage>
+  return <ConsolePage>
     <UnsavedChangesGuard when={changed && !busy} />
     <PageHeader eyebrow="Nội dung tham quan" back={{ to: '/staff/manage/routes', label: 'Danh mục tuyến' }} title={routeId ? 'Sửa tuyến' : 'Tạo tuyến'} description="Tuyến gắn với đúng một bản đồ và chỉ gồm các POI đã đạt kiểm chứng, có thuyết minh đã duyệt, trên bản đồ đó." />
     {mapUpdate && draft.mapVersionId === mapUpdate.map.id && <div className="mb-4"><Notice tone="warn">Đang cập nhật sang map mới nhất: {mapUpdate.map.mapKey}. Chọn lại các POI và điểm bắt đầu trên map mới, rồi xem lại và lưu. Tuyến cũ vẫn được giữ cho đến khi bạn lưu; bản mới cần gửi chạy thử lại.</Notice></div>}
@@ -484,7 +486,7 @@ export default function StaffManageRouteFormPage() {
           : <button key="next" type="button" disabled={missingHere.length > 0} aria-describedby={missingHere.length ? 'route-step-missing' : undefined} className={buttonClass('primary')} onClick={() => goTo(step + 1)}>Tiếp<ChevronRight size={15} aria-hidden="true" /></button>}
       </ActionBar>
     </form>
-  </AdminPage>
+  </ConsolePage>
 }
 
 function ReviewRow({ label, onEdit, children }: { label: string; onEdit: () => void; children: ReactNode }) {

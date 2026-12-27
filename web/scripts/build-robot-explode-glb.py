@@ -13,7 +13,7 @@ Dau-1 placement in the assembly (found by registering Dau.SLDPRT onto the
 exported `Assem2s-1 Dau-1.STL`).
 
 Each node is named `<group>__<nn>`; the web catalog
-(web/src/features/landing/robot-explode/parts.ts) maps <group> to its label,
+(web/src/features/digital-twin/robot-parts.ts) maps <group> to its label,
 colour and explode direction. Run: python build_glb.py <stl-folder> <out.glb>
 Needs: trimesh, fast_simplification, numpy.
 """

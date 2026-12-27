@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { TourDetails } from '../../administration/tours/types'
+import type { TourDetails } from '../../tours/types'
 import { tourPageId } from './tour-origin'
 import { tourSteps } from './tour-steps'
 

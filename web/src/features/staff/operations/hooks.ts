@@ -1,9 +1,9 @@
 import { useRef } from 'react'
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
-import { toursApi } from '../../administration/tours/api/tours'
-import { newRequestId, tourKeys } from '../../administration/tours/hooks'
-import { dayEnd, dayStart } from '../../administration/tours/tour-calendar'
-import type { StartConfirmation, TourDetails, TourExecutionSummary, TourListQuery, TourSummary } from '../../administration/tours/types'
+import { toursApi } from '../../tours/api/tours'
+import { newRequestId, tourKeys } from '../../tours/hooks'
+import { dayEnd, dayStart } from '../../../components/ui/campus-time'
+import type { StartConfirmation, TourDetails, TourExecutionSummary, TourListQuery, TourSummary } from '../../tours/types'
 
 /**
  * Server state for running Tours. Everything reads `/api/staff/manage/tours`

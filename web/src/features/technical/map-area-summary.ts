@@ -1,4 +1,4 @@
-import type { MapVersionItem } from './api/technical'
+import type { MapVersionItem } from '../maps/api/maps'
 
 /** The figures and list describe the same newest active version of each area. */
 export function latestAreaVersions(items: MapVersionItem[]) {

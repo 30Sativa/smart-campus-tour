@@ -1,12 +1,12 @@
 import { Check, Minus, ShieldCheck } from 'lucide-react'
 import { CellIcon, PageHeader, PanelHead, panelClass } from '../../components/ui/ConsolePrimitives'
 import { thClass } from '../../components/ui/ui-classes'
-import { AdminPage } from '../../features/administration/AdminUi'
 import { ALL_ROLES, AREAS, roleRow } from '../../auth/access'
 import { STAFF_NAV } from '../../features/staff/staff-nav'
 import { REP_NAV } from '../../features/representative/rep-nav'
 import { TECHNICAL_NAV } from '../../features/technical/technical-nav'
 import { ADMIN_NAV } from '../../features/administration/admin-nav'
+import { ConsolePage } from '../../components/ui/ConsolePage'
 
 const AREA_PAGES: Record<string, string[]> = {
   public: ['Trang giới thiệu', 'Đăng nhập', 'Trang xem tour (link mời)'],
@@ -53,7 +53,7 @@ export default function RolesPage() {
   const rows = ALL_ROLES.map((role) => roleRow(role))
 
   return (
-    <AdminPage>
+    <ConsolePage>
         <PageHeader
           eyebrow="Quản trị"
           title="Vai trò & quyền"
@@ -148,6 +148,6 @@ export default function RolesPage() {
             ))}
           </div>
         </section>
-    </AdminPage>
+    </ConsolePage>
   )
 }

@@ -4,7 +4,7 @@ import { OrbitControls } from '@react-three/drei'
 import { Box3, DataTexture, NearestFilter, Plane, Raycaster, RGBAFormat, SRGBColorSpace, TextureLoader, Vector2, Vector3, type Object3D, type Texture } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
-import type { OccupancyMap } from '../../administration/pois/map/catalog'
+import type { OccupancyMap } from '../../maps/raster/catalog'
 import type { MapModelFit } from './map-model-file'
 import { moveByDrag, turnByDrag, wallOverlayRgba, type PlanPoint } from './scan-overlay'
 

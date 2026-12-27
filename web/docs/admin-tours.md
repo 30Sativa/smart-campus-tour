@@ -18,7 +18,7 @@ route selector. See `web/docs/route-management.md` and ADR-0017.
 
 `/admin/tours`, `/admin/tours/new`, `/admin/tours/:id` and `/admin/tours/:id/edit`
 now use the live `/api/admin/tours` API (ADR-0018) through
-`src/features/administration/tours/`: list/search, tabs by phase beside the state filter, create from an
+`src/features/tours/`: list/search, tabs by phase beside the state filter, create from an
 active Route (route revision + idempotency key), metadata/schedule/Route edit
 within server permissions, and Cancel with a reason. READY (Chốt / Mở lại) uses
 `POST /api/staff/manage/tours/{id}/ready|reopen` (ADR-0042) on `/staff/manage/tours/:id`,
@@ -96,16 +96,20 @@ release checks.
 ## Code layout
 
 ```
-src/api/contracts/admin.ts              types + 4 unwired HTTP services (tour, registration, invitation, route)
-src/mocks/admin-sim.ts                  mock server rules on the SAME world as staff-sim.ts
-src/mocks/admin-mock.ts                 the 4 services over the sim; Admin role required
-src/features/administration/admin-hooks.ts   the one binding (swap to HTTP here)
-src/features/administration/            AdminShell, AdminUi, admin-nav, admin-status, admin-format,
-                                        admin-attention, components/
-src/routes/admin/                       the pages above
+src/features/tours/                     Tour API, hooks, create/edit form, list, detail, READY blockers
+src/features/tours/route-usage/         Tours that hold a route or a POI, shift-length warning
+src/features/tour-routes/               route API, builder, preview, versions and messages
+src/features/pois/                      POI and narration API, hooks, pose picker, labels
+src/features/staff/registrations/       registration review and roster email changes
+src/features/staff/operations/TourReadyPanel.tsx   Chốt Tour / Mở lại
+src/features/maps/                      map versions, raster and map names shared with Technical Staff
+src/routes/staff/manage/                the pages, one per address
 ```
 
 ## Mock data (`admin/admin`)
+
+Historical: the simulation (`src/mocks/`, `admin-hooks.ts`) was removed on 2026-11-04. This section and the next one
+only record what it covered.
 
 | Tour | State | Scenario |
 |---|---|---|

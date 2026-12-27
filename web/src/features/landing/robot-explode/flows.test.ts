@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { FLOWS, FLOW_NODES, SIGNAL_KINDS, flowNode, parseBody, stepParts } from './flows'
-import { PART_GROUPS } from './parts'
+import { PART_GROUPS } from '../../digital-twin/robot-parts'
 
 describe('robot signal flows', () => {
   it('only links nodes that exist, and only lights parts the model has', () => {

@@ -3,9 +3,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Bell, CheckCheck, ChevronRight } from 'lucide-react'
 import { Link, useLocation } from 'react-router'
 import { buttonClass } from './ui-classes'
-import type { BellNoticeState } from './read-notices'
-
-export type BellTone = 'danger' | 'warn' | 'info' | 'ok' | 'muted'
+import type { BellNoticeState, BellTone } from './read-notices'
 
 const DOT: Record<BellTone, string> = { danger: 'bg-[#dc2626]', warn: 'bg-[#f59e0b]', info: 'bg-[#3b82f6]', ok: 'bg-[#16a34a]', muted: 'bg-[#94a3b8]' }
 const HEADLINE: Record<BellTone, string> = { danger: 'text-[#b91c1c]', warn: 'text-[#b45309]', info: 'text-[#2d719e]', ok: 'text-[#15803d]', muted: 'text-[#64748b]' }

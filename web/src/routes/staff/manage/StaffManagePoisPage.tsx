@@ -7,25 +7,30 @@ import { ActiveFilters, FilterPopover } from '../../../components/ui/FilterPopov
 import { ConfirmationDialog } from '../../../components/ui/ConfirmationDialog'
 import { cardClass, buttonClass, inputClass } from '../../../components/ui/ui-classes'
 import { formatDateTime } from '../../../components/ui/date-time'
-import { AdminPage, SkeletonRows } from '../../../features/administration/AdminUi'
-import { ToneBadge } from '../../../features/technical/TechnicalUi'
-import { useDeletePoiProposal, useMapVersions, usePoiProposals, useReactivatePoiProposal, useRetirePoiProposal } from '../../../features/technical/technical-hooks'
-import { errorText } from '../../../features/technical/technical-format'
-import { technicalApi, type MapVersionItem, type PoiProposal } from '../../../features/technical/api/technical'
-import { mapCheckLabel, narrationStatus, routeUseLine, VERIFICATION } from '../../../features/technical/poi-labels'
-import { headPresetLabel } from '../../../features/technical/head-camera-preset'
-import { staffMapLabels } from '../../../features/administration/map-labels'
-import { rosToImage } from '../../../features/administration/pois/map/occupancy-grid'
-import { fitView } from '../../../features/administration/pois/map/fit-view'
-import { ZoomableMap, type MapPlacement } from '../../../features/administration/pois/map/ZoomableMap'
-import { useMapRaster } from '../../../features/administration/pois/map/use-map-raster'
-import { isTouchScreen, mapZoomHint } from '../../../features/administration/pois/map/touch-screen'
-import { awaitingAgainText, effectiveFailRecord, poiStatus, type PoiStatus } from '../../../features/administration/pois/poi-status'
-import { QuickApproveNarration } from '../../../features/administration/pois/QuickApproveNarration'
-import { RouteScheduledToursList } from '../../../features/administration/routes/RouteScheduledTours'
+import { headPresetLabel } from '../../../features/pois/head-camera-preset'
+import { staffMapLabels } from '../../../features/maps/staff-map-labels'
+import { rosToImage } from '../../../features/maps/raster/occupancy-grid'
+import { fitView } from '../../../features/maps/raster/fit-view'
+import { ZoomableMap, type MapPlacement } from '../../../features/maps/raster/ZoomableMap'
+import { useMapRaster } from '../../../features/maps/raster/use-map-raster'
+import { isTouchScreen, mapZoomHint } from '../../../features/maps/raster/touch-screen'
+import { awaitingAgainText, effectiveFailRecord, poiStatus, type PoiStatus } from '../../../features/pois/poi-status'
+import { QuickApproveNarration } from '../../../features/pois/QuickApproveNarration'
+import { RouteScheduledToursList } from '../../../features/tours/route-usage/RouteScheduledTours'
 import { useAuthStore } from '../../../stores/auth-store'
 import { Notice } from '../../../components/ui/Notice'
 import { EmptyState } from '../../../components/ui/EmptyState'
+import { errorText } from '../../../api/error-text'
+import { ToneBadge } from '../../../components/ui/ToneBadge'
+import { ConsolePage } from '../../../components/ui/ConsolePage'
+import { SkeletonRows } from '../../../components/ui/ConsoleTable'
+import type { MapVersionItem } from '../../../features/maps/api/maps'
+import { mapCheckLabel } from '../../../features/maps/map-labels'
+import { useMapVersions } from '../../../features/maps/hooks'
+import { type PoiProposal, poisApi } from '../../../features/pois/api/pois'
+import { narrationStatus, routeUseLine, VERIFICATION } from '../../../features/pois/poi-labels'
+import { poiKeys, useDeletePoiProposal, usePoiProposals, useReactivatePoiProposal, useRetirePoiProposal } from '../../../features/pois/hooks'
+import { poiToursApi } from '../../../features/tours/route-usage/poi-tours-api'
 
 type Status = PoiStatus
 /** A retired POI (ADR-0062) has its own filter and label; the check-state filters leave it out. */
@@ -117,7 +122,7 @@ export default function StaffManagePoisPage() {
     return found ? staffMapLabels(mapItems)(found) : fallback
   }
 
-  return <AdminPage>
+  return <ConsolePage>
     <PageHeader eyebrow="Nội dung tham quan" title="Quản lý POI"
       description="Bấm một điểm trên bản đồ hoặc trong danh sách để xem ghi chú và việc cần làm. Chỉ điểm đã đạt và có thuyết minh đã duyệt mới dùng được khi tạo tuyến."
       action={<>
@@ -199,14 +204,14 @@ export default function StaffManagePoisPage() {
           })}</ul>}
       </section>
     </div>
-  </AdminPage>
+  </ConsolePage>
 }
 
 type Missing = { key: string; text: string; reason?: string; action?: { label: string; tab: 'vi-tri' | 'thuyet-minh' | null; icon: typeof Send }; approve?: boolean }
 
 /** One line of the FAIL reason in effect, from the same history the POI page reads (shared query cache). */
 function useFailReason(proposal: PoiProposal, enabled: boolean): string {
-  const history = useQuery({ queryKey: ['technical', 'poi-history', proposal.id], queryFn: () => technicalApi.getPoiHistory(proposal.id), enabled })
+  const history = useQuery({ queryKey: poiKeys.history(proposal.id), queryFn: () => poisApi.getPoiHistory(proposal.id), enabled })
   if (!enabled) return ''
   if (history.isPending) return 'Đang tải lý do…'
   if (history.isError) return 'Không tải được lý do.'
@@ -347,7 +352,7 @@ function RetirePoi({ proposal }: { proposal: PoiProposal }) {
   const [open, setOpen] = useState(false)
   const retire = useRetirePoiProposal()
   // Loaded only while the dialog is open, like "Ngừng sử dụng tuyến" (DeactivateRouteDialog).
-  const tours = useQuery({ queryKey: ['technical', 'poi-scheduled-tours', proposal.id], queryFn: () => technicalApi.poiScheduledTours(proposal.id), enabled: open })
+  const tours = useQuery({ queryKey: ['technical', 'poi-scheduled-tours', proposal.id], queryFn: () => poiToursApi.poiScheduledTours(proposal.id), enabled: open })
   const close = () => { setOpen(false); retire.reset() }
   return <>
     <button type="button" onClick={() => setOpen(true)} className={buttonClass('secondary', 'sm')}><Archive size={14} aria-hidden="true" />Ngưng dùng</button>

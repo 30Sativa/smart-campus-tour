@@ -56,6 +56,11 @@ export function formatDate(value: DateValue, options: { weekday?: 'short' | 'lon
   return day
 }
 
+/** A Tour's slot: "T6 13/11/2026 14:30". */
+export function formatSlot(value: DateValue): string {
+  return campusParts(value) ? `${formatDate(value, { weekday: 'short' })} ${formatTime(value)}` : EMPTY
+}
+
 /** "13/11", day and month only, for a short label beside a name. */
 export function formatDayMonth(value: DateValue): string {
   const p = campusParts(value)

@@ -2,11 +2,11 @@ import { useMemo, useRef } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { ContactShadows, Grid, Html, Line, OrbitControls, useGLTF } from '@react-three/drei'
 import { Box3, Color, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, QuadraticBezierCurve3, Vector3 } from 'three'
-import { PART_GROUPS, groupOfNode, type PartGroupId } from './parts'
 import { flowNode, signalColor, stepParts, type FlowLink, type FlowNodeId, type FlowStep } from './flows'
 import WheelAura from './WheelAura'
 import ZoomControls from './ZoomControls'
 import { dollyTo, useZoom } from './zoom'
+import { PART_GROUPS, groupOfNode, type PartGroupId } from '../../digital-twin/robot-parts'
 
 const MODEL_URL = `${import.meta.env.BASE_URL}models/robot/campus-amr-explode.glb`
 /** The students' tour page has no place on the robot; its link leaves upwards, above the headset. */

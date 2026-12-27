@@ -5,7 +5,7 @@ import {
   quantizeYaw,
   type GridGeometry,
   type ImagePoint,
-} from '../administration/pois/map/occupancy-grid'
+} from '../maps/raster/occupancy-grid'
 
 export type InitialPoseInput = {
   x: number

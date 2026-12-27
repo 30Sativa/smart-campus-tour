@@ -1,7 +1,7 @@
 import { ApiError } from '../../api/client'
 import type { StatusTone } from '../../components/ui/status-tone'
 import { formatTime } from '../../components/ui/date-time'
-import type { RouteRobotTestAbortReason, RouteRobotTestFailedStop, RouteRobotTestLegView, RouteRobotTestRunStatus, RouteRobotTestRunView } from './api/technical'
+import type { RouteRobotTestAbortReason, RouteRobotTestFailedStop, RouteRobotTestLegView, RouteRobotTestRunStatus, RouteRobotTestRunView } from './api/route-tests'
 
 /** The 409 codes of a robot route test start, each also a `blockerCode` of the revision's run list. */
 export const ROUTE_TEST_BLOCKER_CODES = ['ROUTE_ALREADY_PASSED', 'ROUTE_RETURNED', 'POI_NOT_VERIFIED', 'NO_READY_ROBOT', 'NAV_OFF', 'ROBOT_HELD_FOR_TOUR', 'ROBOT_BUSY', 'NOT_LOCALIZED'] as const

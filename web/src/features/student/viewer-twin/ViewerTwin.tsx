@@ -6,10 +6,8 @@ import { useTwinMap, type UploadedModelRef } from '../../digital-twin/use-upload
 import { twinFrameloop, useTwinVisibility } from '../../digital-twin/frameloop'
 import type { ScenePoint } from '../../digital-twin/trail'
 import { visibleAspect, type TwinViewInset } from '../../digital-twin/view-inset'
-import type { TwinFocus, TwinScreenPoint, TwinStopVote } from '../../digital-twin/TwinScene'
-import type { TwinLead } from '../../digital-twin/LeadPath'
-import { useStable } from '../../staff/use-stable'
-import { useBallot } from '../../tour-vote/use-ballot'
+import { useStable } from '../../../components/ui/use-stable'
+import { useBallot } from '../use-ballot'
 import { VOTE_PAUSED_TEXT, voteRefusal, type BallotLockedStop, type TourBallot } from '../../tour-vote/vote'
 import type { ViewerRobotPosition } from '../invitation/student-tour-view'
 import type { PoiDetail } from '../student-types'
@@ -18,6 +16,7 @@ import {
   VIEWER_ROBOT_ID, ballotStopId, countdownFraction, framePoints, placedPois, twinCalibrated, viewerModelKey, stopStatesOf, viewerLeadPoints, viewerStopViews, viewerTwinRobot, viewerTwinRoute, voteColumnsOf,
   type PlacedPoi,
 } from './viewer-twin-model'
+import type { TwinFocus, TwinScreenPoint, TwinStopVote, TwinLead } from '../../digital-twin/twin-scene-types'
 
 const TwinScene = lazy(() => import('../../digital-twin/TwinScene'))
 /** How long the camera stays on the stop the vote decided before it goes back to the robot. */

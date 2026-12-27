@@ -1,5 +1,4 @@
 import { useState, type ReactNode } from 'react'
-import type { BellTone } from './NotificationBell'
 
 const READ_KEY = 'staff-notices-read:'
 /** More than the bell ever lists, so an id only drops out once its notice has. */
@@ -94,3 +93,5 @@ export function useBellNotices(all: readonly BellNotice[], owner: string, prefix
 }
 
 export type BellNoticeState = ReturnType<typeof useBellNotices>
+
+export type BellTone = 'danger' | 'warn' | 'info' | 'ok' | 'muted'

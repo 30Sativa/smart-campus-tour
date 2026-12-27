@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Box, RotateCw } from 'lucide-react'
-import { useBallot } from '../../tour-vote/use-ballot'
+import { useBallot } from '../use-ballot'
 import type { BallotLockedStop, TourBallot } from '../../tour-vote/vote'
 import type { ViewerRobotPosition } from '../invitation/student-tour-view'
 import type { PoiDetail } from '../student-types'

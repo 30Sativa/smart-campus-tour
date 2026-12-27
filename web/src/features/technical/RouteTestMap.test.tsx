@@ -2,11 +2,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAuthStore } from '../../stores/auth-store'
-import type { RouteRobotTestLegView, RouteRobotTestRunView } from './api/technical'
 import { RouteTestMap, type MapRoute } from './RouteTestMap'
+import type { RouteRobotTestLegView, RouteRobotTestRunView } from './api/route-tests'
 
 // The raster is a downloaded map package; the drawing on top of it is what this screen owns.
-vi.mock('../administration/pois/map/use-map-raster', () => ({
+vi.mock('../maps/raster/use-map-raster', () => ({
   useMapRaster: () => ({ map: { width: 200, height: 200, resolution: 0.05, origin: [0, 0, 0], imageUrl: 'map.png' }, error: null, retry: () => {} }),
 }))
 

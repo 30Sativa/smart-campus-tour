@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import { mapPackage, mapVersion, MAP_ID } from './fixtures/map'
 import { route as baseRoute, staffHandlers } from './fixtures/staff'
 import { mockApi, ok, paged } from './support/mock-api'
-import type { PoiProposal } from '../src/features/technical/api/technical'
+import type { PoiProposal } from '../src/features/pois/api/pois'
 
 test('Staff keeps five voting POIs and opens a reviewed draft on the latest map', async ({ page }) => {
   const stops = [...baseRoute.stops,

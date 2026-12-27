@@ -1,16 +1,17 @@
 import { useId, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import type { TechnicalRobotSummary } from './api/diagnostics-api'
-import type { PhysicalRobotOption } from './api/technical'
 import { connectionStatusView, reading, sensorStatusView, sourceState, sourceStateView } from './diagnostics-status'
 import { readyButNotDriving } from './robot-readiness'
 import { ReadinessBadge } from './ReadinessBadge'
-import { setupText, wrongMapText } from './technical-format'
-import { DetailsToggle, LiveDot, ToneBadge, detailsRevealClass, techGhostButtonClass } from './TechnicalUi'
+import { setupText, wrongMapText } from './robot-text'
+import { DetailsToggle, LiveDot, detailsRevealClass, techGhostButtonClass } from './TechnicalUi'
 import { OverviewCard } from './TechnicalOverviewCharts'
 import { OVERVIEW_BAR, overviewBorderClass, overviewDotClass, overviewTextClass } from './overview-palette'
 import { onlineRobotsFirst } from './robot-order'
 import { formatDateTime } from '../../components/ui/date-time'
+import { ToneBadge } from '../../components/ui/ToneBadge'
+import type { PhysicalRobotOption } from '../robots/api/robots'
 
 /**
  * The robots of the Technical overview, one short card each: readiness, connection and map, battery and Mini PC load.

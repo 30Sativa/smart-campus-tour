@@ -2,12 +2,12 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { TourDetails } from '../../../administration/tours/types'
-import { installSvgLayout, pointerAt } from '../../../administration/pois/map/picker-test-support'
+import type { TourDetails } from '../../../tours/types'
+import { installSvgLayout, pointerAt } from '../../../maps/raster/picker-test-support'
 import { fleetKey, type FleetRobot, type FleetSnapshot } from '../fleet-telemetry'
 import { LiveMiniMap } from './LiveMiniMap'
 
-vi.mock('../../../administration/pois/map/use-map-raster', () => ({
+vi.mock('../../../maps/raster/use-map-raster', () => ({
   useMapRaster: () => ({ map: { width: 200, height: 200, resolution: 0.05, origin: [0, 0, 0], imageUrl: 'map.png' }, error: null, retry: () => {} }),
 }))
 

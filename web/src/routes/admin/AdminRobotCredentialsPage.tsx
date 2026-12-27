@@ -7,13 +7,15 @@ import { ActiveFilters, FilterPopover, type FilterCondition } from '../../compon
 import { isoToDisplay } from '../../components/ui/date-time'
 import { Modal } from '../../components/ui/Drawer'
 import { buttonClass, inputClass, labelClass, tdClass, thClass } from '../../components/ui/ui-classes'
-import { AdminPage, SkeletonRows } from '../../features/administration/AdminUi'
 import { apiClient } from '../../api/client'
 import type { ApiResponse } from '../../api/contracts/shared'
-import type { RobotCredentialAudit, RobotCredentialView } from '../../features/technical/api/technical'
-import { errorText, stamp } from '../../features/technical/technical-format'
 import { Notice } from '../../components/ui/Notice'
 import { EmptyState } from '../../components/ui/EmptyState'
+import { errorText } from '../../api/error-text'
+import { stamp } from '../../components/ui/campus-time'
+import { ConsolePage } from '../../components/ui/ConsolePage'
+import { SkeletonRows } from '../../components/ui/ConsoleTable'
+import type { RobotCredentialAudit, RobotCredentialView } from '../../features/robots/api/robots'
 
 type AuditPage = { items: RobotCredentialAudit[]; page: number; pageSize: number; totalItems: number }
 type Filters = { action: string; robotCode: string; actorUserId: string; from: string; to: string }
@@ -87,7 +89,7 @@ export default function AdminRobotCredentialsPage() {
     ...(filters.to ? [{ id: 'to', label: `Đến ${stampLabel(filters.to)}`, onRemove: () => change({ to: '' }) }] : []),
   ]
 
-  return <AdminPage>
+  return <ConsolePage>
     <PageHeader eyebrow="Quản trị" title="Lịch sử khóa robot" description="Xem lịch sử cấp, cấp lại và thu hồi khóa. Admin chỉ có quyền thu hồi khẩn cấp; không thể cấp hoặc xem bí mật khóa."
       action={<button type="button" className={buttonClass('danger')} onClick={() => setRevokeOpen(true)}><ShieldAlert size={15} aria-hidden="true" />Thu hồi khẩn cấp</button>} />
     <Modal open={revokeOpen} title="Thu hồi khẩn cấp" description="MiniPC sẽ mất kết nối sau khi thu hồi. Technical Staff cần cấp khóa mới riêng." onClose={() => { if (!confirmingRevoke) setRevokeOpen(false) }}
@@ -145,5 +147,5 @@ export default function AdminRobotCredentialsPage() {
         <Pagination page={page} pageCount={totalPages} total={audit.data?.totalItems ?? 0} pageSize={audit.data?.pageSize ?? 50} onPage={setPage} label="Phân trang lịch sử khóa robot" />
       </>}
     </section>
-  </AdminPage>
+  </ConsolePage>
 }

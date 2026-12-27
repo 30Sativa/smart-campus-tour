@@ -5,8 +5,8 @@
  */
 import type { QueryClient } from '@tanstack/react-query'
 import { create } from 'zustand'
-import { tourKeys } from '../../administration/tours/hooks'
-import type { TourDetails } from '../../administration/tours/types'
+import { tourKeys } from '../../tours/hooks'
+import type { TourDetails } from '../../tours/types'
 import { readBallot } from '../../tour-vote/vote'
 
 export const BALLOT_UPDATED = 'BallotUpdated'

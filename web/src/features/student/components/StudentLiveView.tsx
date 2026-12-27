@@ -3,7 +3,6 @@ import { ArrowLeftRight, ArrowRight, Captions, Check, Clock3, Compass, Flag, Hea
 import type { TourBallot } from '../../tour-vote/vote'
 import { useTourFeed } from '../student-feed'
 import { TwinFeed } from './StudentTwinRail'
-import type { TwinScreenPoint } from '../../digital-twin/TwinScene'
 import type { TwinViewInset } from '../../digital-twin/view-inset'
 import type { PoiDetail, StudentSession, StudentTourSnapshot } from '../student-types'
 import { getStudentStatusDisplay } from '../student-status'
@@ -12,11 +11,12 @@ import { StudentVideoPlayer } from './StudentVideoPlayer'
 import type { QuestSource } from '../../quest-stream/stream-access'
 import { StudentNarrationBar } from './StudentNarrationBar'
 import { useStudentStore, type StudentLiveTab } from '../student-store'
-import { useNarrationVoice } from '../use-narration-voice'
+import { useNarrationVoice } from '../../narration/use-narration-voice'
 import { StudentPanelTabs, type StudentPanelTab } from './StudentPanelTabs'
 import { studentPanel } from './student-panel'
 import '../student.css'
 import '../student-live.css'
+import type { TwinScreenPoint } from '../../digital-twin/twin-scene-types'
 
 interface StudentLiveViewProps {
   /** Demo only; the view does not show student identity. */

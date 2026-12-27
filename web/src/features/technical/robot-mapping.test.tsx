@@ -7,14 +7,17 @@ import TechnicalMapsPage from '../../routes/technical/TechnicalMapsPage'
 import TechnicalMappingSessionPage from '../../routes/technical/TechnicalMappingSessionPage'
 import TechnicalDashboardPage from '../../routes/technical/TechnicalDashboardPage'
 import { useAuthStore } from '../../stores/auth-store'
-import type { MapAreaOption, PhysicalRobotOption, RobotCredentialView } from './api/technical'
 import type { MappingSessionView } from './api/mapping-sessions'
 import type { TechnicalDashboard } from './api/diagnostics-api'
-import { mapText, mappingStartBlockText, mappingText, setupText } from './technical-format'
+import { setupText } from './robot-text'
 import { formatTime } from '../../components/ui/date-time'
+import type { PhysicalRobotOption, RobotCredentialView } from '../robots/api/robots'
+import type { MapAreaOption } from '../maps/api/maps'
+import { mapText } from './map-text'
+import { mappingStartBlockText, mappingText } from './mapping-text'
 
 const rasterCalls = vi.hoisted(() => [] as Array<string | null | undefined>)
-vi.mock('../administration/pois/map/use-map-raster', () => ({
+vi.mock('../maps/raster/use-map-raster', () => ({
   useMapRaster: (mapVersionId: string | null | undefined) => {
     rasterCalls.push(mapVersionId)
     return mapVersionId

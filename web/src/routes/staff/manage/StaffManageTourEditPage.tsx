@@ -2,17 +2,18 @@ import { useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { LoadErrorPanel, PageHeader, panelClass } from '../../../components/ui/ConsolePrimitives'
 import { buttonClass } from '../../../components/ui/ui-classes'
-import { AdminPage, SkeletonRows } from '../../../features/administration/AdminUi'
-import { AFTER_SAVE } from '../../../features/administration/after-save'
-import { newRequestId, useTour, useUpdateTour } from '../../../features/administration/tours/hooks'
-import { tourError } from '../../../features/administration/tours/tour-messages'
-import { TourForm } from '../../../features/administration/tours/TourForm'
-import { TourSeatsAndOperatorPanel } from '../../../features/administration/tours/TourSeatsAndOperatorPanel'
-import type { TourInput } from '../../../features/administration/tours/types'
+import { AFTER_SAVE } from '../../../components/ui/after-save'
+import { newRequestId, useTour, useUpdateTour } from '../../../features/tours/hooks'
+import { tourError } from '../../../features/tours/tour-messages'
+import { TourForm } from '../../../features/tours/TourForm'
+import { TourSeatsAndOperatorPanel } from '../../../features/tours/TourSeatsAndOperatorPanel'
+import type { TourInput } from '../../../features/tours/types'
 import { notify } from '../../../components/ui/toast-store'
 import { tourCoverUrl } from '../../../api/tour-cover'
-import { coverUploadError, uploadTourCover } from '../../../features/administration/tours/api/cover-image'
+import { coverUploadError, uploadTourCover } from '../../../features/tours/api/cover-image'
 import { Notice } from '../../../components/ui/Notice'
+import { ConsolePage } from '../../../components/ui/ConsolePage'
+import { SkeletonRows } from '../../../components/ui/ConsoleTable'
 
 /** Edit a SCHEDULED Tour. Schedule and Route lock once it has registrations or history (ADR-0018). */
 export default function StaffManageTourEditPage() {
@@ -50,7 +51,7 @@ export default function StaffManageTourEditPage() {
       } })
   }
 
-  return <AdminPage>
+  return <ConsolePage>
     <PageHeader eyebrow="Tour & đăng ký" back={{ to: back, label: 'Chi tiết Tour' }} title={data ? `Sửa ${data.tour.name}` : 'Sửa Tour'} description="Chỉ sửa được khi Tour đang nhận đăng ký và chưa vận hành." />
     {detail.isError ? <LoadErrorPanel title={tourError(detail.error)} onRetry={() => void detail.refetch()} />
       : !data ? <SkeletonRows rows={5} label="Đang tải biểu mẫu" />
@@ -66,5 +67,5 @@ export default function StaffManageTourEditPage() {
         scheduleLocked={!data.permissions.canChangeScheduleAndRoute}
         submitLabel="Lưu thay đổi" busy={update.isPending || uploadingCover} error={coverError ?? (update.isError ? tourError(update.error) : null)} cancelTo={back} onSubmit={submit} />}
     {data && <TourSeatsAndOperatorPanel key={data.tour.rowVersion} detail={data} />}
-  </AdminPage>
+  </ConsolePage>
 }

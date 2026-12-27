@@ -5,8 +5,8 @@
 import { useQuery } from '@tanstack/react-query'
 import { zlibSync } from 'fflate'
 import { apiClient } from '../../../api/client'
-import type { GridGeometry } from '../../administration/pois/map/occupancy-grid'
-import { parseMapPgm } from '../../administration/pois/map/versioned-package'
+import type { GridGeometry } from '../../maps/raster/occupancy-grid'
+import { parseMapPgm } from '../../maps/raster/versioned-package'
 
 /** The `map` field of `/view`: the ROS map-server settings of the scanned map and the package's SHA-256. */
 export type ScanMapMeta = {

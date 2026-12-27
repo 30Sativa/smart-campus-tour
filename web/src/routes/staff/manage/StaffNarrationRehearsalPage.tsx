@@ -1,18 +1,19 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useQueries } from '@tanstack/react-query'
-import { technicalApi } from '../../../features/technical/api/technical'
-import { ToneBadge } from '../../../features/technical/TechnicalUi'
 import { Navigation, RotateCcw, SkipForward } from 'lucide-react'
 import { LoadErrorPanel, PageHeader } from '../../../components/ui/ConsolePrimitives'
 import { buttonClass } from '../../../components/ui/ui-classes'
-import { AdminPage, SkeletonRows } from '../../../features/administration/AdminUi'
-import { usePoiProposals } from '../../../features/technical/technical-hooks'
-import { errorText } from '../../../features/technical/technical-format'
 import { StudentLiveView } from '../../../features/student/components/StudentLiveView'
 import { buildLiveSnapshot, type StudentTourStop } from '../../../features/student/invitation/student-tour-view'
 import '../../../features/student/student.css'
 import '../../../features/student/student-expedition.css'
 import { Notice } from '../../../components/ui/Notice'
+import { errorText } from '../../../api/error-text'
+import { ToneBadge } from '../../../components/ui/ToneBadge'
+import { ConsolePage } from '../../../components/ui/ConsolePage'
+import { SkeletonRows } from '../../../components/ui/ConsoleTable'
+import { poisApi } from '../../../features/pois/api/pois'
+import { poiKeys, usePoiProposals } from '../../../features/pois/hooks'
 
 /** Seconds the simulated robot spends travelling before it "arrives" at the next stop. */
 const TRAVEL_SECONDS = 3
@@ -32,7 +33,7 @@ export default function StaffNarrationRehearsalPage() {
   const candidates = useMemo(() => (proposals.data ?? [])
     .filter(p => !p.discardedAt && (p.narration?.approved || p.narration?.draft)), [proposals.data])
   const versions = useQueries({ queries: candidates.map(p => ({
-    queryKey: ['technical', 'poi-proposals', 'narrations', p.id], queryFn: () => technicalApi.listPoiNarrations(p.id),
+    queryKey: [...poiKeys.all, 'narrations', p.id], queryFn: () => poisApi.listPoiNarrations(p.id),
   })) })
   const loadingText = versions.some(query => query.isPending)
   const textError = versions.find(query => query.isError)?.error
@@ -76,7 +77,7 @@ export default function StaffNarrationRehearsalPage() {
 
   const toggle = (id: string) => setPicked(chosen.includes(id) ? chosen.filter(x => x !== id) : [...chosen, id])
 
-  return <AdminPage>
+  return <ConsolePage>
     <PageHeader eyebrow="Nội dung tham quan" back={{ to: '/staff/manage/pois', label: 'Quản lý POI' }} title="Chạy thử thuyết minh" description="Giả lập robot đi qua các POI để nghe lời thuyết minh đúng như trang học sinh, không cần robot." />
 
     {proposals.isPending ? <SkeletonRows /> : proposals.isError ? <LoadErrorPanel title="Không tải được danh sách POI" description={errorText(proposals.error)} onRetry={() => void proposals.refetch()} /> : <>
@@ -115,5 +116,5 @@ export default function StaffNarrationRehearsalPage() {
           video={{ emptyMessage: 'Chế độ chạy thử: không có hình trực tiếp.' }} />
       </div>
     </>}
-  </AdminPage>
+  </ConsolePage>
 }

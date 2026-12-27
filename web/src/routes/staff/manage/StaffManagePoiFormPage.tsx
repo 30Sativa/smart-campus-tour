@@ -4,36 +4,39 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, CircleAlert, Info, MapPinned, MapPinOff } from 'lucide-react'
 import { LoadErrorPanel, PageHeader, panelClass } from '../../../components/ui/ConsolePrimitives'
 import { buttonClass } from '../../../components/ui/ui-classes'
-import { AdminPage, SkeletonRows } from '../../../features/administration/AdminUi'
 import { celebrate, notify } from '../../../components/ui/toast-store'
-import { technicalApi, type PoiProposal, type PoiVerification } from '../../../features/technical/api/technical'
-import { apiErrorCode, errorText } from '../../../features/technical/technical-format'
-import { useMapVersions, usePoiProposals } from '../../../features/technical/technical-hooks'
-import { mapCheckLabel, narrationStatus, poiCheckBadge, poiObservationLabels, routeUseLine, verificationMethodLabel } from '../../../features/technical/poi-labels'
-import { campusShortStamp } from '../../../features/administration/tours/tour-calendar'
-import { ToneBadge } from '../../../features/technical/TechnicalUi'
-import { headPresetProblem } from '../../../features/technical/head-camera-preset'
-import { HeadCameraPresetField } from '../../../features/administration/pois/HeadCameraPresetField'
-import { staffMapLabels, staffMapNote } from '../../../features/administration/map-labels'
-import { PoiPosePicker, type PickerPose } from '../../../features/administration/pois/map/PoiPosePicker'
-import { poiTooCloseMessage } from '../../../features/administration/pois/map/poi-separation'
-import { clearanceMessage, poseClearance, quantizeMeters, sampleCell, yawDegreesText, yawFromDegrees } from '../../../features/administration/pois/map/occupancy-grid'
-import { useMapRaster } from '../../../features/administration/pois/map/use-map-raster'
-import { UnsavedChangesGuard } from '../../../features/administration/UnsavedChangesGuard'
-import { AFTER_SAVE } from '../../../features/administration/after-save'
-import { PoiNarrationPanel } from '../../../features/administration/pois/PoiNarrationPanel'
-import { PoiHistory } from '../../../features/administration/pois/PoiHistory'
-import { awaitingAgainText, effectiveFailRecord, isAwaitingResult } from '../../../features/administration/pois/poi-status'
-import { poiErrorText } from '../../../features/administration/pois/errors'
+import { campusShortStamp } from '../../../components/ui/campus-time'
+import { headPresetProblem } from '../../../features/pois/head-camera-preset'
+import { HeadCameraPresetField } from '../../../features/pois/HeadCameraPresetField'
+import { staffMapLabels, staffMapNote } from '../../../features/maps/staff-map-labels'
+import { PoiPosePicker, type PickerPose } from '../../../features/pois/PoiPosePicker'
+import { poiTooCloseMessage } from '../../../features/pois/poi-separation'
+import { clearanceMessage, poseClearance, quantizeMeters, sampleCell, yawDegreesText, yawFromDegrees } from '../../../features/maps/raster/occupancy-grid'
+import { useMapRaster } from '../../../features/maps/raster/use-map-raster'
+import { UnsavedChangesGuard } from '../../../components/ui/UnsavedChangesGuard'
+import { AFTER_SAVE } from '../../../components/ui/after-save'
+import { PoiNarrationPanel } from '../../../features/pois/PoiNarrationPanel'
+import { PoiHistory } from '../../../features/pois/PoiHistory'
+import { awaitingAgainText, effectiveFailRecord, isAwaitingResult } from '../../../features/pois/poi-status'
+import { poiErrorText } from '../../../features/pois/errors'
 import { ConfirmationDialog } from '../../../components/ui/ConfirmationDialog'
-import { useReactivatePoiProposal } from '../../../features/technical/technical-hooks'
-import { poiThemeClass, poiInputClass } from '../../../features/administration/pois/poi-ui'
+import { poiThemeClass, poiInputClass } from '../../../features/pois/poi-ui'
 import { Notice } from '../../../components/ui/Notice'
-import { NarrationTextField } from '../../../features/administration/pois/NarrationTextField'
-import { narrationEstimateText, useNarrationPreview } from '../../../features/administration/pois/use-narration-preview'
+import { NarrationTextField } from '../../../features/pois/NarrationTextField'
+import { narrationEstimateText, useNarrationPreview } from '../../../features/pois/use-narration-preview'
+import { apiErrorCode, errorText } from '../../../api/error-text'
+import { ToneBadge } from '../../../components/ui/ToneBadge'
+import { ConsolePage } from '../../../components/ui/ConsolePage'
+import { SkeletonRows } from '../../../components/ui/ConsoleTable'
+import { mapCheckLabel } from '../../../features/maps/map-labels'
+import { mapsApi } from '../../../features/maps/api/maps'
+import { mapKeys, useMapVersions } from '../../../features/maps/hooks'
+import { type PoiProposal, type PoiVerification, poisApi } from '../../../features/pois/api/pois'
+import { narrationStatus, poiCheckBadge, poiObservationLabels, routeUseLine, verificationMethodLabel } from '../../../features/pois/poi-labels'
+import { poiKeys, usePoiProposals, useReactivatePoiProposal } from '../../../features/pois/hooks'
 
 function PoiPage({ children }: { children: ReactNode }) {
-  return <AdminPage><div className={poiThemeClass}>{children}</div></AdminPage>
+  return <ConsolePage><div className={poiThemeClass}>{children}</div></ConsolePage>
 }
 
 const card = 'ct-panel min-w-0 rounded-[15px] bg-white shadow-[0_3.5px_5.5px_var(--poi-shadow)]'
@@ -91,7 +94,7 @@ export default function StaffManagePoiFormPage() {
   const tab: Tab = poiId && TABS.some(([key]) => key === requestedTab) ? requestedTab as Tab : 'vi-tri'
   const queryClient = useQueryClient()
   const maps = useMapVersions()
-  const proposalQuery = useQuery({ queryKey: ['technical', 'poi-proposal', poiId], queryFn: () => technicalApi.getPoiProposal(poiId!), enabled: Boolean(poiId) })
+  const proposalQuery = useQuery({ queryKey: poiKeys.detail(poiId), queryFn: () => poisApi.getPoiProposal(poiId!), enabled: Boolean(poiId) })
   const [draftOverride, setDraftOverride] = useState<Draft | null>(null)
   const [saved, setSaved] = useState<PoiProposal | null>(null)
   const [busy, setBusy] = useState(false)
@@ -118,8 +121,8 @@ export default function StaffManagePoiFormPage() {
   const failed = current?.revision.navigationStatus === 'FAIL' && !waiting
   const mapMissingFromList = Boolean(poiId && current && !maps.data?.some(item => item.map.id === current.revision.mapVersionId))
   const mapDetailsQuery = useQuery({
-    queryKey: ['technical', 'map', current?.revision.mapVersionId],
-    queryFn: () => technicalApi.getMap(current!.revision.mapVersionId),
+    queryKey: mapKeys.detail(current?.revision.mapVersionId),
+    queryFn: () => mapsApi.getMap(current!.revision.mapVersionId),
     enabled: mapMissingFromList,
   })
   const selectedItem = maps.data?.find(item => item.map.id === draft.mapVersionId)
@@ -140,7 +143,7 @@ export default function StaffManagePoiFormPage() {
   const pose: PickerPose = { x: draft.x, y: draft.y, yaw: draft.yaw }
   const proposals = usePoiProposals()
 
-  const history = useQuery({ queryKey: ['technical', 'poi-history', poiId], queryFn: () => technicalApi.getPoiHistory(poiId!), enabled: Boolean(poiId) })
+  const history = useQuery({ queryKey: poiKeys.history(poiId), queryFn: () => poisApi.getPoiHistory(poiId!), enabled: Boolean(poiId) })
   const mapSectionRef = useRef<HTMLElement>(null)
   // "Sent before": this revision or an earlier one went to Technical, so sending now is a re-check.
   const sentBefore = Boolean(current) && (Boolean(current!.revision.isSubmitted) || passed || failed
@@ -150,9 +153,9 @@ export default function StaffManagePoiFormPage() {
   const failRecord = failed && current ? effectiveFailRecord(current.revision, history.data?.revisions ?? [], history.data?.verificationRecords ?? []) : null
   const invalidatePoi = async (id: string) => {
     await Promise.all([
-      queryClient.invalidateQueries({ queryKey: ['technical', 'poi-proposals'] }),
-      queryClient.invalidateQueries({ queryKey: ['technical', 'poi-proposal', id] }),
-      queryClient.invalidateQueries({ queryKey: ['technical', 'poi-history', id] }),
+      queryClient.invalidateQueries({ queryKey: poiKeys.all }),
+      queryClient.invalidateQueries({ queryKey: poiKeys.detail(id) }),
+      queryClient.invalidateQueries({ queryKey: poiKeys.history(id) }),
     ])
   }
   const openPosition = () => {
@@ -194,13 +197,13 @@ export default function StaffManagePoiFormPage() {
       const created = !result
       // Nothing changed: no new revision, so the history does not gain a copy of the current one.
       if (!result || changed) {
-        result = result ? await technicalApi.revisePoiProposal(result.id, result, body) : await technicalApi.createPoiProposal(body, { narrationText: narrationText.trim() })
+        result = result ? await poisApi.revisePoiProposal(result.id, result, body) : await poisApi.createPoiProposal(body, { narrationText: narrationText.trim() })
         setSaved(result)
         setDraftOverride(null)
         await invalidatePoi(result.id)
       }
       if (action === 'submit') {
-        result = await technicalApi.submitPoiProposal(result.id, result)
+        result = await poisApi.submitPoiProposal(result.id, result)
         setSaved(result)
         await invalidatePoi(result.id)
       }
@@ -235,7 +238,7 @@ export default function StaffManagePoiFormPage() {
     if (!current) return
     setBusy(true); setResubmitError(null)
     try {
-      const result = await technicalApi.resubmitPoiSamePose(current.id, current)
+      const result = await poisApi.resubmitPoiSamePose(current.id, current)
       setSaved(result)
       setDraftOverride(null)
       setConfirmResubmit(false)

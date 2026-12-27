@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { TourDetails } from '../../administration/tours/types'
+import type { TourDetails } from '../../tours/types'
 import { tourTwinRoute } from './fleet-twin'
 
 const stop = (id: string, stopOrder: number, x: number) => ({ id, stopOrder, name: id, x, y: 0, yaw: 0, dwellSeconds: 40, poiRevisionId: `poi-${id}` })

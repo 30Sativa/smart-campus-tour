@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { IDENTITY, applyAffine, fitAffine, mapConfigFor, mapToScenePose } from './map-config'
-import { occupancyMapFor } from '../administration/pois/map/catalog'
+import { occupancyMapFor } from '../maps/raster/catalog'
 
 describe('map-config', () => {
   it.each(['map2-v1', 'map2-v2'])('retains raster geometry and is calibrated only for the NVH 3D model for %s', mapKey => {

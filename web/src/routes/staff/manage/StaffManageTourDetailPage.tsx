@@ -5,24 +5,25 @@ import { buttonClass } from '../../../components/ui/ui-classes'
 import { formatDate, formatDateTime, formatMinutesSeconds, formatTime } from '../../../components/ui/date-time'
 import { ConfirmationDialog } from '../../../components/ui/ConfirmationDialog'
 import { notify } from '../../../components/ui/toast-store'
-import { AdminPage, SkeletonRows } from '../../../features/administration/AdminUi'
-import { appliedFail, passedAt } from '../../../features/administration/routes/route-messages'
-import { campusShortDate, campusTime } from '../../../features/administration/tours/tour-calendar'
-import { RouteTwinButton } from '../../../features/administration/routes/RouteTwinDialog'
-import { NewerRevisionNotice } from '../../../features/administration/routes/NewerRevisionNotice'
-import { mapAreaName } from '../../../features/administration/map-labels'
-import { useMapVersions } from '../../../features/technical/technical-hooks'
-import { newRequestId, useCancelTour, useTour, useTourNarration } from '../../../features/administration/tours/hooks'
-import { overdueStartLabel } from '../../../features/administration/tours/overdue-start'
-import { isRegistrationClosed, openSeatsLabel, tourError, tourStateLabel } from '../../../features/administration/tours/tour-messages'
-import { TourReadyPanel } from '../../../features/administration/tours/TourReadyPanel'
-import { TourSeatsAndOperatorPanel } from '../../../features/administration/tours/TourSeatsAndOperatorPanel'
-import { TourNarrationPanel } from '../../../features/administration/tours/TourNarrationPanel'
-import { QuickTourShare } from '../../../features/administration/tours/QuickTourShare'
+import { appliedFail, passedAt } from '../../../features/tour-routes/route-messages'
+import { campusShortDate, campusTime } from '../../../components/ui/campus-time'
+import { RouteTwinButton } from '../../../features/tour-routes/RouteTwinDialog'
+import { NewerRevisionNotice } from '../../../features/tour-routes/NewerRevisionNotice'
+import { mapAreaName } from '../../../features/maps/staff-map-labels'
+import { newRequestId, useCancelTour, useTour, useTourNarration } from '../../../features/tours/hooks'
+import { overdueStartLabel } from '../../../features/tours/overdue-start'
+import { isRegistrationClosed, openSeatsLabel, tourError, tourStateLabel } from '../../../features/tours/tour-messages'
+import { TourReadyPanel } from '../../../features/staff/operations/TourReadyPanel'
+import { TourSeatsAndOperatorPanel } from '../../../features/tours/TourSeatsAndOperatorPanel'
+import { TourNarrationPanel } from '../../../features/tours/TourNarrationPanel'
+import { QuickTourShare } from '../../../features/tours/QuickTourShare'
 import { TourStepper } from '../../../features/staff/operations/TourStepper'
-import { isUploadedFallbackVideo } from '../../../features/administration/tours/api/fallback-video'
+import { isUploadedFallbackVideo } from '../../../features/tours/api/fallback-video'
 import { Notice } from '../../../components/ui/Notice'
 import { tourCoverUrl } from '../../../api/tour-cover'
+import { ConsolePage } from '../../../components/ui/ConsolePage'
+import { SkeletonRows } from '../../../components/ui/ConsoleTable'
+import { useMapVersions } from '../../../features/maps/hooks'
 
 const HEAD_LABEL = { FRONT: 'trước', LEFT: 'trái', RIGHT: 'phải' }
 const slotText = (value: string) => `${formatDate(value, { weekday: 'short' })} ${formatTime(value)}`
@@ -43,8 +44,8 @@ export default function StaffManageTourDetailPage() {
   const data = detail.data
   // ADR-0067: shared with TourNarrationPanel through the query cache; tells the newer-revision notice whether a refresh fits.
   const narration = useTourNarration(tourId, Boolean(data?.routeRevision && (data.tour.state === 'SCHEDULED' || data.tour.state === 'READY')))
-  if (detail.isError) return <AdminPage><LoadErrorPanel title={tourError(detail.error)} onRetry={() => void detail.refetch()} /></AdminPage>
-  if (!data) return <AdminPage><SkeletonRows rows={5} label="Đang tải Tour" /></AdminPage>
+  if (detail.isError) return <ConsolePage><LoadErrorPanel title={tourError(detail.error)} onRetry={() => void detail.refetch()} /></ConsolePage>
+  if (!data) return <ConsolePage><SkeletonRows rows={5} label="Đang tải Tour" /></ConsolePage>
   const { tour, route, routeRevision, operator, reservation, permissions } = data
   const upcoming = tour.state === 'SCHEDULED' || tour.state === 'READY'
   // The applied result of the Tour's save, which a run on another save with the same path can change (ADR-0023 addendum).
@@ -62,7 +63,7 @@ export default function StaffManageTourDetailPage() {
     } catch { /* The dialog shows the error and keeps the reason. */ }
   }
 
-  return <AdminPage>
+  return <ConsolePage>
     <TourStepper detail={data} page="prepare" />
     <PageHeader eyebrow={`Tour · ${tourStateLabel(tour, now)}`} title={tour.name} description={tour.description ?? 'Chưa có mô tả.'}
       action={permissions.canEditMetadata ? <Link to={`/staff/manage/tours/${tour.id}/edit`} className={buttonClass('secondary')}>Sửa</Link> : undefined} />
@@ -145,7 +146,7 @@ export default function StaffManageTourDetailPage() {
       description="Tour chuyển sang Đã hủy, lời mời của các đoàn bị thu hồi và đại diện các đoàn nhận email thông báo kèm lý do. Thao tác không hoàn tác được."
       busy={cancel.isPending} error={cancel.isError ? tourError(cancel.error) : null}
       onCancel={() => { if (!cancel.isPending) setConfirming(false) }} onConfirm={reason => void confirmCancel(reason)} />
-  </AdminPage>
+  </ConsolePage>
 }
 
 /**

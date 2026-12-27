@@ -29,7 +29,7 @@ the page. The Staff route guard still applies. The physical surface starts disco
 or a robot marker. No production Hub is connected and no mock is used as a
 fallback.
 
-`web/src/features/digital-twin/robot-telemetry.ts` defines an internal browser
+`web/src/features/staff/physical-twin/robot-telemetry.ts` defines an internal browser
 observation model and subscription seam. It is not an approved network DTO.
 The eventual operations projection adapter must map into it after its payload
 and reconnect/revision semantics have been agreed. It supplies robot identity,

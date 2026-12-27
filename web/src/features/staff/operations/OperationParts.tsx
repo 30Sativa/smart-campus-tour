@@ -9,17 +9,17 @@ import {
   type HeadsetAction, type HeadsetPress,
 } from '../../quest-stream/robot-headset'
 import { buttonClass } from '../../../components/ui/ui-classes'
-import type { TourCommand, TourDetails, TourState, TourSummary } from '../../administration/tours/types'
-import { tourStateLabel } from '../../administration/tours/tour-messages'
+import type { TourCommand, TourDetails, TourState, TourSummary } from '../../tours/types'
+import { tourStateLabel } from '../../tours/tour-messages'
 import { formatRelative, formatTime } from '../../../components/ui/date-time'
-import { useNow } from '../use-now'
+import { useNow } from '../../../components/ui/use-now'
 import { telemetryAge, useFleetConnection, useFleetRobot } from './fleet-telemetry'
-import { mapAreaName } from '../../administration/map-labels'
-import { useMapVersions } from '../../technical/technical-hooks'
+import { mapAreaName } from '../../maps/staff-map-labels'
 import {
   COMMAND_KIND_LABEL, LEG_LABEL, OPERATIONAL_LABEL, STEP_LABEL, commandStateInfo, robotFaultText, robotReasonText,
 } from './operation-labels'
 import { Notice } from '../../../components/ui/Notice'
+import { useMapVersions } from '../../maps/hooks'
 
 export function ToneBadge({ tone, children }: { tone: StatusTone; children: ReactNode }) {
   return <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-bold whitespace-nowrap ${toneClass[tone]}`}>{children}</span>

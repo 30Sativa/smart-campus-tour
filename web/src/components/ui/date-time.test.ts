@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   campusDateKey, expectedEndAt, formatDate, formatDateTime, formatDuration, formatDurationBetween, formatExpectedDuration, formatMinutesSeconds,
-  formatRelative, formatTime, roundedDurationSeconds,
+  formatRelative, formatSlot, formatTime, roundedDurationSeconds,
   isoToDisplay, maskDateText, parseDisplayDate,
 } from './date-time'
 
@@ -23,8 +23,14 @@ describe('campus date and time formats', () => {
     expect(formatDate('2026-11-15T03:00:00Z', { weekday: 'short' })).toBe('CN 15/11/2026')
   })
 
+  it('prints a Tour slot as weekday, date and time in campus time', () => {
+    expect(formatSlot(LATE_UTC)).toBe('T6 13/11/2026 06:30')
+    expect(formatSlot('2026-11-15T03:00:00Z')).toBe('CN 15/11/2026 10:00')
+  })
+
   it('prints "-" for a missing or broken value', () => {
     for (const value of [null, undefined, '', 'not a date']) {
+      expect(formatSlot(value)).toBe('-')
       expect(formatDateTime(value)).toBe('-')
       expect(formatDate(value)).toBe('-')
       expect(formatTime(value)).toBe('-')

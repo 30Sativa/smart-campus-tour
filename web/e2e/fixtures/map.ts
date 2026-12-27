@@ -1,6 +1,6 @@
 import { zipSync } from 'fflate'
-import type { MapVersionItem } from '../../src/features/technical/api/technical'
 import { at, ok, type Handler } from '../support/mock-api'
+import type { MapVersionItem } from '../../src/features/maps/api/maps'
 
 export const MAP_ID = '7a7a7a7a-0000-4000-8000-000000000001'
 const WIDTH = 400

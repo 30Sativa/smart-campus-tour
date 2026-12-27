@@ -3,7 +3,7 @@ import { capturePage } from './support/capture'
 import { at, mockApi, ok, paged, type Handler } from './support/mock-api'
 import { technicalHandlers } from './fixtures/technical'
 import { route as baseRoute } from './fixtures/staff'
-import type { RouteRobotTestLegView, RouteRobotTestRunView } from '../src/features/technical/api/technical'
+import type { RouteRobotTestLegView, RouteRobotTestRunView } from '../src/features/technical/api/route-tests'
 
 /** The robot route test of a revision (schema v1.34): nothing to start on a PASS revision, nothing driven yet. */
 const robotRuns = (revisionId: string, extra: Record<string, unknown> = {}) => ({

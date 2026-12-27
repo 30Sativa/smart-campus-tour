@@ -5,8 +5,9 @@ import { MemoryRouter, Route, Routes } from 'react-router'
 import TechnicalRobotsPage from '../../routes/technical/TechnicalRobotsPage'
 import { useAuthStore } from '../../stores/auth-store'
 import { DeploymentCheckForm } from './DeploymentCheckForm'
-import { deploymentFormText, mapLoadStatusText } from './technical-format'
-import type { MapVersion, PhysicalRobotOption, RobotCredentialView, RobotMapLoadStatus } from './api/technical'
+import type { PhysicalRobotOption, RobotCredentialView, RobotMapLoadStatus } from '../robots/api/robots'
+import type { MapVersion } from '../maps/api/maps'
+import { deploymentFormText, mapLoadStatusText } from './deployment-text'
 
 const map: MapVersion = {
   id: 'map-v2',

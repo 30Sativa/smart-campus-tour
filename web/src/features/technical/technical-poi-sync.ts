@@ -2,6 +2,10 @@ import { useEffect } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { createHubConnection } from '../../api/signalr'
 import { useAuthStore } from '../../stores/auth-store'
+import { mapKeys } from '../maps/hooks'
+import { poiDetailKeys, poiKeys } from '../pois/hooks'
+import { robotKeys } from '../robots/hooks'
+import { technicalKeys } from './technical-keys'
 
 export const TECHNICAL_HUB_PATH = '/hubs/technical'
 /** Sent after a POI proposal change committed (Staff create/submit/revise/retire, Technical import/verify); no payload. */
@@ -26,49 +30,48 @@ export const PREVIEW_MIN_INTERVAL_MS = 1_000
 
 /** Everything a POI change can move: the POI lists and queue, a POI's detail/history, and the dashboard counts. */
 const POI_KEYS = [
-  ['technical', 'poi-proposals'],
-  ['technical', 'poi-proposal'],
-  ['technical', 'poi-history'],
-  ['technical', 'dashboard'],
+  poiKeys.all,
+  ...poiDetailKeys,
+  technicalKeys.dashboard,
 ] as const
 
 /** Everything a route change can move: the route-test queues, lists and details, and the dashboard (the bell). */
 const ROUTE_KEYS = [
-  ['technical', 'route-tests'],
-  ['technical', 'dashboard'],
+  technicalKeys.routeTests,
+  technicalKeys.dashboard,
 ] as const
 
 /** A session's state moves its screen, the robot it holds, the area list (a new area) and the dashboard's work list. */
 const MAPPING_KEYS = [
-  ['technical', 'mapping-sessions'],
-  ['technical', 'physical-robots'],
-  ['technical', 'map-areas'],
-  ['technical', 'dashboard'],
+  technicalKeys.mappingSessions,
+  robotKeys.all,
+  mapKeys.areas,
+  technicalKeys.dashboard,
 ] as const
 
 /** A finished scan adds a map version. */
-const MAP_KEYS = [['technical', 'maps']] as const
+const MAP_KEYS = [mapKeys.all] as const
 
 const ROBOT_NAV_KEYS = [
-  ['technical', 'physical-robots'],
-  ['technical', 'poi-check-runs'],
-  ['technical', 'route-test-runs'],
-  ['technical', 'dashboard'],
+  robotKeys.all,
+  technicalKeys.poiCheckRuns,
+  technicalKeys.routeTestRuns,
+  technicalKeys.dashboard,
 ] as const
 
 const POI_CHECK_RUN_KEYS = [
-  ['technical', 'poi-check-runs'],
-  ['technical', 'poi-proposals'],
-  ['technical', 'physical-robots'],
-  ['technical', 'dashboard'],
+  technicalKeys.poiCheckRuns,
+  poiKeys.all,
+  robotKeys.all,
+  technicalKeys.dashboard,
 ] as const
 
 /** A route test run moves its run and revision views, the route lists (a PASS), the robot it holds and the dashboard. */
 const ROUTE_TEST_RUN_KEYS = [
-  ['technical', 'route-test-runs'],
-  ['technical', 'route-tests'],
-  ['technical', 'physical-robots'],
-  ['technical', 'dashboard'],
+  technicalKeys.routeTestRuns,
+  technicalKeys.routeTests,
+  robotKeys.all,
+  technicalKeys.dashboard,
 ] as const
 
 const sessionIdOf = (payload: unknown) =>
@@ -113,7 +116,7 @@ export function useTechnicalPoiSync() {
     const reloadPreview = (sessionId: string) => {
       previewTimers.delete(sessionId)
       previewAt.set(sessionId, Date.now())
-      invalidate([['technical', 'mapping-preview', sessionId]])
+      invalidate([[...technicalKeys.mappingPreviews, sessionId]])
     }
     const refreshPreview = (payload: unknown) => {
       const sessionId = sessionIdOf(payload)
@@ -122,7 +125,7 @@ export function useTechnicalPoiSync() {
       if (wait <= 0) reloadPreview(sessionId)
       else previewTimers.set(sessionId, window.setTimeout(() => reloadPreview(sessionId), wait))
     }
-    const refresh = () => invalidate([...POI_KEYS, ...ROUTE_KEYS, ...MAPPING_KEYS, ...MAP_KEYS, ['technical', 'mapping-preview'], ['technical', 'poi-check-runs'], ['technical', 'route-test-runs']])
+    const refresh = () => invalidate([...POI_KEYS, ...ROUTE_KEYS, ...MAPPING_KEYS, ...MAP_KEYS, technicalKeys.mappingPreviews, technicalKeys.poiCheckRuns, technicalKeys.routeTestRuns])
     const schedule = () => {
       window.clearTimeout(restart)
       if (!disposed) restart = window.setTimeout(start, RESTART_MS)

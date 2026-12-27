@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { ReviewSummary, StaffEmailChange } from '../../administration/registrations/types'
+import type { ReviewSummary, StaffEmailChange } from '../registrations/types'
 import type { PendingReissueRequest, PendingResendRequest } from '../../registrations/invitations/api'
 import { buildRegistrationAttention } from './registration-attention'
 

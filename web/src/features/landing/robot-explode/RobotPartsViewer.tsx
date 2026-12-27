@@ -4,7 +4,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { OrbitControls } from '@react-three/drei'
 import { Fog, Vector3 } from 'three'
 import { CircuitBoard, Expand, Gamepad2, PackageOpen, Shrink, X } from 'lucide-react'
-import { CASING, PART_GROUPS, partGroup, type PartGroupId } from './parts'
+import { CASING } from './parts'
 import { CALLOUTS } from './callouts'
 import { ease, partCentre, projectCallouts, type CalloutFrame, type RobotParts } from './robot-rig'
 import CalloutLabels from './CalloutLabels'
@@ -16,6 +16,7 @@ import { useZoom } from './zoom'
 import { studioWorld as world } from './worlds/studio-world'
 import { PART_TO_INSIDE } from '../robot-inside/wiring'
 import { ROBOT_INSIDE } from '../landing-content'
+import { PART_GROUPS, partGroup, type PartGroupId } from '../../digital-twin/robot-parts'
 
 /** Camera distance from the whole robot (together, apart) and from one part, metres. */
 const INSPECT = { together: 2.5, apart: 4.8, part: 1.5 } as const

@@ -1,15 +1,15 @@
 import type { RouteStop } from '../../../api/contracts/staff'
 import { formatRelative } from '../../../components/ui/date-time'
 import type { StatusTone } from '../../../components/ui/status-tone'
-import type { TourDetails, TourSummary } from '../../administration/tours/types'
+import type { TourDetails, TourSummary } from '../../tours/types'
 import type { CampusModelKey } from '../../digital-twin/campus-model'
 import { mapConfigFor, mapToScenePose } from '../../digital-twin/map-config'
-import type { TwinLeg, TwinRobot, TwinRoute } from '../../digital-twin/TwinScene'
 import { readNextTarget } from '../../tour-vote/vote'
 import { POSE_DISCONNECTED_SECONDS, POSE_STALE_SECONDS } from '../attention'
 import type { FleetRobot } from '../operations/fleet-telemetry'
 import type { RunningTour } from '../operations/hooks'
 import { statusInfo } from '../status'
+import type { TwinLeg, TwinRobot, TwinRoute } from '../../digital-twin/twin-scene-types'
 
 /**
  * The Digital Twin's reading of `/hubs/operations`: only physical robots, as

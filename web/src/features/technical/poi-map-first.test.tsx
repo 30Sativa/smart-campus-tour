@@ -4,15 +4,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router'
 import TechnicalPoisPage from '../../routes/technical/TechnicalPoisPage'
 import { useAuthStore } from '../../stores/auth-store'
-import { DEFAULT_POI_MAP } from '../administration/pois/map/catalog'
+import { DEFAULT_POI_MAP } from '../maps/raster/catalog'
 import { poiCheckProgress } from './poi-check-progress'
-import type { PoiCheckRunView } from './api/technical'
+import type { PoiCheckRunView } from './api/poi-checks'
 
 // jsdom cannot decode a map package, so the raster is given.
-vi.mock('../administration/pois/map/use-map-raster', () => ({
+vi.mock('../maps/raster/use-map-raster', () => ({
   useMapRaster: () => ({ map: { ...DEFAULT_POI_MAP, width: 40, height: 30, origin: [-1, -1, 0] }, error: null, retry: () => {} }),
 }))
-vi.mock('../administration/pois/map/load-map-image', () => ({ loadMapImage: vi.fn().mockResolvedValue({ pixels: null }) }))
+vi.mock('../maps/raster/load-map-image', () => ({ loadMapImage: vi.fn().mockResolvedValue({ pixels: null }) }))
 
 const library = { id: 'map-v1', areaKey: 'library', areaName: 'Library', versionNumber: 1, mapKey: 'library-v1', frameId: 'map' }
 const hall = { id: 'map-v2', areaKey: 'hall', areaName: 'Hall', versionNumber: 1, mapKey: 'hall-v1', frameId: 'map' }

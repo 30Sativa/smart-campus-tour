@@ -5,8 +5,8 @@ import { MemoryRouter, Route, Routes } from 'react-router'
 import TechnicalRobotsPage from '../../routes/technical/TechnicalRobotsPage'
 import { useAuthStore } from '../../stores/auth-store'
 import { auditActionLabel } from '../administration/audit/audit-labels'
-import type { PhysicalRobotOption, RobotCredentialView } from './api/technical'
-import { bridgeVersionLine, hostMovedText } from './technical-format'
+import { bridgeVersionLine, hostMovedText } from './robot-text'
+import type { PhysicalRobotOption, RobotCredentialView } from '../robots/api/robots'
 
 const betea = {
   id: 'map-betea', areaKey: 'betea', areaName: 'Betea', versionNumber: 1, mapKey: 'betea-v1',

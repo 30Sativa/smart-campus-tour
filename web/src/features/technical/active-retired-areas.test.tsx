@@ -5,12 +5,12 @@ import { MemoryRouter } from 'react-router'
 import TechnicalPoisPage from '../../routes/technical/TechnicalPoisPage'
 import TechnicalRouteTestsPage from '../../routes/technical/TechnicalRouteTestsPage'
 import { useAuthStore } from '../../stores/auth-store'
-import { DEFAULT_POI_MAP } from '../administration/pois/map/catalog'
+import { DEFAULT_POI_MAP } from '../maps/raster/catalog'
 
-vi.mock('../administration/pois/map/use-map-raster', () => ({
+vi.mock('../maps/raster/use-map-raster', () => ({
   useMapRaster: () => ({ map: { ...DEFAULT_POI_MAP, width: 40, height: 30, origin: [-1, -1, 0] }, error: null, retry: () => {} }),
 }))
-vi.mock('../administration/pois/map/load-map-image', () => ({ loadMapImage: vi.fn().mockResolvedValue({ pixels: null }) }))
+vi.mock('../maps/raster/load-map-image', () => ({ loadMapImage: vi.fn().mockResolvedValue({ pixels: null }) }))
 
 const ok = (data: unknown) =>
   new Response(JSON.stringify({ success: true, message: 'OK', data, errors: null }), { status: 200, headers: { 'Content-Type': 'application/json' } })

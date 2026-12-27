@@ -5,7 +5,8 @@ import { MemoryRouter } from 'react-router'
 import TechnicalMapsPage from '../../routes/technical/TechnicalMapsPage'
 import { useAuthStore } from '../../stores/auth-store'
 import { useToastStore } from '../../components/ui/toast-store'
-import type { MapRetirementImpact, MapVersion, MapVersionItem } from './api/technical'
+import type { MapVersion, MapVersionItem } from '../maps/api/maps'
+import type { MapRetirementImpact } from './api/map-admin'
 
 // ADR-0041: Map Management shows "Đang dùng" and "Ngừng sử dụng"; retiring asks for a reason, lists the routes on the
 // version, and names what blocks it with a link to where that is resolved.

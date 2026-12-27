@@ -6,14 +6,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { WorkQueue } from '../../../features/staff/WorkQueue'
 import StaffManagePoisPage from './StaffManagePoisPage'
 import SchedulePage from '../SchedulePage'
-import type { PoiNarrationRevision, PoiProposal } from '../../../features/technical/api/technical'
 import { useAuthStore } from '../../../stores/auth-store'
 import { formatDateTime } from '../../../components/ui/date-time'
-import { headPresetLabel } from '../../../features/technical/head-camera-preset'
+import { headPresetLabel } from '../../../features/pois/head-camera-preset'
+import type { PoiNarrationRevision, PoiProposal } from '../../../features/pois/api/pois'
 
 // jsdom has no canvas; the package itself still goes through the real reader.
-vi.mock('../../../features/administration/pois/map/versioned-package', async importActual => ({
-  ...await importActual<typeof import('../../../features/administration/pois/map/versioned-package')>(),
+vi.mock('../../../features/maps/raster/versioned-package', async importActual => ({
+  ...await importActual<typeof import('../../../features/maps/raster/versioned-package')>(),
   rasterPngBlob: vi.fn(async (raster: { width: number }) => new Blob([`png-${raster.width}`], { type: 'image/png' })),
 }))
 

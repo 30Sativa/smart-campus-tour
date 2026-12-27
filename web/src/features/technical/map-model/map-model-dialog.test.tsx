@@ -5,8 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import TechnicalMapsPage from '../../../routes/technical/TechnicalMapsPage'
 import { useAuthStore } from '../../../stores/auth-store'
 import { useToastStore } from '../../../components/ui/toast-store'
-import type { MapVersion, MapVersionItem, MapVersionModel } from '../api/technical'
 import { MapModelDialog } from './MapModelDialog'
+import type { MapVersion, MapVersionItem, MapVersionModel } from '../../maps/api/maps'
 
 // ADR-0100: "Mô hình 3D" of a map version. No WebGL here: the preview is never opened, and Cloudinary is replaced.
 
@@ -29,7 +29,7 @@ vi.mock('./MapModelPreview', () => ({
 }))
 // The decoded scan: '#' wall, '.' free. Kept as one stable object, as the real hook keeps its result between renders.
 const raster = vi.hoisted(() => ({ map: null as unknown, error: null as string | null, retry: () => {} }))
-vi.mock('../../administration/pois/map/use-map-raster', () => ({ useMapRaster: () => raster }))
+vi.mock('../../maps/raster/use-map-raster', () => ({ useMapRaster: () => raster }))
 function scanOf(rows: string[]) {
   const height = rows.length, width = rows[0].length
   const pixels = new Uint8ClampedArray(width * height * 4)

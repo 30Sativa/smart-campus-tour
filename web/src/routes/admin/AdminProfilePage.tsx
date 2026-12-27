@@ -1,10 +1,10 @@
 import { AccountProfile } from '../../features/account/AccountProfile'
-import { AdminPage } from '../../features/administration/AdminUi'
+import { ConsolePage } from '../../components/ui/ConsolePage'
 
 export default function AdminProfilePage() {
   return (
-    <AdminPage>
+    <ConsolePage>
       <AccountProfile description="Xem tài khoản quản trị, sửa họ tên, ảnh đại diện và đổi mật khẩu." />
-    </AdminPage>
+    </ConsolePage>
   )
 }

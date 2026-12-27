@@ -1,7 +1,7 @@
 import { useEffect, useRef, type MutableRefObject } from 'react'
-import type { PartGroupId } from './parts'
 import { CALLOUTS, layoutCallouts, type CalloutPoint, type CalloutSide } from './callouts'
 import type { CalloutFrame } from './robot-rig'
+import type { PartGroupId } from '../../digital-twin/robot-parts'
 
 const LABEL = { height: 26, gap: 6, margin: 14, elbow: 16 } as const
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { RobotCommandState, TourActionAvailability, TourDetails } from '../../administration/tours/types'
+import type { RobotCommandState, TourActionAvailability, TourDetails } from '../../tours/types'
 import { currentLegStop, endEarlyEffect, tourSituation, tourTargets } from './situation'
 
 const refuse = (...blockedBy: string[]): TourActionAvailability => ({ allowed: false, reason: 'no', blockedBy })
