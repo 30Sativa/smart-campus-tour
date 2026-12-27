@@ -1,7 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using SmartCampus.Application.Common.Abstractions.FleetSync;
 using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Application.Features.RobotCredentials;
+using SmartCampus.Application.Features.RobotCredentials.Commands.ChangeRobotCredential;
 using SmartCampus.Application.Features.Tours.Commands.SetRobotDispatch;
 
 namespace SmartCampus.IntegrationTests;

@@ -1,7 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Models;
-using SmartCampus.Application.Features.AuditLogs;
+using SmartCampus.Application.Features.AuditLogs.Queries.ListAuditLogs;
 using SmartCampus.Infrastructure.Persistence.Extensions;
 
 namespace SmartCampus.Infrastructure.Persistence.Repositories;

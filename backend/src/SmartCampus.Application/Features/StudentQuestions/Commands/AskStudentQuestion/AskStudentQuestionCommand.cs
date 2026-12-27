@@ -1,14 +1,7 @@
-using System.Text;
-using FluentValidation;
 using MediatR;
-using Microsoft.Extensions.Logging;
-using SmartCampus.Application.Common.Abstractions.Assistant;
-using SmartCampus.Application.Common.Abstractions.Invitations;
-using SmartCampus.Application.Common.Abstractions.Persistence;
-using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Application.Features.TourEngagement;
+using SmartCampus.Application.Features.StudentQuestions.Models;
 
-namespace SmartCampus.Application.Features.StudentQuestions;
+namespace SmartCampus.Application.Features.StudentQuestions.Commands.AskStudentQuestion;
 
 /// <summary>
 /// Private Student question (docs/architecture.md §7.1). Read-only: no transaction or Tour lock is held

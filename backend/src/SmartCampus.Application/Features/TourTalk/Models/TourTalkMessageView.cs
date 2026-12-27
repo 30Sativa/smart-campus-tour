@@ -1,7 +1,4 @@
-using System.Text;
-using SmartCampus.Application.Common.Exceptions;
-
-namespace SmartCampus.Application.Features.TourTalk;
+namespace SmartCampus.Application.Features.TourTalk.Models;
 
 /// <summary>
 /// One message as a reader sees it. Staff readers see the sender row (<see cref="ViewerName"/>, <see cref="ViewerClass"/>,

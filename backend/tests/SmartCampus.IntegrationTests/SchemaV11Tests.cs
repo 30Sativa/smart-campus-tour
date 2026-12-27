@@ -1,31 +1,55 @@
-using System.Text.RegularExpressions;
 using System.IO.Compression;
-using System.Text;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
+using System.Text.RegularExpressions;
 using MediatR;
 using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using SmartCampus.Application;
-using SmartCampus.Application.Common.Exceptions;
 using SmartCampus.Application.Common.Abstractions.FleetSync;
+using SmartCampus.Application.Common.Abstractions.Persistence;
+using SmartCampus.Application.Common.Exceptions;
+using SmartCampus.Application.Features.FleetCommands;
 using SmartCampus.Application.Features.FleetSync;
-using SmartCampus.Application.Features.MapPoi;
+using SmartCampus.Application.Features.MapPoi.Commands.ApprovePoiNarration;
+using SmartCampus.Application.Features.MapPoi.Commands.CreateMapVersion;
+using SmartCampus.Application.Features.MapPoi.Commands.CreatePoiProposal;
+using SmartCampus.Application.Features.MapPoi.Commands.CreatePoiRevision;
+using SmartCampus.Application.Features.MapPoi.Commands.RecordMapDeployment;
+using SmartCampus.Application.Features.MapPoi.Commands.RecordPoiVerification;
+using SmartCampus.Application.Features.MapPoi.Commands.SavePoiNarrationDraft;
+using SmartCampus.Application.Features.MapPoi.Commands.SubmitPoiProposal;
+using SmartCampus.Application.Features.MapPoi.Common;
+using SmartCampus.Application.Features.MapPoi.MapPackage;
+using SmartCampus.Application.Features.MapPoi.Models;
+using SmartCampus.Application.Features.MapPoi.Queries.GetPoiHistory;
+using SmartCampus.Application.Features.MapPoi.Queries.ListPoiNarrations;
+using SmartCampus.Application.Features.MapPoi.Queries.ListPoiVerificationQueue;
 using SmartCampus.Application.Features.Routes;
-using SmartCampus.Application.Features.Tours;
+using SmartCampus.Application.Features.Routes.Commands.RecordRouteTestRun;
+using SmartCampus.Application.Features.Routes.Commands.SaveRouteRevision;
+using SmartCampus.Application.Features.Routes.Commands.SubmitRouteRevision;
+using SmartCampus.Application.Features.Routes.Models;
+using SmartCampus.Application.Features.Routes.Queries.GetRouteRevision;
+using SmartCampus.Application.Features.Routes.Queries.ListRouteTestParticipants;
+using SmartCampus.Application.Features.Routes.Queries.ListVersionedRoutes;
 using SmartCampus.Application.Features.Tours.Commands.CancelTour;
 using SmartCampus.Application.Features.Tours.Commands.CreateTour;
+using SmartCampus.Application.Features.Tours.Models;
 using SmartCampus.Application.Features.Tours.Queries.GetTour;
 using SmartCampus.Application.Features.Tours.Queries.GetTourSlots;
-using SmartCampus.Application.Common.Abstractions.Persistence;
+using SmartCampus.Application.Features.Tours.Scheduling;
+using SmartCampus.Domain.Entities;
+using SmartCampus.Infrastructure.Authentication.PasswordHashing;
+using SmartCampus.Infrastructure.Integrations.FleetSync;
 using SmartCampus.Infrastructure.Persistence;
 using SmartCampus.Infrastructure.Persistence.Repositories;
-using SmartCampus.Infrastructure.Integrations.FleetSync;
-using SmartCampus.Infrastructure.Authentication.PasswordHashing;
-using SmartCampus.Domain.Entities;
+using SmartCampus.Infrastructure;
 using Xunit.Abstractions;
 using Xunit.Sdk;
 
@@ -495,7 +519,7 @@ public sealed class SchemaV11Tests
         Assert.Equal(map.PackageSha256, studentView.Map!.Sha256, ignoreCase: true);
         var studentMap = await new EfStudentTourMapReader(scope.ServiceProvider.GetRequiredService<ApplicationDbContext>())
             .FindMapPackageAsync(tour.Id, default);
-        Assert.NotNull(SmartCampus.Application.Features.MapPoi.MapPackageImage.ReadPgm(studentMap!.PackageBytes, studentMap.ImageFileName));
+        Assert.NotNull(MapPackageImage.ReadPgm(studentMap!.PackageBytes, studentMap.ImageFileName));
         await sender.Send(new CancelTourCommand(tour.Id, tourActor, new(Guid.NewGuid(), tourDetail.Tour.RowVersion, "Rescheduling")));
         Assert.NotNull((await sender.Send(new GetTourQuery(tour.Id))).Reservation!.ReleasedAt);
         Assert.NotEqual(Guid.Empty, (await sender.Send(new CreateTourCommand(tourActor, NewTour(tourStart)))).Id);
@@ -2484,48 +2508,25 @@ public sealed class SchemaV11Tests
 
         public TestClock Clock { get; } = new();
 
+        /// <summary>The production registrations against this database; only what a test must control is replaced.</summary>
         public ServiceProvider BuildFeatureServiceProvider()
         {
+            var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ConnectionStrings:DefaultConnection"] = settings.ConnectionString
+            }).Build();
             var services = new ServiceCollection();
+            services.AddSingleton<IConfiguration>(configuration);
             services.AddLogging();
             services.AddApplication();
-            services.AddDbContext<ApplicationDbContext>(options => options.UseSqlServer(settings.ConnectionString));
-            services.AddScoped<IApplicationDbContext>(provider => provider.GetRequiredService<ApplicationDbContext>());
-            services.AddScoped<IMapPoiRequestLock, EfMapPoiRequestLock>();
-            services.AddScoped<IMapVersionRepository, EfMapVersionRepository>();
-            services.AddScoped<IPoiProposalRepository, EfPoiProposalRepository>();
-            services.AddScoped<IPoiImportRepository, EfPoiImportRepository>();
-            services.AddScoped<IPoiVerificationRepository, EfPoiVerificationRepository>();
-            services.AddScoped<IPoiManagementTransaction, EfPoiManagementTransaction>();
-            services.AddScoped<IRouteRevisionRepository, EfRouteRevisionRepository>();
-            services.AddScoped<IPhysicalRobotRepository, EfPhysicalRobotRepository>();
-            services.AddScoped<IRouteManagementTransaction, EfRouteManagementTransaction>();
-            services.AddScoped<IRouteManagementRepository, EfRouteManagementRepository>();
-            services.AddScoped<ITourManagementRepository, EfTourManagementRepository>();
-            services.AddScoped<ITourVoteRepository, EfTourVoteRepository>();
-            services.AddScoped<IScheduleBlockRepository, EfScheduleBlockRepository>();
-            services.AddScoped<ITourManagementTransaction, EfTourManagementTransaction>();
-            services.AddScoped<IRegistrationRepository, EfRegistrationRepository>();
-            services.AddScoped<IInvitationRepository, EfInvitationRepository>();
-            services.AddScoped<IStudentTourViewReader, EfStudentTourViewReader>();
+            services.AddInfrastructure(configuration);
             services.AddSingleton<TimeProvider>(Clock);
-            services.AddSingleton<IFleetTelemetryStore, InMemoryFleetTelemetryStore>();
             // ADR-0066: a deployment PASS and the readiness views read live Fleet Sync data against this freshness.
             services.AddSingleton(new FleetSyncSettings(TimeSpan.FromMinutes(5), TimeSpan.FromSeconds(30), TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(1), TimeSpan.FromSeconds(5)));
-            services.AddSingleton<IOperatorConsolePresence, UnavailableOperatorConsolePresence>();
-            // GET Tour reads the Operator's auto-advance switch (ADR-0059); registered like AddInfrastructure does.
-            services.AddSingleton<SmartCampus.Application.Common.Abstractions.Tours.ITourAutoAdvanceStore,
-                SmartCampus.Infrastructure.Integrations.Tours.InMemoryTourAutoAdvanceStore>();
-            // GET Tour also reads whether narration speech is on (#616); no Azure Speech here, as in TourReadySqlTests.
+            // GET Tour reads whether narration speech is on (#616); the Api composes it, and there is no Azure Speech here.
             services.AddSingleton<SmartCampus.Application.Common.Abstractions.Speech.INarrationSpeech,
                 TourReadySqlTests.NoNarrationSpeech>();
-            services.AddSingleton(new FleetCommandSettings());
-            services.AddSingleton(new SmartCampus.Application.Common.Abstractions.Invitations.InvitationSettings(false, 24));
             services.AddSingleton(Shifts);
-            services.AddSingleton(new MapPoiSettings(null));
-            services.AddSingleton(new RouteRuleSettings(null, null));
-            // ADR-0078: evidence records validate photo links against Cloudinary; unconfigured here, so a record carries none.
-            services.AddSingleton(new SmartCampus.Application.Features.FallbackVideo.CloudinarySettings());
             return services.BuildServiceProvider(validateScopes: true);
         }
 

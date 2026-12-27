@@ -1,12 +1,6 @@
-using MediatR;
-using SmartCampus.Application.Common.Abstractions.Invitations;
-using SmartCampus.Application.Common.Abstractions.Messaging;
-using SmartCampus.Application.Common.Abstractions.Persistence;
-using SmartCampus.Application.Common.Abstractions.Speech;
-using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Application.Features.Tours;
+using SmartCampus.Application.Features.Tours.VideoMode;
 
-namespace SmartCampus.Application.Features.StudentTour;
+namespace SmartCampus.Application.Features.StudentTour.Queries.GetStudentTourView;
 
 /// <summary>
 /// Progress of a RUNNING Tour, copied from its progress columns. <c>Step</c> is the Tour's CurrentStep and is null

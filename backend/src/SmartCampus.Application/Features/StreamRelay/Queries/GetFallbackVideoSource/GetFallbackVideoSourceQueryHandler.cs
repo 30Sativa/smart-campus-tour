@@ -3,8 +3,9 @@ using System.Text;
 using MediatR;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Features.FallbackVideo;
+using SmartCampus.Application.Features.StreamRelay.Queries.AuthorizeRelay;
 
-namespace SmartCampus.Application.Features.StreamRelay;
+namespace SmartCampus.Application.Features.StreamRelay.Queries.GetFallbackVideoSource;
 
 public sealed class GetFallbackVideoSourceQueryHandler(StreamRelaySettings relay, CloudinarySettings cloudinary,
     IStreamEntitlementReader reader) : IRequestHandler<GetFallbackVideoSourceQuery, FallbackVideoSource>

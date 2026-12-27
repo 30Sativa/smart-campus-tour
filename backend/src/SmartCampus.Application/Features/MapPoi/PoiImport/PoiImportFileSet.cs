@@ -1,8 +1,9 @@
 using System.IO.Compression;
 using FluentValidation;
 using FluentValidation.Results;
+using SmartCampus.Application.Features.MapPoi.PoiImport.Models;
 
-namespace SmartCampus.Application.Features.MapPoi;
+namespace SmartCampus.Application.Features.MapPoi.PoiImport;
 
 /// <summary>Turns the upload into bounded source files: loose YAML, or one ZIP holding them at its root.</summary>
 public static class PoiImportFileSet

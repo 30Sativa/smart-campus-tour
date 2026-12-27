@@ -1,5 +1,6 @@
 using MediatR;
 using SmartCampus.Application.Features.Tours.Commands.ExpirePendingDecisions;
+using SmartCampus.Application.Features.Tours.Queries.ListToursWithExpirableDecisions;
 
 namespace SmartCampus.Api.BackgroundServices;
 

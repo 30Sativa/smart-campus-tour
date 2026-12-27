@@ -1,10 +1,10 @@
 using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Application.Features.Registrations;
 using SmartCampus.Application.Features.RegistrationReview;
-using SmartCampus.Application.Features.RegistrationReview.Commands;
 using SmartCampus.Application.Features.RegistrationReview.Commands.ApproveRegistration;
 using SmartCampus.Application.Features.RegistrationReview.Commands.RejectRegistration;
+using SmartCampus.Application.Features.RegistrationReview.Common;
 using SmartCampus.Application.Features.RegistrationReview.Queries.ListRegistrations;
+using SmartCampus.Application.Features.Registrations;
 using SmartCampus.Application.Features.Representative;
 
 namespace SmartCampus.UnitTests;

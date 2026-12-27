@@ -4,7 +4,9 @@ using SmartCampus.Application.Common.Abstractions.FleetSync;
 using SmartCampus.Application.Common.Abstractions.Monitoring;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Abstractions.RobotDiagnostics;
+using SmartCampus.Application.Features.FleetCommands;
 using SmartCampus.Application.Features.FleetSync;
+using SmartCampus.Application.Features.Tours.Scheduling;
 using SmartCampus.Infrastructure;
 using SmartCampus.Infrastructure.Persistence;
 
@@ -73,7 +75,9 @@ public sealed class InfrastructureDependencyInjectionTests
                 ["ConnectionStrings:DefaultConnection"] = "Server=localhost,1433;Database=SmartCampusTests;Trusted_Connection=True;"
             })
             .Build();
-        using var provider = new ServiceCollection().AddInfrastructure(configuration).BuildServiceProvider();
+        // The host supplies configuration and logging in production.
+        using var provider = new ServiceCollection().AddSingleton<IConfiguration>(configuration).AddLogging()
+            .AddInfrastructure(configuration).BuildServiceProvider();
 
         var settings = provider.GetRequiredService<FleetCommandSettings>();
         Assert.False(settings.Enabled);
@@ -112,7 +116,7 @@ public sealed class InfrastructureDependencyInjectionTests
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(values).Build();
         using var provider = new ServiceCollection().AddInfrastructure(configuration).BuildServiceProvider();
 
-        var settings = provider.GetRequiredService<SmartCampus.Application.Features.Tours.TourScheduleSettings>();
+        var settings = provider.GetRequiredService<TourScheduleSettings>();
         Assert.Equal(TimeSpan.FromMinutes(minutes), settings.ShortNoticeMinLead);
     }
 }

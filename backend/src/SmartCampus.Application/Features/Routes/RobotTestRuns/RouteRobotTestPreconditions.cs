@@ -1,25 +1,11 @@
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Application.Features.FleetSync;
-using SmartCampus.Application.Features.MapPoi;
+using SmartCampus.Application.Features.FleetCommands;
+using SmartCampus.Application.Features.MapPoi.Common;
+using SmartCampus.Application.Features.Tours.Scheduling;
 using SmartCampus.Domain.Entities;
 
-namespace SmartCampus.Application.Features.Routes;
-
-/// <summary>What starting a route test run on a revision needs, and why it cannot start (ADR-0098).</summary>
-public sealed record RouteRobotTestPreconditionResult(
-    RouteRevision Revision,
-    IReadOnlyList<RouteRevisionStop> Stops,
-    MapVersion Map,
-    string MapAreaName,
-    Robot? Robot,
-    string? BlockerCode,
-    string? BlockerMessage,
-    IReadOnlyList<RouteUnverifiedPoiView> UnverifiedPois,
-    IReadOnlyDictionary<Guid, Guid>? ProposalByPoiRevision = null)
-{
-    public bool CanStart => Robot is not null && BlockerCode is null;
-}
+namespace SmartCampus.Application.Features.Routes.RobotTestRuns;
 
 /// <summary>
 /// ADR-0098: the conditions of a route test run, in this order, shared by start (with the robot's update lock) and the
@@ -78,7 +64,7 @@ public static class RouteRobotTestPreconditions
         foreach (var robot in await robots.Robots.ListPhysicalRobotsWithNavStateAsync(ct))
             if (robot.AssignedMapVersionId == map.Id)
                 deployments[robot.Id] = await revisions.GetLatestDeploymentForRobotAsync(robot.Id, ct);
-        var window = TimeSpan.FromSeconds(Tours.TourSchedule.EstimatedDurationSeconds(revision, stops, speedMetersPerSecond)) +
+        var window = TimeSpan.FromSeconds(TourSchedule.EstimatedDurationSeconds(revision, stops, speedMetersPerSecond)) +
             settings.AcceptWindow;
         var choice = await RobotRunEligibility.ChooseAsync(robots,
             robot => robot.AssignedMapVersionId == map.Id && robot.RobotMapLoad?.LoadedMapVersionId == map.Id &&

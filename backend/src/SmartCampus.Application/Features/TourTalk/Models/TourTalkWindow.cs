@@ -1,7 +1,6 @@
-using System.Text;
 using SmartCampus.Application.Common.Exceptions;
 
-namespace SmartCampus.Application.Features.TourTalk;
+namespace SmartCampus.Application.Features.TourTalk.Models;
 
 /// <summary>
 /// When the channel takes messages (ADR-0070): while the Tour is RUNNING, and in the waiting room from

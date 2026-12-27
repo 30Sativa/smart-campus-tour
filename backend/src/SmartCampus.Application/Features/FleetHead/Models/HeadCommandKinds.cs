@@ -1,4 +1,4 @@
-namespace SmartCampus.Application.Features.FleetHead;
+namespace SmartCampus.Application.Features.FleetHead.Models;
 
 /// <summary>Wire values of <c>kind</c> in docs/contracts/fleet-head/v1.</summary>
 public static class HeadCommandKinds

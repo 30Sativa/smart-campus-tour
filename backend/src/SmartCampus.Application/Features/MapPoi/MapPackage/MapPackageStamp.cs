@@ -4,9 +4,7 @@ using System.Text;
 using FluentValidation;
 using FluentValidation.Results;
 
-namespace SmartCampus.Application.Features.MapPoi;
-
-public sealed record ExtractedMapPackage(byte[] CleanPackageBytes, string? AreaKey, int? FromVersion);
+namespace SmartCampus.Application.Features.MapPoi.MapPackage;
 
 /// <summary>Stamps browser-downloaded map packages with origin metadata and strips/verifies it on upload.</summary>
 public static class MapPackageStamp

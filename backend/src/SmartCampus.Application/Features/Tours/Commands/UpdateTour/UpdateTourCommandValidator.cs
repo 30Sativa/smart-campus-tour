@@ -1,7 +1,7 @@
-using SmartCampus.Application.Common.Models;
 using FluentValidation;
-using SmartCampus.Application.Features.Registrations;
+using SmartCampus.Application.Common.Models;
 using SmartCampus.Application.Features.Routes;
+using SmartCampus.Application.Features.Tours.Preparation;
 
 namespace SmartCampus.Application.Features.Tours.Commands.UpdateTour;
 

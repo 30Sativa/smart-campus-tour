@@ -1,18 +1,23 @@
+using FluentValidation;
 using SmartCampus.Application.Common.Abstractions.FleetSync;
 using SmartCampus.Application.Common.Abstractions.MapPoi;
+using SmartCampus.Application.Common.Abstractions.Notifications;
 using SmartCampus.Application.Common.Abstractions.Persistence;
-using FluentValidation;
 using SmartCampus.Application.Common.Exceptions;
 using SmartCampus.Application.Features.FallbackVideo;
-using SmartCampus.Application.Features.FleetSync;
+using SmartCampus.Application.Features.FleetCommands;
 using SmartCampus.Application.Features.FleetSync.Commands.SyncFleetTelemetry;
 using SmartCampus.Application.Features.MapPoi;
+using SmartCampus.Application.Features.MapPoi.Commands.CancelPoiCheckRun;
+using SmartCampus.Application.Features.MapPoi.Commands.ConfirmPoiCheckCamera;
+using SmartCampus.Application.Features.MapPoi.Commands.SetRobotNav;
+using SmartCampus.Application.Features.MapPoi.Commands.StartPoiCheckRun;
+using SmartCampus.Application.Features.MapPoi.Common;
+using SmartCampus.Application.Features.MapPoi.PoiCheckRuns;
+using SmartCampus.Application.Features.MapPoi.PoiImport.Models;
 using SmartCampus.Application.Features.TechnicalEvidence;
-using SmartCampus.Application.Features.Tours;
-using SmartCampus.Application.Features.Tours.Commands.PollRobotCommand;
-using SmartCampus.Application.Features.Tours.Commands.ReportCommandResult;
-using SmartCampus.Application.Features.Tours.Commands.SweepRobotCommand;
 using SmartCampus.Domain.Entities;
+using SmartCampus.UnitTests.Support;
 
 namespace SmartCampus.UnitTests;
 
@@ -139,9 +144,9 @@ public sealed class PoiCheckAndNavTests
     public async Task SetRobotNav_EnforcesConflictCodes_AndQueuesCommands()
     {
         var repo = new FakePoiCheckRunRepository();
-        var notifier = new FakeNotifier();
+        var notifier = new RecordingNavNotifier();
         var clock = new FixedClock(new DateTimeOffset(2026, 12, 9, 12, 0, 0, TimeSpan.Zero));
-        var handler = new SetRobotNavCommandHandler(repo, clock, notifier);
+        var handler = new SetRobotNavCommandHandler(PhysicalRobots.Of(repo.Robots), repo, repo.RobotCommands, clock, notifier);
         var mapId = Guid.NewGuid();
         var robot = MakeRobot(mapId, loadedMapId: null);
         repo.Robots.Add(robot);
@@ -160,13 +165,14 @@ public sealed class PoiCheckAndNavTests
 
         // NAV_BUSY
         repo.ActiveMappingRobots.Remove(robot.Id);
-        repo.OpenPrimaryRobots.Add(robot.Id);
+        var openLoadMap = RobotCommand.LoadMap(robot.Id, mapId, "m", "map", new byte[32], clock.GetUtcNow(), null);
+        repo.Commands.Add(openLoadMap);
         var exBusy = await Assert.ThrowsAsync<ConflictException>(() =>
             handler.Handle(new SetRobotNavCommand(robot.Id, Guid.NewGuid(), true), CancellationToken.None));
         Assert.Equal("NAV_BUSY", exBusy.Code);
 
         // Success StartNav
-        repo.OpenPrimaryRobots.Remove(robot.Id);
+        repo.Commands.Remove(openLoadMap);
         var res = await handler.Handle(new SetRobotNavCommand(robot.Id, Guid.NewGuid(), true), CancellationToken.None);
         Assert.Equal(RobotCommandKinds.StartNav, res.Kind);
         Assert.Equal(RobotCommandStates.Pending, res.State);
@@ -174,23 +180,13 @@ public sealed class PoiCheckAndNavTests
         Assert.Contains(notifier.NavUpdates, u => u.RobotId == robot.Id && u.OpenNavCommandKind == RobotCommandKinds.StartNav);
     }
 
-    private sealed class LatestTelemetryStore : IFleetTelemetryStore
-    {
-        public IReadOnlyList<FleetTelemetrySnapshot> Latest { get; set; } = [];
-        public Task<FleetTelemetryApplyResult> ApplyAsync(FleetTelemetrySnapshot snapshot, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
-        public IReadOnlyList<FleetTelemetrySnapshot> GetLatest() => Latest;
-        public void RecordRejected(string robotCode, FleetRejectedReport report) => throw new NotSupportedException();
-        public FleetRejectedReport? GetLatestRejected(string robotCode) => null;
-    }
-
     [Fact]
     public async Task StartPoiCheckRun_Enforces409Codes_AndStartsQueuedRun()
     {
         var repo = new FakePoiCheckRunRepository();
-        var notifier = new FakeNotifier();
+        var notifier = new RecordingNavNotifier();
         var clock = new FixedClock(new DateTimeOffset(2026, 12, 9, 12, 0, 0, TimeSpan.Zero));
-        var handler = new StartPoiCheckRunCommandHandler(repo, DefaultSettings, clock, notifier);
+        var handler = new StartPoiCheckRunCommandHandler(repo, repo.RobotCommands, repo.RunSources(new TelemetryStub()), DefaultSettings, clock, new(repo, notifier));
 
         var mapId = Guid.NewGuid();
         var rev = MakeRevision(mapId, "Cổng chính", 3, submitted: false);
@@ -225,12 +221,16 @@ public sealed class PoiCheckAndNavTests
 
         // NOT_LOCALIZED: Nav2 runs but the robot has no position on the map yet
         repo.OpenPoiCheckRobots.Remove(robot.Id);
-        var telemetry = new LatestTelemetryStore();
-        var withTelemetry = new StartPoiCheckRunCommandHandler(repo, DefaultSettings, clock, notifier, telemetry: telemetry);
-        void Report(FleetPose? pose, bool? localized) => telemetry.Latest = [new FleetTelemetrySnapshot(
+        var telemetry = new TelemetryStub();
+        var withTelemetry = new StartPoiCheckRunCommandHandler(repo, repo.RobotCommands, repo.RunSources(telemetry), DefaultSettings, clock, new(repo, notifier));
+        void Report(FleetPose? pose, bool? localized)
+        {
+            telemetry.Latest.Clear();
+            telemetry.Latest.Add(new FleetTelemetrySnapshot(
             new FleetRobotIdentity(robot.RobotCode, "PHYSICAL", robot.DisplayName, false, "map-1", "map"),
             new FleetTelemetryReport(robot.RobotCode, Guid.NewGuid(), 1, clock.GetUtcNow(), "map-1", "map", pose, "IDLE", null, localized,
-                localized, null, null, NavActive: true), clock.GetUtcNow())];
+                localized, null, null, NavActive: true), clock.GetUtcNow()));
+        }
         foreach (var localized in new bool?[] { null, false })
         {
             Report(null, localized);
@@ -390,7 +390,8 @@ public sealed class PoiCheckAndNavTests
         var repo = new FakePoiCheckRunRepository();
         var verifications = new FakePoiVerificationRepository();
         var clock = new FixedClock(new DateTimeOffset(2026, 12, 10, 12, 5, 0, TimeSpan.Zero));
-        var handler = new ConfirmPoiCheckCameraCommandHandler(repo, verifications, Cloudinary, null, new FakeNotifier(), clock);
+        var handler = new ConfirmPoiCheckCameraCommandHandler(repo, verifications, Cloudinary, Stub.Empty<IPoiQueueNotifier>(),
+            new PoiCheckRunJournal(repo, new RecordingNavNotifier()), clock);
         var mapId = Guid.NewGuid();
         var rev = MakeRevision(mapId, "Cổng chính", 1, submitted: true);
         var robot = MakeRobot(mapId, loadedMapId: mapId, navActive: true);
@@ -471,13 +472,12 @@ public sealed class PoiCheckAndNavTests
     public async Task CancelPoiCheckRun_Enforces409_AndCancelsQueuedOrRunning()
     {
         var repo = new FakePoiCheckRunRepository();
-        var tourRepo = CreateTourManagementRepo(repo);
-        var notifier = new FakeNotifier();
+        var notifier = new RecordingNavNotifier();
         var clock = new FixedClock(new DateTimeOffset(2026, 12, 9, 12, 5, 0, TimeSpan.Zero));
-        var handler = new CancelPoiCheckRunCommandHandler(repo, tourRepo, clock, notifier);
+        var handler = new CancelPoiCheckRunCommandHandler(repo, repo.RobotCommands, clock, new(repo, notifier));
 
         var robot = MakeRobot(Guid.NewGuid(), Guid.NewGuid(), navActive: true);
-        var goTo = RobotCommand.PoiCheckGoTo(robot.Id, "m", "map", 1m, 2m, 0m, clock.GetUtcNow().AddMinutes(-1), clock.GetUtcNow().AddMinutes(1), Guid.NewGuid());
+        var goTo = RobotCommand.RunGoTo(RobotCommandPurposes.PoiCheck, robot.Id, "m", "map", 1m, 2m, 0m, clock.GetUtcNow().AddMinutes(-1), clock.GetUtcNow().AddMinutes(1), Guid.NewGuid());
         repo.Commands.Add(goTo);
 
         var run = new PoiCheckRun
@@ -505,8 +505,8 @@ public sealed class PoiCheckAndNavTests
             handler.Handle(new CancelPoiCheckRunCommand(run.Id, Guid.NewGuid()), CancellationToken.None));
         Assert.Equal("RUN_NOT_ACTIVE", exNotActive.Code);
 
-        // Running (Delivered GoTo) enqueues CancelOfPoiCheck
-        var goTo2 = RobotCommand.PoiCheckGoTo(robot.Id, "m", "map", 1m, 2m, 0m, clock.GetUtcNow().AddMinutes(-1), clock.GetUtcNow().AddMinutes(1), Guid.NewGuid());
+        // Running (Delivered GoTo) enqueues a Cancel of it
+        var goTo2 = RobotCommand.RunGoTo(RobotCommandPurposes.PoiCheck, robot.Id, "m", "map", 1m, 2m, 0m, clock.GetUtcNow().AddMinutes(-1), clock.GetUtcNow().AddMinutes(1), Guid.NewGuid());
         goTo2.Deliver(Guid.NewGuid(), clock.GetUtcNow());
         repo.Commands.Add(goTo2);
         var run2 = new PoiCheckRun
@@ -537,9 +537,9 @@ public sealed class PoiCheckAndNavTests
         var store = new FakeTelemetryStore();
         var confirmStore = new FakeConnectionStore();
         var navStore = new FakeNavStateStore(robotId, initialNavActive: false);
-        var notifier = new FakeNotifier();
+        var notifier = new RecordingNavNotifier();
         var logger = Microsoft.Extensions.Logging.Abstractions.NullLogger<SyncFleetTelemetryHandler>.Instance;
-        var handler = new SyncFleetTelemetryHandler(store, confirmStore, clock, logger, null, navStore, notifier);
+        var handler = FleetHandlers.Sync(store, confirmStore, clock, navStates: navStore, navNotifier: notifier);
 
         var identity = new FleetRobotIdentity("amr_01", "PHYSICAL", "AMR 01", false, "main_v1", "map");
         var streamId = Guid.NewGuid();
@@ -604,32 +604,6 @@ public sealed class PoiCheckAndNavTests
         public override DateTimeOffset GetUtcNow() => now;
     }
 
-    private sealed class FakeNotifier : ITechnicalNavAndPoiCheckNotifier
-    {
-        public readonly List<(Guid RobotId, bool NavActive, string? OpenNavCommandKind)> NavUpdates = [];
-        public readonly List<(Guid RunId, string Status, string? Result)> RunUpdates = [];
-        public void RobotNavUpdated(Guid robotId, bool navActive, string? openNavCommandKind) => NavUpdates.Add((robotId, navActive, openNavCommandKind));
-        public void PoiCheckRunUpdated(Guid runId, Guid poiRevisionId, Guid proposalId, string status, string? result) => RunUpdates.Add((runId, status, result));
-    }
-
-    private static ITourManagementRepository CreateTourManagementRepo(FakePoiCheckRunRepository repo)
-    {
-        var proxy = System.Reflection.DispatchProxy.Create<ITourManagementRepository, Dispatch>();
-        ((Dispatch)(object)proxy).Handler = (method, args) => method.Name switch
-        {
-            nameof(ITourManagementRepository.LockCommandAsync) => Task.FromResult(repo.Commands.SingleOrDefault(c => c.Id == (Guid)args![0]!)),
-            nameof(ITourManagementRepository.FindCommandAsync) => Task.FromResult(repo.Commands.SingleOrDefault(c => c.Id == (Guid)args![0]!)),
-            _ => throw new NotSupportedException(method.Name)
-        };
-        return proxy;
-    }
-
-    private class Dispatch : System.Reflection.DispatchProxy
-    {
-        public Func<System.Reflection.MethodInfo, object?[]?, object?> Handler { get; set; } = null!;
-        protected override object? Invoke(System.Reflection.MethodInfo? targetMethod, object?[]? args) => Handler(targetMethod!, args);
-    }
-
     private sealed class FakePoiVerificationRepository : IPoiVerificationRepository
     {
         public readonly List<PoiVerificationRecord> Records = [];
@@ -647,31 +621,24 @@ public sealed class PoiCheckAndNavTests
         public readonly List<Robot> Robots = [];
         public readonly List<PoiProposalRevision> Revisions = [];
         public readonly List<PoiCheckRun> Runs = [];
-        public readonly List<RobotCommand> Commands = [];
+        public readonly InMemoryRobotCommands RobotCommands = new();
+        public List<RobotCommand> Commands => RobotCommands.Commands;
         public readonly List<AuditLog> AuditLogs = [];
         public readonly HashSet<Guid> ActiveMappingRobots = [];
-        public readonly HashSet<Guid> OpenPrimaryRobots = [];
         public readonly HashSet<Guid> OpenPoiCheckRobots = [];
 
-        public Task<Robot?> LockPhysicalRobotAsync(Guid robotId, CancellationToken ct) => Task.FromResult(Robots.SingleOrDefault(r => r.Id == robotId));
+        /// <summary>No Tour reservation and no route test run; the rest from this repository.</summary>
+        public RobotRunSources RunSources(IFleetTelemetryStore telemetry) =>
+            new(PhysicalRobots.Of(Robots), this, RobotCommands, Stub.Empty<ITourManagementRepository>(), Stub.Empty<IRouteRobotTestRepository>(), telemetry);
+
         public Task<bool> HasActiveMappingSessionAsync(Guid robotId, CancellationToken ct) => Task.FromResult(ActiveMappingRobots.Contains(robotId));
-        public Task<bool> HasOpenPrimaryCommandAsync(Guid robotId, CancellationToken ct) => Task.FromResult(OpenPrimaryRobots.Contains(robotId));
         public Task<bool> HasOpenPoiCheckRunAsync(Guid robotId, CancellationToken ct) => Task.FromResult(OpenPoiCheckRobots.Contains(robotId));
-        public Task<RobotCommand?> FindOpenNavCommandAsync(Guid robotId, CancellationToken ct) => Task.FromResult(Commands.SingleOrDefault(c => c.RobotId == robotId && c.Purpose == RobotCommandPurposes.Nav && c.IsOpen));
-        public Task<RobotCommand?> LockOpenNavCommandAsync(Guid robotId, CancellationToken ct) => FindOpenNavCommandAsync(robotId, ct);
-        public Task<RobotCommand?> FindOpenPoiCheckGoToAsync(Guid robotId, CancellationToken ct) => Task.FromResult(Commands.SingleOrDefault(c => c.RobotId == robotId && c.Purpose == RobotCommandPurposes.PoiCheck && c.Kind == RobotCommandKinds.GoTo && c.IsOpen));
-        public Task<RobotCommand?> LockOpenPoiCheckGoToAsync(Guid robotId, CancellationToken ct) => FindOpenPoiCheckGoToAsync(robotId, ct);
-        public Task<RobotCommand?> FindOpenPoiCheckCancelForRobotAsync(Guid robotId, CancellationToken ct) => Task.FromResult(Commands.FirstOrDefault(c => c.RobotId == robotId && c.Purpose == RobotCommandPurposes.PoiCheck && c.Kind == RobotCommandKinds.Cancel && c.IsOpen));
-        public Task<RobotCommand?> LockOpenPoiCheckCancelForRobotAsync(Guid robotId, CancellationToken ct) => FindOpenPoiCheckCancelForRobotAsync(robotId, ct);
-        public Task<RobotCommand?> LockOpenPoiCheckCancelAsync(Guid goToCommandId, CancellationToken ct) => Task.FromResult(Commands.SingleOrDefault(c => c.TargetCommandId == goToCommandId && c.Kind == RobotCommandKinds.Cancel && c.IsOpen));
         public Task<PoiCheckRun?> FindByIdAsync(Guid runId, CancellationToken ct) => Task.FromResult(Runs.SingleOrDefault(r => r.Id == runId));
         public Task<PoiCheckRun?> LockByIdAsync(Guid runId, CancellationToken ct) => FindByIdAsync(runId, ct);
         public Task<PoiCheckRun?> LockByCommandIdAsync(Guid commandId, CancellationToken ct) => Task.FromResult(Runs.SingleOrDefault(r => r.RobotCommandId == commandId));
         public Task<IReadOnlyList<PoiCheckRun>> ListByPoiRevisionAsync(Guid poiRevisionId, CancellationToken ct) => Task.FromResult<IReadOnlyList<PoiCheckRun>>(Runs.Where(r => r.PoiRevisionId == poiRevisionId).ToArray());
         public Task<IReadOnlySet<Guid>> ListOpenPoiCheckRunRobotIdsAsync(CancellationToken ct) => Task.FromResult<IReadOnlySet<Guid>>(OpenPoiCheckRobots);
         public Task<PoiProposalRevision?> FindPoiRevisionWithDetailsAsync(Guid poiRevisionId, CancellationToken ct) => Task.FromResult(Revisions.SingleOrDefault(r => r.Id == poiRevisionId));
-        public Task<IReadOnlyList<Robot>> ListPhysicalRobotsWithNavStateAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<Robot>>(Robots);
-        public void Add(RobotCommand command) => Commands.Add(command);
         public void Add(PoiCheckRun run) => Runs.Add(run);
         public void AddAuditLog(AuditLog auditLog) => AuditLogs.Add(auditLog);
         public Task FlushAsync(CancellationToken ct) => Task.CompletedTask;

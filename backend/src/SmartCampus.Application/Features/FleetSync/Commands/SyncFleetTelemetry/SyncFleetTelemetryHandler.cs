@@ -12,12 +12,12 @@ public sealed class SyncFleetTelemetryHandler(
     IFleetRobotConnectionConfirmationStore connectionConfirmationStore,
     TimeProvider clock,
     Microsoft.Extensions.Logging.ILogger<SyncFleetTelemetryHandler> logger,
-    IFleetRobotHostTracker? hostTracker = null,
-    IFleetRobotNavStateStore? navStateStore = null,
-    ITechnicalNavAndPoiCheckNotifier? navNotifier = null,
-    IRobotBridgeVersionRecorder? bridgeVersions = null,
-    IFleetRobotSavedPoseStore? savedPoses = null,
-    FleetSyncSettings? syncSettings = null) : IRequestHandler<SyncFleetTelemetry, SyncFleetTelemetryResult>
+    IFleetRobotHostTracker hostTracker,
+    IFleetRobotNavStateStore navStateStore,
+    ITechnicalNavAndPoiCheckNotifier navNotifier,
+    IRobotBridgeVersionRecorder bridgeVersions,
+    IFleetRobotSavedPoseStore savedPoses,
+    FleetSyncSettings syncSettings) : IRequestHandler<SyncFleetTelemetry, SyncFleetTelemetryResult>
 {
     public async Task<SyncFleetTelemetryResult> Handle(
         SyncFleetTelemetry request,
@@ -83,13 +83,10 @@ public sealed class SyncFleetTelemetryHandler(
         DateTimeOffset changedAt,
         CancellationToken cancellationToken)
     {
-        if (navStateStore is null)
-            return;
-
         try
         {
             if (await navStateStore.TrySyncNavActiveAsync(robotCode, navActive, changedAt, cancellationToken) is { Changed: true, RobotId: var robotId })
-                navNotifier?.RobotNavUpdated(robotId, navActive, null);
+                navNotifier.RobotNavUpdated(robotId, navActive, null);
         }
         catch (Exception exception)
         {
@@ -103,8 +100,7 @@ public sealed class SyncFleetTelemetryHandler(
     private async Task TrySyncSavedPoseAsync(string robotCode, FleetSavedPose pose, DateTimeOffset now,
         CancellationToken cancellationToken)
     {
-        if (savedPoses is null ||
-            !RobotSavedPose.IsValid(pose, now, syncSettings?.MaximumFutureSkew ?? TimeSpan.FromSeconds(5)))
+        if (!RobotSavedPose.IsValid(pose, now, syncSettings.MaximumFutureSkew))
             return;
         try
         {
@@ -122,7 +118,7 @@ public sealed class SyncFleetTelemetryHandler(
     private async Task TryRecordBridgeVersionAsync(string robotCode, FleetTelemetryReport report, DateTimeOffset seenAt,
         CancellationToken cancellationToken)
     {
-        if (bridgeVersions is null || BridgeVersion.NormalizeCommit(report.BridgeCommit) is not { } commit)
+        if (BridgeVersion.NormalizeCommit(report.BridgeCommit) is not { } commit)
             return;
         try
         {
@@ -142,7 +138,7 @@ public sealed class SyncFleetTelemetryHandler(
         DateTimeOffset seenAt,
         CancellationToken cancellationToken)
     {
-        if (hostTracker is null || !NormalizedRobotHostIdentity.Normalize(hostId, hostname).HasAny)
+        if (!NormalizedRobotHostIdentity.Normalize(hostId, hostname).HasAny)
             return;
 
         try

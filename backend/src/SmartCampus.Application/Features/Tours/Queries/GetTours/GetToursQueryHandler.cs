@@ -1,8 +1,11 @@
 using MediatR;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Models;
-using SmartCampus.Application.Features.FleetSync;
+using SmartCampus.Application.Features.FleetCommands;
 using SmartCampus.Application.Features.Routes;
+using SmartCampus.Application.Features.Tours.Cancellation;
+using SmartCampus.Application.Features.Tours.Execution;
+using SmartCampus.Application.Features.Tours.Models;
 
 namespace SmartCampus.Application.Features.Tours.Queries.GetTours;
 

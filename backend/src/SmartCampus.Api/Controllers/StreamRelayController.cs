@@ -1,10 +1,12 @@
-using System.Text.Json.Serialization;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using SmartCampus.Api.Common.RateLimiting;
-using SmartCampus.Application.Features.StreamRelay;
+using SmartCampus.Api.Controllers.Contracts;
+using SmartCampus.Application.Features.StreamRelay.Queries.AuthorizeRelay;
+using SmartCampus.Application.Features.StreamRelay.Queries.GetFallbackVideoPosition;
+using SmartCampus.Application.Features.StreamRelay.Queries.GetFallbackVideoSource;
 
 namespace SmartCampus.Api.Controllers;
 

@@ -1,4 +1,5 @@
 using MediatR;
+using SmartCampus.Application.Features.FleetCamera.Models;
 
 namespace SmartCampus.Application.Features.FleetCamera.Commands.LeaseCamera;
 

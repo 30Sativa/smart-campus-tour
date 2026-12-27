@@ -1,6 +1,10 @@
 using Microsoft.EntityFrameworkCore;
 using SmartCampus.Application.Common.Abstractions.Persistence;
-using SmartCampus.Application.Features.MapPoi;
+using SmartCampus.Application.Features.MapPoi.Commands.DeletePoiProposal;
+using SmartCampus.Application.Features.MapPoi.Common;
+using SmartCampus.Application.Features.MapPoi.Models;
+using SmartCampus.Application.Features.Routes.Models;
+using SmartCampus.Application.Features.Tours.Scheduling;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.Infrastructure.Persistence.Repositories;
@@ -63,7 +67,7 @@ public sealed class EfPoiProposalRepository(ApplicationDbContext dbContext) : IP
             .ThenBy(proposal => proposal.Id).Take(100).ToArrayAsync(cancellationToken);
     }
 
-    public async Task<IReadOnlyList<Application.Features.MapPoi.PoiPosition>> ListActivePoiPositionsAsync(Guid mapVersionId,
+    public async Task<IReadOnlyList<PoiPosition>> ListActivePoiPositionsAsync(Guid mapVersionId,
         CancellationToken cancellationToken) =>
         await (from proposal in dbContext.PoiProposals.AsNoTracking()
                join revision in dbContext.PoiProposalRevisions.AsNoTracking()
@@ -71,7 +75,7 @@ public sealed class EfPoiProposalRepository(ApplicationDbContext dbContext) : IP
                    equals new { revision.ProposalId, Number = revision.RevisionNumber }
                where proposal.DiscardedAt == null && proposal.RetiredAt == null && revision.MapVersionId == mapVersionId
                orderby proposal.Id
-               select new Application.Features.MapPoi.PoiPosition(proposal.Id, revision.Name, revision.X, revision.Y))
+               select new PoiPosition(proposal.Id, revision.Name, revision.X, revision.Y))
             .ToArrayAsync(cancellationToken);
 
     public async Task<IReadOnlySet<Guid>> ListProposalsUsedInRoutesAsync(IReadOnlyCollection<Guid> proposalIds,
@@ -117,15 +121,15 @@ public sealed class EfPoiProposalRepository(ApplicationDbContext dbContext) : IP
     }
 
     // The same projection as the route's scheduled-tours list (EfRouteRevisionRepository.ListScheduledToursAsync).
-    public async Task<IReadOnlyList<Application.Features.Routes.RouteScheduledTourView>> ListScheduledToursUsingAsync(Guid proposalId,
+    public async Task<IReadOnlyList<RouteScheduledTourView>> ListScheduledToursUsingAsync(Guid proposalId,
         CancellationToken cancellationToken) =>
         await dbContext.Tours.AsNoTracking()
             .Where(tour => (tour.State == "SCHEDULED" || tour.State == "READY") && tour.RouteRevisionId != null &&
                 dbContext.RouteRevisionStops.Any(stop => stop.RouteRevisionId == tour.RouteRevisionId &&
                     stop.PoiProposalRevision.ProposalId == proposalId))
             .OrderBy(tour => tour.ScheduledStartAt).ThenBy(tour => tour.Id)
-            .Select(tour => new Application.Features.Routes.RouteScheduledTourView(tour.Id, tour.Name, tour.ScheduledStartAt, tour.State,
-                tour.IsShortNotice ? tour.ScheduledStartAt : tour.ScheduledStartAt.AddHours(-Application.Features.Tours.TourSchedule.RegistrationCloseHours),
+            .Select(tour => new RouteScheduledTourView(tour.Id, tour.Name, tour.ScheduledStartAt, tour.State,
+                tour.IsShortNotice ? tour.ScheduledStartAt : tour.ScheduledStartAt.AddHours(-TourSchedule.RegistrationCloseHours),
                 tour.IsShortNotice))
             .ToArrayAsync(cancellationToken);
 

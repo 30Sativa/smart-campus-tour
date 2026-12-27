@@ -1,4 +1,4 @@
-namespace SmartCampus.Application.Features.FleetHead;
+namespace SmartCampus.Application.Features.FleetHead.Models;
 
 public sealed record HeadRobotStatus(
     bool Connected,

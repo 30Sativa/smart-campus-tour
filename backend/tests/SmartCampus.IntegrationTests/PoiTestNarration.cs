@@ -1,4 +1,4 @@
-using SmartCampus.Application.Features.MapPoi;
+using SmartCampus.Application.Features.MapPoi.Models;
 
 namespace SmartCampus.IntegrationTests;
 

@@ -1,5 +1,7 @@
 using System.Text.Json;
 using SmartCampus.Application.Common.Abstractions.Persistence;
+using SmartCampus.Application.Features.Routes.Models;
+using SmartCampus.Application.Features.Tours.Scheduling;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.Application.Features.Routes;
@@ -52,7 +54,7 @@ internal static class RouteTestRunRecorder
             MapVersionId = input.Map.Id, MapDeploymentCheckId = input.Deployment.Id, MapPackageSha256 = input.Map.PackageSha256,
             RobotId = input.Robot.Id, CheckedByUserId = input.CheckedByUserId, ParticipatingStaffUserId = input.ParticipatingStaffUserId,
             ResultCode = input.ResultCode, AllStopsReached = input.AllStopsReached, SafelyStopped = input.SafelyStopped,
-            LocalizationPassed = input.LocalizationPassed, MeasuredDurationSeconds = Tours.TourSchedule.StoredDurationSeconds(input.MeasuredDurationSeconds),
+            LocalizationPassed = input.LocalizationPassed, MeasuredDurationSeconds = TourSchedule.StoredDurationSeconds(input.MeasuredDurationSeconds),
             FailureReason = string.IsNullOrWhiteSpace(input.FailureReason) ? null : input.FailureReason.Trim(), EvidenceNote = input.EvidenceNote.Trim(),
             RequestId = input.RequestId, RequestHash = input.RequestHash, CheckedAt = now, MeasurementBasis = RouteMeasurementBasis.TotalWithDwell,
             TraversedStopIdsJson = RouteVerification.WriteTraversed(input.TraversedStopIds, input.Stops),

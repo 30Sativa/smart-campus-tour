@@ -1,6 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
-using SmartCampus.Application.Features.Infrastructure;
+using SmartCampus.Application.Features.Infrastructure.Models;
 
 namespace SmartCampus.Infrastructure.Monitoring;
 

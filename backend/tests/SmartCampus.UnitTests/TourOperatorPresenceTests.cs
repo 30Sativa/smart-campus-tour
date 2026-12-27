@@ -1,5 +1,6 @@
 using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Application.Features.Tours;
+using SmartCampus.Application.Features.Tours.Execution;
+using SmartCampus.Application.Features.Tours.Scheduling;
 
 namespace SmartCampus.UnitTests;
 

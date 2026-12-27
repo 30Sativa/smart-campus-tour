@@ -1,4 +1,4 @@
-namespace SmartCampus.Application.Features.MapPoi;
+namespace SmartCampus.Application.Features.MapPoi.Models;
 
 public sealed record VerifyPoiProposalRequest(
     Guid RequestId, int ExpectedRevisionNumber, string ExpectedRowVersion, string RobotCode,

@@ -1,9 +1,11 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Application.Features.MapPoi;
+using SmartCampus.Application.Features.FleetCommands.Commands.PollRobotCommand;
+using SmartCampus.Application.Features.MapPoi.Commands.CreateMapVersion;
+using SmartCampus.Application.Features.MapPoi.MapPackage;
+using SmartCampus.Application.Features.MapPoi.Queries.ListPhysicalRobots;
 using SmartCampus.Application.Features.Tours.Commands.EndTourEarly;
-using SmartCampus.Application.Features.Tours.Commands.PollRobotCommand;
 using SmartCampus.Application.Features.Tours.Commands.SetRobotDispatch;
 using SmartCampus.Domain.Entities;
 using static SmartCampus.IntegrationTests.TourHappyPathSqlTests;

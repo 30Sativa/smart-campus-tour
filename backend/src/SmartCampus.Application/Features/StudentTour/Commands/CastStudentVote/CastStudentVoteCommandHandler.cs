@@ -1,15 +1,13 @@
-using FluentValidation;
 using MediatR;
 using SmartCampus.Application.Common.Abstractions.Invitations;
-using SmartCampus.Application.Common.Abstractions.Messaging;
+using SmartCampus.Application.Common.Abstractions.Notifications;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Application.Features.Registrations;
-using SmartCampus.Application.Features.Routes;
-using SmartCampus.Application.Features.Tours;
+using SmartCampus.Application.Features.Tours.VideoMode;
+using SmartCampus.Application.Features.Tours.Voting;
 using SmartCampus.Domain.Entities;
 
-namespace SmartCampus.Application.Features.StudentTour;
+namespace SmartCampus.Application.Features.StudentTour.Commands.CastStudentVote;
 
 public sealed class CastStudentVoteCommandHandler(ITourVoteRepository votes, IRegistrationRepository registrations,
     IRouteRevisionRepository revisions, IInvitationCodeService codes, InvitationSettings settings, TimeProvider clock,

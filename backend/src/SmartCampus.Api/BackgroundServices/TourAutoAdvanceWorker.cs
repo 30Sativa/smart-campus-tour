@@ -1,5 +1,6 @@
 using MediatR;
 using SmartCampus.Application.Features.Tours.Commands.AutoAdvanceTour;
+using SmartCampus.Application.Features.Tours.Queries.ListAutoAdvanceDue;
 
 namespace SmartCampus.Api.BackgroundServices;
 

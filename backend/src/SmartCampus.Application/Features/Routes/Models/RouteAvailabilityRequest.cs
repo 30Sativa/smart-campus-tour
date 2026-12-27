@@ -1,6 +1,3 @@
-using SmartCampus.Domain.Entities;
-using SmartCampus.Application.Common.Models;
-
-namespace SmartCampus.Application.Features.Routes;
+namespace SmartCampus.Application.Features.Routes.Models;
 
 public sealed record RouteAvailabilityRequest(Guid RequestId, string ExpectedRowVersion);

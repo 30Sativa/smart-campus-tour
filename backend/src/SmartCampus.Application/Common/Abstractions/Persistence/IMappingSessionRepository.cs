@@ -32,19 +32,9 @@ public interface IMappingSessionRepository
     /// <summary>Untracked, with robot, area, starter, result version and both commands, for the view.</summary>
     Task<MappingSession?> ReadAsync(Guid sessionId, CancellationToken ct);
     Task<IReadOnlyList<MappingSession>> ListAsync(bool activeOnly, int take, CancellationToken ct);
-    /// <summary>Open non-Cancel commands of the robot, tracked with UPDLOCK (at most one by UX_RobotCommands_OneOpenPrimary).</summary>
-    Task<IReadOnlyList<RobotCommand>> LockOpenPrimaryCommandsAsync(Guid robotId, CancellationToken ct);
-
-    /// <summary>Robot list (mappingStart): every robot's open non-Cancel commands, unlocked.</summary>
-    Task<IReadOnlyList<RobotCommand>> ListOpenPrimaryCommandsAsync(CancellationToken ct);
 
     /// <summary>Robot list (mappingStart): per robot, the Tour of its earliest effective reservation at <paramref name="now"/>.</summary>
     Task<IReadOnlyDictionary<Guid, string>> ListEffectiveReservationTourNamesAsync(DateTimeOffset now, CancellationToken ct);
-    /// <summary>Untracked probe: an open StartMapping/StopMapping exists for the robot.</summary>
-    Task<bool> HasOpenMappingCommandAsync(Guid robotId, CancellationToken ct);
-    Task<RobotCommand?> FindCommandAsync(Guid commandId, CancellationToken ct);
-    /// <summary>Every StartMapping/StopMapping of the session, untracked, oldest first.</summary>
-    Task<IReadOnlyList<RobotCommand>> ListSessionCommandsAsync(Guid sessionId, CancellationToken ct);
     /// <summary>Writes pending changes inside the ambient transaction (a closed command frees the unique index before an insert).</summary>
     Task FlushAsync(CancellationToken ct);
     /// <summary>
@@ -53,6 +43,5 @@ public interface IMappingSessionRepository
     /// </summary>
     Task TouchPreviewAsync(Guid sessionId, DateTimeOffset at, CancellationToken ct);
     void Add(MappingSession session);
-    void Add(RobotCommand command);
     void AddAuditLog(AuditLog auditLog);
 }

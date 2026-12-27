@@ -1,4 +1,4 @@
-using SmartCampus.Application.Features.StaffNotifications;
+using SmartCampus.Application.Features.StaffNotifications.Queries.ListStaffNotifications;
 
 namespace SmartCampus.Application.Common.Abstractions.Persistence;
 

@@ -1,15 +1,7 @@
-using System.Collections.Concurrent;
-using System.Globalization;
-using System.Security.Claims;
-using System.Threading.Channels;
-using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.SignalR;
-using SmartCampus.Api.Common.Authentication;
-using SmartCampus.Application.Common.Authentication;
-using SmartCampus.Application.Common.Abstractions.FleetSync;
+using SmartCampus.Api.Hubs;
 using SmartCampus.Application.Features.FleetSync;
 
-namespace SmartCampus.Api.Hubs;
+namespace SmartCampus.Api.BackgroundServices;
 
 public sealed class FleetFreshnessMonitor(
     FleetOperationsBroadcaster broadcaster,

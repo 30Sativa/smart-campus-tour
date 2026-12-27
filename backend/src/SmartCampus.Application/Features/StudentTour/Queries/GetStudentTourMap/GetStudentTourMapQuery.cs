@@ -1,6 +1,6 @@
 using SmartCampus.Application.Common.Abstractions.Messaging;
 
-namespace SmartCampus.Application.Features.StudentTour;
+namespace SmartCampus.Application.Features.StudentTour.Queries.GetStudentTourMap;
 
 /// <summary>
 /// ADR-0099: the scanned PGM image of the map the Tour's route revision runs on, for the Viewer 2D map. Same session rule

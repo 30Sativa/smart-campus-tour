@@ -1,4 +1,4 @@
-namespace SmartCampus.Application.Features.FleetCamera;
+namespace SmartCampus.Application.Features.FleetCamera.Models;
 
 /// <summary>
 /// Answer to the robot's poll: capture and publish while <see cref="Wanted"/>. <see cref="HeadsetCommand"/> (ADR-0056

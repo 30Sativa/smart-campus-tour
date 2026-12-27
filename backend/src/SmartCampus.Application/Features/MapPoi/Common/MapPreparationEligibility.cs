@@ -2,7 +2,7 @@ using System.Security.Cryptography;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Domain.Entities;
 
-namespace SmartCampus.Application.Features.MapPoi;
+namespace SmartCampus.Application.Features.MapPoi.Common;
 
 public sealed record MapPreparationEligibility(
     string TechnicalCheckStatus,

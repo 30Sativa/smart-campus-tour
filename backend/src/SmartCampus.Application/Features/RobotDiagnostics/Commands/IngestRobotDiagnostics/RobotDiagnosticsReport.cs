@@ -1,7 +1,4 @@
-using SmartCampus.Application.Common.Abstractions.RobotDiagnostics;
-using FluentValidation;
-using MediatR;
-using SmartCampus.Application.Common.Abstractions.FleetSync;
+using SmartCampus.Application.Features.RobotDiagnostics.Models;
 
 namespace SmartCampus.Application.Features.RobotDiagnostics.Commands.IngestRobotDiagnostics;
 

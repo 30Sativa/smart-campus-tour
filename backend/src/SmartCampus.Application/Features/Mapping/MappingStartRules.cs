@@ -1,24 +1,7 @@
+using SmartCampus.Application.Features.MapPoi.Common;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.Application.Features.Mapping;
-
-/// <summary>What the start gate needs to know about one robot, read the same way by the start and by the robot list.</summary>
-/// <param name="LastPollAt">The robot's newest Fleet Commands poll with its current key (in memory), or null.</param>
-/// <param name="ActiveSession">Its RUNNING/SAVING scan, if any.</param>
-/// <param name="ReservedForTourName">The Tour an effective reservation holds the robot for, if any.</param>
-/// <param name="HasBlockingOpenCommand">An open primary command other than an undelivered LoadMap (which a start withdraws).</param>
-public sealed record MappingStartFacts(
-    Robot Robot, DateTimeOffset? LastPollAt, MappingSession? ActiveSession, string? ReservedForTourName, bool HasBlockingOpenCommand,
-    string? TargetAreaKey = null, string? AssignedAreaKey = null, bool AssignedVersionChecked = false);
-
-/// <summary>Why a scan cannot start on this robot now: the 409 code and its Vietnamese message.</summary>
-public sealed record MappingStartBlock(string Code, string Message);
-
-/// <summary>The robot list's answer to "may a scan start here now?"; <see cref="ReasonCode"/> is null when allowed.</summary>
-public sealed record MappingStartView(bool Allowed, string? ReasonCode)
-{
-    public static MappingStartView From(MappingStartBlock? block) => new(block is null, block?.Code);
-}
 
 /// <summary>
 /// ADR-0092 decision 1, the one place the robot-side start conditions live. <c>POST /api/technical/mapping-sessions</c>
@@ -29,7 +12,7 @@ public sealed record MappingStartView(bool Allowed, string? ReasonCode)
 /// </summary>
 public static class MappingStartRules
 {
-    public const string DeactivatedCode = MapPoi.RobotLifecycleRules.DeactivatedCode;
+    public const string DeactivatedCode = RobotLifecycleRules.DeactivatedCode;
     public const string CredentialNotConfirmedCode = "ROBOT_CREDENTIAL_NOT_CONFIRMED";
     public const string OfflineCode = "ROBOT_OFFLINE";
     public const string AssignedCode = "ROBOT_MAP_ASSIGNED";

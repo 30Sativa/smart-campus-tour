@@ -1,7 +1,6 @@
 using SmartCampus.Domain.Entities;
-using SmartCampus.Application.Common.Models;
 
-namespace SmartCampus.Application.Features.Routes;
+namespace SmartCampus.Application.Features.Routes.Models;
 
 /// <summary>One stop of a revision. <c>Id</c> is the <c>RouteRevisionStops.Id</c> that a Tour's execution stop ids name.</summary>
 public sealed record RouteRevisionStopView(Guid Id, Guid PoiRevisionId, Guid SourcePoiVerificationRecordId,

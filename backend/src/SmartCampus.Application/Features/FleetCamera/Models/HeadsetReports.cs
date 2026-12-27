@@ -1,4 +1,4 @@
-namespace SmartCampus.Application.Features.FleetCamera;
+namespace SmartCampus.Application.Features.FleetCamera.Models;
 
 public static class HeadsetReports
 {

@@ -1,7 +1,4 @@
-using SmartCampus.Domain.Entities;
-using SmartCampus.Application.Common.Models;
-
-namespace SmartCampus.Application.Features.Routes;
+namespace SmartCampus.Application.Features.Routes.Models;
 
 public sealed record RouteNavigationConfiguration(Guid MapVersionId, byte[] MapPackageSha256,
     decimal StartX, decimal StartY, decimal StartYaw, string EndMode, decimal? EndX, decimal? EndY,

@@ -1,5 +1,6 @@
 using SmartCampus.Application.Common.Abstractions.Monitoring;
-using SmartCampus.Application.Features.Infrastructure;
+using SmartCampus.Application.Features.Infrastructure.Models;
+using SmartCampus.Application.Features.Infrastructure.Queries.GetInfrastructureHealth;
 
 namespace SmartCampus.UnitTests;
 

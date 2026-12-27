@@ -1,15 +1,12 @@
-using System.Security.Cryptography;
-using System.Text.Json;
 using FluentValidation;
-using MediatR;
-using SmartCampus.Application.Common.Abstractions.Messaging;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
 using SmartCampus.Application.Common.Models;
-using SmartCampus.Application.Features.MapPoi;
+using SmartCampus.Application.Features.Routes.Models;
+using SmartCampus.Application.Features.Tours.Scheduling;
 using SmartCampus.Domain.Entities;
 
-namespace SmartCampus.Application.Features.Routes;
+namespace SmartCampus.Application.Features.Routes.Queries.GetRouteRevision;
 
 internal static class RouteRevisionMapper
 {
@@ -18,7 +15,7 @@ internal static class RouteRevisionMapper
     /// returns the view to a screen passes it.
     /// </summary>
     public static async Task<RouteRevisionView> Load(IRouteRevisionRepository repo, Guid routeId, Guid revisionId, bool history, CancellationToken ct,
-        Tours.TourScheduleSettings? schedule = null)
+        TourScheduleSettings? schedule = null)
     {
         var route = await repo.FindRouteAsync(routeId, ct) ?? throw new NotFoundException("Versioned route", routeId);
         var revision = await repo.FindRevisionAsync(revisionId, ct) ?? throw new NotFoundException("Route revision", revisionId);
@@ -54,7 +51,7 @@ internal static class RouteRevisionMapper
         var status = returned is null ? applied.Status : RouteRevisionReturns.Returned;
         var (blockedBy, blockedMore) = RouteDeletion.Blockers(await repo.ListRouteTourNamesAsync(route.Id, ct));
         int? expected = schedule is null ? null
-            : Tours.TourSchedule.EstimatedDurationSeconds(revision, stops, schedule.EstimatedSpeedMetersPerSecond);
+            : TourSchedule.EstimatedDurationSeconds(revision, stops, schedule.EstimatedSpeedMetersPerSecond);
         var duration = "INCOMPLETE_CONTENT_AUDIO_DATA";
         var dwell = stops.Sum(s => s.DwellSeconds);
         var dtoRuns = new List<RouteTestRunView>(runs.Count);
@@ -108,8 +105,8 @@ internal static class RouteRevisionMapper
                 s.StopOrder, s.DwellSeconds, Route.ReadHeadSteps(s.HeadStepsJson), s.Name, s.X, s.Y, s.Yaw,
                 s.CameraPreset, s.NarrationText, s.FallbackVideoUrl,
                 proposalByStop.TryGetValue(s.Id, out var proposalId) ? proposalId : null, NewerNarration(s))).ToArray(), dtoRuns, summaries, eligibilityIssues,
-            route.IsOpenForNewTours, LegacyRouteRevision.For(route), schedule is null ? Tours.RouteScheduleFit.Unknown
-                : Tours.TourSchedule.ScheduleFit(schedule, expected), expected, retiredPoiNames, shared,
+            route.IsOpenForNewTours, LegacyRouteRevision.For(route), schedule is null ? RouteScheduleFit.Unknown
+                : TourSchedule.ScheduleFit(schedule, expected), expected, retiredPoiNames, shared,
             scheduledTours.Where(tour => tour.RouteRevisionId == revision.Id).ToArray(),
             revision.ViewerChoosesNextStop, applied.LegCoverage,
             NarrationNotApproved: narrationNotApproved, DeactivatedBy: deactivatedBy,

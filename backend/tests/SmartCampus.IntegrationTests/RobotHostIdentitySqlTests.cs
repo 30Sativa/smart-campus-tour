@@ -1,10 +1,10 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
-using SmartCampus.Api.Controllers;
+using SmartCampus.Api.Controllers.Contracts;
 using SmartCampus.Application.Common.Abstractions.FleetSync;
 using SmartCampus.Application.Features.FleetSync;
 using SmartCampus.Application.Features.FleetSync.Commands.SyncFleetTelemetry;
-using SmartCampus.Application.Features.MapPoi;
+using SmartCampus.Application.Features.MapPoi.Queries.ListPhysicalRobots;
 using SmartCampus.Application.Features.RobotDiagnostics.Commands.IngestRobotDiagnostics;
 
 namespace SmartCampus.IntegrationTests;

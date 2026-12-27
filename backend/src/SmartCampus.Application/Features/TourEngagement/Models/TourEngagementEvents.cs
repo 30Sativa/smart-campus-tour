@@ -1,4 +1,4 @@
-namespace SmartCampus.Application.Features.TourEngagement;
+namespace SmartCampus.Application.Features.TourEngagement.Models;
 
 /// <summary>Tour event types the engagement report reads or writes (ADR-0071).</summary>
 public static class TourEngagementEvents

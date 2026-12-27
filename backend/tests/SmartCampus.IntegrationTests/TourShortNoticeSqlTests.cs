@@ -5,12 +5,15 @@ using SmartCampus.Application.Features.Registrations;
 using SmartCampus.Application.Features.Representative.Commands.SubmitRegistration;
 using SmartCampus.Application.Features.Representative.Queries.GetRepresentativeTours;
 using SmartCampus.Application.Features.Representative.Queries.Lists;
-using SmartCampus.Application.Features.Tours;
 using SmartCampus.Application.Features.Tours.Commands.CreateScheduleBlock;
 using SmartCampus.Application.Features.Tours.Commands.ExpirePendingDecisions;
+using SmartCampus.Application.Features.Tours.Execution;
+using SmartCampus.Application.Features.Tours.Models;
 using SmartCampus.Application.Features.Tours.Queries.GetTour;
 using SmartCampus.Application.Features.Tours.Queries.GetTourShifts;
 using SmartCampus.Application.Features.Tours.Queries.GetTourStartChecks;
+using SmartCampus.Application.Features.Tours.Queries.ListToursWithExpirableDecisions;
+using SmartCampus.Application.Features.Tours.Scheduling;
 
 namespace SmartCampus.IntegrationTests;
 

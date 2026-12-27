@@ -1,7 +1,12 @@
 using System.Reflection;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Application.Features.MapPoi;
+using SmartCampus.Application.Features.MapPoi.Commands.CreateMapVersion;
+using SmartCampus.Application.Features.MapPoi.Commands.DeleteMapArea;
+using SmartCampus.Application.Features.MapPoi.Commands.RestoreMapArea;
+using SmartCampus.Application.Features.MapPoi.Commands.RetireMapArea;
+using SmartCampus.Application.Features.MapPoi.Common;
+using SmartCampus.Application.Features.MapPoi.Models;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.UnitTests;

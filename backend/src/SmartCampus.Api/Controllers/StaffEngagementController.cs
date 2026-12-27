@@ -3,8 +3,9 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SmartCampus.Api.Common.Responses;
 using SmartCampus.Application.Common.Authentication;
-using SmartCampus.Application.Features.TourEngagement;
-using SmartCampus.Application.Features.TourEngagement.Queries;
+using SmartCampus.Application.Features.TourEngagement.Models;
+using SmartCampus.Application.Features.TourEngagement.Queries.GetEngagementOverview;
+using SmartCampus.Application.Features.TourEngagement.Queries.GetTourEngagement;
 
 namespace SmartCampus.Api.Controllers;
 

@@ -1,7 +1,7 @@
 using MediatR;
-using SmartCampus.Application.Common.Abstractions.Messaging;
 using SmartCampus.Application.Common.Abstractions.Persistence;
-using SmartCampus.Application.Features.Routes;
+using SmartCampus.Application.Features.Tours.Models;
+using SmartCampus.Application.Features.Tours.Voting;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.Application.Features.Tours.Commands.RecoverTourAfterRestart;
@@ -12,7 +12,7 @@ namespace SmartCampus.Application.Features.Tours.Commands.RecoverTourAfterRestar
 /// already needing assistance keeps its reason, which says more than the restart does. The Operator takes the Tour back
 /// from the leg's stored end: Continue, or Retry for a leg that did not arrive (ADR-0087).
 /// </summary>
-public sealed class RecoverTourAfterRestartCommandHandler(ITourManagementRepository repository, IRegistrationRepository registrations, TimeProvider clock,
+public sealed class RecoverTourAfterRestartCommandHandler(ITourManagementRepository repository, IRobotCommandRepository robotCommands, IRegistrationRepository registrations, TimeProvider clock,
     IRouteRevisionRepository revisions, ITourVoteRepository votes)
     : IRequestHandler<RecoverTourAfterRestartCommand, bool>
 {
@@ -29,7 +29,7 @@ public sealed class RecoverTourAfterRestartCommandHandler(ITourManagementReposit
             TourId = tour.Id, EventType = TourLifecycleEvents.BackendRestarted, OccurredAt = now, RobotId = tour.AssignedRobotId,
             RouteId = tour.ActiveRouteId, ReasonCode = TourRuntime.BackendRestarted
         });
-        if (await repository.LockOpenGoToAsync(tour.Id, ct) is { State: RobotCommandStates.Pending } goTo)
+        if (await robotCommands.LockOpenTourGoToAsync(tour.Id, ct) is { State: RobotCommandStates.Pending } goTo)
         {
             goTo.Expire(now, "BACKEND_RESTARTED");
             repository.AddEvent(new TourEvent

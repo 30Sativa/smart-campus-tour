@@ -1,20 +1,31 @@
 using MediatR;
 using SmartCampus.Application.Common.Abstractions.Persistence;
-using SmartCampus.Application.Common.Abstractions.Tours;
 using SmartCampus.Application.Common.Abstractions.Speech;
+using SmartCampus.Application.Common.Abstractions.Tours;
 using SmartCampus.Application.Common.Exceptions;
 using SmartCampus.Application.Common.Models;
-using SmartCampus.Application.Features.FleetSync;
+using SmartCampus.Application.Features.FleetCommands;
 using SmartCampus.Application.Features.Routes;
+using SmartCampus.Application.Features.Routes.Models;
+using SmartCampus.Application.Features.Routes.Queries.GetRouteRevision;
 using SmartCampus.Application.Features.StudentTour;
+using SmartCampus.Application.Features.Tours.Cancellation;
 using SmartCampus.Application.Features.Tours.Commands.ContinueTourAfterRestart;
 using SmartCampus.Application.Features.Tours.Commands.SkipTourStop;
+using SmartCampus.Application.Features.Tours.Execution;
+using SmartCampus.Application.Features.Tours.Models;
+using SmartCampus.Application.Features.Tours.Narration;
+using SmartCampus.Application.Features.Tours.Preparation;
+using SmartCampus.Application.Features.Tours.Scheduling;
+using SmartCampus.Application.Features.Tours.VideoMode;
+using SmartCampus.Application.Features.Tours.Voting;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.Application.Features.Tours.Queries.GetTour;
 
 public sealed class GetTourQueryHandler(
     ITourManagementRepository repository,
+    IRobotCommandRepository robotCommands,
     IRouteManagementRepository routes,
     IRouteRevisionRepository revisions,
     IRegistrationRepository registrations,
@@ -28,7 +39,7 @@ public sealed class GetTourQueryHandler(
     ITourVoteRepository votes,
     IStudentTourViewReader tourView,
     INarrationSpeech speech,
-    NarrationTimingSettings? timing = null) : IRequestHandler<GetTourQuery, TourDetails>
+    NarrationTimingSettings timing) : IRequestHandler<GetTourQuery, TourDetails>
 {
     public async Task<TourDetails> Handle(GetTourQuery query, CancellationToken ct)
     {
@@ -41,7 +52,7 @@ public sealed class GetTourQueryHandler(
         var endedEarly = await repository.GetEndedEarlyAsync(tour.Id, ct);
         var video = tour.State == TourRuntime.Running ? await repository.GetVideoModeAsync(tour.Id, ct) : null;
         var narration = tour.State == TourRuntime.Running && tour.CurrentStep == TourRuntime.Observing
-            ? TourNarrationNow.For(await tourView.LoadAsync(tour.Id, ct), speech.Enabled, timing ?? new NarrationTimingSettings(), clock.GetUtcNow())
+            ? TourNarrationNow.For(await tourView.LoadAsync(tour.Id, ct), speech.Enabled, timing, clock.GetUtcNow())
             : null;
         var marks = TourFallbackVideoMarks.For(await repository.GetFallbackVideoMarksAsync(tour.Id, ct), tour.FallbackVideoUrl);
         var summary = TourAutoCancel.WithDeadlines(
@@ -58,10 +69,10 @@ public sealed class GetTourQueryHandler(
             MaxCapacity = settings.MaxCapacity
         };
         var currentCommand = tour.CurrentLegId is { } legId
-            ? await repository.FindLegCommandAsync(legId, ct)
+            ? await robotCommands.FindLegGoToAsync(legId, ct)
             : null;
         var cancelRequested = currentCommand is { Kind: RobotCommandKinds.GoTo, IsOpen: true }
-            && await repository.HasOpenCancelAsync(currentCommand.Id, ct);
+            && await robotCommands.HasOpenCancelOfAsync(currentCommand.Id, ct);
 
         var execution = new TourExecutionView(
             tour.State, tour.OperationalStatus, tour.AssistanceReason, tour.CurrentStep,
@@ -164,7 +175,7 @@ public sealed class GetTourQueryHandler(
             return Refused("Chỉ đi tiếp khi Tour đang chạy bình thường và đang quan sát tại POI.", "TOUR_STATE_INVALID");
         if (tour.OperatorUserId != viewer)
             return Refused("Chỉ người vận hành được giao cho Tour mới đi tiếp được.", "callerIsOperator");
-        if (await repository.HasOpenCommandAsync(tour.AssignedRobotId!.Value, ct))
+        if (await robotCommands.HasOpenAsync(tour.AssignedRobotId!.Value, ct))
             return Refused("Robot còn lệnh đang mở.", "noUnresolvedCommand");
 
         var (revision, robot, map, stops) = await context.LoadAsync(ct);

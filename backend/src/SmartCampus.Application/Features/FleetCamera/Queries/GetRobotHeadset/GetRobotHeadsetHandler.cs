@@ -2,6 +2,7 @@ using MediatR;
 using SmartCampus.Application.Common.Abstractions.FleetCamera;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
+using SmartCampus.Application.Features.FleetCamera.Models;
 
 namespace SmartCampus.Application.Features.FleetCamera.Queries.GetRobotHeadset;
 

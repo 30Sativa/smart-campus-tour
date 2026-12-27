@@ -1,10 +1,18 @@
 using Microsoft.EntityFrameworkCore;
 using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Application.Features.MapPoi;
-using SmartCampus.Application.Features.Routes;
+using SmartCampus.Application.Features.MapPoi.Commands.ReactivatePoiProposal;
+using SmartCampus.Application.Features.MapPoi.Commands.RetirePoiProposal;
+using SmartCampus.Application.Features.MapPoi.Models;
+using SmartCampus.Application.Features.MapPoi.Queries.GetPoiProposal;
+using SmartCampus.Application.Features.MapPoi.Queries.ListPoiProposals;
+using SmartCampus.Application.Features.Routes.Commands.SaveRouteRevision;
+using SmartCampus.Application.Features.Routes.Commands.SetVersionedRouteAvailability;
+using SmartCampus.Application.Features.Routes.Commands.SubmitRouteRevision;
+using SmartCampus.Application.Features.Routes.Models;
+using SmartCampus.Application.Features.Routes.Queries.GetRouteRevision;
+using SmartCampus.Application.Features.Routes.Queries.ListVersionedRoutes;
 using SmartCampus.Application.Features.Tours.Commands.CreateTour;
 using SmartCampus.Application.Features.Tours.Commands.MarkTourReady;
-using SmartCampus.Application.Features.Tours.Commands.ReopenTour;
 
 namespace SmartCampus.IntegrationTests;
 

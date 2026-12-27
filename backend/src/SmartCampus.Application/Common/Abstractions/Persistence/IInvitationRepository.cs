@@ -1,4 +1,5 @@
 using SmartCampus.Application.Features.Invitations;
+using SmartCampus.Application.Features.Invitations.Models;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.Application.Common.Abstractions.Persistence;

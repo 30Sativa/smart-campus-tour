@@ -1,10 +1,12 @@
-using SmartCampus.Application.Features.Tours;
 using SmartCampus.Application.Features.Tours.Commands.CancelTour;
 using SmartCampus.Application.Features.Tours.Commands.CreateTour;
 using SmartCampus.Application.Features.Tours.Commands.MarkTourReady;
 using SmartCampus.Application.Features.Tours.Commands.ReopenTour;
 using SmartCampus.Application.Features.Tours.Commands.UpdateTour;
+using SmartCampus.Application.Features.Tours.Models;
+using SmartCampus.Application.Features.Tours.Preparation;
 using SmartCampus.Application.Features.Tours.Queries.GetTours;
+using SmartCampus.Application.Features.Tours.VideoMode;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.UnitTests;

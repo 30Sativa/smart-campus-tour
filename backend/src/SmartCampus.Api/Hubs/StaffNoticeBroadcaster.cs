@@ -1,6 +1,6 @@
 using System.Threading.Channels;
 using Microsoft.AspNetCore.SignalR;
-using SmartCampus.Application.Features.StaffNotifications;
+using SmartCampus.Application.Common.Abstractions.Notifications;
 
 namespace SmartCampus.Api.Hubs;
 

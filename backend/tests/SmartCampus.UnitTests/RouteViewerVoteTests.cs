@@ -1,6 +1,8 @@
 using SmartCampus.Application.Common.Exceptions;
 using SmartCampus.Application.Features.Routes;
-using SmartCampus.Application.Features.Tours;
+using SmartCampus.Application.Features.Routes.Commands.SaveRouteRevision;
+using SmartCampus.Application.Features.Routes.Models;
+using SmartCampus.Application.Features.Tours.Scheduling;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.UnitTests;

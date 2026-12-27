@@ -2,9 +2,11 @@ using System.Reflection;
 using System.Text.Json;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Features.FallbackVideo;
-using SmartCampus.Application.Features.Routes;
-using SmartCampus.Application.Features.Tours;
+using SmartCampus.Application.Features.Routes.Commands.RecordRouteTestRun;
+using SmartCampus.Application.Features.Routes.Queries.GetRouteRevision;
+using SmartCampus.Application.Features.Tours.Scheduling;
 using SmartCampus.Domain.Entities;
+using SmartCampus.UnitTests.Support;
 
 namespace SmartCampus.UnitTests;
 
@@ -45,7 +47,7 @@ public sealed class RouteTestRunTraversedStopsTests
         Assert.Equal(driven, Assert.Single(result.TestRuns).TraversedStopIds);
         stored.RouteRevision = revision;
         stub.Runs = [stored];
-        var reloaded = await new GetRouteRevisionHandler(repository, schedule).Handle(new(route.Id, revision.Id, true), default);
+        var reloaded = await new GetRouteRevisionHandler(repository, schedule, Stub.Empty<IRouteRobotTestRepository>()).Handle(new(route.Id, revision.Id, true), default);
         Assert.Equal(driven, Assert.Single(reloaded.TestRuns).TraversedStopIds);
         Assert.Equal(count + 1, reloaded.LegCoverage!.CoveredCount);
         Assert.Equal("PASS", reloaded.VerificationStatus);
@@ -85,7 +87,8 @@ public sealed class RouteTestRunTraversedStopsTests
         stub.Stops = new() { [first.Id] = firstStops, [second.Id] = secondStops };
         stub.Runs = [run, odd];
 
-        var view = await new GetRouteRevisionHandler(repository, new TourScheduleSettings(TourShiftsFixture.Options, null))
+        var view = await new GetRouteRevisionHandler(repository, new TourScheduleSettings(TourShiftsFixture.Options, null),
+                Stub.Empty<IRouteRobotTestRepository>())
             .Handle(new GetRouteRevisionQuery(route.Id, second.Id, false), default);
 
         var carried = Assert.Single(view.TestRuns, item => item.Id == run.Id);

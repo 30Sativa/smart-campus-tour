@@ -1,10 +1,8 @@
-using System.Globalization;
-using System.Security.Cryptography;
 using SmartCampus.Application.Common.Abstractions.FleetSync;
 using SmartCampus.Application.Features.FleetSync;
 using SmartCampus.Domain.Entities;
 
-namespace SmartCampus.Application.Features.MapPoi;
+namespace SmartCampus.Application.Features.MapPoi.Common;
 
 /// <summary>The robot assigned to a map version, with its readiness; one area holds at most one robot.</summary>
 public static class MapRunningRobot

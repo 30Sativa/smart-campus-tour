@@ -2,9 +2,10 @@ using System.Security.Cryptography;
 using System.Text;
 using MediatR;
 using SmartCampus.Application.Common.Abstractions.Persistence;
-using SmartCampus.Application.Features.Tours;
+using SmartCampus.Application.Features.StreamRelay.Queries.AuthorizeRelay;
+using SmartCampus.Application.Features.Tours.VideoMode;
 
-namespace SmartCampus.Application.Features.StreamRelay;
+namespace SmartCampus.Application.Features.StreamRelay.Queries.GetFallbackVideoPosition;
 
 public sealed class GetFallbackVideoPositionQueryHandler(StreamRelaySettings relay, IStreamEntitlementReader reader)
     : IRequestHandler<GetFallbackVideoPositionQuery, FallbackVideoPosition>

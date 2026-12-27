@@ -1,7 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using SmartCampus.Application.Common.Abstractions.Persistence;
-using SmartCampus.Application.Features.Routes;
-using SmartCampus.Application.Features.StaffNotifications;
+using SmartCampus.Application.Features.Routes.RobotTestRuns;
+using SmartCampus.Application.Features.StaffNotifications.Queries.ListStaffNotifications;
 
 namespace SmartCampus.Infrastructure.Persistence.Repositories;
 

@@ -1,8 +1,4 @@
-using System.Security.Cryptography;
-using System.Text;
-using MediatR;
-
-namespace SmartCampus.Application.Features.StreamRelay;
+namespace SmartCampus.Application.Features.StreamRelay.Queries.AuthorizeRelay;
 
 /// <summary>What the relay's authorization endpoint answers.</summary>
 public enum RelayDecision

@@ -4,11 +4,15 @@ using SmartCampus.Application.Common.Abstractions.Mapping;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
 using SmartCampus.Application.Features.FleetSync;
-using SmartCampus.Application.Features.MapPoi;
+using SmartCampus.Application.Features.MapPoi.Commands.SetRobotInitialPose;
+using SmartCampus.Application.Features.MapPoi.Common;
+using SmartCampus.Application.Features.MapPoi.Models;
+using SmartCampus.Application.Features.MapPoi.Queries.ListMapAreas;
 using SmartCampus.Application.Features.Mapping;
-using SmartCampus.Application.Features.Mapping.Commands;
-using SmartCampus.Application.Features.Routes;
+using SmartCampus.Application.Features.Mapping.Commands.StartMappingSession;
+using SmartCampus.Application.Features.Routes.RobotTestRuns;
 using SmartCampus.Domain.Entities;
+using SmartCampus.UnitTests.Support;
 
 namespace SmartCampus.UnitTests;
 
@@ -119,26 +123,26 @@ public sealed class MapsFlowAfterScanTests
         var area = new MapArea { AreaKey = "room-huong", DisplayName = "phòng Cô Hương" };
         var oldVersion = new MapVersion { Id = oldVersionId, AreaKey = "room-huong", VersionNumber = 1, MapKey = "room-huong-v1", FrameId = "map", PackageSha256 = new byte[32] };
 
+        var robotCommands = new InMemoryRobotCommands();
         var sessionsRepo = new InMemoryMappingSessionRepo(robot, area);
         var mapsRepo = new SimpleMapRepo(area, oldVersion, isChecked: false);
-        var poiRepo = new StubPoiCheckRunRepo(robot);
         var events = new MappingEventQueue();
         var handler = new StartMappingSessionCommandHandler(
-            sessionsRepo, mapsRepo, events, new MappingSettings(), new StubPollTracker(now.AddSeconds(-2)), clock, poiRepo);
+            sessionsRepo, robotCommands, mapsRepo, events, new MappingSettings(), new StubPollTracker(now.AddSeconds(-2)), clock, PhysicalRobots.Of(robot), new RecordingNavNotifier());
 
         var view = await handler.Handle(new StartMappingSessionCommand(actorId, Guid.NewGuid(), robotId, "room-huong", null), CancellationToken.None);
 
         Assert.True(view.ReassignRobotAfterSave);
         Assert.Null(robot.AssignedMapVersionId);
         Assert.Null(robot.AssignedAreaKey);
-        Assert.Single(sessionsRepo.Commands);
-        var unload = sessionsRepo.Commands[0];
+        Assert.Single(robotCommands.Commands);
+        var unload = robotCommands.Commands[0];
         Assert.Equal(RobotCommandKinds.LoadMap, unload.Kind);
         Assert.Null(unload.MapVersionId);
         Assert.Null(sessionsRepo.Sessions[0].StartCommandId);
 
         // Before 60 s while unload is still open: do NOT queue StartMapping yet.
-        var lifecycle = new MappingSessionLifecycle(sessionsRepo, new FakePreviewStore(), events);
+        var lifecycle = new MappingSessionLifecycle(sessionsRepo, robotCommands, new FakePreviewStore(), events);
         Assert.False(await lifecycle.EnsureStartAfterUnloadAsync(robotId, now.AddSeconds(30), CancellationToken.None));
         Assert.Null(sessionsRepo.Sessions[0].StartCommandId);
 
@@ -147,7 +151,7 @@ public sealed class MapsFlowAfterScanTests
         Assert.Equal(RobotCommandStates.Cancelled, unload.State);
         Assert.Equal("UNLOAD_TIMEOUT", unload.ReasonCode);
         Assert.NotNull(sessionsRepo.Sessions[0].StartCommandId);
-        Assert.Contains(sessionsRepo.Commands, c => c.Kind == RobotCommandKinds.StartMapping);
+        Assert.Contains(robotCommands.Commands, c => c.Kind == RobotCommandKinds.StartMapping);
     }
 
     [Fact]
@@ -179,10 +183,10 @@ public sealed class MapsFlowAfterScanTests
             RowVersion = [1]
         };
 
-        var poiRepo = new StubPoiCheckRunRepo(robot);
+        var poiRepo = new StubPoiCheckRunRepo();
         var routeRepo = new StubRouteTestRepo();
         var mapsRepo = new SimpleMapRepo(new MapArea { AreaKey = "room-a", DisplayName = "Room A" }, map, isChecked: false);
-        var handler = new SetRobotInitialPoseCommandHandler(poiRepo, mapsRepo, new FixedTime(now), routeRepo);
+        var handler = new SetRobotInitialPoseCommandHandler(PhysicalRobots.Of(robot), poiRepo, poiRepo.RobotCommands, mapsRepo, new FixedTime(now), routeRepo);
 
         // NAV_OFF
         var navOff = await Assert.ThrowsAsync<ConflictException>(() =>
@@ -234,12 +238,12 @@ public sealed class MapsFlowAfterScanTests
             Id = Guid.NewGuid(), RobotCode = "amr_02", SourceType = "PHYSICAL", NavActive = true,
             AssignedMapVersionId = map.Id, AssignedMapVersion = map, RowVersion = [1]
         };
-        var poiRepo = new StubPoiCheckRunRepo(robot);
-        var handler = new SetRobotInitialPoseCommandHandler(poiRepo,
+        var poiRepo = new StubPoiCheckRunRepo();
+        var handler = new SetRobotInitialPoseCommandHandler(PhysicalRobots.Of(robot), poiRepo, poiRepo.RobotCommands,
             new SimpleMapRepo(new MapArea { AreaKey = "room-a", DisplayName = "Room A" }, map, isChecked: false),
             new FixedTime(now), new StubRouteTestRepo());
         var startNav = RobotCommand.StartNav(robot.Id, now.AddMinutes(-2), Guid.NewGuid());
-        poiRepo.Add(startNav);
+        poiRepo.Commands.Add(startNav);
         SetRobotInitialPoseCommand Place() => new(robot.Id, 0.5m, 1.0m, 0m, Guid.NewGuid());
 
         // Undelivered StartNav: the NavActive seen is not its effect.
@@ -264,11 +268,11 @@ public sealed class MapsFlowAfterScanTests
         Assert.Contains(poiRepo.Audits, a => a.Action == "ROBOT_NAV_START_CONFIRMED_BY_TELEMETRY" && a.EntityId == startNav.Id.ToString("D"));
 
         // An open StopNav is never skipped.
-        var other = new StubPoiCheckRunRepo(robot);
+        var other = new StubPoiCheckRunRepo();
         var stopNav = RobotCommand.StopNav(robot.Id, now.AddSeconds(-30), Guid.NewGuid());
         stopNav.Deliver(Guid.NewGuid(), now.AddSeconds(-20));
-        other.Add(stopNav);
-        var stopHandler = new SetRobotInitialPoseCommandHandler(other,
+        other.Commands.Add(stopNav);
+        var stopHandler = new SetRobotInitialPoseCommandHandler(PhysicalRobots.Of(robot), other, other.RobotCommands,
             new SimpleMapRepo(new MapArea { AreaKey = "room-a", DisplayName = "Room A" }, map, isChecked: false),
             new FixedTime(now), new StubRouteTestRepo());
         Assert.Equal(SetRobotInitialPoseCommandHandler.RobotBusyCode,
@@ -291,8 +295,8 @@ public sealed class MapsFlowAfterScanTests
             Id = Guid.NewGuid(), RobotCode = "amr_02", SourceType = "PHYSICAL", NavActive = true,
             AssignedMapVersionId = map.Id, AssignedMapVersion = map, RowVersion = [1]
         };
-        var poiRepo = new StubPoiCheckRunRepo(robot);
-        var handler = new SetRobotInitialPoseCommandHandler(poiRepo,
+        var poiRepo = new StubPoiCheckRunRepo();
+        var handler = new SetRobotInitialPoseCommandHandler(PhysicalRobots.Of(robot), poiRepo, poiRepo.RobotCommands,
             new SimpleMapRepo(new MapArea { AreaKey = "room-a", DisplayName = "Room A" }, map, isChecked: true), new FixedTime(now),
             new StubRouteTestRepo());
 
@@ -368,7 +372,6 @@ public sealed class MapsFlowAfterScanTests
         public Task<IReadOnlyList<Robot>> ListAssignedPhysicalRobotsAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<Robot>>([]);
         public Task<Robot?> ReadRobotForReadinessAsync(Guid id, CancellationToken ct) => Task.FromResult<Robot?>(null);
         public Task<RobotMapLoad?> ReadRobotMapLoadAsync(Guid id, CancellationToken ct) => Task.FromResult<RobotMapLoad?>(null);
-        public Task<RobotCommand?> FindOpenLoadMapAsync(Guid id, CancellationToken ct) => Task.FromResult<RobotCommand?>(null);
         public Task<MapDeploymentCheck?> FindDeploymentRequestAsync(Guid a, Guid r, CancellationToken ct) => Task.FromResult<MapDeploymentCheck?>(null);
         public Task<Robot?> FindPhysicalRobotAsync(string c, CancellationToken ct) => Task.FromResult<Robot?>(null);
         public Task LockRobotDeploymentStateAsync(Guid id, CancellationToken ct) => Task.CompletedTask;
@@ -408,7 +411,6 @@ public sealed class MapsFlowAfterScanTests
         public Task<IReadOnlyList<Robot>> ListAssignedPhysicalRobotsAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<Robot>>([]);
         public Task<Robot?> ReadRobotForReadinessAsync(Guid id, CancellationToken ct) => Task.FromResult<Robot?>(null);
         public Task<RobotMapLoad?> ReadRobotMapLoadAsync(Guid id, CancellationToken ct) => Task.FromResult<RobotMapLoad?>(null);
-        public Task<RobotCommand?> FindOpenLoadMapAsync(Guid id, CancellationToken ct) => Task.FromResult<RobotCommand?>(null);
         public Task<MapDeploymentCheck?> FindDeploymentRequestAsync(Guid a, Guid r, CancellationToken ct) => Task.FromResult<MapDeploymentCheck?>(null);
         public Task<Robot?> FindPhysicalRobotAsync(string c, CancellationToken ct) => Task.FromResult<Robot?>(null);
         public Task LockRobotDeploymentStateAsync(Guid id, CancellationToken ct) => Task.CompletedTask;
@@ -431,7 +433,6 @@ public sealed class MapsFlowAfterScanTests
     private sealed class InMemoryMappingSessionRepo(Robot robot, MapArea area) : IMappingSessionRepository
     {
         public List<MappingSession> Sessions { get; } = [];
-        public List<RobotCommand> Commands { get; } = [];
         public Task LockStartRequestAsync(Guid a, Guid r, CancellationToken ct) => Task.CompletedTask;
         public Task LockRobotAsync(Guid id, CancellationToken ct) => Task.CompletedTask;
         public Task<MappingSession?> FindByRequestAsync(Guid a, Guid r, CancellationToken ct) => Task.FromResult<MappingSession?>(null);
@@ -450,48 +451,28 @@ public sealed class MapsFlowAfterScanTests
             return Task.FromResult(s);
         }
         public Task<IReadOnlyList<MappingSession>> ListAsync(bool activeOnly, int take, CancellationToken ct) => Task.FromResult<IReadOnlyList<MappingSession>>(Sessions);
-        public Task<IReadOnlyList<RobotCommand>> LockOpenPrimaryCommandsAsync(Guid id, CancellationToken ct) =>
-            Task.FromResult<IReadOnlyList<RobotCommand>>(Commands.Where(c => c.RobotId == id && c.Kind != RobotCommandKinds.Cancel && c.IsOpen).ToArray());
-        public Task<IReadOnlyList<RobotCommand>> ListOpenPrimaryCommandsAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<RobotCommand>>([]);
         public Task<IReadOnlyDictionary<Guid, string>> ListEffectiveReservationTourNamesAsync(DateTimeOffset now, CancellationToken ct) => Task.FromResult<IReadOnlyDictionary<Guid, string>>(new Dictionary<Guid, string>());
-        public Task<bool> HasOpenMappingCommandAsync(Guid id, CancellationToken ct) => Task.FromResult(Commands.Any(c => c.IsOpen && RobotCommandKinds.IsMapping(c.Kind)));
-        public Task<RobotCommand?> FindCommandAsync(Guid id, CancellationToken ct) => Task.FromResult(Commands.FirstOrDefault(c => c.Id == id));
-        public Task<IReadOnlyList<RobotCommand>> ListSessionCommandsAsync(Guid id, CancellationToken ct) => Task.FromResult<IReadOnlyList<RobotCommand>>(Commands.Where(c => c.MappingSessionId == id).ToArray());
         public Task FlushAsync(CancellationToken ct) => Task.CompletedTask;
         public Task TouchPreviewAsync(Guid id, DateTimeOffset at, CancellationToken ct) => Task.CompletedTask;
         public void Add(MappingSession s) => Sessions.Add(s);
-        public void Add(RobotCommand c) => Commands.Add(c);
         public void AddAuditLog(AuditLog l) { }
     }
 
-    private sealed class StubPoiCheckRunRepo(Robot robot) : IPoiCheckRunRepository
+    private sealed class StubPoiCheckRunRepo : IPoiCheckRunRepository
     {
         public bool HasOpenPoiRun { get; set; }
-        public List<RobotCommand> Commands { get; } = [];
-        public Task<Robot?> LockPhysicalRobotAsync(Guid id, CancellationToken ct) => Task.FromResult<Robot?>(robot.Id == id ? robot : null);
+        public InMemoryRobotCommands RobotCommands { get; } = new();
+        public List<RobotCommand> Commands => RobotCommands.Commands;
         public Task<bool> HasActiveMappingSessionAsync(Guid id, CancellationToken ct) => Task.FromResult(false);
-        public Task<bool> HasOpenPrimaryCommandAsync(Guid id, CancellationToken ct) => Task.FromResult(Commands.Any(c => c.IsOpen && c.Kind != RobotCommandKinds.Cancel));
         public Task<bool> HasOpenPoiCheckRunAsync(Guid id, CancellationToken ct) => Task.FromResult(HasOpenPoiRun);
-        public Task<RobotCommand?> FindOpenNavCommandAsync(Guid id, CancellationToken ct) => Task.FromResult(Commands.FirstOrDefault(c => c.Purpose == RobotCommandPurposes.Nav && c.IsOpen));
-        public Task<RobotCommand?> LockOpenNavCommandAsync(Guid id, CancellationToken ct) => Task.FromResult(Commands.FirstOrDefault(c => c.Purpose == RobotCommandPurposes.Nav && c.IsOpen));
-        public Task<RobotCommand?> FindOpenPoiCheckGoToAsync(Guid id, CancellationToken ct) => Task.FromResult<RobotCommand?>(null);
-        public Task<RobotCommand?> LockOpenPoiCheckGoToAsync(Guid id, CancellationToken ct) => Task.FromResult<RobotCommand?>(null);
-        public Task<RobotCommand?> FindOpenPoiCheckCancelForRobotAsync(Guid id, CancellationToken ct) => Task.FromResult<RobotCommand?>(null);
-        public Task<RobotCommand?> LockOpenPoiCheckCancelForRobotAsync(Guid id, CancellationToken ct) => Task.FromResult<RobotCommand?>(null);
-        public Task<RobotCommand?> LockOpenPoiCheckCancelAsync(Guid id, CancellationToken ct) => Task.FromResult<RobotCommand?>(null);
         public Task<PoiCheckRun?> FindByIdAsync(Guid id, CancellationToken ct) => Task.FromResult<PoiCheckRun?>(null);
         public Task<PoiCheckRun?> LockByIdAsync(Guid id, CancellationToken ct) => Task.FromResult<PoiCheckRun?>(null);
         public Task<PoiCheckRun?> LockByCommandIdAsync(Guid id, CancellationToken ct) => Task.FromResult<PoiCheckRun?>(null);
         public Task<IReadOnlyList<PoiCheckRun>> ListByPoiRevisionAsync(Guid id, CancellationToken ct) => Task.FromResult<IReadOnlyList<PoiCheckRun>>([]);
         public Task<IReadOnlySet<Guid>> ListOpenPoiCheckRunRobotIdsAsync(CancellationToken ct) => Task.FromResult<IReadOnlySet<Guid>>(new HashSet<Guid>());
-        public Task<int> CountFailedOrDeviatedByPoiRevisionAsync(Guid id, CancellationToken ct) => Task.FromResult(0);
-        public Task<bool> IsLatestPoiRevisionAsync(Guid p, Guid r, CancellationToken ct) => Task.FromResult(false);
         public Task<PoiProposalRevision?> FindPoiRevisionWithDetailsAsync(Guid poiRevisionId, CancellationToken ct) => Task.FromResult<PoiProposalRevision?>(null);
-        public Task<IReadOnlyList<Robot>> ListPhysicalRobotsWithNavStateAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<Robot>>([robot]);
         public Task FlushAsync(CancellationToken ct) => Task.CompletedTask;
         public void Add(PoiCheckRun r) { }
-        public void Add(RobotCommand c) => Commands.Add(c);
-        public void Add(PoiVerificationRecord v) { }
         public List<AuditLog> Audits { get; } = [];
         public void AddAuditLog(AuditLog l) => Audits.Add(l);
     }
@@ -504,23 +485,11 @@ public sealed class MapsFlowAfterScanTests
         public Task<RouteRobotTestRun?> LockRunAsync(Guid id, CancellationToken ct) => Task.FromResult<RouteRobotTestRun?>(null);
         public Task<RouteRobotTestRun?> LockRunByCommandIdAsync(Guid id, CancellationToken ct) => Task.FromResult<RouteRobotTestRun?>(null);
         public Task<IReadOnlyList<RouteRobotTestRun>> ListRunsForRevisionAsync(Guid id, CancellationToken ct) => Task.FromResult<IReadOnlyList<RouteRobotTestRun>>([]);
-        public Task<IReadOnlyList<RouteRobotTestLeg>> ListLegsAsync(Guid id, CancellationToken ct) => Task.FromResult<IReadOnlyList<RouteRobotTestLeg>>([]);
-        public Task<RouteRobotTestLeg?> LockLegAsync(Guid id, CancellationToken ct) => Task.FromResult<RouteRobotTestLeg?>(null);
-        public Task<RobotCommand?> FindOpenGoToAsync(Guid id, CancellationToken ct) => Task.FromResult<RobotCommand?>(null);
-        public Task<RobotCommand?> LockOpenGoToAsync(Guid id, CancellationToken ct) => Task.FromResult<RobotCommand?>(null);
-        public Task<RobotCommand?> LockOpenCancelForRobotAsync(Guid id, CancellationToken ct) => Task.FromResult<RobotCommand?>(null);
-        public Task<RobotCommand?> LockOpenCancelAsync(Guid id, CancellationToken ct) => Task.FromResult<RobotCommand?>(null);
-        public Task<IReadOnlyList<Guid>> ListOpenRunIdsAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<Guid>>([]);
-        public Task<IReadOnlyList<RobotLegEvidence>> ListLegEvidenceAsync(Guid id, CancellationToken ct) => Task.FromResult<IReadOnlyList<RobotLegEvidence>>([]);
-        public Task<int> CountFailedRunsAsync(Guid id, CancellationToken ct) => Task.FromResult(0);
-        public Task<RobotCommand?> FindOpenCancelForRobotAsync(Guid robotId, CancellationToken ct) => Task.FromResult<RobotCommand?>(null);
         public Task<Guid?> FindLastArrivedTourStopAsync(Guid tourId, Guid exceptCommandId, CancellationToken ct) => Task.FromResult<Guid?>(null);
         public Task<IReadOnlyList<RobotLegEvidenceCount>> CountLegEvidenceAsync(Guid mapVersionId, IReadOnlyCollection<string> nodes, CancellationToken ct) => Task.FromResult<IReadOnlyList<RobotLegEvidenceCount>>([]);
         public Task FlushAsync(CancellationToken ct) => Task.CompletedTask;
         public void Add(RouteRobotTestRun r) { }
-        public void Add(RouteRobotTestLeg l) { }
         public void Add(RobotLegEvidence e) { }
-        public void Add(RobotCommand c) { }
         public void AddAuditLog(AuditLog l) { }
     }
 }

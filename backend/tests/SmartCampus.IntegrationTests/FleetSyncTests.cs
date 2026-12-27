@@ -1,17 +1,17 @@
-using SmartCampus.Infrastructure.Persistence.Repositories;
+using System.IdentityModel.Tokens.Jwt;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Net.WebSockets;
-using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.IdentityModel.Tokens;
 using SmartCampus.Api.Common.Responses;
-using SmartCampus.Api.Controllers;
+using SmartCampus.Api.Controllers.Contracts;
 using SmartCampus.Api.Hubs;
 using SmartCampus.Application.Common.Abstractions.FleetSync;
 using SmartCampus.Application.Features.FleetSync;
@@ -19,6 +19,8 @@ using SmartCampus.Application.Features.FleetSync.Commands.SyncFleetTelemetry;
 using SmartCampus.Infrastructure.Authentication;
 using SmartCampus.Infrastructure.Integrations.FleetSync;
 using SmartCampus.Infrastructure.Persistence;
+using SmartCampus.Infrastructure.Persistence.Repositories;
+using SmartCampus.UnitTests.Support;
 
 namespace SmartCampus.IntegrationTests;
 
@@ -123,7 +125,7 @@ public sealed class FleetSyncTests
     public async Task TelemetryStore_CarriesAnOmittedPlannedPathOverOnTheSameLegAndProjectsIt()
     {
         // ADR-0082: the robot leaves an unchanged path out; the store keeps showing the one it holds.
-        var store = new InMemoryFleetTelemetryStore();
+        var store = new InMemoryFleetTelemetryStore(NullLogger<InMemoryFleetTelemetryStore>.Instance);
         var time = DateTimeOffset.UtcNow;
         var stream = Guid.NewGuid();
         var leg = Guid.NewGuid();
@@ -158,7 +160,7 @@ public sealed class FleetSyncTests
     [Fact]
     public async Task TelemetryStore_PreservesOrderingAndTombstonesWhileAllowingContinuationAfterRestart()
     {
-        var store = new InMemoryFleetTelemetryStore();
+        var store = new InMemoryFleetTelemetryStore(NullLogger<InMemoryFleetTelemetryStore>.Instance);
         var time = DateTimeOffset.UtcNow;
         var first = Snapshot(Guid.NewGuid(), 1, time, time);
 
@@ -190,12 +192,12 @@ public sealed class FleetSyncTests
 
         // A backend restart loses the projection and tombstones. A running
         // bridge continues its existing stream at the next sequence.
-        var priorProcess = new InMemoryFleetTelemetryStore();
+        var priorProcess = new InMemoryFleetTelemetryStore(NullLogger<InMemoryFleetTelemetryStore>.Instance);
         var continuingStream = Guid.NewGuid();
         await priorProcess.ApplyAsync(Snapshot(continuingStream, 1, time, time), CancellationToken.None);
         await priorProcess.ApplyAsync(Snapshot(continuingStream, 2, time.AddSeconds(1), time), CancellationToken.None);
         await priorProcess.ApplyAsync(Snapshot(continuingStream, 3, time.AddSeconds(2), time), CancellationToken.None);
-        var afterBackendRestart = new InMemoryFleetTelemetryStore();
+        var afterBackendRestart = new InMemoryFleetTelemetryStore(NullLogger<InMemoryFleetTelemetryStore>.Instance);
         Assert.Empty(afterBackendRestart.GetLatest());
         Assert.True((await afterBackendRestart.ApplyAsync(
             Snapshot(continuingStream, 4, time.AddSeconds(3), time), CancellationToken.None)).Applied);
@@ -214,7 +216,7 @@ public sealed class FleetSyncTests
     [Fact]
     public async Task TelemetryStore_AllowsAnySequenceWhenEmptyButRequiresSequenceOneForNewOwner()
     {
-        var store = new InMemoryFleetTelemetryStore();
+        var store = new InMemoryFleetTelemetryStore(NullLogger<InMemoryFleetTelemetryStore>.Instance);
         var now = DateTimeOffset.UtcNow;
         var firstObserved = await store.ApplyAsync(Snapshot(Guid.NewGuid(), 4, now, now), CancellationToken.None);
         Assert.True(firstObserved.Applied);
@@ -233,10 +235,9 @@ public sealed class FleetSyncTests
     {
         var now = DateTimeOffset.UtcNow;
         var identity = new FleetRobotIdentity(RobotCode, "PHYSICAL", null, false, "test-map", "map");
-        var store = new InMemoryFleetTelemetryStore();
+        var store = new InMemoryFleetTelemetryStore(NullLogger<InMemoryFleetTelemetryStore>.Instance);
         var confirmation = new FailingOnceConfirmationStore();
-        var handler = new SyncFleetTelemetryHandler(store, confirmation,
-            new FixedTimeProvider(now), Microsoft.Extensions.Logging.Abstractions.NullLogger<SyncFleetTelemetryHandler>.Instance);
+        var handler = FleetHandlers.Sync(store, confirmation, new FixedTimeProvider(now));
         var first = new FleetTelemetryReport(RobotCode, Guid.NewGuid(), 1, now, "test-map", "map",
             null, "IDLE", null, null, null, null, null);
 
@@ -260,7 +261,7 @@ public sealed class FleetSyncTests
     [Fact]
     public async Task TelemetryStore_RejectsAStreamWhileItRemainsInTheSixteenEntryTombstoneHistory()
     {
-        var store = new InMemoryFleetTelemetryStore();
+        var store = new InMemoryFleetTelemetryStore(NullLogger<InMemoryFleetTelemetryStore>.Instance);
         var now = DateTimeOffset.UtcNow;
         var firstStream = Guid.NewGuid();
         await store.ApplyAsync(Snapshot(firstStream, 1, now, now), CancellationToken.None);
@@ -282,11 +283,11 @@ public sealed class FleetSyncTests
     {
         var stream = Guid.NewGuid();
         var now = DateTimeOffset.UtcNow;
-        var beforeRestart = new InMemoryFleetTelemetryStore();
+        var beforeRestart = new InMemoryFleetTelemetryStore(NullLogger<InMemoryFleetTelemetryStore>.Instance);
         await beforeRestart.ApplyAsync(Snapshot(stream, 1, now, now), CancellationToken.None);
         await beforeRestart.ApplyAsync(Snapshot(stream, 2, now.AddMilliseconds(1), now), CancellationToken.None);
         await beforeRestart.ApplyAsync(Snapshot(stream, 3, now.AddMilliseconds(2), now), CancellationToken.None);
-        var restartedStore = new InMemoryFleetTelemetryStore();
+        var restartedStore = new InMemoryFleetTelemetryStore(NullLogger<InMemoryFleetTelemetryStore>.Instance);
         var lower = Snapshot(stream, 4, now.AddMilliseconds(3), now);
         var higher = Snapshot(stream, 5, now.AddMilliseconds(4), now.AddMilliseconds(1));
 
@@ -301,7 +302,7 @@ public sealed class FleetSyncTests
     [Fact]
     public async Task TelemetryStore_ConcurrentExactRetriesApplyOnceAndRemainIdempotent()
     {
-        var store = new InMemoryFleetTelemetryStore();
+        var store = new InMemoryFleetTelemetryStore(NullLogger<InMemoryFleetTelemetryStore>.Instance);
         var now = DateTimeOffset.UtcNow;
         var report = Snapshot(Guid.NewGuid(), 1, now, now);
 

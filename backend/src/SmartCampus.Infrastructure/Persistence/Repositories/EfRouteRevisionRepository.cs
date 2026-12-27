@@ -2,8 +2,10 @@ using Microsoft.EntityFrameworkCore;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Authentication;
 using SmartCampus.Application.Common.Models;
-using SmartCampus.Application.Features.MapPoi;
+using SmartCampus.Application.Features.MapPoi.Common;
 using SmartCampus.Application.Features.Routes;
+using SmartCampus.Application.Features.Routes.Models;
+using SmartCampus.Application.Features.Tours.Scheduling;
 using SmartCampus.Domain.Entities;
 using SmartCampus.Infrastructure.Persistence.Extensions;
 using SmartCampus.Infrastructure.Persistence.Internal;
@@ -156,7 +158,7 @@ public sealed class EfRouteRevisionRepository(ApplicationDbContext db) : IRouteR
                 (t.State == "SCHEDULED" || t.State == "READY"))
             .OrderBy(t => t.ScheduledStartAt).ThenBy(t => t.Id)
             .Select(t => new RouteScheduledTourView(t.Id, t.Name, t.ScheduledStartAt, t.State,
-                t.IsShortNotice ? t.ScheduledStartAt : t.ScheduledStartAt.AddHours(-Application.Features.Tours.TourSchedule.RegistrationCloseHours),
+                t.IsShortNotice ? t.ScheduledStartAt : t.ScheduledStartAt.AddHours(-TourSchedule.RegistrationCloseHours),
                 t.IsShortNotice, t.RouteRevisionId)).ToArrayAsync(ct);
 
     public Task<AuditLog?> FindAvailabilityRequestAsync(Guid actorUserId, Guid requestId, CancellationToken ct) =>

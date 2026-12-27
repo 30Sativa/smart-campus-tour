@@ -1,8 +1,8 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using SmartCampus.Application.Common.Abstractions.Persistence;
-using SmartCampus.Application.Features.TourEngagement;
-using SmartCampus.Application.Features.Tours;
+using SmartCampus.Application.Features.TourEngagement.Models;
+using SmartCampus.Application.Features.Tours.Models;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.Infrastructure.Persistence.Repositories;

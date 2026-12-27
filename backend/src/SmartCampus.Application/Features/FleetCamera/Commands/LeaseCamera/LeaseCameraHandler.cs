@@ -2,6 +2,7 @@ using MediatR;
 using SmartCampus.Application.Common.Abstractions.FleetCamera;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
+using SmartCampus.Application.Features.FleetCamera.Models;
 using SmartCampus.Application.Features.StreamRelay;
 
 namespace SmartCampus.Application.Features.FleetCamera.Commands.LeaseCamera;
@@ -15,7 +16,7 @@ public sealed class LeaseCameraHandler(
     IRobotCameraReader robots,
     FleetCameraSettings settings,
     TimeProvider clock,
-    StreamEntitlement? stream = null) : IRequestHandler<LeaseCamera, RobotCameraStatus>
+    StreamEntitlement stream) : IRequestHandler<LeaseCamera, RobotCameraStatus>
 {
     public async Task<RobotCameraStatus> Handle(LeaseCamera request, CancellationToken ct)
     {
@@ -24,7 +25,7 @@ public sealed class LeaseCameraHandler(
         var leaseUntil = store.ExtendLease(facts.RobotCode, now + settings.Lease);
         var lastPoll = store.GetLastPoll(facts.RobotCode);
         var (wanted, reason) = CameraDemandRules.Decide(facts.HasRunningTour, leaseUntil, now);
-        var access = stream is not null && request.StaffUserId is { } staff && stream.StaffMayWatch(facts.RobotCode)
+        var access = request.StaffUserId is { } staff && stream.StaffMayWatch(facts.RobotCode)
             ? stream.Issue(StreamTokenKinds.Staff, staff)
             : null;
         return new RobotCameraStatus(facts.RobotCode, wanted, reason,

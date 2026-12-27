@@ -6,13 +6,23 @@ using SmartCampus.Api.Common.Responses;
 using SmartCampus.Api.Controllers;
 using SmartCampus.Application.Common.Abstractions.FleetSync;
 using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Application.Features.FleetSync;
+using SmartCampus.Application.Features.FleetCommands;
+using SmartCampus.Application.Features.FleetCommands.Commands.PollRobotCommand;
+using SmartCampus.Application.Features.FleetCommands.Commands.ReportCommandResult;
+using SmartCampus.Application.Features.FleetCommands.Commands.SweepRobotCommand;
 using SmartCampus.Application.Features.Routes;
-using SmartCampus.Application.Features.StaffNotifications;
+using SmartCampus.Application.Features.Routes.Commands.CancelRouteRobotTestRun;
+using SmartCampus.Application.Features.Routes.Commands.SaveRouteRevision;
+using SmartCampus.Application.Features.Routes.Commands.StartRouteRobotTestRun;
+using SmartCampus.Application.Features.Routes.Commands.SubmitRouteRevision;
+using SmartCampus.Application.Features.Routes.Models;
+using SmartCampus.Application.Features.Routes.Queries.GetRouteLegEvidence;
+using SmartCampus.Application.Features.Routes.Queries.GetRouteRevision;
+using SmartCampus.Application.Features.Routes.Queries.GetRouteRobotTestRun;
+using SmartCampus.Application.Features.Routes.Queries.ListRouteRevisionRobotTestRuns;
+using SmartCampus.Application.Features.Routes.RobotTestRuns;
+using SmartCampus.Application.Features.StaffNotifications.Queries.ListStaffNotifications;
 using SmartCampus.Application.Features.Tours.Commands.CreateTour;
-using SmartCampus.Application.Features.Tours.Commands.PollRobotCommand;
-using SmartCampus.Application.Features.Tours.Commands.ReportCommandResult;
-using SmartCampus.Application.Features.Tours.Commands.SweepRobotCommand;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.IntegrationTests;
@@ -216,6 +226,20 @@ public sealed class RouteRobotTestRunSqlTests
         await using var db = h.Context();
         var row = await db.RouteRobotTestRuns.AsNoTracking().SingleAsync(run => run.Id == started.Id);
         Assert.Equal(("Aborted", "TIMEOUT"), (row.Status, row.AbortReason));
+    }
+
+    [SchemaV11Fact]
+    public async Task CancellingARouteTest_WhileTheRobotReports_WaitsWithoutHoldingTheRun()
+    {
+        await using var h = await Harness();
+        var (_, started, stream) = await StartedAsync(h);
+        var command = (await h.Send(new PollRobotCommandCommand(Robot, stream))).Command!;
+
+        await LockOrder.AssertWaitsWithoutHoldingAsync(h.Database.ConnectionString, LockOrder.Command(command.Id), LockOrder.Row("RouteRobotTestRuns", started.Id),
+            () => h.Send(new CancelRouteRobotTestRunCommand(started.Id, h.TechnicalId)));
+
+        var cancelled = await h.Send(new GetRouteRobotTestRunQuery(started.Id));
+        Assert.Equal((RouteRobotTestRunStatuses.Aborted, RouteRobotTestAbortReasons.Cancelled), (cancelled.Status, cancelled.AbortReason));
     }
 
     [SchemaV11Fact]

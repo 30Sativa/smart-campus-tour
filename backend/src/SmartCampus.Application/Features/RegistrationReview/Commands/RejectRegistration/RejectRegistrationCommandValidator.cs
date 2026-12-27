@@ -1,4 +1,5 @@
 using FluentValidation;
+using SmartCampus.Application.Features.RegistrationReview.Common;
 
 namespace SmartCampus.Application.Features.RegistrationReview.Commands.RejectRegistration;
 

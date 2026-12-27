@@ -4,7 +4,25 @@ using Microsoft.AspNetCore.Mvc;
 using SmartCampus.Api.Common.Authentication;
 using SmartCampus.Api.Common.Responses;
 using SmartCampus.Application.Common.Authentication;
-using SmartCampus.Application.Features.MapPoi;
+using SmartCampus.Application.Features.MapPoi.Commands.ApprovePoiNarration;
+using SmartCampus.Application.Features.MapPoi.Commands.CreatePoiProposal;
+using SmartCampus.Application.Features.MapPoi.Commands.CreatePoiRevision;
+using SmartCampus.Application.Features.MapPoi.Commands.DeletePoiProposal;
+using SmartCampus.Application.Features.MapPoi.Commands.DiscardPoiNarration;
+using SmartCampus.Application.Features.MapPoi.Commands.DiscardPoiProposal;
+using SmartCampus.Application.Features.MapPoi.Commands.ReactivatePoiProposal;
+using SmartCampus.Application.Features.MapPoi.Commands.ResubmitPoiSamePose;
+using SmartCampus.Application.Features.MapPoi.Commands.RetirePoiProposal;
+using SmartCampus.Application.Features.MapPoi.Commands.SavePoiNarrationDraft;
+using SmartCampus.Application.Features.MapPoi.Commands.SubmitPoiProposal;
+using SmartCampus.Application.Features.MapPoi.Models;
+using SmartCampus.Application.Features.MapPoi.Queries.GetPoiHistory;
+using SmartCampus.Application.Features.MapPoi.Queries.GetPoiProposal;
+using SmartCampus.Application.Features.MapPoi.Queries.ListPoiNarrations;
+using SmartCampus.Application.Features.MapPoi.Queries.ListPoiProposals;
+using SmartCampus.Application.Features.MapPoi.Queries.ListPoiScheduledTours;
+using SmartCampus.Application.Features.MapPoi.Queries.ListPoiVerificationQueue;
+using SmartCampus.Application.Features.Routes.Models;
 
 namespace SmartCampus.Api.Controllers;
 
@@ -34,7 +52,7 @@ public sealed class PoiProposalsController(ISender sender) : ControllerBase
 
     [HttpGet("staff/poi-proposals/{id:guid}/scheduled-tours")]
     [Authorize(Roles = ApplicationRoles.Staff)]
-    public async Task<ActionResult<BaseResponse<IReadOnlyList<Application.Features.Routes.RouteScheduledTourView>>>> GetProposalScheduledTours(Guid id, CancellationToken ct) =>
+    public async Task<ActionResult<BaseResponse<IReadOnlyList<RouteScheduledTourView>>>> GetProposalScheduledTours(Guid id, CancellationToken ct) =>
         Ok(BaseResponse.Ok(await sender.Send(new ListPoiScheduledToursQuery(id), ct), "Scheduled Tours stopping at this POI retrieved."));
 
     [HttpPut("staff/poi-proposals/{id:guid}/draft")]

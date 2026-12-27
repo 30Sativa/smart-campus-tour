@@ -9,6 +9,21 @@ public sealed class EfPhysicalRobotRepository(ApplicationDbContext dbContext) : 
 {
     private const string RobotCodeConflict = "ROBOT_CODE_CONFLICT";
 
+    public async Task<Robot?> LockPhysicalRobotAsync(Guid robotId, CancellationToken cancellationToken) =>
+        await dbContext.Robots
+            .FromSqlInterpolated($"SELECT * FROM dbo.Robots WITH (UPDLOCK, ROWLOCK) WHERE Id = {robotId} AND SourceType = 'PHYSICAL'")
+            .Include(robot => robot.RobotMapLoad)
+            .Include(robot => robot.AssignedMapVersion)
+            .SingleOrDefaultAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<Robot>> ListPhysicalRobotsWithNavStateAsync(CancellationToken cancellationToken) =>
+        await dbContext.Robots.AsNoTracking()
+            .Where(robot => robot.SourceType == "PHYSICAL")
+            .Include(robot => robot.RobotMapLoad)
+            .Include(robot => robot.AssignedMapVersion)
+            .OrderBy(robot => robot.DisplayName).ThenBy(robot => robot.RobotCode)
+            .ToArrayAsync(cancellationToken);
+
     public async Task<IReadOnlyList<Robot>> ListPhysicalRobotsAsync(CancellationToken cancellationToken) =>
         await dbContext.Robots.AsNoTracking()
             .Where(robot => robot.SourceType == "PHYSICAL")
@@ -20,16 +35,6 @@ public sealed class EfPhysicalRobotRepository(ApplicationDbContext dbContext) : 
             .Include(robot => robot.RobotMapLoad)
             .Include(robot => robot.HostMovedToRobot)
             .OrderBy(robot => robot.DisplayName).ThenBy(robot => robot.RobotCode)
-            .ToArrayAsync(cancellationToken);
-
-    public async Task<IReadOnlyList<RobotCommand>> ListOpenLoadMapCommandsAsync(CancellationToken cancellationToken) =>
-        await dbContext.RobotCommands.AsNoTracking()
-            .Where(command => command.Kind == RobotCommandKinds.LoadMap && command.IsOpen)
-            .ToArrayAsync(cancellationToken);
-
-    public async Task<IReadOnlyList<RobotCommand>> ListOpenNavCommandsAsync(CancellationToken cancellationToken) =>
-        await dbContext.RobotCommands.AsNoTracking()
-            .Where(command => command.Purpose == RobotCommandPurposes.Nav && command.IsOpen)
             .ToArrayAsync(cancellationToken);
 
     public async Task<IReadOnlyList<MapDeploymentCheck>> ListLatestDeploymentChecksAsync(CancellationToken cancellationToken) =>

@@ -1,4 +1,4 @@
-namespace SmartCampus.Application.Features.MapPoi;
+namespace SmartCampus.Application.Common.Abstractions.Messaging;
 
 /// <summary>
 /// A POI command whose success changes what the Technical Staff POI lists show: Staff creating, submitting, revising,

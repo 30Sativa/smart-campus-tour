@@ -1,16 +1,23 @@
-using SmartCampus.Application.Common.Abstractions.RobotDiagnostics;
 using MediatR;
+using Microsoft.Extensions.Logging.Abstractions;
 using SmartCampus.Application.Common.Abstractions.FleetSync;
 using SmartCampus.Application.Common.Abstractions.Persistence;
+using SmartCampus.Application.Common.Abstractions.RobotDiagnostics;
 using SmartCampus.Application.Common.Exceptions;
 using SmartCampus.Application.Features.FleetSync;
-using SmartCampus.Application.Features.MapPoi;
-using SmartCampus.Application.Features.RobotDiagnostics;
+using SmartCampus.Application.Features.MapPoi.Common;
+using SmartCampus.Application.Features.MapPoi.Models;
+using SmartCampus.Application.Features.MapPoi.Queries.ListMapAreas;
+using SmartCampus.Application.Features.MapPoi.Queries.ListPoiVerificationQueue;
 using SmartCampus.Application.Features.RobotDiagnostics.Commands.IngestRobotDiagnostics;
+using SmartCampus.Application.Features.RobotDiagnostics.Models;
 using SmartCampus.Application.Features.RobotDiagnostics.Queries.GetRobotDiagnostics;
 using SmartCampus.Application.Features.RobotDiagnostics.Queries.GetTechnicalDashboard;
-using SmartCampus.Application.Features.Routes;
+using SmartCampus.Application.Features.Routes.Models;
+using SmartCampus.Application.Features.Routes.Queries.ListRouteRerunQueue;
+using SmartCampus.Application.Features.Routes.Queries.ListRouteRevisionQueue;
 using SmartCampus.Domain.Entities;
+using SmartCampus.UnitTests.Support;
 
 namespace SmartCampus.UnitTests;
 
@@ -98,7 +105,8 @@ public sealed class RobotDiagnosticsTests
     public async Task IngestHandler_StoresSnapshotAndReturnsAccepted()
     {
         var store = new TestDiagnosticsStore();
-        var handler = new IngestRobotDiagnosticsHandler(store, new FixedTimeProvider(Now));
+        var handler = new IngestRobotDiagnosticsHandler(store, new FixedTimeProvider(Now), Stub.Empty<IFleetRobotHostTracker>(),
+            NullLogger<IngestRobotDiagnosticsHandler>.Instance);
         var report = new RobotDiagnosticsReport("amr-01", Now, null, null, null);
 
         var result = await handler.Handle(new IngestRobotDiagnostics(TestIdentity("amr-01"), report), CancellationToken.None);
@@ -536,13 +544,14 @@ public sealed class RobotDiagnosticsTests
     {
         public (DateTimeOffset From, DateTimeOffset To)? UpcomingWindow { get; private set; }
         public Task<IReadOnlyList<Robot>> ListPhysicalRobotsAsync(CancellationToken cancellationToken) => Task.FromResult(robots);
-        public Task<IReadOnlyList<RobotCommand>> ListOpenLoadMapCommandsAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<RobotCommand>>([]);
         public Task<IReadOnlyList<MapDeploymentCheck>> ListLatestDeploymentChecksAsync(CancellationToken cancellationToken) => Task.FromResult(deploymentChecks);
         public Task<IReadOnlyList<UpcomingTourTarget>> ListUpcomingTourTargetsAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken)
         {
             UpcomingWindow = (from, to);
             return Task.FromResult(upcomingTours ?? []);
         }
+        public Task<Robot?> LockPhysicalRobotAsync(Guid robotId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IReadOnlyList<Robot>> ListPhysicalRobotsWithNavStateAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<IReadOnlyList<string>> ListRobotCodesAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<bool> TryInsertRegisteredRobotAsync(Robot robot, AuditLog auditLog, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
@@ -570,7 +579,6 @@ public sealed class RobotDiagnosticsTests
         public Task<IReadOnlyList<Robot>> ListAssignedPhysicalRobotsAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<Robot>>([]);
         public Task<Robot?> ReadRobotForReadinessAsync(Guid robotId, CancellationToken cancellationToken) => Task.FromResult<Robot?>(null);
         public Task<RobotMapLoad?> ReadRobotMapLoadAsync(Guid robotId, CancellationToken cancellationToken) => Task.FromResult<RobotMapLoad?>(null);
-        public Task<RobotCommand?> FindOpenLoadMapAsync(Guid robotId, CancellationToken cancellationToken) => Task.FromResult<RobotCommand?>(null);
         public Task LockNewAreaNamesAsync(CancellationToken cancellationToken) => Task.CompletedTask;
         public Task LockRobotDeploymentStateAsync(Guid robotId, CancellationToken cancellationToken) => Task.CompletedTask;
         public Task<bool> LockAndReadConnectionConfirmationAsync(Guid robotId, CancellationToken cancellationToken) => Task.FromResult(true);

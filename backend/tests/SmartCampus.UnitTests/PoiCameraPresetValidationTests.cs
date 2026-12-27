@@ -1,5 +1,8 @@
 using FluentValidation;
-using SmartCampus.Application.Features.MapPoi;
+using SmartCampus.Application.Features.MapPoi.Commands.CreatePoiProposal;
+using SmartCampus.Application.Features.MapPoi.Commands.CreatePoiRevision;
+using SmartCampus.Application.Features.MapPoi.Common;
+using SmartCampus.Application.Features.MapPoi.Models;
 
 namespace SmartCampus.UnitTests;
 

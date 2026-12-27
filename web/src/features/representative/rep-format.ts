@@ -109,7 +109,7 @@ export type ClosedNote = { badge: string; tone: 'muted' | 'danger'; by: string; 
 
 /**
  * The text stored when the system cancels a Tour that never started. Must stay identical to
- * `TourAutoCancel.Reason` in backend/src/SmartCampus.Application/Features/Tours/TourAutoCancel.cs. It is a stored
+ * `TourAutoCancel.Reason` in backend/src/SmartCampus.Application/Features/Tours/Cancellation/TourAutoCancel.cs. It is a stored
  * value matched by text, so it keeps the older "huỷ" spelling the rest of the UI no longer uses.
  */
 const SYSTEM_NO_START_REASON = 'Không bắt đầu trong khung giờ, hệ thống tự huỷ.'

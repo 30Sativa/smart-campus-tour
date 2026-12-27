@@ -2,12 +2,14 @@ using System.Security.Cryptography;
 using System.Text;
 using SmartCampus.Application.Common.Abstractions.Invitations;
 using SmartCampus.Application.Common.Abstractions.Persistence;
+using SmartCampus.Application.Common.Abstractions.TourTalk;
 using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Application.Features.TourTalk;
 using SmartCampus.Application.Features.TourTalk.Commands.SendStaffTalkMessage;
 using SmartCampus.Application.Features.TourTalk.Commands.SendViewerTalkMessage;
-using SmartCampus.Application.Common.Abstractions.TourTalk;
-using SmartCampus.Application.Features.TourTalk.Queries.GetTourTalk;
+using SmartCampus.Application.Features.TourTalk.Models;
+using SmartCampus.Application.Features.TourTalk.Queries.GetStaffTourTalk;
+using SmartCampus.Application.Features.TourTalk.Queries.GetViewerTourTalk;
+using SmartCampus.Application.Features.TourTalk.Queries.GetViewerTourTalkAudio;
 using SmartCampus.Infrastructure.Integrations.TourTalk;
 
 namespace SmartCampus.IntegrationTests;

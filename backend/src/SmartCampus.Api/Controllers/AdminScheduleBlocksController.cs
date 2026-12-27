@@ -4,9 +4,9 @@ using Microsoft.AspNetCore.Mvc;
 using SmartCampus.Api.Common.Authentication;
 using SmartCampus.Api.Common.Responses;
 using SmartCampus.Application.Common.Authentication;
-using SmartCampus.Application.Features.Tours;
 using SmartCampus.Application.Features.Tours.Commands.CreateScheduleBlock;
 using SmartCampus.Application.Features.Tours.Commands.RemoveScheduleBlock;
+using SmartCampus.Application.Features.Tours.Models;
 using SmartCampus.Application.Features.Tours.Queries.GetTourShifts;
 
 namespace SmartCampus.Api.Controllers;

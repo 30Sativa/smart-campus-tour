@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
-using SmartCampus.Application.Features.MapPoi;
+using SmartCampus.Application.Features.MapPoi.Common;
+using SmartCampus.Application.Features.MapPoi.Models;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.UnitTests;

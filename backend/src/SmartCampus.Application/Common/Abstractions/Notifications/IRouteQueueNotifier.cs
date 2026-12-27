@@ -1,4 +1,6 @@
-namespace SmartCampus.Application.Features.Routes;
+using SmartCampus.Application.Common.Abstractions.Messaging;
+
+namespace SmartCampus.Application.Common.Abstractions.Notifications;
 
 /// <summary>
 /// Told after a <see cref="IRouteQueueCommand"/> has committed. A hint only, like <c>PoiQueueUpdated</c>: no payload,

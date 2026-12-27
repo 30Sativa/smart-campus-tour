@@ -1,6 +1,6 @@
 using MediatR;
 
-namespace SmartCampus.Application.Features.StreamRelay;
+namespace SmartCampus.Application.Features.StreamRelay.Queries.AuthorizeRelay;
 
 /// <summary>
 /// One MediaMTX <c>authMethod: http</c> request (ADR-0055), or the reaper's recheck of an open session

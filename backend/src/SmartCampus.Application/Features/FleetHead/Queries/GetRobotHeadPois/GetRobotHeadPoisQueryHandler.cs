@@ -1,7 +1,8 @@
 using MediatR;
 using SmartCampus.Application.Common.Abstractions.FleetHead;
 using SmartCampus.Application.Common.Abstractions.Persistence;
-using SmartCampus.Application.Features.MapPoi;
+using SmartCampus.Application.Features.FleetHead.Models;
+using SmartCampus.Application.Features.MapPoi.Common;
 
 namespace SmartCampus.Application.Features.FleetHead.Queries.GetRobotHeadPois;
 

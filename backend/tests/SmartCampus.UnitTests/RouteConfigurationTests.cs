@@ -1,6 +1,7 @@
 using SmartCampus.Application.Features.Routes;
 using SmartCampus.Application.Features.Routes.Commands.CreateRoute;
 using SmartCampus.Application.Features.Routes.Commands.UpdateRoute;
+using SmartCampus.Application.Features.Routes.Models;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.UnitTests;

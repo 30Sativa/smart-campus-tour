@@ -1,13 +1,8 @@
-using System.Text.Json;
 using MediatR;
-using Microsoft.Extensions.Logging;
-using SmartCampus.Application.Common.Abstractions.Invitations;
-using SmartCampus.Application.Common.Abstractions.Messaging;
 using SmartCampus.Application.Common.Abstractions.Persistence;
-using SmartCampus.Application.Features.FleetSync;
-using SmartCampus.Domain.Entities;
+using SmartCampus.Application.Features.FleetCommands;
 
-namespace SmartCampus.Application.Features.Tours.Commands.AutoCancelOverdueTour;
+namespace SmartCampus.Application.Features.Tours.Queries.ListOverdueUnstartedTours;
 
 public sealed class ListOverdueUnstartedToursQueryHandler(ITourManagementRepository repository, FleetCommandSettings settings, TimeProvider clock)
     : IRequestHandler<ListOverdueUnstartedToursQuery, IReadOnlyList<Guid>>

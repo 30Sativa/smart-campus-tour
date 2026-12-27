@@ -2,7 +2,8 @@ using System.Text.Json;
 using FluentValidation.TestHelper;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Application.Features.MapPoi;
+using SmartCampus.Application.Features.MapPoi.Commands.RegisterPhysicalRobot;
+using SmartCampus.Application.Features.MapPoi.Commands.RenamePhysicalRobot;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.UnitTests;
@@ -167,8 +168,6 @@ public sealed class PhysicalRobotRegistrationTests
         public Task<IReadOnlyList<Robot>> ListPhysicalRobotsAsync(CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<Robot>>([]);
 
-        public Task<IReadOnlyList<RobotCommand>> ListOpenLoadMapCommandsAsync(CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<RobotCommand>>([]);
 
         public Task<IReadOnlyList<MapDeploymentCheck>> ListLatestDeploymentChecksAsync(CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<MapDeploymentCheck>>([]);
@@ -176,6 +175,8 @@ public sealed class PhysicalRobotRegistrationTests
         public Task<IReadOnlyList<UpcomingTourTarget>> ListUpcomingTourTargetsAsync(DateTimeOffset from, DateTimeOffset to,
             CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<UpcomingTourTarget>>([]);
 
+        public Task<Robot?> LockPhysicalRobotAsync(Guid robotId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IReadOnlyList<Robot>> ListPhysicalRobotsWithNavStateAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<IReadOnlyList<string>> ListRobotCodesAsync(CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<string>>([.. Codes]);
 

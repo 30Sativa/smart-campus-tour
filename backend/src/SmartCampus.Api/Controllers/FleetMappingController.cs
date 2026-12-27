@@ -8,22 +8,15 @@ using SmartCampus.Api.Common.Authentication;
 using SmartCampus.Api.Common.RateLimiting;
 using SmartCampus.Api.Common.Requests;
 using SmartCampus.Api.Common.Responses;
+using SmartCampus.Api.Controllers.Contracts;
 using SmartCampus.Application.Common.Abstractions.Mapping;
 using SmartCampus.Application.Common.Exceptions;
 using SmartCampus.Application.Features.MapPoi;
 using SmartCampus.Application.Features.Mapping;
-using SmartCampus.Application.Features.Mapping.Commands;
+using SmartCampus.Application.Features.Mapping.Commands.ReceiveMappingPreview;
+using SmartCampus.Application.Features.Mapping.Commands.UploadScannedMapPackage;
 
 namespace SmartCampus.Api.Controllers;
-
-/// <summary>ADR-0092 preview frame; <c>grid</c> and <c>robotPose</c> are optional (older bridges send only the PNG).</summary>
-public sealed record FleetMappingPreviewRequest(Guid MappingSessionId, DateTimeOffset CapturedAt, string Png,
-    FleetMappingPreviewGrid? Grid = null, FleetMappingRobotPose? RobotPose = null);
-
-public sealed record FleetMappingPreviewGrid(int Width, int Height, double Resolution, double OriginX, double OriginY, int CellsPerPixel,
-    int KnownCells);
-
-public sealed record FleetMappingRobotPose(double X, double Y, double Yaw);
 
 /// <summary>ADR-0092: what a scanning robot sends: the live preview and the saved package. Robot scheme only.</summary>
 [ApiController]

@@ -1,21 +1,23 @@
-using SmartCampus.Application.Common.Abstractions.FleetSync;
-using SmartCampus.Application.Common.Abstractions.Mapping;
-using SmartCampus.Application.Features.FleetSync;
-using SmartCampus.Application.Features.Mapping;
 using FluentValidation;
-using MediatR;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using SmartCampus.Application.Common.Abstractions.FleetSync;
+using SmartCampus.Application.Common.Abstractions.Mapping;
+using SmartCampus.Application.Common.Abstractions.MapPoi;
+using SmartCampus.Application.Common.Abstractions.Notifications;
 using SmartCampus.Application.Common.Abstractions.Tours;
 using SmartCampus.Application.Common.Behaviors;
 using SmartCampus.Application.Features.Auth;
+using SmartCampus.Application.Features.FleetCommands.Flows;
+using SmartCampus.Application.Features.FleetSync;
 using SmartCampus.Application.Features.Invitations;
-using SmartCampus.Application.Features.MapPoi;
-using SmartCampus.Application.Features.Routes;
-using SmartCampus.Application.Features.StaffNotifications;
+using SmartCampus.Application.Features.Mapping;
+using SmartCampus.Application.Features.MapPoi.Common;
+using SmartCampus.Application.Features.MapPoi.PoiCheckRuns;
+using SmartCampus.Application.Features.Routes.RobotTestRuns;
 using SmartCampus.Application.Features.StreamRelay;
 using SmartCampus.Application.Features.StudentQuestions;
-using SmartCampus.Application.Features.Tours;
+using SmartCampus.Application.Features.Tours.Execution;
 
 namespace SmartCampus.Application;
 
@@ -57,10 +59,22 @@ public static class DependencyInjection
         services.TryAddSingleton<IRouteQueueNotifier, NoRouteQueueNotifier>();
         // ADR-0092: mapping preview/session events on /hubs/technical; Api replaces the default.
         services.TryAddSingleton<IMappingSessionNotifier, NoMappingSessionNotifier>();
+        // ADR-0095/ADR-0098: navigation, POI check and route test events on /hubs/technical; Api replaces the defaults.
+        services.TryAddSingleton<ITechnicalNavAndPoiCheckNotifier, NoTechnicalNavAndPoiCheckNotifier>();
+        services.TryAddSingleton<IRouteTestRunNotifier, NoRouteTestRunNotifier>();
         services.AddScoped<MappingEventQueue>();
         services.AddScoped<MappingSessionLifecycle>();
-        // ADR-0098: route test runs by the robot and the cumulative leg evidence; the Fleet command handlers ask them.
+        services.AddScoped<RobotRunSources>();
+        services.AddScoped<PoiCheckRunJournal>();
+        // Fleet Commands: one flow per command family; poll, results and the sweeper all go through RobotCommandFlows.
+        services.AddScoped<MappingCommandFlow>();
+        services.AddScoped<LoadMapCommandFlow>();
+        services.AddScoped<NavCommandFlow>();
+        services.AddScoped<PoiCheckRunProgress>();
         services.AddScoped<RouteRobotTestProgress>();
+        services.AddScoped(typeof(RunCommandFlow<>));
+        services.AddScoped<TourCommandFlow>();
+        services.AddScoped<RobotCommandFlows>();
         services.AddScoped<RobotLegEvidenceRecorder>();
 
         // Scoped use-case collaborators

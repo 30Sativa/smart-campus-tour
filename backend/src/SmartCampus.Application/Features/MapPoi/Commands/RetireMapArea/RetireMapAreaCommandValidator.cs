@@ -1,6 +1,6 @@
 using FluentValidation;
 
-namespace SmartCampus.Application.Features.MapPoi;
+namespace SmartCampus.Application.Features.MapPoi.Commands.RetireMapArea;
 
 public sealed class RetireMapAreaCommandValidator : AbstractValidator<RetireMapAreaCommand>
 {

@@ -3,7 +3,7 @@ using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
 using SmartCampus.Application.Features.FallbackVideo;
 
-namespace SmartCampus.Application.Features.TourCoverImage;
+namespace SmartCampus.Application.Features.TourCoverImage.Queries.GetTourCoverImageUpload;
 
 public sealed class GetTourCoverImageUploadQueryHandler(CloudinarySettings settings, ITourManagementRepository tours, TimeProvider clock)
     : IRequestHandler<GetTourCoverImageUploadQuery, TourCoverImageUpload>

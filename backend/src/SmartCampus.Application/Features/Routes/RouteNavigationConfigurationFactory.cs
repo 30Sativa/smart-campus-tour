@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using SmartCampus.Application.Features.Routes.Models;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.Application.Features.Routes;

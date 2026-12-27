@@ -1,12 +1,7 @@
-using System.Text.Json;
-using FluentValidation;
-using MediatR;
 using SmartCampus.Application.Common.Abstractions.Messaging;
-using SmartCampus.Application.Common.Abstractions.Persistence;
-using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Domain.Entities;
+using SmartCampus.Application.Features.MapPoi.Models;
 
-namespace SmartCampus.Application.Features.MapPoi;
+namespace SmartCampus.Application.Features.MapPoi.Commands.RetireMapVersion;
 
 /// <summary>
 /// "Ngừng sử dụng" for one map version (ADR-0041). Nothing is deleted: POIs, routes, Tours and checks on the version stay

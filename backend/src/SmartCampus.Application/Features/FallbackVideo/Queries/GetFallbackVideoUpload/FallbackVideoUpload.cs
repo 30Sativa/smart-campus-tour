@@ -1,7 +1,4 @@
-using MediatR;
-using SmartCampus.Application.Common.Exceptions;
-
-namespace SmartCampus.Application.Features.FallbackVideo;
+namespace SmartCampus.Application.Features.FallbackVideo.Queries.GetFallbackVideoUpload;
 
 /// <summary>
 /// What the Staff page needs to send one new fallback video straight to Cloudinary (ADR-0063): POST the file with every

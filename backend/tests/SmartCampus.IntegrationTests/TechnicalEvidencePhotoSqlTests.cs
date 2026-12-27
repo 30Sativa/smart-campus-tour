@@ -1,8 +1,13 @@
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Application.Features.MapPoi;
-using SmartCampus.Application.Features.Routes;
+using SmartCampus.Application.Features.MapPoi.Commands.CreatePoiProposal;
+using SmartCampus.Application.Features.MapPoi.Commands.RecordMapDeployment;
+using SmartCampus.Application.Features.MapPoi.Commands.RecordPoiVerification;
+using SmartCampus.Application.Features.MapPoi.Commands.SubmitPoiProposal;
+using SmartCampus.Application.Features.MapPoi.Models;
+using SmartCampus.Application.Features.Routes.Commands.RecordRouteTestRun;
+using SmartCampus.Application.Features.Routes.Queries.GetRouteRevision;
 using SmartCampus.Application.Features.TechnicalEvidence;
 
 namespace SmartCampus.IntegrationTests;

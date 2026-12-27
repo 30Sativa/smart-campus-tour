@@ -1,10 +1,6 @@
-using FluentValidation;
-using MediatR;
-using SmartCampus.Application.Common.Abstractions.FleetSync;
-using SmartCampus.Application.Common.Abstractions.Messaging;
-using SmartCampus.Application.Common.Models;
+using SmartCampus.Application.Features.MapPoi.Queries.ListRobotAffectedTours;
 
-namespace SmartCampus.Application.Features.MapPoi;
+namespace SmartCampus.Application.Features.MapPoi.Commands.ChangePhysicalRobotMapAssignment;
 
 public sealed record RobotMapAssignmentView(Guid Id, string RobotCode, Guid? AssignedMapVersionId,
     string? AssignedAreaName, int? AssignedVersionNumber, string? AssignedMapKey, string? AssignedFrameId,

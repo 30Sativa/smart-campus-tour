@@ -1,12 +1,11 @@
-using SmartCampus.Application.Common.Models;
-using FluentValidation;
+using SmartCampus.Application.Features.Tours.Scheduling;
 
 namespace SmartCampus.Application.Features.Registrations;
 
 public static class RegistrationCutoff
 {
     public static bool IsClosed(DateTimeOffset scheduledStartAt, DateTimeOffset now, bool isShortNotice) =>
-        now >= Tours.TourSchedule.RegistrationClosesAt(scheduledStartAt, isShortNotice);
+        now >= TourSchedule.RegistrationClosesAt(scheduledStartAt, isShortNotice);
 
     public static void EnsureNewRowsAllowed(SmartCampus.Domain.Entities.Tour tour, DateTimeOffset now)
     {

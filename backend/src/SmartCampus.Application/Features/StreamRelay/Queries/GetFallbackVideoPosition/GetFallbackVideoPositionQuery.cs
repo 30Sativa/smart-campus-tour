@@ -1,10 +1,6 @@
-using System.Security.Cryptography;
-using System.Text;
 using MediatR;
-using SmartCampus.Application.Common.Abstractions.Persistence;
-using SmartCampus.Application.Features.Tours;
 
-namespace SmartCampus.Application.Features.StreamRelay;
+namespace SmartCampus.Application.Features.StreamRelay.Queries.GetFallbackVideoPosition;
 
 /// <summary>
 /// ADR-0075 stage 2: asked by the relay host's fallback publisher, with the relay key, when it starts and then every few

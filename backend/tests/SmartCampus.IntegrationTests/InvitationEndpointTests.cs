@@ -9,9 +9,10 @@ using SmartCampus.Api.BackgroundServices;
 using SmartCampus.Application;
 using SmartCampus.Application.Common.Abstractions.Invitations;
 using SmartCampus.Application.Features.Invitations;
+using SmartCampus.Application.Features.Invitations.Commands.DeliverEmail;
+using SmartCampus.Application.Features.Invitations.Models;
 using SmartCampus.Infrastructure;
 using SmartCampus.Infrastructure.Integrations.Invitations;
-using SmartCampus.Application.Features.Invitations.Commands.DeliverEmail;
 using static SmartCampus.IntegrationTests.RepresentativeEndpointTests;
 
 namespace SmartCampus.IntegrationTests;
@@ -1084,7 +1085,7 @@ public sealed class InvitationEndpointTests
             services.AddInfrastructure(new ConfigurationBuilder().AddInMemoryCollection(values).Build());
             services.AddSingleton<TimeProvider>(clock);
             await using var provider = services.BuildServiceProvider();
-            async Task<SmartCampus.Application.Features.Invitations.InvitationItem> At(DateTimeOffset now, Guid? owner = null)
+            async Task<InvitationItem> At(DateTimeOffset now, Guid? owner = null)
             {
                 clock.Now = now;
                 await using var scope = provider.CreateAsyncScope();

@@ -1,16 +1,12 @@
-using System.Security.Cryptography;
-using System.Text.Json;
-using FluentValidation;
 using MediatR;
-using SmartCampus.Application.Common.Abstractions.Messaging;
 using SmartCampus.Application.Common.Abstractions.Persistence;
-using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Application.Features.MapPoi;
-using SmartCampus.Domain.Entities;
+using SmartCampus.Application.Features.Routes.Models;
+using SmartCampus.Application.Features.Routes.Queries.GetRouteRevision;
+using SmartCampus.Application.Features.Tours.Scheduling;
 
-namespace SmartCampus.Application.Features.Routes;
+namespace SmartCampus.Application.Features.Routes.Queries.ListRouteRerunQueue;
 
-public sealed class ListRouteRerunQueueHandler(IRouteRevisionRepository repo, Tours.TourScheduleSettings schedule) : IRequestHandler<ListRouteRerunQueueQuery, IReadOnlyList<RouteRevisionView>>
+public sealed class ListRouteRerunQueueHandler(IRouteRevisionRepository repo, TourScheduleSettings schedule) : IRequestHandler<ListRouteRerunQueueQuery, IReadOnlyList<RouteRevisionView>>
 {
     public async Task<IReadOnlyList<RouteRevisionView>> Handle(ListRouteRerunQueueQuery q, CancellationToken ct)
     {

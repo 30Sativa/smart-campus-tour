@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace SmartCampus.Application.Features.MapPoi;
+namespace SmartCampus.Application.Features.MapPoi.Common;
 
 /// <summary>
 /// A parsed POI camera preset. <see cref="PanDeg"/>/<see cref="TiltDeg"/> are set for a fixed angle (FRONT, LEFT,

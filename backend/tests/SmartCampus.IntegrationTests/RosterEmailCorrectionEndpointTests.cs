@@ -1,8 +1,6 @@
 using System.Net;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
-using SmartCampus.Infrastructure;
 using static SmartCampus.IntegrationTests.RepresentativeEndpointTests;
 
 namespace SmartCampus.IntegrationTests;

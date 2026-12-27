@@ -5,10 +5,12 @@ using FluentValidation.Results;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging.Abstractions;
 using SmartCampus.Api.ExceptionHandling;
+using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Application.Features.MapPoi;
-using SmartCampus.Application.Features.Tours;
+using SmartCampus.Application.Features.MapPoi.Common;
+using SmartCampus.Application.Features.Tours.Execution;
 using SmartCampus.Domain.Exceptions;
+using SmartCampus.UnitTests.Support;
 
 namespace SmartCampus.IntegrationTests;
 
@@ -21,8 +23,7 @@ public sealed class GlobalExceptionHandlerTests
         HttpStatusCode expectedStatusCode)
     {
         var context = CreateHttpContext();
-        var handler = new GlobalExceptionHandler(
-            NullLogger<GlobalExceptionHandler>.Instance);
+        var handler = new GlobalExceptionHandler(NullLogger<GlobalExceptionHandler>.Instance, Stub.Empty<IDatabaseErrorClassifier>());
 
         var handled = await handler.TryHandleAsync(
             context,
@@ -42,7 +43,7 @@ public sealed class GlobalExceptionHandlerTests
     public async Task TryHandleAsync_MapPoiInputFailure_Returns422WithItsOwnMessageAndCode(string code, string message)
     {
         var context = CreateHttpContext();
-        var handler = new GlobalExceptionHandler(NullLogger<GlobalExceptionHandler>.Instance);
+        var handler = new GlobalExceptionHandler(NullLogger<GlobalExceptionHandler>.Instance, Stub.Empty<IDatabaseErrorClassifier>());
 
         await handler.TryHandleAsync(context,
             new ValidationException([new ValidationFailure("position", message) { ErrorCode = code }]), CancellationToken.None);
@@ -57,7 +58,7 @@ public sealed class GlobalExceptionHandlerTests
     public async Task TryHandleAsync_ValidationExceptionWithoutFieldFailures_PutsItsMessageInDetail()
     {
         var context = CreateHttpContext();
-        var handler = new GlobalExceptionHandler(NullLogger<GlobalExceptionHandler>.Instance);
+        var handler = new GlobalExceptionHandler(NullLogger<GlobalExceptionHandler>.Instance, Stub.Empty<IDatabaseErrorClassifier>());
         const string message = "Tọa độ POI vượt độ chính xác cho phép (X, Y 4 số lẻ; hướng 6 số lẻ radian).";
 
         await handler.TryHandleAsync(context, new ValidationException(message), CancellationToken.None);
@@ -71,7 +72,7 @@ public sealed class GlobalExceptionHandlerTests
     public async Task TryHandleAsync_ValidationExceptionWithFieldFailures_HasNoDetail()
     {
         var context = CreateHttpContext();
-        var handler = new GlobalExceptionHandler(NullLogger<GlobalExceptionHandler>.Instance);
+        var handler = new GlobalExceptionHandler(NullLogger<GlobalExceptionHandler>.Instance, Stub.Empty<IDatabaseErrorClassifier>());
 
         await handler.TryHandleAsync(context, new ValidationException([new ValidationFailure("Page", "Page must be at least 1.")]),
             CancellationToken.None);
@@ -89,8 +90,7 @@ public sealed class GlobalExceptionHandlerTests
             new ValidationFailure("Page", "Page must be at least 1."),
             new ValidationFailure("Size", "Size must be at most 100.")
         ]);
-        var handler = new GlobalExceptionHandler(
-            NullLogger<GlobalExceptionHandler>.Instance);
+        var handler = new GlobalExceptionHandler(NullLogger<GlobalExceptionHandler>.Instance, Stub.Empty<IDatabaseErrorClassifier>());
 
         await handler.TryHandleAsync(
             context,
@@ -112,7 +112,7 @@ public sealed class GlobalExceptionHandlerTests
     public async Task TryHandleAsync_RepresentativeConflict_ReturnsCodeAndFields()
     {
         var context = CreateHttpContext();
-        var handler = new GlobalExceptionHandler(NullLogger<GlobalExceptionHandler>.Instance);
+        var handler = new GlobalExceptionHandler(NullLogger<GlobalExceptionHandler>.Instance, Stub.Empty<IDatabaseErrorClassifier>());
         var fields = new Dictionary<string, string[]> { ["Roster[0].Email"] = ["Email đã được đăng ký trong Tour này."] };
 
         await handler.TryHandleAsync(context,
@@ -133,7 +133,7 @@ public sealed class GlobalExceptionHandlerTests
         var refusal = Assert.Throws<ConflictException>(() =>
             TourOperatorPresencePolicy.EnsureBackupAllowed(lastSeen, lastSeen, lastSeen.AddSeconds(299), 5));
         var context = CreateHttpContext();
-        var handler = new GlobalExceptionHandler(NullLogger<GlobalExceptionHandler>.Instance);
+        var handler = new GlobalExceptionHandler(NullLogger<GlobalExceptionHandler>.Instance, Stub.Empty<IDatabaseErrorClassifier>());
 
         await handler.TryHandleAsync(context, refusal, CancellationToken.None);
 
@@ -151,7 +151,7 @@ public sealed class GlobalExceptionHandlerTests
     public async Task TryHandleAsync_ChecklistConflict_ReturnsEveryBlocker()
     {
         var context = CreateHttpContext();
-        var handler = new GlobalExceptionHandler(NullLogger<GlobalExceptionHandler>.Instance);
+        var handler = new GlobalExceptionHandler(NullLogger<GlobalExceptionHandler>.Instance, Stub.Empty<IDatabaseErrorClassifier>());
 
         await handler.TryHandleAsync(context, new ConflictException("Tour chưa đủ điều kiện READY.", "READY_PRECONDITION_FAILED",
             blockers: [new("OPERATOR_REQUIRED", "Người vận hành phải là Staff."), new("START_TIME_PASSED", "Đã qua giờ.")]),
@@ -170,7 +170,7 @@ public sealed class GlobalExceptionHandlerTests
     public async Task TryHandleAsync_StartChecklistConflict_ReturnsChecksAndRootCauses()
     {
         var context = CreateHttpContext();
-        var handler = new GlobalExceptionHandler(NullLogger<GlobalExceptionHandler>.Instance);
+        var handler = new GlobalExceptionHandler(NullLogger<GlobalExceptionHandler>.Instance, Stub.Empty<IDatabaseErrorClassifier>());
 
         await handler.TryHandleAsync(context, new ConflictException("Tour chưa đủ điều kiện Start.", "START_PRECONDITION_FAILED",
             checks: [new("reservationActive", false, "DB", "Tour chưa giữ robot."),
@@ -192,7 +192,7 @@ public sealed class GlobalExceptionHandlerTests
     [Fact]
     public async Task TryHandleAsync_AssistantErrors_ReturnTheirCodes()
     {
-        var handler = new GlobalExceptionHandler(NullLogger<GlobalExceptionHandler>.Instance);
+        var handler = new GlobalExceptionHandler(NullLogger<GlobalExceptionHandler>.Instance, Stub.Empty<IDatabaseErrorClassifier>());
         foreach (var (exception, code) in new (Exception, string)[]
         {
             (new TooManyRequestsException("Slow down."), "RATE_LIMITED"),
@@ -211,7 +211,7 @@ public sealed class GlobalExceptionHandlerTests
     public async Task TryHandleAsync_GenericConflict_PreservesNullErrors()
     {
         var context = CreateHttpContext();
-        var handler = new GlobalExceptionHandler(NullLogger<GlobalExceptionHandler>.Instance);
+        var handler = new GlobalExceptionHandler(NullLogger<GlobalExceptionHandler>.Instance, Stub.Empty<IDatabaseErrorClassifier>());
 
         await handler.TryHandleAsync(context, new ConflictException("Robot is already assigned."), CancellationToken.None);
 
@@ -224,8 +224,7 @@ public sealed class GlobalExceptionHandlerTests
     {
         var context = CreateHttpContext();
         context.TraceIdentifier = "trace-500-test";
-        var handler = new GlobalExceptionHandler(
-            NullLogger<GlobalExceptionHandler>.Instance);
+        var handler = new GlobalExceptionHandler(NullLogger<GlobalExceptionHandler>.Instance, Stub.Empty<IDatabaseErrorClassifier>());
 
         await handler.TryHandleAsync(
             context,
@@ -250,7 +249,7 @@ public sealed class GlobalExceptionHandlerTests
         var context = CreateHttpContext();
         context.TraceIdentifier = "synthetic-trace-id";
         var logger = new RecordingLogger<GlobalExceptionHandler>();
-        await new GlobalExceptionHandler(logger).TryHandleAsync(context,
+        await new GlobalExceptionHandler(logger, Stub.Empty<IDatabaseErrorClassifier>()).TryHandleAsync(context,
             new InvalidOperationException("private question; viewer@example.test; secret-token"), default);
         var entry = Assert.Single(logger.Entries);
         Assert.Contains(nameof(InvalidOperationException), entry);

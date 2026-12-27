@@ -1,14 +1,13 @@
-using SmartCampus.Application.Common.Models;
 using System.Text.Json;
-using FluentValidation;
 using MediatR;
 using SmartCampus.Application.Common.Abstractions.Persistence;
-using SmartCampus.Application.Common.Abstractions.Messaging;
 using SmartCampus.Application.Common.Exceptions;
+using SmartCampus.Application.Common.Models;
 using SmartCampus.Application.Features.Registrations;
+using SmartCampus.Application.Features.Tours.Scheduling;
 using SmartCampus.Domain.Entities;
 
-namespace SmartCampus.Application.Features.RosterEmailCorrection.Commands;
+namespace SmartCampus.Application.Features.RosterEmailCorrection.Commands.RequestRosterEmailChange;
 
 public sealed class RequestRosterEmailChangeCommandHandler(IRegistrationRepository registrations,
     IRosterEmailChangeRepository requests, TimeProvider clock)
@@ -30,7 +29,7 @@ public sealed class RequestRosterEmailChangeCommandHandler(IRegistrationReposito
         RowVersionToken.EnsureCurrent(tour.RowVersion, request.ExpectedTourRowVersion);
         RowVersionToken.EnsureCurrent(registration.RowVersion, request.ExpectedRegistrationRowVersion);
         if (tour.State != "SCHEDULED") throw new ConflictException("Không thể yêu cầu đổi email khi Tour không ở trạng thái SCHEDULED.", "TOUR_LOCKED");
-        if (clock.GetUtcNow() >= Tours.TourSchedule.ReviewClosesAt(tour.ScheduledStartAt, tour.IsShortNotice))
+        if (clock.GetUtcNow() >= TourSchedule.ReviewClosesAt(tour.ScheduledStartAt, tour.IsShortNotice))
             throw new ConflictException(tour.IsShortNotice ? "Đã tới giờ Tour nên không thể yêu cầu đổi email."
                 : "Không thể yêu cầu đổi email trong 24 giờ trước giờ Tour.", "EMAIL_CHANGE_CUTOFF");
         var row = registration.RosterRows.SingleOrDefault(item => item.Id == command.RowId && item.IsActive)

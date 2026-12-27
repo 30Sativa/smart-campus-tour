@@ -1,7 +1,8 @@
 using System.Reflection;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Models;
-using SmartCampus.Application.Features.Routes;
+using SmartCampus.Application.Features.Routes.Models;
+using SmartCampus.Application.Features.Routes.Queries.ListVersionedRoutes;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.UnitTests;

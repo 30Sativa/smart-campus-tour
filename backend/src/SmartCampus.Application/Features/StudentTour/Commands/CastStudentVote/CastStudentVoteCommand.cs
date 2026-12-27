@@ -1,15 +1,7 @@
-using FluentValidation;
-using MediatR;
-using SmartCampus.Application.Common.Abstractions.Invitations;
 using SmartCampus.Application.Common.Abstractions.Messaging;
-using SmartCampus.Application.Common.Abstractions.Persistence;
-using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Application.Features.Registrations;
-using SmartCampus.Application.Features.Routes;
-using SmartCampus.Application.Features.Tours;
-using SmartCampus.Domain.Entities;
+using SmartCampus.Application.Features.Tours.Voting;
 
-namespace SmartCampus.Application.Features.StudentTour;
+namespace SmartCampus.Application.Features.StudentTour.Commands.CastStudentVote;
 
 /// <summary>
 /// A Viewer votes for the next POI (ADR-0065 rule 5). The vote belongs to the session's roster row, not the browser: one

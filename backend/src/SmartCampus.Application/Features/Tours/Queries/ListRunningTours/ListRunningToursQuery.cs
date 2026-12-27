@@ -1,9 +1,5 @@
-using MediatR;
 using SmartCampus.Application.Common.Abstractions.Messaging;
-using SmartCampus.Application.Common.Abstractions.Persistence;
-using SmartCampus.Application.Features.Routes;
-using SmartCampus.Domain.Entities;
 
-namespace SmartCampus.Application.Features.Tours.Commands.RecoverTourAfterRestart;
+namespace SmartCampus.Application.Features.Tours.Queries.ListRunningTours;
 
 public sealed record ListRunningToursQuery : IQuery<IReadOnlyList<Guid>>;

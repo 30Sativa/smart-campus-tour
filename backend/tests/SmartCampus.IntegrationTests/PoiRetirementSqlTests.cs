@@ -4,8 +4,23 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Application.Features.MapPoi;
-using SmartCampus.Application.Features.Routes;
+using SmartCampus.Application.Features.MapPoi.Commands.ApprovePoiNarration;
+using SmartCampus.Application.Features.MapPoi.Commands.CreatePoiRevision;
+using SmartCampus.Application.Features.MapPoi.Commands.DiscardPoiNarration;
+using SmartCampus.Application.Features.MapPoi.Commands.DiscardPoiProposal;
+using SmartCampus.Application.Features.MapPoi.Commands.ReactivatePoiProposal;
+using SmartCampus.Application.Features.MapPoi.Commands.RecordPoiVerification;
+using SmartCampus.Application.Features.MapPoi.Commands.RetirePoiProposal;
+using SmartCampus.Application.Features.MapPoi.Commands.SavePoiNarrationDraft;
+using SmartCampus.Application.Features.MapPoi.Commands.SubmitPoiProposal;
+using SmartCampus.Application.Features.MapPoi.Models;
+using SmartCampus.Application.Features.MapPoi.Queries.GetPoiHistory;
+using SmartCampus.Application.Features.MapPoi.Queries.GetPoiProposal;
+using SmartCampus.Application.Features.MapPoi.Queries.ListPoiProposals;
+using SmartCampus.Application.Features.MapPoi.Queries.ListPoiVerificationQueue;
+using SmartCampus.Application.Features.Routes.Commands.SaveRouteRevision;
+using SmartCampus.Application.Features.Routes.Models;
+using SmartCampus.Application.Features.Routes.Queries.GetRouteRevision;
 
 namespace SmartCampus.IntegrationTests;
 

@@ -1,10 +1,12 @@
 using System.Security.Cryptography;
 using FluentValidation;
 using SmartCampus.Application.Common.Abstractions.Persistence;
+using SmartCampus.Application.Features.MapPoi.Common;
+using SmartCampus.Application.Features.MapPoi.PoiImport.Models;
 using SmartCampus.Application.Features.Routes;
 using SmartCampus.Domain.Entities;
 
-namespace SmartCampus.Application.Features.MapPoi;
+namespace SmartCampus.Application.Features.MapPoi.PoiImport;
 
 /// <summary>The one validation pass behind preview and import, so they cannot disagree.</summary>
 internal static class PoiImportPlanner

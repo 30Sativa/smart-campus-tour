@@ -4,7 +4,12 @@ using Microsoft.AspNetCore.Mvc;
 using SmartCampus.Api.Common.Authentication;
 using SmartCampus.Api.Common.Responses;
 using SmartCampus.Application.Common.Authentication;
-using SmartCampus.Application.Features.MapPoi;
+using SmartCampus.Application.Features.MapPoi.Commands.CancelPoiCheckRun;
+using SmartCampus.Application.Features.MapPoi.Commands.ConfirmPoiCheckCamera;
+using SmartCampus.Application.Features.MapPoi.Commands.StartPoiCheckRun;
+using SmartCampus.Application.Features.MapPoi.PoiCheckRuns;
+using SmartCampus.Application.Features.MapPoi.Queries.GetPoiCheckRun;
+using SmartCampus.Application.Features.MapPoi.Queries.ListPoiRevisionCheckRuns;
 
 namespace SmartCampus.Api.Controllers;
 

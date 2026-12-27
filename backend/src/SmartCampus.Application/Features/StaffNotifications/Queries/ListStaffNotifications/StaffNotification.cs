@@ -1,9 +1,4 @@
-using FluentValidation;
-using MediatR;
-using SmartCampus.Application.Common.Abstractions.Messaging;
-using SmartCampus.Application.Common.Abstractions.Persistence;
-
-namespace SmartCampus.Application.Features.StaffNotifications;
+namespace SmartCampus.Application.Features.StaffNotifications.Queries.ListStaffNotifications;
 
 /// <summary>
 /// One Technical Staff outcome that Staff acts on, read from the append-only audit log. <see cref="Action"/> is the
@@ -14,9 +9,3 @@ namespace SmartCampus.Application.Features.StaffNotifications;
 public sealed record StaffNotification(long Id, DateTimeOffset OccurredAt, string Action, string? ResultCode,
     Guid? TargetId, string? Subject, int? RevisionNumber, string? RobotCode, string? ActorName,
     IReadOnlyList<StaffNotificationFailedPoint>? FailedPoints = null);
-
-/// <summary>
-/// A point the robot reached off target or not at all. <c>Reason</c> is DEVIATED or the robot's Nav2 code;
-/// <c>OffsetM</c> is how far off it stopped, when it arrived.
-/// </summary>
-public sealed record StaffNotificationFailedPoint(string PoiName, string FromPoiName, string Reason, double? OffsetM);

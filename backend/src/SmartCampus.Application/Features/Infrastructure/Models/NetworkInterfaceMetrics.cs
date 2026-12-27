@@ -1,6 +1,4 @@
-using SmartCampus.Application.Common.Abstractions.Messaging;
-
-namespace SmartCampus.Application.Features.Infrastructure;
+namespace SmartCampus.Application.Features.Infrastructure.Models;
 
 public sealed record NetworkInterfaceMetrics(
     string Name,

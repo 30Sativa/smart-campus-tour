@@ -1,8 +1,9 @@
-using SmartCampus.Application.Common.Models;
 using MediatR;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Application.Features.Registrations;
+using SmartCampus.Application.Common.Models;
+using SmartCampus.Application.Features.Tours.Models;
+using SmartCampus.Application.Features.Tours.Preparation;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.Application.Features.Tours.Commands.PauseTourLeg;
@@ -13,7 +14,7 @@ namespace SmartCampus.Application.Features.Tours.Commands.PauseTourLeg;
 /// ended: CANCELLED (or FAILED, e.g. a local stop on link loss) pauses it, ARRIVED wins and opens the POI as usual.
 /// Resuming is Retry: a new leg with a new legId to the same target, so a paused goal is never resumed. Not an E-stop.
 /// </summary>
-public sealed class PauseTourLegCommandHandler(ITourManagementRepository repository, IRegistrationRepository registrations, TimeProvider clock)
+public sealed class PauseTourLegCommandHandler(ITourManagementRepository repository, IRobotCommandRepository robotCommands, IRegistrationRepository registrations, TimeProvider clock)
     : IRequestHandler<PauseTourLegCommand, TourMutationResult>
 {
     public async Task<TourMutationResult> Handle(PauseTourLegCommand command, CancellationToken ct)
@@ -29,12 +30,12 @@ public sealed class PauseTourLegCommandHandler(ITourManagementRepository reposit
         RowVersionToken.EnsureCurrent(tour.RowVersion, command.Request.ExpectedRowVersion);
         if (!tour.IsOnALeg)
             throw new ConflictException("Chỉ tạm dừng được khi robot đang đi một chặng.", "TOUR_STATE_INVALID");
-        var goTo = await repository.LockOpenGoToAsync(tour.Id, ct);
+        var goTo = await robotCommands.LockOpenTourGoToAsync(tour.Id, ct);
         if (goTo is null || goTo.LegId != tour.CurrentLegId)
             throw new ConflictException("Chặng hiện tại không còn lệnh di chuyển đang mở.", "TOUR_STATE_INVALID");
         if (goTo.State == RobotCommandStates.Unknown)
             throw new ConflictException("Chưa rõ robot đang làm gì với lệnh này; xác nhận tại chỗ trước.", "COMMAND_STATE_INVALID");
-        if (await repository.LockOpenCancelAsync(goTo.Id, ct) is not null)
+        if (await robotCommands.LockOpenCancelOfAsync(goTo.Id, ct) is not null)
             throw new ConflictException("Đã yêu cầu dừng chặng này; chờ robot báo đã dừng.", "TOUR_PAUSE_PENDING");
 
         var now = clock.GetUtcNow();
@@ -45,7 +46,7 @@ public sealed class PauseTourLegCommandHandler(ITourManagementRepository reposit
             goTo.Expire(now, "WITHDRAWN");
             tour.Pause(now);
         }
-        else repository.Add(cancel!);
+        else robotCommands.Add(cancel!);
         repository.AddEvent(new TourEvent
         {
             TourId = tour.Id, EventType = withdrawn ? TourLifecycleEvents.LegWithdrawn : TourLifecycleEvents.PauseRequested,

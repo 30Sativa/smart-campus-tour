@@ -1,12 +1,6 @@
 using System.Text.Json.Serialization;
-using MediatR;
-using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.RateLimiting;
-using SmartCampus.Api.Common.RateLimiting;
-using SmartCampus.Application.Features.StreamRelay;
 
-namespace SmartCampus.Api.Controllers;
+namespace SmartCampus.Api.Controllers.Contracts;
 
 /// <summary>One open WebRTC session as the reaper read it from the MediaMTX API.</summary>
 public sealed record RelaySessionRecheck(

@@ -1,12 +1,7 @@
-using MediatR;
-using SmartCampus.Application.Common.Abstractions.Invitations;
-using SmartCampus.Application.Common.Abstractions.Messaging;
 using SmartCampus.Application.Common.Abstractions.Persistence;
-using SmartCampus.Application.Common.Abstractions.Speech;
-using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Application.Features.Tours;
+using SmartCampus.Application.Features.Tours.Voting;
 
-namespace SmartCampus.Application.Features.StudentTour;
+namespace SmartCampus.Application.Features.StudentTour.Queries.GetStudentTourView;
 
 /// <summary>
 /// <see cref="Ballot"/> is null when the route does not vote or no POI is current (ADR-0065). An open ballot is

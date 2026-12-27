@@ -1,3 +1,6 @@
+using SmartCampus.Application.Features.MapPoi.Common;
+using SmartCampus.Application.Features.MapPoi.Models;
+using SmartCampus.Application.Features.Routes.Models;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.Application.Common.Abstractions.Persistence;
@@ -21,23 +24,23 @@ public interface IPoiProposalRepository
     /// ADR-0084: name and X/Y of the current revision of every POI on this map version that is neither discarded nor
     /// retired. Callers hold the map preparation lock.
     /// </summary>
-    Task<IReadOnlyList<Features.MapPoi.PoiPosition>> ListActivePoiPositionsAsync(Guid mapVersionId, CancellationToken cancellationToken);
+    Task<IReadOnlyList<PoiPosition>> ListActivePoiPositionsAsync(Guid mapVersionId, CancellationToken cancellationToken);
     /// <summary>The proposals among these that have a revision in any RouteRevisionStops row, of any route (ADR-0062).</summary>
     Task<IReadOnlySet<Guid>> ListProposalsUsedInRoutesAsync(IReadOnlyCollection<Guid> proposalIds, CancellationToken cancellationToken);
     /// <summary>
     /// ADR-0102: each route (retired ones included) one of whose revisions stops at a revision of these proposals, named by
     /// its newest revision. A proposal with none can be deleted.
     /// </summary>
-    Task<IReadOnlyList<Features.MapPoi.PoiRouteUse>> ListRoutesUsingProposalsAsync(IReadOnlyCollection<Guid> proposalIds, CancellationToken cancellationToken);
+    Task<IReadOnlyList<PoiRouteUse>> ListRoutesUsingProposalsAsync(IReadOnlyCollection<Guid> proposalIds, CancellationToken cancellationToken);
     /// <summary>ADR-0102: what deleting the proposal removes, counted before it.</summary>
-    Task<Features.MapPoi.PoiDeletionCounts> CountProposalDeletionAsync(Guid proposalId, CancellationToken cancellationToken);
+    Task<PoiDeletionCounts> CountProposalDeletionAsync(Guid proposalId, CancellationToken cancellationToken);
     /// <summary>
     /// ADR-0102: deletes the proposal and everything under it in the caller's transaction (dbo.DeletePoiProposal, which
     /// refuses with POI_IN_ROUTE if a route started using it since the caller checked).
     /// </summary>
     Task DeleteProposalAsync(Guid proposalId, CancellationToken cancellationToken);
     /// <summary>SCHEDULED and READY Tours whose route revision stops at any revision of this POI, soonest first.</summary>
-    Task<IReadOnlyList<Features.Routes.RouteScheduledTourView>> ListScheduledToursUsingAsync(Guid proposalId, CancellationToken cancellationToken);
+    Task<IReadOnlyList<RouteScheduledTourView>> ListScheduledToursUsingAsync(Guid proposalId, CancellationToken cancellationToken);
     /// <summary>Every narration version of one POI, newest first, with author, editor and approver (ADR-0060).</summary>
     Task<IReadOnlyList<PoiNarrationRevision>> ListNarrationsAsync(Guid proposalId, CancellationToken cancellationToken);
     /// <summary>The DRAFT and APPROVED narration versions of these POIs, with editor and approver.</summary>

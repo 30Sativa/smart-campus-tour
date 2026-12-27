@@ -1,4 +1,4 @@
-using SmartCampus.Application.Features.Tours;
+using SmartCampus.Application.Features.Tours.Voting;
 
 namespace SmartCampus.UnitTests;
 

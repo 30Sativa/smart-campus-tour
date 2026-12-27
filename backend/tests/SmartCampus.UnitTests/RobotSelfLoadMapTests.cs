@@ -1,16 +1,20 @@
-using System.Reflection;
 using System.Security.Cryptography;
 using SmartCampus.Application.Common.Abstractions.FleetSync;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
 using SmartCampus.Application.Features.FallbackVideo;
+using SmartCampus.Application.Features.FleetCommands;
+using SmartCampus.Application.Features.FleetCommands.Commands.PollRobotCommand;
+using SmartCampus.Application.Features.FleetCommands.Commands.ReportCommandResult;
+using SmartCampus.Application.Features.FleetCommands.Commands.SweepRobotCommand;
 using SmartCampus.Application.Features.FleetSync;
-using SmartCampus.Application.Features.MapPoi;
-using SmartCampus.Application.Features.Tours;
-using SmartCampus.Application.Features.Tours.Commands.PollRobotCommand;
-using SmartCampus.Application.Features.Tours.Commands.ReportCommandResult;
-using SmartCampus.Application.Features.Tours.Commands.SweepRobotCommand;
+using SmartCampus.Application.Features.MapPoi.Commands.RecordMapDeployment;
+using SmartCampus.Application.Features.MapPoi.Common;
+using SmartCampus.Application.Features.MapPoi.Models;
+using SmartCampus.Application.Features.MapPoi.Queries.GetMapPackage;
+using SmartCampus.Application.Features.MapPoi.Queries.ListMapAreas;
 using SmartCampus.Domain.Entities;
+using SmartCampus.UnitTests.Support;
 
 namespace SmartCampus.UnitTests;
 
@@ -56,13 +60,11 @@ public sealed class RobotSelfLoadMapTests
     [Fact]
     public async Task Poll_DeliversLoadMapEvenWhenCommandsDisabledAndWithoutAcceptedTelemetry()
     {
-        var clock = new FixedClock(T0);
+        var clock = new TestClock(T0);
         var robot = new Robot { Id = Guid.NewGuid(), RobotCode = "AMR-01", SourceType = "PHYSICAL" };
         var loadMap = RobotCommand.LoadMap(robot.Id, Guid.NewGuid(), "campus-v1", "map", ShaA, T0, null);
-        var state = new TourRepoState(loadMap);
-        var handler = new PollRobotCommandCommandHandler(
-            state.CreateProxy(), ThrowProxy<IRegistrationRepository>(), RouteRevisionsProxy(robot),
-            new StubTelemetryStore(), new FleetCommandSettings(enabled: false), clock);
+        var commands = new InMemoryRobotCommands(loadMap);
+        var handler = new FleetCommandHarness(robot, clock, new FleetCommandSettings(enabled: false)) { Commands = commands }.PollHandler();
 
         var stream1 = Guid.NewGuid();
         var first = await handler.Handle(new PollRobotCommandCommand("AMR-01", stream1), CancellationToken.None);
@@ -85,33 +87,30 @@ public sealed class RobotSelfLoadMapTests
         // Assigned while the MiniPC had no key installed; the robot polls for the first time a day later.
         var robot = new Robot { Id = Guid.NewGuid(), RobotCode = "AMR-07", SourceType = "PHYSICAL" };
         var loadMap = RobotCommand.LoadMap(robot.Id, Guid.NewGuid(), "betea-v2", "map", ShaA, T0, null);
-        var clock = new FixedClock(T0.AddDays(1));
-        var state = new TourRepoState(loadMap);
-        var handler = new PollRobotCommandCommandHandler(
-            state.CreateProxy(), ThrowProxy<IRegistrationRepository>(), RouteRevisionsProxy(robot),
-            new StubTelemetryStore(), new FleetCommandSettings(enabled: false, legResultTimeoutSeconds: 60), clock);
+        var clock = new TestClock(T0.AddDays(1));
+        var commands = new InMemoryRobotCommands(loadMap);
+        var handler = new FleetCommandHarness(robot, clock, new FleetCommandSettings(enabled: false, legResultTimeoutSeconds: 60)) { Commands = commands }.PollHandler();
 
         var stream = Guid.NewGuid();
         var polled = await handler.Handle(new PollRobotCommandCommand("AMR-07", stream), CancellationToken.None);
         Assert.Equal(loadMap.Id, polled.Command?.Id);
         Assert.Equal(RobotCommandStates.Delivered, loadMap.State);
         Assert.Equal(T0.AddDays(1), loadMap.DeliveredAt);
-        Assert.Null(state.LastFailure);
+        Assert.Null(commands.LastLoadFailure);
     }
 
     [Fact]
     public async Task ReportResult_LoadMapArrivedUpdatesLoaded_AndFailedRecordsErrorWithoutChangingLoaded()
     {
-        var clock = new FixedClock(T0);
+        var clock = new TestClock(T0);
         var robot = new Robot { Id = Guid.NewGuid(), RobotCode = "AMR-01", SourceType = "PHYSICAL" };
         var mapId = Guid.NewGuid();
         var stream = Guid.NewGuid();
         var cmd = RobotCommand.LoadMap(robot.Id, mapId, "campus-v1", "map", ShaA, T0, null);
         cmd.Deliver(stream, T0.AddSeconds(1));
 
-        var state = new TourRepoState(cmd);
-        var handler = new ReportCommandResultCommandHandler(
-            state.CreateProxy(), ThrowProxy<IRegistrationRepository>(), RouteRevisionsProxy(robot), clock, ThrowProxy<ITourVoteRepository>());
+        var commands = new InMemoryRobotCommands(cmd);
+        var handler = new FleetCommandHarness(robot, clock) { Commands = commands }.ReportHandler();
 
         var accepted = await handler.Handle(new ReportCommandResultCommand(
             "AMR-01", cmd.Id, null, stream, CommandResultPhases.Accepted, null, null, T0.AddSeconds(2)), CancellationToken.None);
@@ -126,20 +125,20 @@ public sealed class RobotSelfLoadMapTests
             new MapLoadResultPayload(mapId, Convert.ToHexStringLower(ShaA), "campus-v1", "map", true)), CancellationToken.None);
         Assert.Equal(new CommandResultAck(true, false, RobotCommandStates.Arrived), arrived);
         Assert.False(cmd.IsOpen);
-        Assert.Equal(mapId, state.LastSuccess?.MapVersionId);
-        Assert.Equal(ShaA, state.LastSuccess?.Sha256);
+        Assert.Equal(mapId, commands.LastLoadSuccess?.MapVersionId);
+        Assert.Equal(ShaA, commands.LastLoadSuccess?.Sha256);
 
         // FAILED on a second LoadMap keeps previous LastSuccess untouched and records failure.
         var cmd2 = RobotCommand.LoadMap(robot.Id, Guid.NewGuid(), "campus-v2", "map", ShaB, T0.AddSeconds(10), null);
         cmd2.Deliver(stream, T0.AddSeconds(11));
-        state.Current = cmd2;
+        commands.Add(cmd2);
 
         var failed = await handler.Handle(new ReportCommandResultCommand(
             "AMR-01", cmd2.Id, null, stream, CommandResultPhases.Terminal, RobotCommandStates.Failed, "CHECKSUM_MISMATCH", T0.AddSeconds(15)), CancellationToken.None);
         Assert.Equal(new CommandResultAck(true, false, RobotCommandStates.Failed), failed);
         Assert.False(cmd2.IsOpen);
-        Assert.Equal("CHECKSUM_MISMATCH", state.LastFailure?.Reason);
-        Assert.Equal(mapId, state.LastSuccess?.MapVersionId);
+        Assert.Equal("CHECKSUM_MISMATCH", commands.LastLoadFailure?.Reason);
+        Assert.Equal(mapId, commands.LastLoadSuccess?.MapVersionId);
     }
 
     [Fact]
@@ -151,22 +150,45 @@ public sealed class RobotSelfLoadMapTests
         var command = RobotCommand.SetInitialPose(robot.Id, "room-a-v1", "map", 1m, 2m, 0m, T0, actor);
         command.Deliver(stream, T0.AddSeconds(1));
         command.Accept(T0.AddSeconds(2));
-        var state = new TourRepoState(command);
-        var poiChecks = CreateProxy<IPoiCheckRunRepository>((method, _) => method.Name switch
-        {
-            nameof(IPoiCheckRunRepository.LockPhysicalRobotAsync) => Task.FromResult<Robot?>(robot),
-            nameof(IPoiCheckRunRepository.FlushAsync) => Task.CompletedTask,
-            _ => throw new NotSupportedException($"Unexpected POI repository call: {method.Name}")
-        });
-        var handler = new ReportCommandResultCommandHandler(
-            state.CreateProxy(), ThrowProxy<IRegistrationRepository>(), RouteRevisionsProxy(robot), new FixedClock(T0.AddSeconds(5)),
-            ThrowProxy<ITourVoteRepository>(), poiCheckRuns: poiChecks);
+                var handler = new FleetCommandHarness(robot, new TestClock(T0.AddSeconds(5))) { Commands = new(command) }.ReportHandler();
 
         await handler.Handle(new ReportCommandResultCommand("AMR-POSE", command.Id, null, stream,
             CommandResultPhases.Terminal, RobotCommandStates.Arrived, null, T0.AddSeconds(5)), CancellationToken.None);
 
         Assert.Equal(T0.AddSeconds(5), robot.LastInitialPoseAt);
         Assert.Equal(RobotCommandStates.Arrived, command.State);
+    }
+
+    [Fact]
+    public async Task Sweeper_ClosesAnUnansweredSetInitialPose_WithoutRecordingANavigationError()
+    {
+        var settings = new FleetCommandSettings(navCommandTimeoutSeconds: 90);
+        var robot = new Robot { Id = Guid.NewGuid(), RobotCode = "AMR-POSE", SourceType = "PHYSICAL", NavActive = true };
+        var clock = new TestClock(T0.AddSeconds(90));
+
+        // 1. The robot went offline before it polled: only the sweeper is left to close the command.
+        var pending = RobotCommand.SetInitialPose(robot.Id, "room-a-v1", "map", 1m, 2m, 0m, T0, null);
+        var commands = new InMemoryRobotCommands(pending);
+        var sweeper = new FleetCommandHarness(robot, clock, settings) { Commands = commands }.SweepHandler();
+        Assert.False(await sweeper.Handle(new SweepRobotCommandCommand(pending.Id), CancellationToken.None));
+        Assert.True(pending.IsOpen);
+
+        clock.Now = T0.AddSeconds(91);
+        Assert.True(await sweeper.Handle(new SweepRobotCommandCommand(pending.Id), CancellationToken.None));
+        Assert.Equal(RobotCommandStates.Expired, pending.State);
+        Assert.Equal("INITIAL_POSE_TIMEOUT", pending.ReasonCode);
+        Assert.False(pending.IsOpen);
+
+        // 2. Delivered but never answered: it fails, and Nav2 itself is not reported as broken (as when poll closes it).
+        var delivered = RobotCommand.SetInitialPose(robot.Id, "room-a-v1", "map", 1m, 2m, 0m, T0, null);
+        delivered.Deliver(Guid.NewGuid(), T0.AddSeconds(1));
+        commands.Add(delivered);
+        clock.Now = T0.AddSeconds(92);
+        Assert.True(await sweeper.Handle(new SweepRobotCommandCommand(delivered.Id), CancellationToken.None));
+        Assert.Equal(RobotCommandStates.Failed, delivered.State);
+        Assert.Equal("INITIAL_POSE_TIMEOUT", delivered.ReasonCode);
+        Assert.Null(robot.LastNavErrorCode);
+        Assert.True(robot.NavActive);
     }
 
     [Fact]
@@ -180,21 +202,20 @@ public sealed class RobotSelfLoadMapTests
         Assert.Null(RobotCommandTimeouts.Decide(pending, null, T0.AddSeconds(61), settings));
         Assert.Null(RobotCommandTimeouts.Decide(pending, null, T0.AddDays(1), settings));
 
-        var clock = new FixedClock(T0.AddDays(1));
-        var state = new TourRepoState(pending);
-        var sweeper = new SweepRobotCommandCommandHandler(
-            state.CreateProxy(), ThrowProxy<IRegistrationRepository>(), RouteRevisionsProxy(robot), new StubTelemetryStore(), settings, clock);
+        var clock = new TestClock(T0.AddDays(1));
+        var commands = new InMemoryRobotCommands(pending);
+        var sweeper = new FleetCommandHarness(robot, clock, settings) { Commands = commands }.SweepHandler();
         Assert.False(await sweeper.Handle(new SweepRobotCommandCommand(pending.Id), CancellationToken.None));
         Assert.Equal(RobotCommandStates.Pending, pending.State);
         Assert.True(pending.IsOpen);
-        Assert.Null(state.LastFailure);
+        Assert.Null(commands.LastLoadFailure);
 
         // 2. Delivered: the clock runs from DeliveredAt, also once accepted -> FAILED + LOAD_TIMEOUT (never UNKNOWN).
         var accepted = RobotCommand.LoadMap(robot.Id, Guid.NewGuid(), "campus-v1", "map", ShaA, T0, null);
         accepted.Deliver(Guid.NewGuid(), T0.AddHours(1));
         accepted.Accept(T0.AddHours(1).AddSeconds(50));
         Assert.Null(RobotCommandTimeouts.Decide(accepted, null, T0.AddHours(1).AddSeconds(59), settings));
-        state.Current = accepted;
+        commands.Add(accepted);
         clock.Now = T0.AddHours(1).AddSeconds(61);
         Assert.True(await sweeper.Handle(new SweepRobotCommandCommand(accepted.Id), CancellationToken.None));
         Assert.Equal(RobotCommandStates.Failed, accepted.State);
@@ -206,7 +227,7 @@ public sealed class RobotSelfLoadMapTests
     [Fact]
     public async Task RecordMapDeployment_EnforcesMachineChecksAndPassesWithLocalizationOnly()
     {
-        var clock = new FixedClock(T0.AddMinutes(5));
+        var clock = new TestClock(T0.AddMinutes(5));
         var mapId = Guid.NewGuid();
         var robotId = Guid.NewGuid();
         var area = new MapArea { AreaKey = "campus", DisplayName = "Campus" };
@@ -222,22 +243,23 @@ public sealed class RobotSelfLoadMapTests
             MapAssignedAt = T0.AddMinutes(1)
         };
         var repo = new StubMapVersionRepo(map, robot);
-        var telemetry = new StubTelemetryStore();
+        var commands = new InMemoryRobotCommands();
+        var telemetry = new TelemetryStub();
         var fleetSyncSettings = new FleetSyncSettings(TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(5));
         var handler = new RecordMapDeploymentCommandHandler(
-            repo, new StubRequestLock(), telemetry, fleetSyncSettings, new CloudinarySettings(), clock);
+            repo, commands, new StubRequestLock(), telemetry, fleetSyncSettings, new CloudinarySettings(), clock);
 
         RecordMapDeploymentCommand Cmd(string? sha = null, bool loc = true) => new(
             Guid.NewGuid(), mapId,
             new RecordMapDeploymentRequest(Guid.NewGuid(), "AMR-01", sha ?? Convert.ToHexStringLower(ShaA), loc, "Đã kiểm định vị."));
 
         // 1. Open LoadMap -> MAP_LOAD_PENDING
-        repo.OpenLoadMap = RobotCommand.LoadMap(robotId, mapId, "campus-v1", "map", ShaA, T0.AddMinutes(1), null);
+        commands.Add(RobotCommand.LoadMap(robotId, mapId, "campus-v1", "map", ShaA, T0.AddMinutes(1), null));
         var pendingErr = await Assert.ThrowsAsync<ConflictException>(() => handler.Handle(Cmd(), CancellationToken.None));
         Assert.Equal(RobotMapReadiness.MapLoadPendingCode, pendingErr.Code);
 
         // 2. No open LoadMap, no RobotMapLoad -> MAP_NOT_LOADED
-        repo.OpenLoadMap = null;
+        commands.Commands.Clear();
         var notLoadedErr = await Assert.ThrowsAsync<ConflictException>(() => handler.Handle(Cmd(), CancellationToken.None));
         Assert.Equal(RobotMapReadiness.MapNotLoadedCode, notLoadedErr.Code);
 
@@ -259,7 +281,7 @@ public sealed class RobotSelfLoadMapTests
             RobotId = robotId, LoadedMapVersionId = mapId, LoadedPackageSha256 = ShaA,
             MapLoadedAt = T0.AddMinutes(4), UpdatedAt = T0.AddMinutes(4)
         };
-        telemetry.Snapshots.Add(new FleetTelemetrySnapshot(
+        telemetry.Latest.Add(new FleetTelemetrySnapshot(
             new FleetRobotIdentity("AMR-01", "PHYSICAL", null, false, "campus-v1", "map"),
             new FleetTelemetryReport("AMR-01", Guid.NewGuid(), 1, T0.AddMinutes(3), "campus-v1", "map", null, "IDLE", null, true, true, null, 90),
             T0.AddMinutes(3)));
@@ -267,8 +289,8 @@ public sealed class RobotSelfLoadMapTests
         Assert.Equal(RobotMapReadiness.NotReportingCode, staleTelErr.Code);
 
         // 6. Fresh telemetry after MapLoadedAt + LocalizationPassed = true -> PASS with DisplayPassed = true
-        telemetry.Snapshots.Clear();
-        telemetry.Snapshots.Add(new FleetTelemetrySnapshot(
+        telemetry.Latest.Clear();
+        telemetry.Latest.Add(new FleetTelemetrySnapshot(
             new FleetRobotIdentity("AMR-01", "PHYSICAL", null, false, "campus-v1", "map"),
             new FleetTelemetryReport("AMR-01", Guid.NewGuid(), 2, T0.AddMinutes(5), "campus-v1", "map", null, "IDLE", null, true, true, null, 90),
             T0.AddMinutes(5)));
@@ -295,79 +317,6 @@ public sealed class RobotSelfLoadMapTests
         await Assert.ThrowsAsync<ForbiddenException>(() => handler.Handle(new GetMapPackageQuery(mapBId, "AMR-01"), CancellationToken.None));
     }
 
-    private sealed class FixedClock(DateTimeOffset now) : TimeProvider
-    {
-        public DateTimeOffset Now { get; set; } = now;
-        public override DateTimeOffset GetUtcNow() => Now;
-    }
-
-    private static T ThrowProxy<T>() where T : class =>
-        CreateProxy<T>((_, _) => throw new NotSupportedException($"Unexpected call on {typeof(T).Name}"));
-
-    private static IRouteRevisionRepository RouteRevisionsProxy(Robot robot) =>
-        CreateProxy<IRouteRevisionRepository>((method, args) => method.Name switch
-        {
-            nameof(IRouteRevisionRepository.FindPhysicalRobotAsync) =>
-                Task.FromResult(robot.RobotCode == (string)args![0]! ? robot : null),
-            nameof(IRouteRevisionRepository.GetRobotCodeAsync) =>
-                Task.FromResult(robot.Id == (Guid)args![0]! ? robot.RobotCode : null),
-            _ => throw new NotSupportedException(method.Name)
-        });
-
-    private static T CreateProxy<T>(Func<MethodInfo, object?[]?, object?> handler) where T : class
-    {
-        var proxy = DispatchProxy.Create<T, DelegateProxy>();
-        ((DelegateProxy)(object)proxy).Handler = handler;
-        return proxy;
-    }
-
-    public class DelegateProxy : DispatchProxy
-    {
-        public Func<MethodInfo, object?[]?, object?> Handler { get; set; } = null!;
-        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) => Handler(targetMethod!, args);
-    }
-
-    private sealed class TourRepoState(RobotCommand? current)
-    {
-        public RobotCommand? Current { get; set; } = current;
-        public (Guid RobotId, Guid? MapVersionId, byte[]? Sha256, DateTimeOffset At)? LastSuccess { get; private set; }
-        public (Guid RobotId, string Reason, DateTimeOffset At)? LastFailure { get; private set; }
-
-        public ITourManagementRepository CreateProxy() =>
-            RobotSelfLoadMapTests.CreateProxy<ITourManagementRepository>((method, args) => method.Name switch
-            {
-                nameof(ITourManagementRepository.FindCommandAsync) or nameof(ITourManagementRepository.LockCommandAsync) =>
-                    Task.FromResult(Current?.Id == (Guid)args![0]! ? Current : null),
-                nameof(ITourManagementRepository.FindOpenLoadMapAsync) or nameof(ITourManagementRepository.LockOpenLoadMapAsync) =>
-                    Task.FromResult(Current is { Kind: RobotCommandKinds.LoadMap, IsOpen: true } && Current.RobotId == (Guid)args![0]! ? Current : null),
-                nameof(ITourManagementRepository.FindOpenCommandTourAsync) => Task.FromResult<Guid?>(null),
-                nameof(ITourManagementRepository.RecordMapLoadSuccessAsync) => RecordSuccess((Guid)args![0]!, (Guid?)args[1], (byte[]?)args[2], (DateTimeOffset)args[3]!),
-                nameof(ITourManagementRepository.RecordMapLoadFailureAsync) => RecordFailure((Guid)args![0]!, (string)args[1]!, (DateTimeOffset)args[2]!),
-                _ => throw new NotSupportedException(method.Name)
-            });
-
-        private Task RecordSuccess(Guid robotId, Guid? mapId, byte[]? sha, DateTimeOffset now)
-        {
-            LastSuccess = (robotId, mapId, sha, now);
-            return Task.CompletedTask;
-        }
-
-        private Task RecordFailure(Guid robotId, string reason, DateTimeOffset now)
-        {
-            LastFailure = (robotId, reason, now);
-            return Task.CompletedTask;
-        }
-    }
-
-    private sealed class StubTelemetryStore : IFleetTelemetryStore
-    {
-        public List<FleetTelemetrySnapshot> Snapshots { get; } = [];
-        public Task<FleetTelemetryApplyResult> ApplyAsync(FleetTelemetrySnapshot snapshot, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public IReadOnlyList<FleetTelemetrySnapshot> GetLatest() => Snapshots;
-        public void RecordRejected(string robotCode, FleetRejectedReport report) { }
-        public FleetRejectedReport? GetLatestRejected(string robotCode) => null;
-    }
-
     private sealed class StubRequestLock : IMapPoiRequestLock
     {
         public Task LockRequestAsync(Guid actorUserId, Guid requestId, string scope, CancellationToken cancellationToken) => Task.CompletedTask;
@@ -376,7 +325,6 @@ public sealed class RobotSelfLoadMapTests
     private sealed class StubMapVersionRepo(MapVersion map, Robot robot) : IMapVersionRepository
     {
         public RobotMapLoad? MapLoad { get; set; }
-        public RobotCommand? OpenLoadMap { get; set; }
         public List<MapDeploymentCheck> Checks { get; } = [];
 
         public Task<MapVersion?> FindMapVersionAsync(Guid id, bool includePackage, CancellationToken cancellationToken) =>
@@ -387,8 +335,6 @@ public sealed class RobotSelfLoadMapTests
             Task.FromResult(robot.Id == robotId ? robot : null);
         public Task<RobotMapLoad?> ReadRobotMapLoadAsync(Guid robotId, CancellationToken cancellationToken) =>
             Task.FromResult(MapLoad);
-        public Task<RobotCommand?> FindOpenLoadMapAsync(Guid robotId, CancellationToken cancellationToken) =>
-            Task.FromResult(OpenLoadMap);
         public Task<MapDeploymentCheck?> FindDeploymentRequestAsync(Guid actorUserId, Guid requestId, CancellationToken cancellationToken) =>
             Task.FromResult<MapDeploymentCheck?>(null);
         public Task LockMapPreparationStateAsync(Guid mapVersionId, CancellationToken cancellationToken) => Task.CompletedTask;

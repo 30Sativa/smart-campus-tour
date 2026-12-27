@@ -1,4 +1,4 @@
-namespace SmartCampus.Application.Features.Tours;
+namespace SmartCampus.Application.Common.Abstractions.Notifications;
 
 /// <summary>
 /// Per request: a handler queues the ballot it changed, and <see cref="SmartCampus.Application.Common.Behaviors.TourBallotNotificationBehavior{TRequest, TResponse}"/>

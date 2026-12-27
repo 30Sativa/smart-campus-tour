@@ -3,7 +3,7 @@ using System.Text;
 using FluentValidation;
 using FluentValidation.Results;
 
-namespace SmartCampus.Application.Features.MapPoi;
+namespace SmartCampus.Application.Features.MapPoi.MapPackage;
 
 internal static class RosMapYamlParser
 {

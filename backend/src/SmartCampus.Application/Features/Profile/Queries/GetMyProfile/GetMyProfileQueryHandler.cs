@@ -1,6 +1,4 @@
 using MediatR;
-using SmartCampus.Application.Common.Abstractions.Authentication;
-using SmartCampus.Application.Common.Abstractions.Messaging;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
 

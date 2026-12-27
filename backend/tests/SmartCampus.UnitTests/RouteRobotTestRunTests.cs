@@ -1,13 +1,22 @@
-using System.Reflection;
+using SmartCampus.Application.Common.Abstractions.Notifications;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Application.Features.FleetSync;
+using SmartCampus.Application.Features.FleetCommands;
+using SmartCampus.Application.Features.FleetCommands.Commands.ReportCommandResult;
 using SmartCampus.Application.Features.MapPoi;
+using SmartCampus.Application.Features.MapPoi.Common;
+using SmartCampus.Application.Features.MapPoi.PoiImport.Models;
 using SmartCampus.Application.Features.Routes;
-using SmartCampus.Application.Features.StaffNotifications;
-using SmartCampus.Application.Features.Tours;
-using SmartCampus.Application.Features.Tours.Commands.ReportCommandResult;
+using SmartCampus.Application.Features.Routes.Commands.CancelRouteRobotTestRun;
+using SmartCampus.Application.Features.Routes.Commands.StartRouteRobotTestRun;
+using SmartCampus.Application.Features.Routes.Models;
+using SmartCampus.Application.Features.Routes.Queries.GetRouteLegEvidence;
+using SmartCampus.Application.Features.Routes.Queries.GetRouteRevision;
+using SmartCampus.Application.Features.Routes.Queries.ListRouteRevisionRobotTestRuns;
+using SmartCampus.Application.Features.Routes.RobotTestRuns;
+using SmartCampus.Application.Features.Tours.Scheduling;
 using SmartCampus.Domain.Entities;
+using SmartCampus.UnitTests.Support;
 
 namespace SmartCampus.UnitTests;
 
@@ -246,7 +255,7 @@ public sealed class RouteRobotTestRunTests
         var late = w.OpenGoTo();
         late.Deliver(Guid.NewGuid(), Now);
         late.Accept(Now);
-        await progress.TimeOutAsync(late, new RobotCommandTimeout(RobotCommandStates.Unknown, "LEG_RESULT_TIMEOUT"), Now, CancellationToken.None);
+        Assert.True(await w.Fleet(Now + Settings.LegResultTimeout + TimeSpan.FromSeconds(1)).SweepAsync(late));
 
         Assert.Equal((RouteRobotTestRunStatuses.Aborted, RouteRobotTestAbortReasons.Timeout, "LEG_RESULT_TIMEOUT"),
             (run.Status, run.AbortReason, run.FailureCode));
@@ -289,7 +298,7 @@ public sealed class RouteRobotTestRunTests
         var goTo = rejected.OpenGoTo();
         goTo.Deliver(Guid.NewGuid(), Now);
         goTo.Reject(Now, "ESTOP_ENGAGED");
-        await rejected.Progress().OnGoToFinishedAsync(goTo, null, Now, CancellationToken.None);
+        await rejected.Progress().OnFinishedAsync(goTo, null, Now, CancellationToken.None);
         Assert.Equal((RouteRobotTestRunStatuses.Aborted, RouteRobotTestAbortReasons.EStop), (rejectedRun.Status, rejectedRun.AbortReason));
     }
 
@@ -299,19 +308,24 @@ public sealed class RouteRobotTestRunTests
         var w = new World();
         var goTo = await StartedAndDelivered(w);
         // No poll for 30 s while the leg is delivered: lost connection. Less, or no poll known (API restarted), proves nothing.
-        Assert.Null(RouteRobotTestProgress.Disconnected(goTo, Now.AddSeconds(-29), Now));
-        Assert.Null(RouteRobotTestProgress.Disconnected(goTo, null, Now));
-        var silent = RouteRobotTestProgress.Disconnected(goTo, Now.AddSeconds(-31), Now);
-        Assert.Equal((RobotCommandStates.Failed, RouteRobotTestProgress.DisconnectedCode), (silent!.State, silent.Reason));
-        await w.Progress().TimeOutAsync(goTo, silent, Now, CancellationToken.None);
+        Assert.Null(RobotCommandTimeouts.Disconnected(goTo, Now.AddSeconds(-29), Now));
+        Assert.Null(RobotCommandTimeouts.Disconnected(goTo, null, Now));
+        var silent = RobotCommandTimeouts.Disconnected(goTo, Now.AddSeconds(-31), Now);
+        Assert.Equal((RobotCommandStates.Failed, RobotCommandTimeouts.RobotDisconnected), (silent!.State, silent.Reason));
+        var fleet = w.Fleet(Now);
+        Assert.False(await fleet.SweepAsync(goTo));
+        fleet.Polls.Record(w.Robot.Id, Now.AddSeconds(-31));
+        Assert.True(await fleet.SweepAsync(goTo));
         var run = w.Runs.Runs.Single();
         Assert.Equal((RouteRobotTestRunStatuses.Aborted, RouteRobotTestAbortReasons.Disconnected), (run.Status, run.AbortReason));
         Assert.StartsWith("Mất kết nối với robot", run.FailureMessage);
 
         var restarted = new World();
         var streamGoTo = await StartedAndDelivered(restarted);
-        await restarted.Progress().TimeOutAsync(streamGoTo, new RobotCommandTimeout(RobotCommandStates.Failed, RobotCommandTimeouts.StreamChanged), Now,
-            CancellationToken.None);
+        var restartedFleet = restarted.Fleet(Now);
+        restartedFleet.Telemetry.Hear(restarted.Robot.RobotCode, Guid.NewGuid(), Now, restarted.Map.MapKey);
+        Assert.True(await restartedFleet.SweepAsync(streamGoTo));
+        Assert.Equal(RobotCommandTimeouts.StreamChanged, streamGoTo.ReasonCode);
         Assert.Equal(RouteRobotTestAbortReasons.Disconnected, restarted.Runs.Runs.Single().AbortReason);
 
         // The robot's own local link loss is the same heavy stop.
@@ -346,7 +360,7 @@ public sealed class RouteRobotTestRunTests
         var mismatchGoTo = mismatch.OpenGoTo();
         mismatchGoTo.Deliver(Guid.NewGuid(), Now);
         mismatchGoTo.Finish(RobotCommandStates.Arrived, Now, null);
-        await mismatch.Progress().OnGoToFinishedAsync(mismatchGoTo,
+        await mismatch.Progress().OnFinishedAsync(mismatchGoTo,
             new CommandArrivedPose((double)mismatch.Revision.StartX, (double)mismatch.Revision.StartY, 0, "odom", mismatch.Map.Id), Now, CancellationToken.None);
         Assert.Equal(RouteRobotTestRunStatuses.Failed, mismatchRun.Status);
         Assert.Equal(PoiArrivalEvaluator.MapMismatchCode, mismatchRun.FailureCode);
@@ -360,7 +374,7 @@ public sealed class RouteRobotTestRunTests
         var run = await w.Start();
         var goTo = w.OpenGoTo();
         goTo.Deliver(Guid.NewGuid(), Now);
-        var handler = new CancelRouteRobotTestRunCommandHandler(w.Runs, w.RevisionRepository(), w.TourRepository(), new FixedClock(Now), w.Notifier);
+        var handler = new CancelRouteRobotTestRunCommandHandler(w.Runs, w.RobotCommands, w.RevisionRepository(), PhysicalRobots.Of(w.Robot), new FixedClock(Now), w.Notifier);
 
         var cancelled = await handler.Handle(new CancelRouteRobotTestRunCommand(run.Id, w.TechnicalId), CancellationToken.None);
         Assert.Equal((RouteRobotTestRunStatuses.Aborted, RouteRobotTestAbortReasons.Cancelled), (cancelled.Status, cancelled.AbortReason));
@@ -389,7 +403,7 @@ public sealed class RouteRobotTestRunTests
     public async Task ARobotRunPass_IsThePassOfAVotingRoute_WhileAnOldManualRunStillNeedsItsLegs()
     {
         var w = new World(voting: true);
-        var handler = new GetRouteRevisionHandler(w.RevisionRepository(), TourShiftsFixture.Settings);
+        var handler = new GetRouteRevisionHandler(w.RevisionRepository(), TourShiftsFixture.Settings, w.Runs);
 
         // An old manual PASS without a driven order covers no leg (ADR-0065), as before.
         w.RouteRuns.Add(w.ManualRun("PASS"));
@@ -410,7 +424,7 @@ public sealed class RouteRobotTestRunTests
     public async Task ANewRevision_OrAPoiThatMoved_IsNotPass()
     {
         var w = new World();
-        var handler = new GetRouteRevisionHandler(w.RevisionRepository(), TourShiftsFixture.Settings);
+        var handler = new GetRouteRevisionHandler(w.RevisionRepository(), TourShiftsFixture.Settings, w.Runs);
         w.RouteRuns.Add(w.ManualRun("PASS"));
         Assert.Equal("PASS", (await handler.Handle(new GetRouteRevisionQuery(w.Revision.RouteId, w.Revision.Id, false), CancellationToken.None))
             .VerificationStatus);
@@ -484,7 +498,8 @@ public sealed class RouteRobotTestRunTests
         public HashSet<Guid> EffectivePass { get; } = [];
         public List<TourReservationHold> Reservations { get; } = [];
         public bool OpenPoiCheck { get; set; }
-        public FakeRouteTests Runs { get; } = new();
+        public InMemoryRobotCommands RobotCommands { get; } = new();
+        public FakeRouteTests Runs { get; }
         public FakeNotifier Notifier { get; } = new();
         public FakeStaffNotices StaffNotices { get; } = new();
         private readonly Route route;
@@ -496,6 +511,7 @@ public sealed class RouteRobotTestRunTests
 
         public World(bool voting = false)
         {
+            Runs = new FakeRouteTests(RobotCommands);
             var sha = Enumerable.Repeat((byte)7, 32).ToArray();
             Map = new MapVersion
             {
@@ -595,12 +611,18 @@ public sealed class RouteRobotTestRunTests
         };
 
         public StartRouteRobotTestRunCommandHandler StartHandler() =>
-            new(RevisionRepository(), RobotRepository(), Runs, Settings, new FixedClock(Now), TourRepository(), null, Notifier);
+            new(RevisionRepository(), RobotCommands, Runs, RunSources(), Settings, TourShiftsFixture.Settings, new FixedClock(Now), Notifier);
 
         public ListRouteRevisionRobotTestRunsQueryHandler ListHandler() =>
-            new(RevisionRepository(), RobotRepository(), Runs, Settings, new FixedClock(Now), TourRepository());
+            new(RevisionRepository(), Runs, RunSources(), Settings, TourShiftsFixture.Settings, new FixedClock(Now));
 
-        public RouteRobotTestProgress Progress() => new(Runs, RevisionRepository(), Settings, Notifier, staffNotices: StaffNotices);
+        private RobotRunSources RunSources() => new(PhysicalRobots.Of(Robot), PoiCheckRepository(), RobotCommands, TourRepository(), Runs, new TelemetryStub());
+
+        public RouteRobotTestProgress Progress() => new(Runs, RobotCommands, RevisionRepository(), Settings, Notifier, new NoRouteQueueNotifier(), StaffNotices);
+
+        /// <summary>Fleet Commands as the robot and the sweeper reach this world, at <paramref name="at"/>.</summary>
+        public FleetCommandHarness Fleet(DateTimeOffset at) =>
+            new(Robot, new TestClock(at), Settings) { Commands = RobotCommands, RouteProgress = Progress() };
 
         public async Task<RouteRobotTestRun> Start()
         {
@@ -615,7 +637,7 @@ public sealed class RouteRobotTestRunTests
         {
             goTo.Deliver(Guid.NewGuid(), Now);
             goTo.Finish(RobotCommandStates.Arrived, Now, null);
-            await progress.OnGoToFinishedAsync(goTo, new CommandArrivedPose(x, y, 30, "map", Map.Id), Now, CancellationToken.None);
+            await progress.OnFinishedAsync(goTo, new CommandArrivedPose(x, y, 30, "map", Map.Id), Now, CancellationToken.None);
         }
 
         /// <summary>The robot reports the GoTo FAILED with <paramref name="reason"/> (no pose).</summary>
@@ -623,7 +645,7 @@ public sealed class RouteRobotTestRunTests
         {
             goTo.Deliver(Guid.NewGuid(), Now);
             goTo.Finish(RobotCommandStates.Failed, Now, reason);
-            await progress.OnGoToFinishedAsync(goTo, null, Now, CancellationToken.None);
+            await progress.OnFinishedAsync(goTo, null, Now, CancellationToken.None);
         }
 
         public Guid ProposalOf(RouteRevisionStop stop) => pois[stop.PoiProposalRevisionId].ProposalId;
@@ -634,28 +656,28 @@ public sealed class RouteRobotTestRunTests
             return Arrive(progress, goTo, (double)goTo.X!.Value, (double)goTo.Y!.Value);
         }
 
-        public IRouteRevisionRepository RevisionRepository() => Proxy<IRouteRevisionRepository>((method, args) => method.Name switch
+        public IRouteRevisionRepository RevisionRepository() => Stub.Of<IRouteRevisionRepository>((method, args) => method.Name switch
         {
             nameof(IRouteRevisionRepository.FindRouteAsync) => Task.FromResult<Route?>(route),
-            nameof(IRouteRevisionRepository.FindRevisionAsync) => Task.FromResult(revisions.SingleOrDefault(item => item.Id == (Guid)args![0]!)),
+            nameof(IRouteRevisionRepository.FindRevisionAsync) => Task.FromResult(revisions.SingleOrDefault(item => item.Id == (Guid)args[0]!)),
             nameof(IRouteRevisionRepository.GetStopsAsync) => Task.FromResult<IReadOnlyList<RouteRevisionStop>>(
-                stopsByRevision.TryGetValue((Guid)args![0]!, out var stops) ? stops.OrderBy(stop => stop.StopOrder).ToArray() : []),
+                stopsByRevision.TryGetValue((Guid)args[0]!, out var stops) ? stops.OrderBy(stop => stop.StopOrder).ToArray() : []),
             nameof(IRouteRevisionRepository.GetMapAsync) => Task.FromResult<MapVersion?>(Map),
-            nameof(IRouteRevisionRepository.FindPoiRevisionAsync) => Task.FromResult(pois.GetValueOrDefault((Guid)args![0]!)),
+            nameof(IRouteRevisionRepository.FindPoiRevisionAsync) => Task.FromResult(pois.GetValueOrDefault((Guid)args[0]!)),
             nameof(IRouteRevisionRepository.FindPoiVerificationAsync) => Task.FromResult<PoiVerificationRecord?>(
-                new PoiVerificationRecord { Id = (Guid)args![0]!, ResultCode = "PASS", MapVersionId = Map.Id,
-                    NavigationFingerprint = pois[(Guid)args![0]!].NavigationFingerprint, EvidenceNote = "ok", RequestHash = new byte[32],
+                new PoiVerificationRecord { Id = (Guid)args[0]!, ResultCode = "PASS", MapVersionId = Map.Id,
+                    NavigationFingerprint = pois[(Guid)args[0]!].NavigationFingerprint, EvidenceNote = "ok", RequestHash = new byte[32],
                     VerificationMethod = PoiVerificationMethods.RobotRun }),
             nameof(IRouteRevisionRepository.GetEffectivePoiVerificationAsync) => Task.FromResult<PoiVerificationRecord?>(
-                pois.Values.Any(poi => poi.ProposalId == (Guid)args![0]! && EffectivePass.Contains(poi.Id) &&
-                    poi.NavigationFingerprint.SequenceEqual((byte[])args![1]!))
-                    ? new PoiVerificationRecord { ResultCode = "PASS", EvidenceNote = "ok", RequestHash = new byte[32], NavigationFingerprint = (byte[])args![1]!,
+                pois.Values.Any(poi => poi.ProposalId == (Guid)args[0]! && EffectivePass.Contains(poi.Id) &&
+                    poi.NavigationFingerprint.SequenceEqual((byte[])args[1]!))
+                    ? new PoiVerificationRecord { ResultCode = "PASS", EvidenceNote = "ok", RequestHash = new byte[32], NavigationFingerprint = (byte[])args[1]!,
                         VerificationMethod = PoiVerificationMethods.RobotRun }
                     : null),
             nameof(IRouteRevisionRepository.FindPoiProposalsAsync) => Task.FromResult<IReadOnlyList<PoiProposal>>(
-                ((IReadOnlyCollection<Guid>)args![0]!).Where(proposals.ContainsKey).Select(id => proposals[id]).ToArray()),
+                ((IReadOnlyCollection<Guid>)args[0]!).Where(proposals.ContainsKey).Select(id => proposals[id]).ToArray()),
             nameof(IRouteRevisionRepository.FindCurrentPoiRevisionsAsync) => Task.FromResult<IReadOnlyList<PoiProposalRevision>>(
-                ((IReadOnlyCollection<Guid>)args![0]!).Where(currentPois.ContainsKey).Select(id => currentPois[id]).ToArray()),
+                ((IReadOnlyCollection<Guid>)args[0]!).Where(currentPois.ContainsKey).Select(id => currentPois[id]).ToArray()),
             nameof(IRouteRevisionRepository.GetSubmissionsAsync) => Task.FromResult<IReadOnlyList<RouteRevisionSubmission>>([new()]),
             nameof(IRouteRevisionRepository.GetTestRunsForRouteAsync) => Task.FromResult<IReadOnlyList<RouteTestRun>>(
                 RouteRuns.OrderBy(run => run.CheckedAt).ToArray()),
@@ -663,10 +685,10 @@ public sealed class RouteRobotTestRunTests
             nameof(IRouteRevisionRepository.GetLatestDeploymentForRobotAsync) => Task.FromResult(Deployment),
             nameof(IRouteRevisionRepository.GetRobotCodeAsync) => Task.FromResult<string?>(Robot.RobotCode),
             nameof(IRouteRevisionRepository.FindPhysicalRobotAsync) => Task.FromResult<Robot?>(Robot),
-            nameof(IRouteRevisionRepository.FindUserAsync) => Task.FromResult<User?>(new User { Id = (Guid)args![0]!, FullName = "Kỹ thuật viên",
+            nameof(IRouteRevisionRepository.FindUserAsync) => Task.FromResult<User?>(new User { Id = (Guid)args[0]!, FullName = "Kỹ thuật viên",
                 Username = "tech", NormalizedUsername = "TECH", PasswordHash = "x" }),
-            nameof(IRouteRevisionRepository.Add) when args![0] is RouteTestRun added => Record(added),
-            _ => Empty(method.ReturnType)
+            nameof(IRouteRevisionRepository.Add) when args[0] is RouteTestRun added => Record(added),
+            _ => Stub.Nothing(method.ReturnType)
         });
 
         private object? Record(RouteTestRun run)
@@ -675,30 +697,25 @@ public sealed class RouteRobotTestRunTests
             return null;
         }
 
-        public IPoiCheckRunRepository RobotRepository() => Proxy<IPoiCheckRunRepository>((method, args) => method.Name switch
+        private IPoiCheckRunRepository PoiCheckRepository() => Stub.Of<IPoiCheckRunRepository>((method, args) => method.Name switch
         {
-            nameof(IPoiCheckRunRepository.ListPhysicalRobotsWithNavStateAsync) => Task.FromResult<IReadOnlyList<Robot>>([Robot]),
-            nameof(IPoiCheckRunRepository.LockPhysicalRobotAsync) => Task.FromResult<Robot?>((Guid)args![0]! == Robot.Id ? Robot : null),
             nameof(IPoiCheckRunRepository.HasActiveMappingSessionAsync) => Task.FromResult(false),
-            nameof(IPoiCheckRunRepository.HasOpenPrimaryCommandAsync) => Task.FromResult(false),
             nameof(IPoiCheckRunRepository.HasOpenPoiCheckRunAsync) => Task.FromResult(OpenPoiCheck),
-            _ => Empty(method.ReturnType)
+            _ => Stub.Nothing(method.ReturnType)
         });
 
-        public ITourManagementRepository TourRepository() => Proxy<ITourManagementRepository>((method, args) => method.Name switch
+        public ITourManagementRepository TourRepository() => Stub.Of<ITourManagementRepository>((method, args) => method.Name switch
         {
             nameof(ITourManagementRepository.GetActiveReservationsAsync) => Task.FromResult<IReadOnlyList<TourReservationHold>>(
-                Reservations.Where(hold => hold.StartsAt < (DateTimeOffset)args![2]! && hold.EndsAt > (DateTimeOffset)args![1]!).ToArray()),
-            nameof(ITourManagementRepository.LockCommandAsync) => Task.FromResult(Runs.Commands.SingleOrDefault(command => command.Id == (Guid)args![0]!)),
-            nameof(ITourManagementRepository.FindCommandAsync) => Task.FromResult(Runs.Commands.SingleOrDefault(command => command.Id == (Guid)args![0]!)),
-            _ => Empty(method.ReturnType)
+                Reservations.Where(hold => hold.StartsAt < (DateTimeOffset)args[2]! && hold.EndsAt > (DateTimeOffset)args[1]!).ToArray()),
+            _ => Stub.Nothing(method.ReturnType)
         });
     }
 
-    private sealed class FakeRouteTests : IRouteRobotTestRepository
+    private sealed class FakeRouteTests(InMemoryRobotCommands robotCommands) : IRouteRobotTestRepository
     {
         public List<RouteRobotTestRun> Runs { get; } = [];
-        public List<RobotCommand> Commands { get; } = [];
+        public List<RobotCommand> Commands => robotCommands.Commands;
         public List<RobotLegEvidence> Evidence { get; } = [];
         public List<AuditLog> Audits { get; } = [];
         public int Flushes { get; private set; }
@@ -711,14 +728,6 @@ public sealed class RouteRobotTestRunTests
             Task.FromResult(Runs.SingleOrDefault(run => run.RouteRobotTestLegs.Any(leg => leg.RobotCommandId == commandId)));
         public Task<IReadOnlyList<RouteRobotTestRun>> ListRunsForRevisionAsync(Guid routeRevisionId, CancellationToken ct) =>
             Task.FromResult<IReadOnlyList<RouteRobotTestRun>>(Runs.Where(run => run.RouteRevisionId == routeRevisionId).OrderByDescending(run => run.StartedAt).ToArray());
-        public Task<RobotCommand?> FindOpenGoToAsync(Guid robotId, CancellationToken ct) => Task.FromResult(Commands.SingleOrDefault(command =>
-            command.RobotId == robotId && command.Purpose == RobotCommandPurposes.RouteTest && command.Kind == RobotCommandKinds.GoTo && command.IsOpen));
-        public Task<RobotCommand?> LockOpenGoToAsync(Guid robotId, CancellationToken ct) => FindOpenGoToAsync(robotId, ct);
-        public Task<RobotCommand?> FindOpenCancelForRobotAsync(Guid robotId, CancellationToken ct) => Task.FromResult(Commands.FirstOrDefault(command =>
-            command.RobotId == robotId && command.Purpose == RobotCommandPurposes.RouteTest && command.Kind == RobotCommandKinds.Cancel && command.IsOpen));
-        public Task<RobotCommand?> LockOpenCancelForRobotAsync(Guid robotId, CancellationToken ct) => FindOpenCancelForRobotAsync(robotId, ct);
-        public Task<RobotCommand?> LockOpenCancelAsync(Guid goToCommandId, CancellationToken ct) => Task.FromResult(Commands.SingleOrDefault(command =>
-            command.TargetCommandId == goToCommandId && command.Kind == RobotCommandKinds.Cancel && command.IsOpen));
         public Task<Guid?> FindLastArrivedTourStopAsync(Guid tourId, Guid exceptCommandId, CancellationToken ct) => Task.FromResult(Commands
             .Where(command => command.TourId == tourId && command.Id != exceptCommandId && command.State == RobotCommandStates.Arrived &&
                 command.RouteRevisionStopId != null)
@@ -729,7 +738,6 @@ public sealed class RouteRobotTestRunTests
                 .GroupBy(row => (row.FromNode, row.ToNode))
                 .Select(group => new RobotLegEvidenceCount(group.Key.FromNode, group.Key.ToNode, group.Count(), group.Count(row => row.Within)))
                 .ToArray());
-        public void Add(RobotCommand command) => Commands.Add(command);
         public void Add(RouteRobotTestRun run) => Runs.Add(run);
         public void Add(RobotLegEvidence evidence) => Evidence.Add(evidence);
         public void AddAuditLog(AuditLog auditLog) => Audits.Add(auditLog);
@@ -755,32 +763,5 @@ public sealed class RouteRobotTestRunTests
     private sealed class FixedClock(DateTimeOffset now) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => now;
-    }
-
-    private static T Proxy<T>(Func<MethodInfo, object?[]?, object?> handle) where T : class
-    {
-        var proxy = DispatchProxy.Create<T, MethodProxy>();
-        ((MethodProxy)(object)proxy).Handle = handle;
-        return proxy;
-    }
-
-    public class MethodProxy : DispatchProxy
-    {
-        public Func<MethodInfo, object?[]?, object?> Handle { get; set; } = null!;
-        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) => Handle(targetMethod!, args);
-    }
-
-    /// <summary>The empty answer of a method the test does not care about: an empty list, null, false or a completed task.</summary>
-    private static object? Empty(Type returnType)
-    {
-        if (returnType == typeof(void)) return null;
-        if (returnType == typeof(Task)) return Task.CompletedTask;
-        if (!returnType.IsGenericType || returnType.GetGenericTypeDefinition() != typeof(Task<>)) return null;
-        var result = returnType.GetGenericArguments()[0];
-        object? value = result.IsGenericType && result.GetGenericTypeDefinition() is var definition &&
-            (definition == typeof(IReadOnlyList<>) || definition == typeof(IReadOnlyCollection<>) || definition == typeof(IEnumerable<>))
-            ? Array.CreateInstance(result.GetGenericArguments()[0], 0)
-            : result.IsValueType ? Activator.CreateInstance(result) : null;
-        return typeof(Task).GetMethod(nameof(Task.FromResult))!.MakeGenericMethod(result).Invoke(null, [value]);
     }
 }

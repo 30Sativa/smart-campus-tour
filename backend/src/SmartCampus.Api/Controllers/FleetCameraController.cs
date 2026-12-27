@@ -6,8 +6,9 @@ using Microsoft.AspNetCore.RateLimiting;
 using SmartCampus.Api.Common.Authentication;
 using SmartCampus.Api.Common.RateLimiting;
 using SmartCampus.Api.Common.Responses;
-using SmartCampus.Application.Features.FleetCamera;
+using SmartCampus.Api.Controllers.Contracts;
 using SmartCampus.Application.Features.FleetCamera.Commands.PollCameraDemand;
+using SmartCampus.Application.Features.FleetCamera.Models;
 
 namespace SmartCampus.Api.Controllers;
 

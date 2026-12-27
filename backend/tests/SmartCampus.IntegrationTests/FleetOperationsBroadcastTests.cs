@@ -5,9 +5,11 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Logging.Abstractions;
-using SmartCampus.Api.Hubs;
+using SmartCampus.Api.BackgroundServices;
 using SmartCampus.Api.Common.Authentication;
 using SmartCampus.Api.Controllers;
+using SmartCampus.Api.Controllers.Contracts;
+using SmartCampus.Api.Hubs;
 using SmartCampus.Application.Common.Abstractions.FleetSync;
 using SmartCampus.Application.Features.FleetSync;
 using SmartCampus.Application.Features.FleetSync.Commands.SyncFleetTelemetry;
@@ -21,7 +23,7 @@ public sealed class FleetOperationsBroadcastTests
     public async Task AcceptedTelemetry_IsQueuedAfterTheRequestIsCanceled()
     {
         var now = DateTimeOffset.UtcNow;
-        var store = new InMemoryFleetTelemetryStore();
+        var store = new InMemoryFleetTelemetryStore(NullLogger<InMemoryFleetTelemetryStore>.Instance);
         using var requestAborted = new CancellationTokenSource();
         var sender = DispatchProxy.Create<ISender, AcceptThenCancelSender>();
         ((AcceptThenCancelSender)(object)sender).Initialize(store, requestAborted, now);
@@ -60,7 +62,7 @@ public sealed class FleetOperationsBroadcastTests
     public async Task TelemetryNotification_IsRetriedAfterBroadcastFailureWithoutRequestCancellation()
     {
         var now = DateTimeOffset.UtcNow;
-        var store = new InMemoryFleetTelemetryStore();
+        var store = new InMemoryFleetTelemetryStore(NullLogger<InMemoryFleetTelemetryStore>.Instance);
         await store.ApplyAsync(Snapshot(Guid.NewGuid(), 1, now, now), CancellationToken.None);
         var attempts = 0;
         var delivered = new TaskCompletionSource<FleetOperationsRobot[]>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -102,7 +104,7 @@ public sealed class FleetOperationsBroadcastTests
     public async Task TelemetryNotification_RetriesAfterSlowClientSendTimesOut()
     {
         var now = DateTimeOffset.UtcNow;
-        var store = new InMemoryFleetTelemetryStore();
+        var store = new InMemoryFleetTelemetryStore(NullLogger<InMemoryFleetTelemetryStore>.Instance);
         await store.ApplyAsync(Snapshot(Guid.NewGuid(), 1, now, now), CancellationToken.None);
         var attempts = 0;
         var delivered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -140,7 +142,7 @@ public sealed class FleetOperationsBroadcastTests
     {
         var now = DateTimeOffset.UtcNow;
         var clock = new MutableTimeProvider(now);
-        var store = new InMemoryFleetTelemetryStore();
+        var store = new InMemoryFleetTelemetryStore(NullLogger<InMemoryFleetTelemetryStore>.Instance);
         await store.ApplyAsync(Snapshot(Guid.NewGuid(), 1, now, now), CancellationToken.None);
         var sends = new List<FleetOperationsRobot[]>();
         var proxy = new TestClientProxy((_, args, _) =>

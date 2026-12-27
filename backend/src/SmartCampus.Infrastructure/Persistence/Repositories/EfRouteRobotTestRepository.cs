@@ -1,6 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using SmartCampus.Application.Common.Abstractions.Persistence;
-using SmartCampus.Application.Features.Routes;
+using SmartCampus.Application.Features.Routes.RobotTestRuns;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.Infrastructure.Persistence.Repositories;
@@ -45,30 +45,6 @@ public sealed class EfRouteRobotTestRepository(ApplicationDbContext db) : IRoute
             .OrderByDescending(run => run.StartedAt).ThenByDescending(run => run.Id)
             .ToArrayAsync(ct);
 
-    public Task<RobotCommand?> FindOpenGoToAsync(Guid robotId, CancellationToken ct) =>
-        db.RobotCommands.AsNoTracking().SingleOrDefaultAsync(c => c.RobotId == robotId &&
-            c.Purpose == RobotCommandPurposes.RouteTest && c.Kind == RobotCommandKinds.GoTo && c.IsOpen, ct);
-
-    public Task<RobotCommand?> LockOpenGoToAsync(Guid robotId, CancellationToken ct) =>
-        db.RobotCommands
-            .FromSqlInterpolated($"SELECT * FROM dbo.RobotCommands WITH (UPDLOCK, ROWLOCK) WHERE RobotId = {robotId} AND Purpose = 'ROUTE_TEST' AND Kind = 'GoTo' AND IsOpen = 1")
-            .SingleOrDefaultAsync(ct);
-
-    public Task<RobotCommand?> FindOpenCancelForRobotAsync(Guid robotId, CancellationToken ct) =>
-        db.RobotCommands.AsNoTracking().OrderBy(c => c.IssuedAt).FirstOrDefaultAsync(c => c.RobotId == robotId &&
-            c.Purpose == RobotCommandPurposes.RouteTest && c.Kind == RobotCommandKinds.Cancel && c.IsOpen, ct);
-
-    public Task<RobotCommand?> LockOpenCancelForRobotAsync(Guid robotId, CancellationToken ct) =>
-        db.RobotCommands
-            .FromSqlInterpolated($"SELECT * FROM dbo.RobotCommands WITH (UPDLOCK, ROWLOCK) WHERE RobotId = {robotId} AND Purpose = 'ROUTE_TEST' AND Kind = 'Cancel' AND IsOpen = 1")
-            .OrderBy(c => c.IssuedAt)
-            .FirstOrDefaultAsync(ct);
-
-    public Task<RobotCommand?> LockOpenCancelAsync(Guid goToCommandId, CancellationToken ct) =>
-        db.RobotCommands
-            .FromSqlInterpolated($"SELECT * FROM dbo.RobotCommands WITH (UPDLOCK, ROWLOCK) WHERE TargetCommandId = {goToCommandId} AND Kind = 'Cancel' AND Purpose = 'ROUTE_TEST' AND IsOpen = 1")
-            .SingleOrDefaultAsync(ct);
-
     public Task<Guid?> FindLastArrivedTourStopAsync(Guid tourId, Guid exceptCommandId, CancellationToken ct) =>
         db.RobotCommands.AsNoTracking()
             .Where(c => c.TourId == tourId && c.Id != exceptCommandId && c.Purpose == RobotCommandPurposes.Tour &&
@@ -88,8 +64,6 @@ public sealed class EfRouteRobotTestRepository(ApplicationDbContext db) : IRoute
             .ToArrayAsync(ct);
         return rows.Select(row => new RobotLegEvidenceCount(row.FromNode, row.ToNode, row.TimesRun, row.TimesWithin)).ToArray();
     }
-
-    public void Add(RobotCommand command) => db.RobotCommands.Add(command);
 
     public void Add(RouteRobotTestRun run) => db.RouteRobotTestRuns.Add(run);
 

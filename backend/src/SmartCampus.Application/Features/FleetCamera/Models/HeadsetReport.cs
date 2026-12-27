@@ -1,4 +1,4 @@
-namespace SmartCampus.Application.Features.FleetCamera;
+namespace SmartCampus.Application.Features.FleetCamera.Models;
 
 /// <summary>
 /// The Quest headset as the robot's quest-stream service reads it over adb (ADR-0056), sent with each camera poll.

@@ -1,5 +1,5 @@
 using System.Text.Json;
-using SmartCampus.Application.Features.Tours;
+using SmartCampus.Application.Features.Tours.Scheduling;
 
 namespace SmartCampus.UnitTests;
 

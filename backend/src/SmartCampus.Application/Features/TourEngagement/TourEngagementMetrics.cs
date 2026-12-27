@@ -1,4 +1,5 @@
 using SmartCampus.Application.Common.Abstractions.Persistence;
+using SmartCampus.Application.Features.TourEngagement.Models;
 
 namespace SmartCampus.Application.Features.TourEngagement;
 

@@ -1,7 +1,8 @@
-﻿using SmartCampus.Application.Features.TechnicalEvidence;
+using SmartCampus.Application.Features.MapPoi.Models;
+using SmartCampus.Application.Features.TechnicalEvidence;
 using SmartCampus.Domain.Entities;
 
-namespace SmartCampus.Application.Features.MapPoi;
+namespace SmartCampus.Application.Features.MapPoi.Common;
 
 internal static class MapPoiReadModelMapper
 {

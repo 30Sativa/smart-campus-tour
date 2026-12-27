@@ -1,4 +1,4 @@
-namespace SmartCampus.Application.Features.TourEngagement;
+namespace SmartCampus.Application.Features.TourEngagement.Models;
 
 /// <summary>What the report can say about a stop, translated by the web.</summary>
 public static class EngagementSignals

@@ -1,5 +1,5 @@
 using Microsoft.EntityFrameworkCore;
-using SmartCampus.Application.Features.Tours;
+using SmartCampus.Application.Features.Tours.Models;
 
 namespace SmartCampus.Infrastructure.Persistence.Repositories;
 

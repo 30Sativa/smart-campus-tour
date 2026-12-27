@@ -3,14 +3,7 @@ using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
 using SmartCampus.Domain.Entities;
 
-namespace SmartCampus.Application.Features.MapPoi;
-
-/// <summary>Where a new map version comes from (ADR-0092); UPLOAD has no detail.</summary>
-public sealed record MapVersionOrigin(string Source, Guid? SourceMapVersionId = null, Guid? ScannedByRobotId = null,
-    DateTimeOffset? ScanStartedAt = null, DateTimeOffset? ScanEndedAt = null)
-{
-    public static readonly MapVersionOrigin Upload = new(MapVersionSources.Upload);
-}
+namespace SmartCampus.Application.Features.MapPoi.Common;
 
 /// <summary>
 /// The next version of an area from a validated package, shared by the manual upload, the robot scan and the edited

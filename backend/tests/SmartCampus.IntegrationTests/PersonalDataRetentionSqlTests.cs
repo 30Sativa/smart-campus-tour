@@ -3,7 +3,8 @@ using Microsoft.EntityFrameworkCore;
 using SmartCampus.Application.Features.Invitations;
 using SmartCampus.Application.Features.PersonalDataRetention;
 using SmartCampus.Application.Features.PersonalDataRetention.Commands.ErasePersonalData;
-using SmartCampus.Application.Features.TourEngagement.Queries;
+using SmartCampus.Application.Features.PersonalDataRetention.Queries.ListToursDueForPersonalDataErasure;
+using SmartCampus.Application.Features.TourEngagement.Queries.GetTourEngagement;
 
 namespace SmartCampus.IntegrationTests;
 

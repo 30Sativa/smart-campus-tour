@@ -2,9 +2,10 @@ using System.Text;
 using System.Text.Json;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
+using SmartCampus.Application.Features.MapPoi.Models;
 using SmartCampus.Domain.Entities;
 
-namespace SmartCampus.Application.Features.MapPoi;
+namespace SmartCampus.Application.Features.MapPoi.Common;
 
 /// <summary>Retirement state of a map version (ADR-0041). Retiring stops new work on it; nothing is deleted.</summary>
 public static class MapRetirement

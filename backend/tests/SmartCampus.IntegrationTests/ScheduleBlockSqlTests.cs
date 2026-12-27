@@ -1,11 +1,12 @@
 using Microsoft.EntityFrameworkCore;
 using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Application.Features.Tours;
 using SmartCampus.Application.Features.Tours.Commands.CancelTour;
 using SmartCampus.Application.Features.Tours.Commands.CreateScheduleBlock;
 using SmartCampus.Application.Features.Tours.Commands.RemoveScheduleBlock;
+using SmartCampus.Application.Features.Tours.Models;
 using SmartCampus.Application.Features.Tours.Queries.GetTourShifts;
 using SmartCampus.Application.Features.Tours.Queries.GetTourSlots;
+using SmartCampus.Application.Features.Tours.Scheduling;
 
 namespace SmartCampus.IntegrationTests;
 

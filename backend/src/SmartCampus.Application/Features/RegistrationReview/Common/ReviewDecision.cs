@@ -1,10 +1,10 @@
-using SmartCampus.Application.Common.Models;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
+using SmartCampus.Application.Common.Models;
 using SmartCampus.Application.Features.Registrations;
 using SmartCampus.Domain.Entities;
 
-namespace SmartCampus.Application.Features.RegistrationReview.Commands;
+namespace SmartCampus.Application.Features.RegistrationReview.Common;
 
 // Steps shared by approval and rejection. Both commands run in the registration transaction, so the
 // decision, its review metadata and the audit row commit together or not at all.

@@ -1,11 +1,7 @@
-using FluentValidation;
 using MediatR;
 using SmartCampus.Application.Common.Abstractions.FleetSync;
-using SmartCampus.Application.Common.Abstractions.Messaging;
-using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Domain.Entities;
 
-namespace SmartCampus.Application.Features.MapPoi;
+namespace SmartCampus.Application.Features.MapPoi.Queries.ListRobotAffectedTours;
 
 public sealed class ListRobotAffectedToursQueryHandler(IRobotLifecycleManager manager)
     : IRequestHandler<ListRobotAffectedToursQuery, IReadOnlyList<RobotAffectedTour>>

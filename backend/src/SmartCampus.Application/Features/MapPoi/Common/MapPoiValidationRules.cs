@@ -1,12 +1,7 @@
-using System.Security.Cryptography;
-using System.Text.Json;
 using FluentValidation;
-using MediatR;
-using SmartCampus.Application.Common.Abstractions.Messaging;
-using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Domain.Entities;
+using SmartCampus.Application.Features.MapPoi.Models;
 
-namespace SmartCampus.Application.Features.MapPoi;
+namespace SmartCampus.Application.Features.MapPoi.Common;
 
 internal static class MapPoiValidationRules
 {

@@ -1,0 +1,74 @@
+using MediatR;
+using SmartCampus.Application.Common.Abstractions.MapPoi;
+using SmartCampus.Application.Common.Abstractions.Persistence;
+using SmartCampus.Application.Common.Exceptions;
+using SmartCampus.Application.Features.FleetCommands;
+using SmartCampus.Application.Features.MapPoi.Common;
+using SmartCampus.Application.Features.MapPoi.PoiCheckRuns;
+using SmartCampus.Domain.Entities;
+
+namespace SmartCampus.Application.Features.MapPoi.Commands.StartPoiCheckRun;
+
+public sealed class StartPoiCheckRunCommandHandler(
+    IPoiCheckRunRepository poiCheckRuns,
+    IRobotCommandRepository robotCommands,
+    RobotRunSources robotSources,
+    FleetCommandSettings settings,
+    TimeProvider clock,
+    PoiCheckRunJournal journal)
+    : IRequestHandler<StartPoiCheckRunCommand, PoiCheckRunView>
+{
+    public async Task<PoiCheckRunView> Handle(StartPoiCheckRunCommand command, CancellationToken ct)
+    {
+        var revision = await poiCheckRuns.FindPoiRevisionWithDetailsAsync(command.PoiRevisionId, ct)
+            ?? throw new NotFoundException("POI proposal revision", command.PoiRevisionId);
+
+        if (revision.PoiProposalSubmission is null ||
+            revision.Proposal.DiscardedAt is not null ||
+            revision.Proposal.RetiredAt is not null ||
+            revision.Proposal.CurrentRevision != revision.RevisionNumber ||
+            revision.PoiVerificationRecord is not null)
+        {
+            throw new ConflictException("Phiên bản POI này không còn ở trạng thái chờ kiểm chứng.", "POI_NOT_PENDING");
+        }
+
+        var mapAreaName = revision.MapVersion.AreaKeyNavigation.DisplayName;
+        var mapVersionNumber = revision.MapVersion.VersionNumber;
+
+        // The robot conditions and their 409 codes are shared with the route test run (ADR-0098).
+        var chosen = (await RobotRunEligibility.ChooseAsync(robotSources,
+            robot => robot.AssignedMapVersionId == revision.MapVersionId && robot.RobotMapLoad?.LoadedMapVersionId == revision.MapVersionId,
+            mapAreaName, mapVersionNumber, clock.GetUtcNow(), settings.AcceptWindow + settings.LegResultTimeout, lockChosen: true, ct)).Require();
+
+        var now = clock.GetUtcNow();
+        var goTo = RobotCommand.RunGoTo(
+            RobotCommandPurposes.PoiCheck,
+            chosen.Id,
+            revision.MapVersion.MapKey,
+            revision.MapVersion.FrameId,
+            revision.X,
+            revision.Y,
+            revision.Yaw,
+            now,
+            now + settings.AcceptWindow,
+            command.ActorUserId);
+        robotCommands.Add(goTo);
+
+        var run = new PoiCheckRun
+        {
+            Id = Guid.NewGuid(),
+            PoiRevisionId = revision.Id,
+            ProposalId = revision.ProposalId,
+            MapVersionId = revision.MapVersionId,
+            PhysicalRobotId = chosen.Id,
+            RobotCommandId = goTo.Id,
+            StartedByUserId = command.ActorUserId,
+            StartedAt = now,
+            Status = PoiCheckRunStatuses.Queued
+        };
+        poiCheckRuns.Add(run);
+        journal.Notify(run);
+
+        return PoiCheckRunMapper.ToView(run, chosen);
+    }
+}

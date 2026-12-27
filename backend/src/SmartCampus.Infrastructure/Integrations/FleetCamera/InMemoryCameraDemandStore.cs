@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
 using SmartCampus.Application.Common.Abstractions.FleetCamera;
-using SmartCampus.Application.Features.FleetCamera;
+using SmartCampus.Application.Features.FleetCamera.Models;
 
 namespace SmartCampus.Infrastructure.Integrations.FleetCamera;
 

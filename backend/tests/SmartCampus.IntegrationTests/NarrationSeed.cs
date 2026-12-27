@@ -1,5 +1,7 @@
 using MediatR;
-using SmartCampus.Application.Features.MapPoi;
+using SmartCampus.Application.Features.MapPoi.Commands.ApprovePoiNarration;
+using SmartCampus.Application.Features.MapPoi.Commands.SavePoiNarrationDraft;
+using SmartCampus.Application.Features.MapPoi.Models;
 
 namespace SmartCampus.IntegrationTests;
 

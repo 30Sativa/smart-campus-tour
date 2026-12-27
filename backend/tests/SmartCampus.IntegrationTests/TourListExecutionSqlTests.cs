@@ -1,7 +1,7 @@
-using SmartCampus.Application.Features.Tours;
+using SmartCampus.Application.Features.FleetCommands.Commands.SweepRobotCommand;
 using SmartCampus.Application.Features.Tours.Commands.EndTourEarly;
 using SmartCampus.Application.Features.Tours.Commands.ReconcileRobotCommand;
-using SmartCampus.Application.Features.Tours.Commands.SweepRobotCommand;
+using SmartCampus.Application.Features.Tours.Models;
 using SmartCampus.Application.Features.Tours.Queries.GetTour;
 using SmartCampus.Application.Features.Tours.Queries.GetTours;
 using static SmartCampus.IntegrationTests.TourHappyPathSqlTests;

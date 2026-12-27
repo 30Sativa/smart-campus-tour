@@ -1,8 +1,9 @@
 using System.Globalization;
 using FluentValidation;
 using FluentValidation.Results;
+using SmartCampus.Application.Features.MapPoi.Common;
 
-namespace SmartCampus.Application.Features.MapPoi;
+namespace SmartCampus.Application.Features.MapPoi.MapPackage;
 
 internal static class MapOccupancyGrid
 {

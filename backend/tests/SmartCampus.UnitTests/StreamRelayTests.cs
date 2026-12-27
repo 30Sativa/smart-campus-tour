@@ -4,7 +4,13 @@ using SmartCampus.Application.Common.Abstractions.FleetCamera;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Features.FleetCamera;
 using SmartCampus.Application.Features.FleetCamera.Commands.LeaseCamera;
+using SmartCampus.Application.Features.FleetCamera.Models;
 using SmartCampus.Application.Features.StreamRelay;
+using SmartCampus.Application.Features.StreamRelay.Queries.AuthorizeRelay;
+using SmartCampus.Application.Features.StreamRelay.Queries.GetFallbackVideoPosition;
+using SmartCampus.Application.Features.StreamRelay.Queries.GetFallbackVideoSource;
+using SmartCampus.Application.Features.StreamRelay.Queries.GetStaffGuideVoiceAccess;
+using SmartCampus.Application.Features.Tours.VideoMode;
 
 namespace SmartCampus.UnitTests;
 
@@ -268,11 +274,11 @@ public sealed class StreamRelayTests
         var handler = new GetFallbackVideoPositionQueryHandler(Settings(), reader);
         const string video = "https://res.cloudinary.com/demo-cloud/video/authenticated/smartcampus/tours/fallback/0123456789abcdef0123456789abcdef.mp4";
         Guid a = Guid.NewGuid(), b = Guid.NewGuid(), unmarked = Guid.NewGuid();
-        var marks = System.Text.Json.JsonSerializer.Serialize(new SmartCampus.Application.Features.Tours.FallbackVideoMarksData(video,
+        var marks = System.Text.Json.JsonSerializer.Serialize(new FallbackVideoMarksData(video,
             [new(a, 4), new(b, 95)]), new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
         async Task<FallbackVideoPosition> Chosen(long? eventId, Guid? stop, string? marksJson = null, string url = video)
         {
-            reader.Selection = new(url, eventId, stop is { } id ? SmartCampus.Application.Features.Tours.TourFallbackVideoPoi.Data(id) : null,
+            reader.Selection = new(url, eventId, stop is { } id ? TourFallbackVideoPoi.Data(id) : null,
                 marksJson ?? marks);
             return await handler.Handle(new(Key, FallbackPath), default);
         }

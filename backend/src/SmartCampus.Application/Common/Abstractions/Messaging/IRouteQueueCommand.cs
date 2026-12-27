@@ -1,4 +1,4 @@
-namespace SmartCampus.Application.Features.Routes;
+namespace SmartCampus.Application.Common.Abstractions.Messaging;
 
 /// <summary>
 /// A route command whose success changes what the Technical Staff route-test pages and bell show: Staff saving or

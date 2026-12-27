@@ -3,6 +3,7 @@ using SmartCampus.Api.Composition;
 using SmartCampus.Api.ExceptionHandling;
 using SmartCampus.Api.Hubs;
 using SmartCampus.Application;
+using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Infrastructure;
 
 var (cliPlan, builder) = await CliStartupRunner.ParseAndPrepareAsync(args);
@@ -22,6 +23,10 @@ if (cliPlan.InitialAdminSeedRequested || !simulationPreviewEnabled)
 {
     builder.Services.AddInfrastructure(builder.Configuration);
     builder.Services.AddApiHttpIntegrationsAndWorkers(builder.Configuration, includeWorkersAndEmail: isNormalHttpHost);
+}
+else
+{
+    builder.Services.AddSingleton<IDatabaseErrorClassifier, NoDatabaseErrorClassifier>();
 }
 
 // 2. Register realtime hubs (SignalR registered once in AddSimulationPreview)

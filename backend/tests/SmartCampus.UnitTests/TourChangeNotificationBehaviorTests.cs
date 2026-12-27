@@ -1,11 +1,11 @@
 using MediatR;
 using SmartCampus.Application.Common.Abstractions.Tours;
 using SmartCampus.Application.Common.Behaviors;
-using SmartCampus.Application.Features.Accounts.Commands.DeactivateAccount;
-using SmartCampus.Application.Features.Tours;
-using SmartCampus.Application.Features.Tours.Commands.MarkTourReady;
-using SmartCampus.Application.Features.Tours.Queries.GetTours;
 using SmartCampus.Application.Common.Models;
+using SmartCampus.Application.Features.Accounts.Commands.DeactivateAccount;
+using SmartCampus.Application.Features.Tours.Commands.MarkTourReady;
+using SmartCampus.Application.Features.Tours.Models;
+using SmartCampus.Application.Features.Tours.Queries.GetTours;
 
 namespace SmartCampus.UnitTests;
 

@@ -4,8 +4,9 @@ using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
 using SmartCampus.Application.Features.FleetSync;
 using SmartCampus.Application.Features.FleetSync.Commands.SyncFleetTelemetry;
-using SmartCampus.Application.Features.MapPoi;
+using SmartCampus.Application.Features.MapPoi.Queries.ListPhysicalRobots;
 using SmartCampus.Domain.Entities;
+using SmartCampus.UnitTests.Support;
 using SmartCampus.Infrastructure.Integrations.FleetSync;
 
 namespace SmartCampus.IntegrationTests;
@@ -22,7 +23,7 @@ public sealed class FleetWrongMapConnectionTests
     private readonly MapVersion oldMap = Map("test123", "Tầng 6");
     private readonly MapVersion newMap = Map("tang-6", "Tầng 6");
     private readonly Clock clock = new(new DateTimeOffset(2026, 11, 23, 9, 5, 0, TimeSpan.Zero));
-    private readonly InMemoryFleetTelemetryStore store = new();
+    private readonly InMemoryFleetTelemetryStore store = new(NullLogger<InMemoryFleetTelemetryStore>.Instance);
     private readonly Guid stream = Guid.NewGuid();
     private readonly Robot robot;
     private long seq;
@@ -142,13 +143,13 @@ public sealed class FleetWrongMapConnectionTests
             robot.AssignedMapVersion?.MapKey, robot.AssignedMapVersion?.FrameId);
         var report = new FleetTelemetryReport(robot.RobotCode, stream, ++seq, clock.GetUtcNow(), sent.MapKey, frameId ?? sent.FrameId,
             null, "IDLE", null, true, true, null, 80);
-        var handler = new SyncFleetTelemetryHandler(store, new NoConfirmation(), clock, NullLogger<SyncFleetTelemetryHandler>.Instance);
+        var handler = FleetHandlers.Sync(store, new NoConfirmation(), clock);
         return handler.Handle(new SyncFleetTelemetry(identity, report, new byte[32], IsConnectionConfirmedForCredential: true),
             CancellationToken.None);
     }
 
     private async Task<PhysicalRobotStatus> ListAsync() => Assert.Single(
-        await new ListPhysicalRobotsQueryHandler(new Robots(robot), store, Settings, clock).Handle(new ListPhysicalRobotsQuery(), default));
+        await FleetHandlers.RobotList(new Robots(robot), store, clock, Settings).Handle(new ListPhysicalRobotsQuery(), default));
 
     private static MapVersion Map(string areaKey, string areaName) => new()
     {
@@ -173,12 +174,12 @@ public sealed class FleetWrongMapConnectionTests
     {
         public Task<IReadOnlyList<Robot>> ListPhysicalRobotsAsync(CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<Robot>>([robot]);
-        public Task<IReadOnlyList<RobotCommand>> ListOpenLoadMapCommandsAsync(CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<RobotCommand>>([]);
         public Task<IReadOnlyList<MapDeploymentCheck>> ListLatestDeploymentChecksAsync(CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<MapDeploymentCheck>>([]);
         public Task<IReadOnlyList<UpcomingTourTarget>> ListUpcomingTourTargetsAsync(DateTimeOffset from, DateTimeOffset to,
             CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<UpcomingTourTarget>>([]);
+        public Task<Robot?> LockPhysicalRobotAsync(Guid robotId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IReadOnlyList<Robot>> ListPhysicalRobotsWithNavStateAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<IReadOnlyList<string>> ListRobotCodesAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<bool> TryInsertRegisteredRobotAsync(Robot robot, AuditLog auditLog, CancellationToken cancellationToken) =>
             throw new NotSupportedException();

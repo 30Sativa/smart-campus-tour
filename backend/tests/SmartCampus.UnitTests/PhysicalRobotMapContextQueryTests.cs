@@ -1,8 +1,9 @@
 using SmartCampus.Application.Common.Abstractions.FleetSync;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Features.FleetSync;
-using SmartCampus.Application.Features.MapPoi;
+using SmartCampus.Application.Features.MapPoi.Queries.ListPhysicalRobots;
 using SmartCampus.Domain.Entities;
+using SmartCampus.UnitTests.Support;
 
 namespace SmartCampus.UnitTests;
 
@@ -21,9 +22,7 @@ public sealed class PhysicalRobotMapContextQueryTests
         var latest = new MapDeploymentCheck { RobotId = configured.Id, MapVersion = deployedMap, LocalizationPassed = true, DisplayPassed = true };
         var failedLatest = new MapDeploymentCheck { RobotId = failed.Id, MapVersion = deployedMap, LocalizationPassed = false, DisplayPassed = true };
         var repository = new RobotRepository([configured, unconfigured, failed], [latest, failedLatest]);
-        var settings = new FleetSyncSettings(TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(30),
-            TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5));
-        var handler = new ListPhysicalRobotsQueryHandler(repository, new EmptyTelemetryStore(), settings, TimeProvider.System);
+        var handler = FleetHandlers.RobotList(repository, new EmptyTelemetryStore(), TimeProvider.System);
 
         var result = await handler.Handle(new ListPhysicalRobotsQuery(), default);
         var configuredView = Assert.Single(result, robot => robot.RobotCode == configured.RobotCode);
@@ -51,6 +50,23 @@ public sealed class PhysicalRobotMapContextQueryTests
         Assert.False(failedView.LatestDeploymentPassed);
     }
 
+    /// <summary>
+    /// A route test closes one GoTo and opens the next in one transaction, and the list reads without locks, so it can see both.
+    /// </summary>
+    [Fact]
+    public async Task List_query_survives_two_open_commands_of_one_robot_and_shows_the_newer()
+    {
+        var robot = new Robot { Id = Guid.NewGuid(), RobotCode = "amr-driving", SourceType = "PHYSICAL", RowVersion = new byte[8] };
+        var now = DateTimeOffset.UtcNow;
+        var commands = new InMemoryRobotCommands(
+            RobotCommand.LoadMap(robot.Id, Guid.NewGuid(), "area-v2", "map", null, now, null),
+            RobotCommand.RunGoTo(RobotCommandPurposes.RouteTest, robot.Id, "area-v2", "map", 1m, 2m, 0m, now.AddMinutes(-1), now.AddMinutes(1), Guid.NewGuid()));
+        var handler = FleetHandlers.RobotList(new RobotRepository([robot], []), new EmptyTelemetryStore(), TimeProvider.System, commands: commands);
+
+        var view = Assert.Single(await handler.Handle(new ListPhysicalRobotsQuery(), default));
+        Assert.Equal("LOADING", view.MapLoad!.State);
+    }
+
     [Fact]
     public async Task List_query_returns_inspection_flag_and_holding_tour_so_release_can_be_offered()
     {
@@ -58,10 +74,7 @@ public sealed class PhysicalRobotMapContextQueryTests
         var held = new Robot { Id = Guid.NewGuid(), RobotCode = "amr-held", SourceType = "PHYSICAL", RowVersion = new byte[8],
             NeedsInspection = true, CurrentTourId = tour.Id, CurrentTour = tour };
         var free = new Robot { Id = Guid.NewGuid(), RobotCode = "amr-free", SourceType = "PHYSICAL", RowVersion = new byte[8] };
-        var settings = new FleetSyncSettings(TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(30),
-            TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5));
-        var handler = new ListPhysicalRobotsQueryHandler(new RobotRepository([held, free], []), new EmptyTelemetryStore(),
-            settings, TimeProvider.System);
+        var handler = FleetHandlers.RobotList(new RobotRepository([held, free], []), new EmptyTelemetryStore(), TimeProvider.System);
 
         var result = await handler.Handle(new ListPhysicalRobotsQuery(), default);
         var heldView = Assert.Single(result, robot => robot.RobotCode == held.RobotCode);
@@ -98,9 +111,7 @@ public sealed class PhysicalRobotMapContextQueryTests
             {
                 ["amr_02"] = new FleetRejectedReport("tang-1-khu-1-v1", "map", now.AddSeconds(-1)),
             });
-        var settings = new FleetSyncSettings(TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(30),
-            TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5));
-        var handler = new ListPhysicalRobotsQueryHandler(new RobotRepository([reporting, refused, silent], []), store, settings, TimeProvider.System);
+        var handler = FleetHandlers.RobotList(new RobotRepository([reporting, refused, silent], []), store, TimeProvider.System);
 
         var result = await handler.Handle(new ListPhysicalRobotsQuery(), default);
         var reportingView = Assert.Single(result, robot => robot.RobotCode == "amr_01");
@@ -134,15 +145,13 @@ public sealed class PhysicalRobotMapContextQueryTests
             AssignedMapVersionId = assigned.Id, AssignedMapVersion = assigned, MapAssignedAt = now.AddMinutes(-5), NavActive = true,
             RobotMapLoad = new RobotMapLoad { LoadedMapVersionId = assigned.Id, LoadedPackageSha256 = sha, MapLoadedAt = now.AddMinutes(-4) }
         };
-        var settings = new FleetSyncSettings(TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(30),
-            TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5));
         var withoutPose = Snapshot("amr_02", "betea-v2", "map", now.AddSeconds(-1));
         var withPose = withoutPose with { Report = withoutPose.Report with { Pose = new FleetPose(1, 2, 0, now.AddSeconds(-1)) } };
 
         foreach (var (snapshot, expected) in new[] { (withoutPose, false), (withPose, true) })
         {
             var store = new FixedTelemetryStore([snapshot], new Dictionary<string, FleetRejectedReport>());
-            var view = Assert.Single(await new ListPhysicalRobotsQueryHandler(new RobotRepository([robot], []), store, settings, TimeProvider.System)
+            var view = Assert.Single(await FleetHandlers.RobotList(new RobotRepository([robot], []), store, TimeProvider.System)
                 .Handle(new ListPhysicalRobotsQuery(), default));
             Assert.True(view.NavActive);
             Assert.True(view.MapLoad!.MatchesAssignedMap);
@@ -168,9 +177,10 @@ public sealed class PhysicalRobotMapContextQueryTests
     private sealed class RobotRepository(IReadOnlyList<Robot> robots, IReadOnlyList<MapDeploymentCheck> latest) : IPhysicalRobotRepository
     {
         public Task<IReadOnlyList<Robot>> ListPhysicalRobotsAsync(CancellationToken cancellationToken) => Task.FromResult(robots);
-        public Task<IReadOnlyList<RobotCommand>> ListOpenLoadMapCommandsAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<RobotCommand>>([]);
         public Task<IReadOnlyList<MapDeploymentCheck>> ListLatestDeploymentChecksAsync(CancellationToken cancellationToken) => Task.FromResult(latest);
         public Task<IReadOnlyList<UpcomingTourTarget>> ListUpcomingTourTargetsAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<UpcomingTourTarget>>([]);
+        public Task<Robot?> LockPhysicalRobotAsync(Guid robotId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IReadOnlyList<Robot>> ListPhysicalRobotsWithNavStateAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<IReadOnlyList<string>> ListRobotCodesAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<bool> TryInsertRegisteredRobotAsync(Robot robot, AuditLog auditLog, CancellationToken cancellationToken) =>
             throw new NotSupportedException();

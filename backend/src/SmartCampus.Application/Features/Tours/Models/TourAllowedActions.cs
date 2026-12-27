@@ -1,8 +1,4 @@
-using SmartCampus.Application.Common.Models;
-using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Application.Features.Routes;
-
-namespace SmartCampus.Application.Features.Tours;
+namespace SmartCampus.Application.Features.Tours.Models;
 
 /// <summary>
 /// <see cref="Open"/> is Start with HoldAtStart (the robot's localization and motion readiness are shown, not required);

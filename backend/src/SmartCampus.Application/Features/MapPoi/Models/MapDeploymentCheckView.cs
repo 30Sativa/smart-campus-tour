@@ -1,7 +1,4 @@
-using SmartCampus.Application.Common.Models;
-using SmartCampus.Domain.Entities;
-
-namespace SmartCampus.Application.Features.MapPoi;
+namespace SmartCampus.Application.Features.MapPoi.Models;
 
 public sealed record MapDeploymentCheckView(
     Guid Id, Guid MapVersionId, string RobotCode, string PackageSha256,

@@ -1,4 +1,4 @@
-namespace SmartCampus.Application.Features.RobotDiagnostics;
+namespace SmartCampus.Application.Features.RobotDiagnostics.Models;
 
 public sealed record Ros2SystemReport(
     string MiddlewareStatus, // "OK", "DEGRADED", "ERROR"

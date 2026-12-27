@@ -1,5 +1,6 @@
 using SmartCampus.Application.Common.Models;
 using SmartCampus.Application.Features.Registrations;
+using SmartCampus.Application.Features.Tours.Scheduling;
 
 namespace SmartCampus.Application.Features.Representative.Queries.Tours;
 
@@ -11,7 +12,7 @@ internal static class TourResponseMapper
         return new(read.Id, read.Name, read.Description,
             read.ScheduledStartAt, read.State, RowVersionToken.Encode(read.RowVersion), read.RouteName, read.Stops,
             RegisterGate(read, remainingSeats, now), read.CancelReason, read.Capacity, remainingSeats,
-            Features.Tours.TourSchedule.RegistrationClosesAt(read.ScheduledStartAt, read.IsShortNotice));
+            TourSchedule.RegistrationClosesAt(read.ScheduledStartAt, read.IsShortNotice));
     }
 
     // Checked in the order SubmitRegistrationCommandHandler refuses: Tour state, the 48-hour close, then seats.

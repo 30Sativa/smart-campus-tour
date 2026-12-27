@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
 using SmartCampus.Application.Common.Abstractions.RobotDiagnostics;
-using SmartCampus.Application.Features.RobotDiagnostics;
+using SmartCampus.Application.Features.RobotDiagnostics.Models;
 
 namespace SmartCampus.Infrastructure.Integrations.RobotDiagnostics;
 

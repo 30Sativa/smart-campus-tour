@@ -1,4 +1,4 @@
-using SmartCampus.Application.Features.RobotDiagnostics;
+using SmartCampus.Application.Features.RobotDiagnostics.Models;
 
 namespace SmartCampus.Application.Common.Abstractions.RobotDiagnostics;
 

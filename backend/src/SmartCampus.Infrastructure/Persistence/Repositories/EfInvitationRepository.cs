@@ -1,7 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Features.Invitations;
-using SmartCampus.Application.Features.Tours;
+using SmartCampus.Application.Features.Invitations.Models;
+using SmartCampus.Application.Features.Tours.Cancellation;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.Infrastructure.Persistence.Repositories;

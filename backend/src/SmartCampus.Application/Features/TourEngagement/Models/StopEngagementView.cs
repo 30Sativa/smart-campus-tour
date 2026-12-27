@@ -1,4 +1,4 @@
-namespace SmartCampus.Application.Features.TourEngagement;
+namespace SmartCampus.Application.Features.TourEngagement.Models;
 
 /// <summary>
 /// One stop of the Tour in planned order. <see cref="VisitOrder"/> is the order it was reached; <see cref="ActualDwellSeconds"/>

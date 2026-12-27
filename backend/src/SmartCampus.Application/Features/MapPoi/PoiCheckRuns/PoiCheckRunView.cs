@@ -1,0 +1,28 @@
+namespace SmartCampus.Application.Features.MapPoi.PoiCheckRuns;
+
+public sealed record PoiCheckRunView(
+    Guid Id,
+    Guid PoiRevisionId,
+    Guid ProposalId,
+    Guid MapVersionId,
+    Guid PhysicalRobotId,
+    string RobotCode,
+    string? RobotDisplayName,
+    Guid RobotCommandId,
+    Guid StartedByUserId,
+    DateTimeOffset StartedAt,
+    string Status,
+    double? ArrivedX,
+    double? ArrivedY,
+    double? ArrivedYawDeg,
+    double? DistanceErrorM,
+    double? YawErrorDeg,
+    string? FailureCode,
+    string? FailureMessage,
+    DateTimeOffset? CameraConfirmedAt,
+    Guid? CameraConfirmedByUserId,
+    string? CameraNote,
+    string? Result,
+    DateTimeOffset? FinishedAt,
+    string? StartedByName = null,
+    string? PhotoRef = null);

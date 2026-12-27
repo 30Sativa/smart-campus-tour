@@ -1,8 +1,9 @@
 using System.Globalization;
 using SmartCampus.Application.Common.Abstractions.Persistence;
-using SmartCampus.Application.Features.MapPoi;
-using SmartCampus.Application.Features.Routes;
-using SmartCampus.Application.Features.Tours;
+using SmartCampus.Application.Features.MapPoi.Common;
+using SmartCampus.Application.Features.MapPoi.Models;
+using SmartCampus.Application.Features.Routes.Models;
+using SmartCampus.Application.Features.Tours.Preparation;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.Application.Features.RobotDiagnostics.Queries.GetTechnicalDashboard;

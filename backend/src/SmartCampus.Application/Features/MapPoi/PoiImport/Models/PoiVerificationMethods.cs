@@ -1,4 +1,4 @@
-namespace SmartCampus.Application.Features.MapPoi;
+namespace SmartCampus.Application.Features.MapPoi.PoiImport.Models;
 
 public static class PoiVerificationMethods
 {

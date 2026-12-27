@@ -4,7 +4,7 @@ using SmartCampus.Application.Common.Abstractions.FleetSync;
 using SmartCampus.Application.Features.FleetSync;
 using SmartCampus.Domain.Entities;
 
-namespace SmartCampus.Application.Features.MapPoi;
+namespace SmartCampus.Application.Features.MapPoi.Common;
 
 /// <summary>
 /// ADR-0066: the one rule for "this robot can be used on map version M". Every writer and reader that needs it asks here:

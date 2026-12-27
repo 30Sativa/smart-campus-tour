@@ -1,8 +1,7 @@
 using MediatR;
 using SmartCampus.Application.Common.Abstractions.Authentication;
-using SmartCampus.Application.Common.Abstractions.Messaging;
-using SmartCampus.Application.Common.Exceptions;
 using SmartCampus.Application.Common.Authentication;
+using SmartCampus.Application.Common.Exceptions;
 
 namespace SmartCampus.Application.Features.Auth.Queries.Refresh;
 

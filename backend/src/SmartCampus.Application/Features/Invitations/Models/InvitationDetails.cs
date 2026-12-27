@@ -1,7 +1,3 @@
-using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Application.Features.Registrations;
-using SmartCampus.Domain.Entities;
-
-namespace SmartCampus.Application.Features.Invitations;
+namespace SmartCampus.Application.Features.Invitations.Models;
 
 public sealed record InvitationDetails(bool Enabled, bool CanIssue, IReadOnlyList<InvitationItem> Items);

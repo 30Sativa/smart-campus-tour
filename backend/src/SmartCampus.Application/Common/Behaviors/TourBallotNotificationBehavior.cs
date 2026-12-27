@@ -1,5 +1,5 @@
 using MediatR;
-using SmartCampus.Application.Features.Tours;
+using SmartCampus.Application.Common.Abstractions.Notifications;
 
 namespace SmartCampus.Application.Common.Behaviors;
 

@@ -1,10 +1,6 @@
-using MediatR;
 using SmartCampus.Application.Common.Abstractions.Messaging;
-using SmartCampus.Application.Common.Abstractions.Persistence;
-using SmartCampus.Application.Common.Abstractions.Speech;
-using SmartCampus.Application.Common.Exceptions;
 
-namespace SmartCampus.Application.Features.StudentTour;
+namespace SmartCampus.Application.Features.StudentTour.Queries.GetNarrationAudio;
 
 /// <summary>
 /// ADR-0081: the spoken file of an approved (or since superseded) narration revision. Its text never changes once

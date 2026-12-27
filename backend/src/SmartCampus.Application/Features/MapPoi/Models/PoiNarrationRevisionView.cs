@@ -1,7 +1,4 @@
-using SmartCampus.Application.Common.Models;
-using SmartCampus.Domain.Entities;
-
-namespace SmartCampus.Application.Features.MapPoi;
+namespace SmartCampus.Application.Features.MapPoi.Models;
 
 /// <summary>One narration version of a POI (ADR-0060). State: DRAFT, APPROVED, SUPERSEDED or DISCARDED.</summary>
 public sealed record PoiNarrationRevisionView(

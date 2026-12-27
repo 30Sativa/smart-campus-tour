@@ -6,6 +6,8 @@ using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Abstractions.Speech;
 using SmartCampus.Application.Common.Exceptions;
 using SmartCampus.Application.Features.StudentTour;
+using SmartCampus.Application.Features.StudentTour.Queries.GetNarrationAudio;
+using SmartCampus.Application.Features.StudentTour.Queries.GetStudentTourView;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.UnitTests;
@@ -30,7 +32,7 @@ public sealed class StudentTourViewTests
     private static GetStudentTourViewQueryHandler Handler(FakeAccess access, FakeReader reader, bool enabled = true,
         bool speech = false) =>
         new(access, reader, new FakeCodes(), new InvitationSettings(enabled, 24), TimeProvider.System, new NoVotingRoute(),
-            new FakeSpeech { Enabled = speech });
+            new FakeSpeech { Enabled = speech }, new NarrationTimingSettings());
 
     [Fact]
     public async Task StopPositionsAndMapKey_ArePassedOnForTheTwin()

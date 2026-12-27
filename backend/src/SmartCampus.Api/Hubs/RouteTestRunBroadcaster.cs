@@ -1,6 +1,6 @@
 using System.Threading.Channels;
 using Microsoft.AspNetCore.SignalR;
-using SmartCampus.Application.Features.Routes;
+using SmartCampus.Application.Features.Routes.RobotTestRuns;
 
 namespace SmartCampus.Api.Hubs;
 

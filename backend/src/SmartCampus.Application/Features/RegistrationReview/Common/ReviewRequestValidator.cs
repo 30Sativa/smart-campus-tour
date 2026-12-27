@@ -1,8 +1,7 @@
-using SmartCampus.Application.Common.Models;
 using FluentValidation;
-using SmartCampus.Application.Features.Registrations;
+using SmartCampus.Application.Common.Models;
 
-namespace SmartCampus.Application.Features.RegistrationReview.Commands;
+namespace SmartCampus.Application.Features.RegistrationReview.Common;
 
 /// <summary>Body rules shared by approval and rejection; each command adds its own reason rule.</summary>
 internal sealed class ReviewRequestValidator : AbstractValidator<ReviewRequest>

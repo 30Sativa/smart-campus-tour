@@ -5,15 +5,11 @@ using SmartCampus.Application.Features.FleetSync;
 
 namespace SmartCampus.Infrastructure.Integrations.FleetSync;
 
-public sealed class InMemoryFleetTelemetryStore : IFleetTelemetryStore
+public sealed class InMemoryFleetTelemetryStore(ILogger<InMemoryFleetTelemetryStore> logger) : IFleetTelemetryStore
 {
     private const int RetiredStreamHistoryLimit = 16;
     private readonly ConcurrentDictionary<string, RobotState> robots = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, FleetRejectedReport> rejected = new(StringComparer.Ordinal);
-
-    public InMemoryFleetTelemetryStore(ILogger<InMemoryFleetTelemetryStore>? logger = null) => Logger = logger;
-
-    private ILogger<InMemoryFleetTelemetryStore>? Logger { get; }
 
     public Task<FleetTelemetryApplyResult> ApplyAsync(
         FleetTelemetrySnapshot snapshot,
@@ -33,7 +29,7 @@ public sealed class InMemoryFleetTelemetryStore : IFleetTelemetryStore
             if (transition == FleetTelemetryTransition.NewStream)
             {
                 state.Retire(current!.Report.StreamId);
-                Logger?.LogWarning(
+                logger.LogWarning(
                     "Fleet telemetry stream ownership changed for robot {RobotCode}; old stream {OldStreamId} was retired in this process.",
                     robotCode,
                     current.Report.StreamId);

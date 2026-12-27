@@ -1,4 +1,4 @@
-using SmartCampus.Application.Features.FleetHead;
+using SmartCampus.Application.Features.FleetHead.Models;
 
 namespace SmartCampus.Application.Common.Abstractions.FleetHead;
 

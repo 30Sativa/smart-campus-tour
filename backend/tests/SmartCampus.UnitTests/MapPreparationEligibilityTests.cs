@@ -4,7 +4,12 @@ using System.Text;
 using SmartCampus.Application.Common.Abstractions.FleetSync;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Features.FleetSync;
-using SmartCampus.Application.Features.MapPoi;
+using SmartCampus.Application.Features.MapPoi.Common;
+using SmartCampus.Application.Features.MapPoi.MapModels;
+using SmartCampus.Application.Features.MapPoi.Models;
+using SmartCampus.Application.Features.MapPoi.Queries.GetMapVersion;
+using SmartCampus.Application.Features.MapPoi.Queries.ListMapAreas;
+using SmartCampus.Application.Features.MapPoi.Queries.ListMapVersions;
 using SmartCampus.Application.Features.Routes;
 using SmartCampus.Domain.Entities;
 

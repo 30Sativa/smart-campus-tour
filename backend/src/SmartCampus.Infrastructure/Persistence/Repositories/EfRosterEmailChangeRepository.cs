@@ -1,8 +1,9 @@
-using SmartCampus.Application.Common.Models;
 using Microsoft.EntityFrameworkCore;
 using SmartCampus.Application.Common.Abstractions.Persistence;
-using SmartCampus.Application.Features.RosterEmailCorrection;
+using SmartCampus.Application.Common.Models;
 using SmartCampus.Application.Features.Registrations;
+using SmartCampus.Application.Features.RosterEmailCorrection.Models;
+using SmartCampus.Application.Features.Tours.Scheduling;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.Infrastructure.Persistence.Repositories;
@@ -69,7 +70,7 @@ public sealed class EfRosterEmailChangeRepository(ApplicationDbContext context) 
             RowVersionToken.Encode(request.RowVersion), RowVersionToken.Encode(request.TourRowVersion),
             RowVersionToken.Encode(request.RegistrationRowVersion), RowVersionToken.Encode(request.RosterRowVersion),
             request.TourState == "SCHEDULED" && request.State == "PENDING",
-            SmartCampus.Application.Features.Tours.TourSchedule.ReviewClosesAt(request.TourStart, request.TourIsShortNotice))).ToArray();
+            TourSchedule.ReviewClosesAt(request.TourStart, request.TourIsShortNotice))).ToArray();
     }
 
     public void Add(RosterEmailChangeRequest request) => context.RosterEmailChangeRequests.Add(request);

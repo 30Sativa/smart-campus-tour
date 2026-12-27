@@ -1,11 +1,11 @@
-using SmartCampus.Application.Common.Models;
 using MediatR;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
+using SmartCampus.Application.Common.Models;
 using SmartCampus.Application.Features.Registrations;
 using SmartCampus.Application.Features.Representative.Commands.RegistrationDraft;
 using SmartCampus.Application.Features.Representative.Commands.SubmitRegistration.Dtos;
-using SmartCampus.Application.Features.Tours;
+using SmartCampus.Application.Features.Tours.Preparation;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.Application.Features.Representative.Commands.SubmitRegistration;

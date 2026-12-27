@@ -1,18 +1,20 @@
-using System.Text.Json;
-using FluentValidation;
 using MediatR;
-using SmartCampus.Application.Common.Abstractions.Messaging;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Authentication;
 using SmartCampus.Application.Common.Exceptions;
 using SmartCampus.Application.Features.FallbackVideo;
-using SmartCampus.Application.Features.MapPoi;
+using SmartCampus.Application.Features.MapPoi.Common;
+using SmartCampus.Application.Features.Routes.Commands.SaveRouteRevision;
+using SmartCampus.Application.Features.Routes.Commands.SubmitRouteRevision;
+using SmartCampus.Application.Features.Routes.Models;
+using SmartCampus.Application.Features.Routes.Queries.GetRouteRevision;
 using SmartCampus.Application.Features.TechnicalEvidence;
+using SmartCampus.Application.Features.Tours.Scheduling;
 using SmartCampus.Domain.Entities;
 
-namespace SmartCampus.Application.Features.Routes;
+namespace SmartCampus.Application.Features.Routes.Commands.RecordRouteTestRun;
 
-public sealed class RecordRouteTestRunHandler(IRouteRevisionRepository repo, Tours.TourScheduleSettings schedule,
+public sealed class RecordRouteTestRunHandler(IRouteRevisionRepository repo, TourScheduleSettings schedule,
     CloudinarySettings cloudinary, TimeProvider clock)
     : IRequestHandler<RecordRouteTestRunCommand, RouteRevisionView>
 {
@@ -49,7 +51,7 @@ public sealed class RecordRouteTestRunHandler(IRouteRevisionRepository repo, Tou
         var stops = await repo.GetStopsAsync(revision.Id, ct);
         var traversed = revision.ViewerChoosesNextStop ? RequireTraversedOrder(stops, q.TraversedStopIds) : null;
         // Nobody types a duration any more: the run stores the estimate the schedule uses, until the column is dropped.
-        var estimated = Tours.TourSchedule.EstimatedDurationSeconds(revision, stops, schedule.EstimatedSpeedMetersPerSecond);
+        var estimated = TourSchedule.EstimatedDurationSeconds(revision, stops, schedule.EstimatedSpeedMetersPerSecond);
         var staff = await repo.FindUserAsync(q.ParticipatingStaffUserId, ct);
         if (staff is null || !staff.IsActive ||
             !ApplicationRoles.TryResolve(staff.UserRoles.Select(r => r.Role), out var participantRole) ||
@@ -86,7 +88,7 @@ public sealed class RecordRouteTestRunHandler(IRouteRevisionRepository repo, Tou
         var applied = RouteVerification.Evaluate(revision, stops,
             [.. RouteVerification.RunsOnPath(routeRuns, targetNavigation), new RouteVerification.Run(run, stops)]);
         return view with { VerificationStatus = applied.Status, EffectiveTestRunId = applied.Effective?.Id, TestRuns = [.. view.TestRuns, testView],
-            ScheduleFit = Tours.TourSchedule.ScheduleFit(schedule, estimated), ExpectedDurationSeconds = estimated,
+            ScheduleFit = TourSchedule.ScheduleFit(schedule, estimated), ExpectedDurationSeconds = estimated,
             LegCoverage = applied.LegCoverage };
     }
 

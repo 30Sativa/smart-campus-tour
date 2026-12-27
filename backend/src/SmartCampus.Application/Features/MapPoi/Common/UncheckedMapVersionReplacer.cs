@@ -1,10 +1,7 @@
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Domain.Entities;
 
-namespace SmartCampus.Application.Features.MapPoi;
-
-/// <summary>Metadata returned when Rule A1 replaces an unchecked version and reassigns its robot.</summary>
-public sealed record MapVersionReplacementInfo(int ReplacedVersionNumber, Guid RobotId, string RobotCode);
+namespace SmartCampus.Application.Features.MapPoi.Common;
 
 /// <summary>
 /// Rule A1 (ADR-0099): When a new map version is created for an area (by scan or upload), if the area's assigned

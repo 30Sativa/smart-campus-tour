@@ -1,10 +1,4 @@
-using System.Globalization;
-using System.Security.Cryptography;
-using SmartCampus.Application.Common.Abstractions.FleetSync;
-using SmartCampus.Application.Features.FleetSync;
-using SmartCampus.Domain.Entities;
-
-namespace SmartCampus.Application.Features.MapPoi;
+namespace SmartCampus.Application.Features.MapPoi.Common;
 
 /// <summary>
 /// Ready, or the first condition that failed with its code and Vietnamese sentence. <see cref="Detail"/> is a smaller second

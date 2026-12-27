@@ -1,10 +1,8 @@
-using FluentValidation;
 using MediatR;
-using SmartCampus.Application.Common.Abstractions.Messaging;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Models;
 
-namespace SmartCampus.Application.Features.AuditLogs;
+namespace SmartCampus.Application.Features.AuditLogs.Queries.ListAuditLogs;
 
 public sealed class ListAuditLogsQueryHandler(IAuditLogReader reader)
     : IRequestHandler<ListAuditLogsQuery, PagedResult<AuditLogEntry>>

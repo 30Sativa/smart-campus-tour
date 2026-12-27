@@ -1,12 +1,11 @@
 using System.Text.Json;
-using FluentValidation;
 using MediatR;
-using SmartCampus.Application.Common.Abstractions.Messaging;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
+using SmartCampus.Application.Features.Routes.Models;
 using SmartCampus.Domain.Entities;
 
-namespace SmartCampus.Application.Features.Routes;
+namespace SmartCampus.Application.Features.Routes.Commands.SetVersionedRouteAvailability;
 
 /// <summary>Flips the flag only: revisions, test runs and existing Tours are untouched (ADR-0037).</summary>
 public sealed class SetVersionedRouteAvailabilityHandler(IRouteRevisionRepository repo, TimeProvider clock)

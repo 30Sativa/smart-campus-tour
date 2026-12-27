@@ -3,10 +3,11 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SmartCampus.Api.Common.Authentication;
 using SmartCampus.Api.Common.Responses;
+using SmartCampus.Api.Controllers.Contracts;
 using SmartCampus.Application.Common.Authentication;
-using SmartCampus.Application.Features.FleetCamera;
 using SmartCampus.Application.Features.FleetCamera.Commands.LeaseCamera;
 using SmartCampus.Application.Features.FleetCamera.Commands.SendHeadsetCommand;
+using SmartCampus.Application.Features.FleetCamera.Models;
 using SmartCampus.Application.Features.FleetCamera.Queries.GetRobotHeadset;
 
 namespace SmartCampus.Api.Controllers;

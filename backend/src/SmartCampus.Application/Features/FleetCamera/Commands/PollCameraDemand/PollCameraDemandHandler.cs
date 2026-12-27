@@ -2,6 +2,7 @@ using MediatR;
 using SmartCampus.Application.Common.Abstractions.FleetCamera;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Abstractions.Speech;
+using SmartCampus.Application.Features.FleetCamera.Models;
 using SmartCampus.Application.Features.StudentTour;
 
 namespace SmartCampus.Application.Features.FleetCamera.Commands.PollCameraDemand;
@@ -18,14 +19,12 @@ public sealed class PollCameraDemandHandler(
     IRobotCameraReader robots,
     FleetCameraSettings settings,
     TimeProvider clock,
-    IQuestTourStopReader? tourStops = null,
-    INarrationSpeech? speech = null,
-    NarrationTimingSettings? timing = null) : IRequestHandler<PollCameraDemand, CameraDemand>
+    IQuestTourStopReader tourStops,
+    INarrationSpeech speech,
+    NarrationTimingSettings timing) : IRequestHandler<PollCameraDemand, CameraDemand>
 {
     /// <summary>Poll interval while a Tour runs: the MC must learn of an arrival within the narration lead-in.</summary>
     public const int TourPollSeconds = 2;
-
-    private readonly NarrationTimingSettings timing = timing ?? new NarrationTimingSettings();
 
     public async Task<CameraDemand> Handle(PollCameraDemand request, CancellationToken ct)
     {
@@ -35,7 +34,7 @@ public sealed class PollCameraDemandHandler(
         var facts = await robots.GetAsync(request.RobotCode, ct);
         var (wanted, reason) = CameraDemandRules.Decide(facts?.HasRunningTour ?? false, store.GetLease(request.RobotCode), now);
         var press = store.TakeHeadsetCommand(request.RobotCode, now);
-        var tour = facts is { HasRunningTour: true } && tourStops is not null
+        var tour = facts is { HasRunningTour: true }
             ? await tourStops.GetRunningAsync(facts.RobotCode, ct)
             : null;
         return new CameraDemand(wanted, reason,
@@ -49,6 +48,6 @@ public sealed class PollCameraDemandHandler(
 
     /// <summary>The same spoken file the Student page plays (ADR-0081), or null when the server voice is off.</summary>
     private string? AudioUrl(QuestTourStopFacts tour) =>
-        speech is { Enabled: true } && tour.NarrationRevisionId is { } id && !string.IsNullOrWhiteSpace(tour.NarrationText)
+        speech.Enabled && tour.NarrationRevisionId is { } id && !string.IsNullOrWhiteSpace(tour.NarrationText)
             ? NarrationAudio.PathFor(id) : null;
 }

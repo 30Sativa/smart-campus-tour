@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using FluentValidation;
 using FluentValidation.Results;
+using SmartCampus.Application.Features.MapPoi.MapPackage;
 
 namespace SmartCampus.Application.Features.MapPoi;
 

@@ -1,6 +1,9 @@
 using Microsoft.EntityFrameworkCore;
 using SmartCampus.Application.Common.Abstractions.Persistence;
-using SmartCampus.Application.Features.MapPoi;
+using SmartCampus.Application.Features.MapPoi.Common;
+using SmartCampus.Application.Features.MapPoi.Models;
+using SmartCampus.Application.Features.MapPoi.Queries.ListMapAreas;
+using SmartCampus.Application.Features.Mapping.Commands.UploadScannedMapPackage;
 using SmartCampus.Domain.Entities;
 using SmartCampus.Infrastructure.Persistence.Internal;
 
@@ -134,10 +137,6 @@ public sealed class EfMapVersionRepository(ApplicationDbContext dbContext) : IMa
 
     public Task<RobotMapLoad?> ReadRobotMapLoadAsync(Guid robotId, CancellationToken cancellationToken) =>
         dbContext.RobotMapLoads.AsNoTracking().SingleOrDefaultAsync(load => load.RobotId == robotId, cancellationToken);
-
-    public Task<RobotCommand?> FindOpenLoadMapAsync(Guid robotId, CancellationToken cancellationToken) =>
-        dbContext.RobotCommands.AsNoTracking()
-            .SingleOrDefaultAsync(command => command.RobotId == robotId && command.Kind == RobotCommandKinds.LoadMap && command.IsOpen, cancellationToken);
 
     public Task<MapDeploymentCheck?> FindDeploymentRequestAsync(Guid actorUserId, Guid requestId, CancellationToken cancellationToken) =>
         dbContext.MapDeploymentChecks.Include(check => check.Robot)
@@ -316,7 +315,7 @@ public sealed class EfMapVersionRepository(ApplicationDbContext dbContext) : IMa
         {
             ActorUserId = actorUserId,
             RobotId = robot.Id,
-            Action = SmartCampus.Application.Features.Mapping.Commands.UploadScannedMapPackageCommandHandler.AutoAssignAuditAction,
+            Action = UploadScannedMapPackageCommandHandler.AutoAssignAuditAction,
             EntityType = "Robot",
             EntityId = robot.Id.ToString("D"),
             ResultCode = "SUCCESS",
@@ -340,22 +339,9 @@ public sealed class EfMapVersionRepository(ApplicationDbContext dbContext) : IMa
     private async Task<RobotCommand?> AssignAndQueueLoadMapAsync(
         Robot robot, MapVersion newVersion, Guid actorUserId, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        robot.AssignedMapVersionId = newVersion.Id;
-        robot.AssignedAreaKey = newVersion.AreaKey;
-        robot.MapAssignedAt = now;
-        robot.MapAssignedByUserId = actorUserId;
-        robot.IsDispatchEnabled = false;
-        // ADR-0104: a configuration change, so an open dialog on the old assignment goes stale. The row is read under
-        // UPDLOCK, HOLDLOCK, so no other configuration write can land between that read and this save.
-        robot.ConfigVersion++;
-        // ADR-0100 update: the pose the robot saved belongs to the old map.
-        robot.LastSavedPoseJson = null;
-        robot.LastSavedPoseAt = null;
-        if (robot.NavActive)
-        {
-            robot.NavActive = false;
-            robot.NavChangedAt = now;
-        }
+        // The row is read under UPDLOCK, HOLDLOCK, so no other configuration write can land before this save.
+        robot.ChangeMap(newVersion, actorUserId, now);
+        robot.StopNav(now);
 
         var openLoadMaps = await dbContext.RobotCommands
             .Where(cmd => cmd.RobotId == robot.Id && cmd.Kind == RobotCommandKinds.LoadMap && cmd.IsOpen)

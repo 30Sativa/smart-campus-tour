@@ -1,8 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using SmartCampus.Application.Common.Exceptions;
+using SmartCampus.Application.Features.FleetCommands.Commands.ReportCommandResult;
 using SmartCampus.Application.Features.Tours.Commands.MarkTourReady;
 using SmartCampus.Application.Features.Tours.Commands.NextTourStop;
-using SmartCampus.Application.Features.Tours.Commands.ReportCommandResult;
 using SmartCampus.Application.Features.Tours.Commands.StartTour;
 using SmartCampus.Application.Features.Tours.Queries.GetTour;
 using SmartCampus.Domain.Entities;

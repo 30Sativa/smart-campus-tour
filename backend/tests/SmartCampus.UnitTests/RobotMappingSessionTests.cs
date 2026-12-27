@@ -5,14 +5,27 @@ using SmartCampus.Application.Common.Abstractions.FleetSync;
 using SmartCampus.Application.Common.Abstractions.Mapping;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Application.Common.Models;
+using SmartCampus.Application.Features.FleetCommands;
+using SmartCampus.Application.Features.FleetCommands.Commands.PollRobotCommand;
+using SmartCampus.Application.Features.FleetCommands.Commands.ReportCommandResult;
 using SmartCampus.Application.Features.FleetSync;
-using SmartCampus.Application.Features.MapPoi;
+using SmartCampus.Application.Features.MapPoi.Commands.UploadEditedMapPackage;
+using SmartCampus.Application.Features.MapPoi.Common;
+using SmartCampus.Application.Features.MapPoi.Models;
+using SmartCampus.Application.Features.MapPoi.Queries.ListMapAreas;
+using SmartCampus.Application.Features.MapPoi.Queries.ListPhysicalRobots;
 using SmartCampus.Application.Features.Mapping;
-using SmartCampus.Application.Features.Mapping.Commands;
-using SmartCampus.Application.Features.Tours;
-using SmartCampus.Application.Features.Tours.Commands.PollRobotCommand;
+using SmartCampus.Application.Features.Mapping.Commands.CancelMappingSession;
+using SmartCampus.Application.Features.Mapping.Commands.ReceiveMappingPreview;
+using SmartCampus.Application.Features.Mapping.Commands.StartMappingSession;
+using SmartCampus.Application.Features.Mapping.Commands.StopMappingSession;
+using SmartCampus.Application.Features.Mapping.Commands.SweepMappingSession;
+using SmartCampus.Application.Features.Mapping.Commands.UploadScannedMapPackage;
+using SmartCampus.Application.Features.Mapping.Queries.GetMappingSession;
+using SmartCampus.Application.Features.Mapping.Queries.ListDueMappingSessions;
+using SmartCampus.Application.Features.Mapping.Queries.ListMappingSessions;
 using SmartCampus.Domain.Entities;
+using SmartCampus.UnitTests.Support;
 
 namespace SmartCampus.UnitTests;
 
@@ -100,9 +113,8 @@ public sealed class RobotMappingSessionTests
     public async Task RobotList_ShowsLastPollAndTheSameStartAnswerAsTheStart()
     {
         var world = new World();
-        var list = new ListPhysicalRobotsQueryHandler(OneRobot(world.Robot), new NoTelemetry(), new FleetSyncSettings(TimeSpan.FromSeconds(30),
-            TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5)), world.Clock,
-            world.Sessions, world.Polls, world.Settings);
+        var list = FleetHandlers.RobotList(OneRobot(world.Robot), new NoTelemetry(), world.Clock,
+            commands: world.RobotCommands, sessions: world.Sessions, polls: world.Polls, mapping: world.Settings);
 
         var online = (await list.Handle(new ListPhysicalRobotsQuery(), CancellationToken.None)).Single();
         Assert.Equal(T0.AddSeconds(-2), online.LastPollAt);
@@ -132,7 +144,7 @@ public sealed class RobotMappingSessionTests
 
         // An idle robot without a map has no telemetry stream, so its poll is refused; it still proves the robot online.
         var refused = await Assert.ThrowsAsync<ConflictException>(() =>
-            world.PollHandler(null).Handle(new PollRobotCommandCommand("AMR-01", Guid.NewGuid()), CancellationToken.None));
+            world.PollHandler().Handle(new PollRobotCommandCommand("AMR-01", Guid.NewGuid()), CancellationToken.None));
         Assert.Equal("STREAM_NOT_CURRENT", refused.Code);
 
         Assert.Equal(T0.AddSeconds(7), world.Polls.LastPollAt(world.Robot.Id));
@@ -192,7 +204,7 @@ public sealed class RobotMappingSessionTests
     {
         var world = new World();
         var view = await world.StartAsync();
-        var stop = new StopMappingSessionCommandHandler(world.Sessions, world.Events, world.Clock);
+        var stop = new StopMappingSessionCommandHandler(world.Sessions, world.RobotCommands, world.Events, world.Clock);
 
         var early = await Assert.ThrowsAsync<ConflictException>(() => stop.Handle(new(world.Actor, view.Id), CancellationToken.None));
         Assert.Equal(StopMappingSessionCommandHandler.NotStartedCode, early.Code);
@@ -257,7 +269,7 @@ public sealed class RobotMappingSessionTests
         var world = new World();
         var view = await world.StartAsync();
         await world.RobotAnswersAsync(RobotCommandKinds.StartMapping, RobotCommandStates.Arrived);
-        var cancel = new CancelMappingSessionCommandHandler(world.Sessions, world.Lifecycle, world.Clock);
+        var cancel = new CancelMappingSessionCommandHandler(world.Sessions, world.RobotCommands, world.Lifecycle, world.Clock);
 
         var cancelled = await cancel.Handle(new(world.Actor, view.Id, "Sai khu vực"), CancellationToken.None);
 
@@ -276,7 +288,7 @@ public sealed class RobotMappingSessionTests
     {
         var world = new World();
         var view = await world.StartAsync();
-        var cancel = new CancelMappingSessionCommandHandler(world.Sessions, world.Lifecycle, world.Clock);
+        var cancel = new CancelMappingSessionCommandHandler(world.Sessions, world.RobotCommands, world.Lifecycle, world.Clock);
 
         await cancel.Handle(new(world.Actor, view.Id, null), CancellationToken.None);
 
@@ -449,8 +461,9 @@ public sealed class RobotMappingSessionTests
             MappingSessionSweep.DueReason(world.Session, commands, T0.AddMinutes(1), T0.AddMinutes(12), mapping, fleet));
 
         world.Clock.Now = T0.AddMinutes(12);
-        var sweep = new SweepMappingSessionHandlers(world.Sessions, world.Previews, world.Lifecycle, mapping, fleet, world.Clock);
-        Assert.Equal([world.Session.Id], await sweep.Handle(new ListDueMappingSessionsQuery(), CancellationToken.None));
+        var due = new ListDueMappingSessionsQueryHandler(world.Sessions, world.RobotCommands, world.Previews, mapping, fleet, world.Clock);
+        var sweep = new SweepMappingSessionCommandHandler(world.Sessions, world.RobotCommands, world.Previews, world.Lifecycle, mapping, fleet, world.Clock);
+        Assert.Equal([world.Session.Id], await due.Handle(new ListDueMappingSessionsQuery(), CancellationToken.None));
         Assert.True(await sweep.Handle(new SweepMappingSessionCommand(world.Session.Id), CancellationToken.None));
         Assert.Equal(MappingSessionStates.Failed, world.Session.State);
         Assert.Equal(MappingEndReasons.RobotLost, world.Session.EndReason);
@@ -526,13 +539,14 @@ public sealed class RobotMappingSessionTests
         await world.StartAsync();
         await world.RobotAnswersAsync(RobotCommandKinds.StartMapping, RobotCommandStates.Arrived);
         var handler = new ReceiveMappingPreviewCommandHandler(world.Sessions, world.Previews, world.Events, new MappingSettings(), world.Clock);
-        var queries = new SmartCampus.Application.Features.Mapping.Queries.MappingSessionQueryHandlers(world.Sessions, world.Previews, world.Polls);
+        var get = new GetMappingSessionQueryHandler(world.Sessions, world.RobotCommands, world.Previews, world.Polls);
+        var list = new ListMappingSessionsQueryHandler(world.Sessions, world.RobotCommands, world.Previews, world.Polls);
         var grid = new MappingPreviewGrid(400, 300, 0.05, -10, -7.5, 1, 1200);
 
         world.Clock.Now = T0.AddSeconds(3);
         await handler.Handle(new(world.Robot.RobotCode, world.Session.Id, T0.AddSeconds(2), Png(400, 300), grid,
             new MappingRobotPose(1.5, -2, 0.25)), CancellationToken.None);
-        var view = await queries.Handle(new SmartCampus.Application.Features.Mapping.Queries.GetMappingSessionQuery(world.Session.Id),
+        var view = await get.Handle(new GetMappingSessionQuery(world.Session.Id),
             CancellationToken.None);
 
         Assert.Equal(T0.AddSeconds(-2), view.LastPollAt);
@@ -550,7 +564,7 @@ public sealed class RobotMappingSessionTests
         // The same number of known cells: the scan stands still since the last change; no TF: no pose.
         world.Clock.Now = T0.AddSeconds(20);
         await handler.Handle(new(world.Robot.RobotCode, world.Session.Id, T0.AddSeconds(19), Png(400, 300), grid, null), CancellationToken.None);
-        var still = (await queries.Handle(new SmartCampus.Application.Features.Mapping.Queries.ListMappingSessionsQuery(true),
+        var still = (await list.Handle(new ListMappingSessionsQuery(true),
             CancellationToken.None)).Single();
         Assert.Equal(T0.AddSeconds(3), still.LastMapChangeAt);
         Assert.Null(still.RobotPose);
@@ -620,7 +634,7 @@ public sealed class RobotMappingSessionTests
     {
         var world = new World();
         var view = await world.StartAsync();
-        var poll = world.PollHandler(openLoadMap: null);
+        var poll = world.PollHandler();
 
         var stream = Guid.NewGuid();
         var first = await poll.Handle(new("AMR-01", stream), CancellationToken.None);
@@ -640,10 +654,10 @@ public sealed class RobotMappingSessionTests
     {
         var world = new World();
         var view = await world.StartAsync();
-        var poll = world.PollHandler(openLoadMap: null);
+        var poll = world.PollHandler();
         var start = (await poll.Handle(new("AMR-01", Guid.NewGuid()), CancellationToken.None)).Command!;
         if (cancelled)
-            await new CancelMappingSessionCommandHandler(world.Sessions, world.Lifecycle, world.Clock)
+            await new CancelMappingSessionCommandHandler(world.Sessions, world.RobotCommands, world.Lifecycle, world.Clock)
                 .Handle(new(world.Actor, view.Id, null), CancellationToken.None);
 
         var restarted = Guid.NewGuid();
@@ -668,7 +682,7 @@ public sealed class RobotMappingSessionTests
     {
         var world = new World();
         await world.StartAsync();
-        var poll = world.PollHandler(openLoadMap: null);
+        var poll = world.PollHandler();
         var start = (await poll.Handle(new("AMR-01", Guid.NewGuid()), CancellationToken.None)).Command!;
         start.Accept(T0.AddSeconds(1));
         world.Clock.Now = T0.AddMinutes(2);
@@ -678,6 +692,44 @@ public sealed class RobotMappingSessionTests
         Assert.Equal((RobotCommandStates.Accepted, MappingSessionStates.Running), (start.State, world.Session.State));
     }
 
+    [Theory]
+    [InlineData(RobotCommandStates.Arrived)]
+    [InlineData(RobotCommandStates.Failed)]
+    [InlineData(RobotCommandStates.Rejected)]
+    public async Task Rescan_DeliversItsAutoUnload_ThenStartsMappingHoweverTheUnloadEnded(string answer)
+    {
+        var world = new World();
+        var (session, unload) = world.RescanWaitingForItsUnload();
+        var (fleet, stream) = (world.Fleet(), Guid.NewGuid());
+
+        Assert.Same(unload, (await fleet.PollAsync(stream)).Command);
+        Assert.Null(session.StartCommandId);
+        await fleet.ReportAsync(new(world.Robot.RobotCode, unload.Id, null, stream,
+            answer == RobotCommandStates.Rejected ? CommandResultPhases.Rejected : CommandResultPhases.Terminal,
+            answer == RobotCommandStates.Rejected ? null : answer, null, T0));
+
+        var start = Assert.Single(world.Sessions.Commands, command => command.Kind == RobotCommandKinds.StartMapping);
+        Assert.Equal((Guid?)start.Id, session.StartCommandId);
+        Assert.Same(start, (await fleet.PollAsync(stream)).Command);
+    }
+
+    [Fact]
+    public async Task Rescan_WhoseUnloadNeverEnds_StartsMappingAfter60Seconds_InTheSamePoll()
+    {
+        var world = new World();
+        var (session, unload) = world.RescanWaitingForItsUnload();
+        var (fleet, stream) = (world.Fleet(), Guid.NewGuid());
+        await fleet.PollAsync(stream);
+        world.Clock.Now = T0.AddSeconds(59);
+        Assert.Same(unload, (await fleet.PollAsync(stream)).Command);
+        world.Clock.Now = T0.AddSeconds(60);
+
+        var next = (await fleet.PollAsync(stream)).Command;
+
+        Assert.Equal((RobotCommandStates.Cancelled, "UNLOAD_TIMEOUT"), (unload.State, unload.ReasonCode));
+        Assert.Equal((RobotCommandKinds.StartMapping, session.StartCommandId), (next!.Kind, (Guid?)next.Id));
+    }
+
     [Fact]
     public async Task Poll_NeverDeliversALoadMap_WhileTheRobotIsMapping()
     {
@@ -685,9 +737,10 @@ public sealed class RobotMappingSessionTests
         await world.StartAsync();
         await world.RobotAnswersAsync(RobotCommandKinds.StartMapping, RobotCommandStates.Arrived);
         var loadMap = RobotCommand.LoadMap(world.Robot.Id, Guid.NewGuid(), "tang-6-v1", "map", new byte[32], T0, null);
+        world.RobotCommands.Add(loadMap);
 
         var error = await Assert.ThrowsAsync<ConflictException>(() =>
-            world.PollHandler(loadMap).Handle(new("AMR-01", Guid.NewGuid()), CancellationToken.None));
+            world.PollHandler().Handle(new("AMR-01", Guid.NewGuid()), CancellationToken.None));
 
         Assert.Equal("STREAM_NOT_CURRENT", error.Code); // past the LoadMap branch, and no telemetry
         Assert.Equal(RobotCommandStates.Pending, loadMap.State);
@@ -767,56 +820,53 @@ public sealed class RobotMappingSessionTests
         public readonly MappingEventQueue Events = new();
         public readonly MappingSessionLifecycle Lifecycle;
         public readonly MappingSettings Settings = new();
-        public readonly FakePolls Polls = new();
+        public readonly PollTrackerStub Polls = new();
+        public readonly InMemoryRobotCommands RobotCommands = new();
 
         public World()
         {
             Sessions = new FakeSessions(this);
-            Lifecycle = new MappingSessionLifecycle(Sessions, Previews, Events);
+            Lifecycle = new MappingSessionLifecycle(Sessions, RobotCommands, Previews, Events);
             Polls.Record(Robot.Id, T0.AddSeconds(-2)); // online: polled 2 s ago
         }
 
         public MappingSession Session => Sessions.Sessions.Single();
 
         public Task<MappingSessionView> StartAsync(Guid? requestId = null, string? areaKey = "tang-6", NewMappingArea? newArea = null) =>
-            new StartMappingSessionCommandHandler(Sessions, Maps.Proxy, Events, Settings, Polls, Clock)
+            new StartMappingSessionCommandHandler(Sessions, RobotCommands, Maps.Proxy, Events, Settings, Polls, Clock,
+                    Stub.Empty<IPhysicalRobotRepository>(), new RecordingNavNotifier())
                 .Handle(new(Actor, requestId ?? Guid.NewGuid(), Robot.Id, areaKey, newArea), CancellationToken.None);
+
+        /// <summary>Rule A2 (ADR-0099): the rescan first unloads the robot's map, so StartMapping is not queued yet.</summary>
+        public (MappingSession Session, RobotCommand Unload) RescanWaitingForItsUnload()
+        {
+            var session = MappingSession.Start(Robot.Id, "tang-6", Actor, Guid.NewGuid(), Clock.Now, reassignRobotAfterSave: true);
+            Sessions.Add(session);
+            var unload = RobotCommand.LoadMap(Robot.Id, null, null, null, null, Clock.Now, Actor);
+            RobotCommands.Add(unload);
+            return (session, unload);
+        }
 
         public async Task ScanUntilSavingAsync()
         {
             var view = await StartAsync();
             await RobotAnswersAsync(RobotCommandKinds.StartMapping, RobotCommandStates.Arrived);
-            await new StopMappingSessionCommandHandler(Sessions, Events, Clock).Handle(new(Actor, view.Id), CancellationToken.None);
+            await new StopMappingSessionCommandHandler(Sessions, RobotCommands, Events, Clock).Handle(new(Actor, view.Id), CancellationToken.None);
         }
 
-        /// <summary>What the result handler does for a mapping command: deliver if needed, move the state, then the lifecycle.</summary>
-        public async Task RobotAnswersAsync(string kind, string outcome, string? reason = null, string? sha = null)
+        /// <summary>The robot takes its last command of <paramref name="kind"/>, if it has not yet, and reports its end.</summary>
+        public Task RobotAnswersAsync(string kind, string outcome, string? reason = null, string? sha = null)
         {
             var command = Sessions.Commands.Last(c => c.Kind == kind);
             if (command.State == RobotCommandStates.Pending) command.Deliver(Guid.NewGuid(), Clock.Now);
-            command.Finish(outcome, Clock.Now, reason);
-            await Lifecycle.OnResultAsync(command, sha, Clock.Now, CancellationToken.None);
+            return Fleet().ReportAsync(new(Robot.RobotCode, command.Id, null, command.DeliveredStreamId!.Value, CommandResultPhases.Terminal,
+                outcome, reason, Clock.Now, new(null, sha, null, null, null)));
         }
 
-        public PollRobotCommandCommandHandler PollHandler(RobotCommand? openLoadMap)
-        {
-            var tours = DispatchProxy.Create<ITourManagementRepository, Dispatch>();
-            ((Dispatch)(object)tours).Handler = (method, _) => method.Name switch
-            {
-                nameof(ITourManagementRepository.FindOpenLoadMapAsync) => Task.FromResult(openLoadMap),
-                _ => throw new NotSupportedException(method.Name)
-            };
-            var revisions = DispatchProxy.Create<IRouteRevisionRepository, Dispatch>();
-            ((Dispatch)(object)revisions).Handler = (method, _) => method.Name switch
-            {
-                nameof(IRouteRevisionRepository.FindPhysicalRobotAsync) => Task.FromResult<Robot?>(Robot),
-                _ => throw new NotSupportedException(method.Name)
-            };
-            var registrations = DispatchProxy.Create<IRegistrationRepository, Dispatch>();
-            ((Dispatch)(object)registrations).Handler = (method, _) => throw new NotSupportedException(method.Name);
-            return new PollRobotCommandCommandHandler(tours, registrations, revisions, new NoTelemetry(), new FleetCommandSettings(), Clock,
-                Lifecycle, Polls);
-        }
+        public FleetCommandHarness Fleet() =>
+            new(Robot, Clock) { Commands = RobotCommands, MappingSessions = Sessions, Mapping = Lifecycle, Polls = Polls };
+
+        public PollRobotCommandCommandHandler PollHandler() => Fleet().PollHandler();
 
         public UploadScannedMapPackageCommandHandler UploadHandler() =>
             new(Sessions, Maps.Proxy, Lifecycle, Previews, Events, Clock);
@@ -829,25 +879,15 @@ public sealed class RobotMappingSessionTests
         {
             nameof(IPhysicalRobotRepository.ListPhysicalRobotsAsync) => Task.FromResult<IReadOnlyList<Robot>>([robot]),
             nameof(IPhysicalRobotRepository.ListLatestDeploymentChecksAsync) => Task.FromResult<IReadOnlyList<MapDeploymentCheck>>([]),
-            nameof(IPhysicalRobotRepository.ListOpenLoadMapCommandsAsync) => Task.FromResult<IReadOnlyList<RobotCommand>>([]),
-            nameof(IPhysicalRobotRepository.ListOpenNavCommandsAsync) => Task.FromResult<IReadOnlyList<RobotCommand>>([]),
             _ => throw new NotSupportedException(method.Name)
         };
         return repository;
     }
 
-    private sealed class FakePolls : IRobotCommandPollTracker
-    {
-        private readonly Dictionary<Guid, DateTimeOffset> polls = [];
-        public void Record(Guid robotId, DateTimeOffset polledAt) => polls[robotId] = polledAt;
-        public DateTimeOffset? LastPollAt(Guid robotId) => polls.TryGetValue(robotId, out var at) ? at : null;
-        public void Clear() => polls.Clear();
-    }
-
     private sealed class FakeSessions(World world) : IMappingSessionRepository
     {
         public readonly List<MappingSession> Sessions = [];
-        public readonly List<RobotCommand> Commands = [];
+        public List<RobotCommand> Commands => world.RobotCommands.Commands;
         public readonly List<AuditLog> Audits = [];
         public string? ReservedTourName;
 
@@ -883,18 +923,9 @@ public sealed class RobotMappingSessionTests
         }
         public Task<IReadOnlyList<MappingSession>> ListAsync(bool activeOnly, int take, CancellationToken ct) =>
             Task.FromResult<IReadOnlyList<MappingSession>>(Sessions.Where(s => !activeOnly || s.IsActive).Take(take).ToArray());
-        public Task<IReadOnlyList<RobotCommand>> ListOpenPrimaryCommandsAsync(CancellationToken ct) =>
-            Task.FromResult<IReadOnlyList<RobotCommand>>(Commands.Where(c => c.IsOpen && c.Kind != RobotCommandKinds.Cancel).ToArray());
         public Task<IReadOnlyDictionary<Guid, string>> ListEffectiveReservationTourNamesAsync(DateTimeOffset now, CancellationToken ct) =>
             Task.FromResult<IReadOnlyDictionary<Guid, string>>(ReservedTourName is null
                 ? new Dictionary<Guid, string>() : new Dictionary<Guid, string> { [world.Robot.Id] = ReservedTourName });
-        public Task<IReadOnlyList<RobotCommand>> LockOpenPrimaryCommandsAsync(Guid robotId, CancellationToken ct) =>
-            Task.FromResult<IReadOnlyList<RobotCommand>>(Commands.Where(c => c.RobotId == robotId && c.IsOpen && c.Kind != RobotCommandKinds.Cancel).ToArray());
-        public Task<bool> HasOpenMappingCommandAsync(Guid robotId, CancellationToken ct) =>
-            Task.FromResult(Commands.Any(c => c.RobotId == robotId && c.IsOpen && RobotCommandKinds.IsMapping(c.Kind)));
-        public Task<RobotCommand?> FindCommandAsync(Guid commandId, CancellationToken ct) => Task.FromResult(Commands.SingleOrDefault(c => c.Id == commandId));
-        public Task<IReadOnlyList<RobotCommand>> ListSessionCommandsAsync(Guid sessionId, CancellationToken ct) =>
-            Task.FromResult<IReadOnlyList<RobotCommand>>(Commands.Where(c => c.MappingSessionId == sessionId).ToArray());
         public Task FlushAsync(CancellationToken ct)
         {
             // The one open primary command per robot (UX_RobotCommands_OneOpenPrimary) holds at every flush.
@@ -916,7 +947,6 @@ public sealed class RobotMappingSessionTests
             session.RowVersion = [1];
             Sessions.Add(session);
         }
-        public void Add(RobotCommand command) => Commands.Add(command);
         public void AddAuditLog(AuditLog auditLog) => Audits.Add(auditLog);
     }
 

@@ -1,7 +1,4 @@
-using SmartCampus.Domain.Entities;
-using SmartCampus.Application.Common.Models;
-
-namespace SmartCampus.Application.Features.Routes;
+namespace SmartCampus.Application.Features.Routes.Models;
 
 /// <summary>
 /// Another submitted save of the same route with the same path (map, start, end, stop POIs and order, head steps): the

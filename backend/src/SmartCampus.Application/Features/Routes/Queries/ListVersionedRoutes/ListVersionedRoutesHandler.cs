@@ -1,14 +1,17 @@
 using FluentValidation;
 using MediatR;
-using SmartCampus.Application.Common.Abstractions.Messaging;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Models;
+using SmartCampus.Application.Features.Routes.Models;
+using SmartCampus.Application.Features.Routes.Queries.GetRouteRevision;
+using SmartCampus.Application.Features.Tours.Preparation;
+using SmartCampus.Application.Features.Tours.Scheduling;
 using SmartCampus.Domain.Entities;
 
-namespace SmartCampus.Application.Features.Routes;
+namespace SmartCampus.Application.Features.Routes.Queries.ListVersionedRoutes;
 
 public sealed class ListVersionedRoutesHandler(IRouteRevisionRepository repository, IPhysicalRobotRepository robotRepository,
-    Tours.TourScheduleSettings schedule)
+    TourScheduleSettings schedule)
     : IRequestHandler<ListVersionedRoutesQuery, PagedResult<RouteRevisionView>>
 {
     public async Task<PagedResult<RouteRevisionView>> Handle(ListVersionedRoutesQuery query, CancellationToken ct)
@@ -30,7 +33,7 @@ public sealed class ListVersionedRoutesHandler(IRouteRevisionRepository reposito
             if (!maps.TryGetValue(revision.MapVersionId, out var map))
                 maps[revision.MapVersionId] = map = await repository.GetMapAsync(revision.MapVersionId, ct);
             var hasReadyRobot = map is not null && robots.Any(robot =>
-                Tours.TourTarget.RobotBlockReason(robot, latestChecks.GetValueOrDefault(robot.Id), map, revision) is null);
+                TourTarget.RobotBlockReason(robot, latestChecks.GetValueOrDefault(robot.Id), map, revision) is null);
             items.Add(view with
             {
                 HasReadyRobot = hasReadyRobot,

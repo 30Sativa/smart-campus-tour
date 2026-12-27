@@ -5,9 +5,9 @@ using SmartCampus.Application.Common.Abstractions.FleetSync;
 using SmartCampus.Application.Common.Abstractions.Invitations;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Application.Features.FleetHead;
+using SmartCampus.Application.Features.FleetHead.Models;
 using SmartCampus.Application.Features.FleetSync;
-using SmartCampus.Application.Features.StudentTour;
+using SmartCampus.Application.Features.StudentTour.Queries.GetStudentRobotPosition;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.UnitTests;

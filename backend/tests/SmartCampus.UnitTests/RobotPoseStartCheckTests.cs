@@ -1,6 +1,6 @@
 using SmartCampus.Application.Common.Abstractions.FleetSync;
 using SmartCampus.Application.Features.FleetSync;
-using SmartCampus.Application.Features.Tours;
+using SmartCampus.Application.Features.Tours.Execution;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.UnitTests;

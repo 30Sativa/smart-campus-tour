@@ -1,6 +1,7 @@
 using SmartCampus.Application.Common.Abstractions.Messaging;
+using SmartCampus.Application.Features.MapPoi.Models;
 
-namespace SmartCampus.Application.Features.MapPoi;
+namespace SmartCampus.Application.Features.MapPoi.Commands.RetireMapArea;
 
 /// <summary>
 /// "Ngừng sử dụng khu vực": retires every version of the area still in use, each the way a single version is retired

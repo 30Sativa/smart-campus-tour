@@ -1,10 +1,7 @@
-using System.Security.Cryptography;
-using System.Text;
 using MediatR;
-using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Features.FallbackVideo;
 
-namespace SmartCampus.Application.Features.StreamRelay;
+namespace SmartCampus.Application.Features.StreamRelay.Queries.GetFallbackVideoSource;
 
 /// <summary>
 /// ADR-0063: asked by the relay host's on-demand ffmpeg, with the relay key, when the first viewer opens

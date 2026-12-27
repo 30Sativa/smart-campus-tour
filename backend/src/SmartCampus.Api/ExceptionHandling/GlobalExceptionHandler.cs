@@ -4,22 +4,24 @@ using Microsoft.AspNetCore.Diagnostics;
 using SmartCampus.Api.Common.Responses;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Application.Features.MapPoi;
-using SmartCampus.Application.Features.Tours;
+using SmartCampus.Application.Features.MapPoi.Common;
+using SmartCampus.Application.Features.MapPoi.MapModels;
+using SmartCampus.Application.Features.MapPoi.PoiCheckRuns;
+using SmartCampus.Application.Features.Tours.Execution;
 using SmartCampus.Domain.Exceptions;
 
 namespace SmartCampus.Api.ExceptionHandling;
 
 public sealed class GlobalExceptionHandler(
     ILogger<GlobalExceptionHandler> logger,
-    IDatabaseErrorClassifier? dbErrorClassifier = null) : IExceptionHandler
+    IDatabaseErrorClassifier dbErrorClassifier) : IExceptionHandler
 {
     public async ValueTask<bool> TryHandleAsync(
         HttpContext httpContext,
         Exception exception,
         CancellationToken cancellationToken)
     {
-        var effectiveException = dbErrorClassifier?.TryTranslateUniqueViolation(exception) ?? exception;
+        var effectiveException = dbErrorClassifier.TryTranslateUniqueViolation(exception) ?? exception;
         var (statusCode, message, errors) = effectiveException switch
         {
             ValidationException validationException when UnprocessableFailure(validationException) is { } failure => (
@@ -113,7 +115,7 @@ public sealed class GlobalExceptionHandler(
                 "Request {TraceId} failed with {ExceptionType}; SQL error {SqlNumber}.",
                 responseTraceId,
                 exception.GetType().FullName,
-                dbErrorClassifier?.GetProviderErrorNumber(exception));
+                dbErrorClassifier.GetProviderErrorNumber(exception));
         }
 
         httpContext.Response.StatusCode = statusCode;

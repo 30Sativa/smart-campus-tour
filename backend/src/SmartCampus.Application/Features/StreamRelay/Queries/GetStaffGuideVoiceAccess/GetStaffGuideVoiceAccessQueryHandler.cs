@@ -1,10 +1,9 @@
 using MediatR;
-using SmartCampus.Application.Common.Abstractions.Invitations;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Application.Features.TourTalk;
+using SmartCampus.Application.Features.TourTalk.Models;
 
-namespace SmartCampus.Application.Features.StreamRelay;
+namespace SmartCampus.Application.Features.StreamRelay.Queries.GetStaffGuideVoiceAccess;
 
 public sealed class GetStaffGuideVoiceAccessQueryHandler(ITourTalkReader reader, StreamRelaySettings settings,
     GuideVoiceEntitlement entitlement, TimeProvider clock) : IRequestHandler<GetStaffGuideVoiceAccessQuery, GuideVoiceAccess>

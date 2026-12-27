@@ -1,4 +1,4 @@
-using SmartCampus.Application.Common.Abstractions.Messaging;
+using SmartCampus.Application.Features.Tours.Execution;
 
 namespace SmartCampus.Application.Features.Tours.Commands.NextTourStop;
 

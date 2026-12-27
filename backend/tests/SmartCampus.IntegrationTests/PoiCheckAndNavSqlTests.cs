@@ -6,13 +6,27 @@ using Microsoft.Extensions.DependencyInjection;
 using SmartCampus.Application;
 using SmartCampus.Application.Common.Abstractions.FleetSync;
 using SmartCampus.Application.Common.Exceptions;
+using SmartCampus.Application.Features.FleetCommands.Commands.PollRobotCommand;
+using SmartCampus.Application.Features.FleetCommands.Commands.ReportCommandResult;
 using SmartCampus.Application.Features.FleetHead.Queries.GetRobotHeadPois;
-using SmartCampus.Application.Features.FleetSync;
 using SmartCampus.Application.Features.MapPoi;
-using SmartCampus.Application.Features.RobotCredentials;
+using SmartCampus.Application.Features.MapPoi.Commands.CancelPoiCheckRun;
+using SmartCampus.Application.Features.MapPoi.Commands.ChangePhysicalRobotMapAssignment;
+using SmartCampus.Application.Features.MapPoi.Commands.ConfirmPoiCheckCamera;
+using SmartCampus.Application.Features.MapPoi.Commands.CreateMapVersion;
+using SmartCampus.Application.Features.MapPoi.Commands.CreatePoiProposal;
+using SmartCampus.Application.Features.MapPoi.Commands.RegisterPhysicalRobot;
+using SmartCampus.Application.Features.MapPoi.Commands.SetRobotNav;
+using SmartCampus.Application.Features.MapPoi.Commands.StartPoiCheckRun;
+using SmartCampus.Application.Features.MapPoi.Commands.SubmitPoiProposal;
+using SmartCampus.Application.Features.MapPoi.MapPackage;
+using SmartCampus.Application.Features.MapPoi.Models;
+using SmartCampus.Application.Features.MapPoi.PoiCheckRuns;
+using SmartCampus.Application.Features.MapPoi.PoiImport.Models;
+using SmartCampus.Application.Features.MapPoi.Queries.GetPoiCheckRun;
+using SmartCampus.Application.Features.MapPoi.Queries.ListPhysicalRobots;
+using SmartCampus.Application.Features.MapPoi.Queries.ListPoiRevisionCheckRuns;
 using SmartCampus.Application.Features.TechnicalEvidence;
-using SmartCampus.Application.Features.Tours.Commands.PollRobotCommand;
-using SmartCampus.Application.Features.Tours.Commands.ReportCommandResult;
 using SmartCampus.Domain.Entities;
 using SmartCampus.Infrastructure;
 
@@ -225,6 +239,37 @@ public sealed class PoiCheckAndNavSqlTests
         Assert.Equal(PoiCheckRunResults.Pass, confirmed.Result);
         var verified = Assert.Single((await h.Send(new GetRobotHeadPoisQuery(RobotCode))).Pois);
         Assert.Equal("Cổng chính", verified.Name);
+    }
+
+    [SchemaV11Fact]
+    public async Task CancellingAPoiCheck_WhileTheRobotReports_WaitsWithoutHoldingTheRun()
+    {
+        await using var h = await Harness.Create();
+        await h.EnableNavAsync();
+        var run = await h.Send(new StartPoiCheckRunCommand(h.RevisionId, h.TechnicalId));
+        h.PushHealthyTelemetry();
+        var command = (await h.Send(new PollRobotCommandCommand(RobotCode, h.StreamId))).Command!;
+
+        await LockOrder.AssertWaitsWithoutHoldingAsync(h.Database.ConnectionString, LockOrder.Command(command.Id), LockOrder.Row("PoiCheckRuns", run.Id),
+            () => h.Send(new CancelPoiCheckRunCommand(run.Id, h.TechnicalId)));
+
+        Assert.Equal(PoiCheckRunStatuses.Cancelled, (await h.Send(new GetPoiCheckRunQuery(run.Id))).Status);
+    }
+
+    [SchemaV11Fact]
+    public async Task AnUnloadResult_WhileMappingHoldsTheRobot_WaitsWithoutHoldingTheCommand()
+    {
+        await using var h = await Harness.Create();
+        var version = (await h.Send(new ListPhysicalRobotsQuery(true))).Single(robot => robot.Id == h.RobotId).ConfigVersion;
+        await h.Send(new ChangePhysicalRobotMapAssignmentCommand(h.RobotId, h.TechnicalId, Guid.NewGuid(), version, null));
+        var unload = (await h.Send(new PollRobotCommandCommand(RobotCode, h.StreamId))).Command!;
+        Assert.Equal((RobotCommandKinds.LoadMap, (Guid?)null), (unload.Kind, unload.MapVersionId));
+
+        await LockOrder.AssertWaitsWithoutHoldingAsync(h.Database.ConnectionString, LockOrder.RobotDeployment(h.RobotId), LockOrder.Command(unload.Id),
+            () => h.Send(new ReportCommandResultCommand(RobotCode, unload.Id, null, h.StreamId, CommandResultPhases.Terminal,
+                RobotCommandStates.Arrived, null, h.Now)));
+
+        Assert.Equal("UNASSIGNED", (await h.Send(new ListPhysicalRobotsQuery(true))).Single(robot => robot.Id == h.RobotId).MapLoad!.State);
     }
 
     [SchemaV11Fact]

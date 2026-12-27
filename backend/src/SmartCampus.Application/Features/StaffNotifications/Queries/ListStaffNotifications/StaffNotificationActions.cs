@@ -1,9 +1,6 @@
-using FluentValidation;
-using MediatR;
-using SmartCampus.Application.Common.Abstractions.Messaging;
-using SmartCampus.Application.Common.Abstractions.Persistence;
+using SmartCampus.Application.Features.Routes.RobotTestRuns;
 
-namespace SmartCampus.Application.Features.StaffNotifications;
+namespace SmartCampus.Application.Features.StaffNotifications.Queries.ListStaffNotifications;
 
 /// <summary>
 /// The audit actions that are Staff's news: Technical Staff decided on something Staff prepared or depends on.
@@ -24,7 +21,7 @@ public static class StaffNotificationActions
     /// (<see cref="RobotRunLegsFailed"/>) are Staff's news; a run stopped by a heavy error is Technical's.
     /// </summary>
     public const string RouteRobotTestFailed = "ROUTE_TEST_RUN_FAILED";
-    public const string RobotRunLegsFailed = Routes.RouteRobotTestProgress.LegsFailedCode;
+    public const string RobotRunLegsFailed = RouteRobotTestProgress.LegsFailedCode;
 
     public static readonly IReadOnlyList<string> All =
         [PoiVerified, PoiRejected, PoiPoseCaptureVerified, RouteTestPassed, RouteTestFailed, MapDeploymentChecked, RobotInspectionReleased,

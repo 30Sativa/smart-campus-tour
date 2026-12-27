@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 using YamlDotNet.Core;
 using YamlDotNet.Core.Events;
 
-namespace SmartCampus.Application.Features.MapPoi;
+namespace SmartCampus.Application.Features.MapPoi.PoiImport;
 
 /// <summary>
 /// Reads the robot's pose-capture YAML from the event stream, so only plain mappings

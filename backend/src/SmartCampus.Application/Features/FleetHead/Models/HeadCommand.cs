@@ -1,4 +1,4 @@
-namespace SmartCampus.Application.Features.FleetHead;
+namespace SmartCampus.Application.Features.FleetHead.Models;
 
 /// <summary>A queued command as the robot receives it. <see cref="TtlMs"/> is set for JOG only.</summary>
 public sealed record HeadCommand(

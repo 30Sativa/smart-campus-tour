@@ -2,7 +2,12 @@ using System.IO.Compression;
 using System.Text;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Application.Features.MapPoi;
+using SmartCampus.Application.Features.MapPoi.Commands.CreateMapVersion;
+using SmartCampus.Application.Features.MapPoi.Commands.ReopenMapVersion;
+using SmartCampus.Application.Features.MapPoi.Commands.RetireMapVersion;
+using SmartCampus.Application.Features.MapPoi.MapPackage;
+using SmartCampus.Application.Features.MapPoi.Models;
+using SmartCampus.Application.Features.MapPoi.Queries.ListMapAreas;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.UnitTests;
@@ -261,8 +266,6 @@ public sealed class MapPackageActiveUniquenessTests
                 .ToArray());
         public Task<RobotMapLoad?> ReadRobotMapLoadAsync(Guid robotId, CancellationToken cancellationToken) =>
             Task.FromResult<RobotMapLoad?>(null);
-        public Task<RobotCommand?> FindOpenLoadMapAsync(Guid robotId, CancellationToken cancellationToken) =>
-            Task.FromResult<RobotCommand?>(null);
 
         public Task<MapArea?> LockAreaAsync(string areaKey, CancellationToken cancellationToken) =>
             Task.FromResult(Areas.SingleOrDefault(area => area.AreaKey == areaKey));

@@ -1,4 +1,6 @@
-namespace SmartCampus.Application.Features.StaffNotifications;
+using SmartCampus.Application.Features.StaffNotifications.Queries.ListStaffNotifications;
+
+namespace SmartCampus.Application.Common.Abstractions.Messaging;
 
 /// <summary>
 /// A command whose success may append one of the <see cref="StaffNotificationActions"/> audit rows: Technical Staff

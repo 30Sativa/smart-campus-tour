@@ -5,14 +5,14 @@ using SmartCampus.Api.Common.Authentication;
 using SmartCampus.Api.Common.Requests;
 using SmartCampus.Api.Common.Responses;
 using SmartCampus.Application.Common.Authentication;
-using SmartCampus.Application.Features.RegistrationReview.Commands;
+using SmartCampus.Application.Features.RegistrationReview.Commands.ReviewRosterRow;
 using SmartCampus.Application.Features.RegistrationReview.Queries.GetRegistration;
 using SmartCampus.Application.Features.RegistrationReview.Queries.GetRegistration.Dtos;
 using SmartCampus.Application.Features.RegistrationReview.Queries.ListRegistrations;
 using SmartCampus.Application.Features.RegistrationReview.Queries.ListRegistrations.Dtos;
-using SmartCampus.Application.Features.RosterEmailCorrection.Commands;
-using SmartCampus.Application.Features.RosterEmailCorrection.Queries;
-using SmartCampus.Application.Features.RosterEmailCorrection;
+using SmartCampus.Application.Features.RosterEmailCorrection.Commands.ReviewRosterEmailChange;
+using SmartCampus.Application.Features.RosterEmailCorrection.Models;
+using SmartCampus.Application.Features.RosterEmailCorrection.Queries.ListRosterEmailChanges;
 
 namespace SmartCampus.Api.Controllers;
 

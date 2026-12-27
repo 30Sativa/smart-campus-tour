@@ -1,4 +1,6 @@
-using SmartCampus.Application.Features.MapPoi;
+using SmartCampus.Application.Features.MapPoi.Common;
+using SmartCampus.Application.Features.MapPoi.Models;
+using SmartCampus.Application.Features.MapPoi.Queries.ListMapAreas;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.Application.Common.Abstractions.Persistence;
@@ -35,7 +37,6 @@ public interface IMapVersionRepository
     /// </summary>
     Task<Robot?> ReadRobotForReadinessAsync(Guid robotId, CancellationToken cancellationToken);
     Task<RobotMapLoad?> ReadRobotMapLoadAsync(Guid robotId, CancellationToken cancellationToken);
-    Task<RobotCommand?> FindOpenLoadMapAsync(Guid robotId, CancellationToken cancellationToken);
     Task<MapDeploymentCheck?> FindDeploymentRequestAsync(Guid actorUserId, Guid requestId, CancellationToken cancellationToken);
     Task<Robot?> FindPhysicalRobotAsync(string robotCode, CancellationToken cancellationToken);
     Task LockRobotDeploymentStateAsync(Guid robotId, CancellationToken cancellationToken);

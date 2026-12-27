@@ -3,7 +3,7 @@ using SmartCampus.Application.Common.Abstractions.Invitations;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
 
-namespace SmartCampus.Application.Features.StreamRelay;
+namespace SmartCampus.Application.Features.StreamRelay.Queries.GetStudentFallbackAccess;
 
 public sealed class GetStudentFallbackAccessQueryHandler(IStudentAccessRepository access, IInvitationCodeService codes,
     InvitationSettings invitations, StreamEntitlement entitlement, TimeProvider clock)

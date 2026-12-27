@@ -2,7 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using MediatR;
 
-namespace SmartCampus.Application.Features.StreamRelay;
+namespace SmartCampus.Application.Features.StreamRelay.Queries.AuthorizeRelay;
 
 public sealed class AuthorizeRelayRequestHandler(StreamRelaySettings settings, StreamEntitlement entitlement,
     GuideVoiceEntitlement voice)

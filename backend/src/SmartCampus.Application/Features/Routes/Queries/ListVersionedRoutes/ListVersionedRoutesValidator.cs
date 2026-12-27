@@ -1,11 +1,6 @@
 using FluentValidation;
-using MediatR;
-using SmartCampus.Application.Common.Abstractions.Messaging;
-using SmartCampus.Application.Common.Abstractions.Persistence;
-using SmartCampus.Application.Common.Models;
-using SmartCampus.Domain.Entities;
 
-namespace SmartCampus.Application.Features.Routes;
+namespace SmartCampus.Application.Features.Routes.Queries.ListVersionedRoutes;
 
 public sealed class ListVersionedRoutesValidator : AbstractValidator<ListVersionedRoutesQuery>
 {

@@ -1,6 +1,4 @@
-using SmartCampus.Application.Common.Abstractions.Messaging;
-
-namespace SmartCampus.Application.Features.Infrastructure;
+namespace SmartCampus.Application.Features.Infrastructure.Models;
 
 /// <summary>
 /// Evaluates the state marker written by backend/deploy/backup-sqlserver.sh, which is

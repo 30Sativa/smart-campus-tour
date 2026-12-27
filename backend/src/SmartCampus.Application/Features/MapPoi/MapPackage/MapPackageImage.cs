@@ -1,6 +1,6 @@
 using System.IO.Compression;
 
-namespace SmartCampus.Application.Features.MapPoi;
+namespace SmartCampus.Application.Features.MapPoi.MapPackage;
 
 /// <summary>ADR-0099: the PGM file of a stored, already validated map package, without its YAML or the ZIP.</summary>
 public static class MapPackageImage

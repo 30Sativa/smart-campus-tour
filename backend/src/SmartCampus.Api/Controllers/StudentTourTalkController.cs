@@ -3,9 +3,11 @@ using Microsoft.AspNetCore.Mvc;
 using SmartCampus.Api.Common.Authentication;
 using SmartCampus.Api.Common.Responses;
 using SmartCampus.Application.Features.StreamRelay;
-using SmartCampus.Application.Features.TourTalk;
+using SmartCampus.Application.Features.StreamRelay.Queries.GetStudentGuideVoiceAccess;
 using SmartCampus.Application.Features.TourTalk.Commands.SendViewerTalkMessage;
-using SmartCampus.Application.Features.TourTalk.Queries.GetTourTalk;
+using SmartCampus.Application.Features.TourTalk.Models;
+using SmartCampus.Application.Features.TourTalk.Queries.GetViewerTourTalk;
+using SmartCampus.Application.Features.TourTalk.Queries.GetViewerTourTalkAudio;
 
 namespace SmartCampus.Api.Controllers;
 
