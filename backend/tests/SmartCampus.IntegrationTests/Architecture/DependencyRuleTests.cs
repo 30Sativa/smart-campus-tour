@@ -64,10 +64,13 @@ public sealed class DependencyRuleTests
     public void Handlers_ServeOneRequest_AndEveryRequestHasOneHandler()
     {
         var handlers = Types(Application).SelectMany(type => HandledRequests(type).Select(request => (Handler: type, Request: request))).ToArray();
-        Rule.HasNoViolation(handlers.GroupBy(pair => pair.Handler).Where(group => group.Count() > 1).Select(group => group.Key.Name));
-        Rule.HasNoViolation(handlers.GroupBy(pair => pair.Request).Where(group => group.Count() > 1).Select(group => group.Key.Name));
-        Rule.HasNoViolation(Types(Application).Where(type => type.IsAssignableTo(typeof(IBaseRequest)))
-            .Except(handlers.Select(pair => pair.Request)).Select(type => type.Name));
+        Rule.HasNoViolation(
+        [
+            .. handlers.GroupBy(pair => pair.Handler).Where(group => group.Count() > 1).Select(group => $"{group.Key.Name}: handles {group.Count()} requests"),
+            .. handlers.GroupBy(pair => pair.Request).Where(group => group.Count() > 1).Select(group => $"{group.Key.Name}: has {group.Count()} handlers"),
+            .. Types(Application).Where(type => type.IsAssignableTo(typeof(IBaseRequest))).Except(handlers.Select(pair => pair.Request))
+                .Select(type => $"{type.Name}: has no handler")
+        ]);
     }
 
     /// <summary>
