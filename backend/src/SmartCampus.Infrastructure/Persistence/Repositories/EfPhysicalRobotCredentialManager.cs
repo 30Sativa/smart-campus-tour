@@ -47,12 +47,8 @@ public sealed class EfPhysicalRobotCredentialManager(
         await using var transaction = await dbContext.Database.BeginTransactionAsync(
             System.Data.IsolationLevel.Serializable, cancellationToken);
         if (lockedRobotId is { } lockId)
-            await dbContext.Database.ExecuteSqlInterpolatedAsync($"""
-                DECLARE @lockResult int;
-                EXEC @lockResult = sys.sp_getapplock @Resource = {"map-poi:robot-deployment:" + lockId.ToString("D")},
-                    @LockMode = N'Exclusive', @LockOwner = N'Transaction', @LockTimeout = 10000;
-                IF @lockResult < 0 THROW 51022, 'Could not acquire robot deployment state lock.', 1;
-                """, cancellationToken);
+            await SqlAppLock.AcquireAsync(dbContext, $"map-poi:robot-deployment:{lockId:D}", 51022,
+                "Could not acquire robot deployment state lock.", cancellationToken);
 
         var robot = await dbContext.Robots.AsNoTracking()
             .Where(candidate => candidate.RobotCode == robotCode && candidate.SourceType == "PHYSICAL")

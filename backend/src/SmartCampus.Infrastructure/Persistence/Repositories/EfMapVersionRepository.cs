@@ -339,22 +339,9 @@ public sealed class EfMapVersionRepository(ApplicationDbContext dbContext) : IMa
     private async Task<RobotCommand?> AssignAndQueueLoadMapAsync(
         Robot robot, MapVersion newVersion, Guid actorUserId, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        robot.AssignedMapVersionId = newVersion.Id;
-        robot.AssignedAreaKey = newVersion.AreaKey;
-        robot.MapAssignedAt = now;
-        robot.MapAssignedByUserId = actorUserId;
-        robot.IsDispatchEnabled = false;
-        // ADR-0104: a configuration change, so an open dialog on the old assignment goes stale. The row is read under
-        // UPDLOCK, HOLDLOCK, so no other configuration write can land between that read and this save.
-        robot.ConfigVersion++;
-        // ADR-0100 update: the pose the robot saved belongs to the old map.
-        robot.LastSavedPoseJson = null;
-        robot.LastSavedPoseAt = null;
-        if (robot.NavActive)
-        {
-            robot.NavActive = false;
-            robot.NavChangedAt = now;
-        }
+        // The row is read under UPDLOCK, HOLDLOCK, so no other configuration write can land before this save.
+        robot.ChangeMap(newVersion, actorUserId, now);
+        robot.StopNav(now);
 
         var openLoadMaps = await dbContext.RobotCommands
             .Where(cmd => cmd.RobotId == robot.Id && cmd.Kind == RobotCommandKinds.LoadMap && cmd.IsOpen)

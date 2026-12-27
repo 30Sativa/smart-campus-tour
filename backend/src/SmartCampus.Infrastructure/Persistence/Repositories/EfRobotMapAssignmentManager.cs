@@ -92,25 +92,17 @@ public sealed class EfRobotMapAssignmentManager(ApplicationDbContext db, TimePro
         var changed = robot.AssignedMapVersionId != target?.Id;
         // Read behind the robot deployment lock taken above, which Start also takes before it claims the robot.
         if (changed) await RobotRunningTour.EnsureNoneAsync(db, robot.Id, robot.RobotCode, RobotRunningTour.ChangeMap, cancellationToken);
+        var stopsDispatch = changed && robot.IsDispatchEnabled;
         if (changed)
         {
-            robot.AssignedMapVersionId = target?.Id;
+            robot.ChangeMap(target, actorUserId, now);
             robot.AssignedMapVersion = target;
-            robot.AssignedAreaKey = target?.AreaKey;
-            robot.MapAssignedAt = target is null ? null : now;
-            robot.MapAssignedByUserId = target is null ? null : actorUserId;
-            // ADR-0100 update: the pose the robot saved belongs to the old map.
-            robot.LastSavedPoseJson = null;
-            robot.LastSavedPoseAt = null;
-            robot.ConfigVersion = expectedConfigVersion + 1;
 
             await EnqueueLoadMapAsync(robot.Id, target, now, actorUserId, cancellationToken);
         }
-        // ADR-0066: the robot is no longer ready on its new map, so dispatch stops in the same transaction, audited as a
-        // manual stop is (ADR-0049). It is not a dispatch request, so it carries no request id to replay.
-        if (changed && robot.IsDispatchEnabled)
+        // Audited as a manual stop is (ADR-0049). It is not a dispatch request, so it carries no request id to replay.
+        if (stopsDispatch)
         {
-            robot.IsDispatchEnabled = false;
             db.AuditLogs.Add(new AuditLog
             {
                 ActorUserId = actorUserId, RobotId = robot.Id, EntityType = "Robot", EntityId = robot.Id.ToString("D"),

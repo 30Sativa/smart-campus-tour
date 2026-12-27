@@ -93,15 +93,7 @@ public sealed class StartMappingSessionCommandHandler(IMappingSessionRepository 
         {
             if (await poiCheckRuns.LockPhysicalRobotAsync(robot.Id, ct) is { } lockedRobot)
             {
-                lockedRobot.AssignedMapVersionId = null;
-                lockedRobot.AssignedAreaKey = null;
-                lockedRobot.MapAssignedAt = null;
-                lockedRobot.MapAssignedByUserId = null;
-                lockedRobot.LastSavedPoseJson = null;
-                lockedRobot.LastSavedPoseAt = null;
-                lockedRobot.IsDispatchEnabled = false;
-                // ADR-0104: the assignment changed (read under UPDLOCK until commit), so raise the config version.
-                lockedRobot.ConfigVersion++;
+                lockedRobot.ChangeMap(null, command.ActorUserId, now);
                 StopNav(lockedRobot, now);
             }
             var session = MappingSession.Start(robot.Id, areaKey, command.ActorUserId, command.RequestId, now,
@@ -147,10 +139,7 @@ public sealed class StartMappingSessionCommandHandler(IMappingSessionRepository 
     /// <summary>"robot map" and Nav2 never run together: the robot stops Nav2 when it starts scanning or unloads its map.</summary>
     private void StopNav(Robot robot, DateTimeOffset now)
     {
-        if (!robot.NavActive) return;
-        robot.NavActive = false;
-        robot.NavChangedAt = now;
-        navNotifier.RobotNavUpdated(robot.Id, false, null);
+        if (robot.StopNav(now)) navNotifier.RobotNavUpdated(robot.Id, false, null);
     }
 
     private async Task<MappingSessionView> ViewAsync(Guid id, CancellationToken ct)
