@@ -3,10 +3,10 @@ import { PanelHead, panelClass } from '../../components/ui/ConsolePrimitives'
 import { buttonClass, rowClass, tdClass, thClass } from '../../components/ui/ui-classes'
 import type { VersionedRoute } from '../tour-routes/versioned-api'
 import { classifyMapAreas } from './map-area-visibility'
-import { useRouteRerunQueue } from './technical-hooks'
 import { Notice } from '../../components/ui/Notice'
 import { errorText } from '../../api/error-text'
 import { useAllMapVersions } from '../maps/hooks'
+import { useRouteRerunQueue } from './route-test-hooks'
 
 /** Routes that passed before dwell time was measured. They stay out of scheduling until the robot runs them again. */
 export function RouteRerunSection({ onOpen }: { onOpen: (route: VersionedRoute) => void }) {

@@ -6,7 +6,6 @@ import { Notice } from '../../components/ui/Notice'
 import { formatDateTime } from '../../components/ui/date-time'
 import { buttonClass } from '../../components/ui/ui-classes'
 import type { VersionedRoute } from '../tour-routes/versioned-api'
-import type { RouteLegEvidenceRow, RouteRevisionRobotTestRunsView, RouteRobotTestRunView, RouteUnverifiedPoi } from './api/technical'
 import { ReadyRobotField } from './ReadyRobotField'
 import { poiReturnPath, robotSetupPath, robotsReturnPath, routeReturnPath } from './robot-readiness'
 import { RouteTestMap } from './RouteTestMap'
@@ -14,12 +13,13 @@ import {
   abortReasonText, failedStopReasonText, failedStopsOf, formatMeters, isRouteTestBlockerCode, largestDeviation, legStateText, refusalMessage,
   refusalPoiNames, routeNodeName, routeTestBlockerText, runResultText, runStatusBadge, runSummaryText, sortedLegs,
 } from './route-robot-test'
-import { cancelRunText } from './technical-format'
-import { isOpenRouteTestRun, useCancelRouteRobotTestRun, useReturnRouteToStaff, useRouteLegEvidence, useRouteRobotTestRun, useRouteRobotTestRuns, useStartRouteRobotTestRun } from './technical-hooks'
 import { apiErrorCode, errorText } from '../../api/error-text'
 import { ToneBadge } from '../../components/ui/ToneBadge'
 import { usePhysicalRobots } from '../robots/hooks'
 import { useMapVersions } from '../maps/hooks'
+import type { RouteLegEvidenceRow, RouteRevisionRobotTestRunsView, RouteRobotTestRunView, RouteUnverifiedPoi } from './api/route-tests'
+import { isOpenRouteTestRun, useCancelRouteRobotTestRun, useReturnRouteToStaff, useRouteLegEvidence, useRouteRobotTestRun, useRouteRobotTestRuns, useStartRouteRobotTestRun } from './route-test-hooks'
+import { cancelRunText } from './cancel-run-text'
 
 type PanelRoute = Pick<VersionedRoute, 'revisionId' | 'name' | 'mapVersionId' | 'mapKey' | 'startX' | 'startY' | 'stops' | 'verificationStatus'>
 type Rerun = { disabled: boolean; pending: boolean; onClick: () => void }

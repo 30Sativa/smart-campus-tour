@@ -4,9 +4,7 @@ import { Modal } from '../../components/ui/Drawer'
 import { buttonClass, inputClass, labelClass } from '../../components/ui/ui-classes'
 import { RobotPoseMiniMap } from './RobotPoseMiniMap'
 import { CheckRow } from './TechnicalUi'
-import { useRecordDeployment } from './technical-hooks'
 import { useInitialPosePlacement } from './use-initial-pose-placement'
-import { deploymentErrorText, deploymentFormText, mapLoadErrorLabel } from './technical-format'
 import { EvidencePhotoField } from './EvidencePhotos'
 import { useEvidencePhotos } from './use-evidence-photos'
 import { robotOfflineWarning } from './robot-readiness'
@@ -20,6 +18,8 @@ import type { MapVersion } from '../maps/api/maps'
 import { mapShortLabel } from '../maps/map-labels'
 import { useAllPhysicalRobots } from '../robots/hooks'
 import { useAllMapVersions, useDuplicateAreaNames } from '../maps/hooks'
+import { useRecordDeployment } from './map-hooks'
+import { deploymentErrorText, deploymentFormText, mapLoadErrorLabel } from './deployment-text'
 
 const shortSha = (sha: string) => (sha.length > 16 ? `${sha.slice(0, 8)}…${sha.slice(-4)}` : sha)
 

@@ -10,7 +10,6 @@ import { useOverlay } from '../../components/ui/use-overlay'
 import { usePagination } from '../../components/ui/use-pagination'
 import { useMapRaster } from '../maps/raster/use-map-raster'
 import { DetailFact, TechPanelHead, techPanelClass } from './TechnicalUi'
-import { areaDeleteBlockedText, mapCheckStatus, mapSourceKind, mapSourceLabel, mapText, mappingText, versionOrigin } from './technical-format'
 import { MapPackageDownloadButton } from './MapPackageDownloadButton'
 import { useMapPackageDownload } from './use-map-package-download'
 import { MapAreaMenu } from './MapAreaMenu'
@@ -25,6 +24,8 @@ import type { PhysicalRobotOption } from '../robots/api/robots'
 import type { MapAreaOption, MapRunningRobot, MapVersionItem } from '../maps/api/maps'
 import { areaLabel } from '../maps/map-labels'
 import { useDuplicateAreaNames, useMapAreas, useMapLabel } from '../maps/hooks'
+import { areaDeleteBlockedText, mapCheckStatus, mapSourceKind, mapSourceLabel, mapText, versionOrigin } from './map-text'
+import { mappingText } from './mapping-text'
 
 type Actions = {
   onRescan?: (area: MapAreaOption, versionNumber: number) => void

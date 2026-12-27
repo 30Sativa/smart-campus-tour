@@ -9,7 +9,7 @@ import { useAuthStore } from '../../stores/auth-store'
 import { useToastStore } from '../../components/ui/toast-store'
 import { DEFAULT_POI_MAP } from '../maps/raster/catalog'
 import { PoiPosePicker } from '../pois/PoiPosePicker'
-import { poiVerifyText } from './poi-labels'
+import { poiVerifyText } from './poi-check-text'
 
 // The POI dialogs draw a read-only map; jsdom cannot decode the package, so the raster is given.
 vi.mock('../maps/raster/use-map-raster', () => ({

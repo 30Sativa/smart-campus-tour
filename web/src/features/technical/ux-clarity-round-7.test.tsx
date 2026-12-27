@@ -9,12 +9,14 @@ import TechnicalMonitoringPage from '../../routes/technical/TechnicalMonitoringP
 import { useAuthStore } from '../../stores/auth-store'
 import type { RobotDiagnosticsDetail, TechnicalActionItem, TechnicalDashboard, TechnicalRobotSummary } from './api/diagnostics-api'
 import { TechnicalBell } from './TechnicalBell'
-import { technicalApi } from './api/technical'
-import { credentialText, dispatchText, mapText, robotNameHint, scriptText, setupText } from './technical-format'
+import { dispatchText, robotNameHint, setupText } from './robot-text'
 import { RobotCredentialPanel } from '../../routes/technical/RobotCredentialPanel'
 import { buttonClass } from '../../components/ui/ui-classes'
 import type { PhysicalRobotOption, RobotCredentialView } from '../robots/api/robots'
 import { connectionStatusLabel } from '../robots/robot-labels'
+import { robotAdminApi } from './api/robot-admin'
+import { mapText } from './map-text'
+import { credentialText, scriptText } from './robot-key-text'
 
 // Round 7 (27/11): a freshly registered robot walked through the setup by someone new to the Technical area.
 const betea = {
@@ -738,7 +740,7 @@ describe('round 7: the Technical area for someone new', () => {
     })
 
     it('4 offers Nạp lại when map self-load failed without requiring manual ZIP download', async () => {
-      const reloadRobotMap = vi.spyOn(technicalApi, 'reloadRobotMap').mockResolvedValue({ commandId: 'cmd-reload-1' })
+      const reloadRobotMap = vi.spyOn(robotAdminApi, 'reloadRobotMap').mockResolvedValue({ commandId: 'cmd-reload-1' })
       key = 'ACTIVE'
       robots = [{
         ...assigned,

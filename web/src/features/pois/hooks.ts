@@ -5,6 +5,9 @@ import { poisApi } from './api/pois'
 
 export const poiKeys = {
   all: ['technical', 'poi-proposals'] as const,
+  detail: (proposalId: string | null | undefined) => ['technical', 'poi-proposal', proposalId] as const,
+  /** The Staff form and list. The Technical page reads the same history under `all` (`usePoiHistory`), so a list refresh re-reads it too. */
+  history: (proposalId: string | null | undefined) => ['technical', 'poi-history', proposalId] as const,
 }
 
 export function usePoiProposals() {

@@ -4,7 +4,7 @@ import type { OccupancyMap } from './catalog'
 import { parseVersionedMapPackage, rasterPngBlob } from './versioned-package'
 import { errorText } from '../../../api/error-text'
 import { type MapVersionItem, mapsApi } from '../api/maps'
-import { useMapVersions } from '../hooks'
+import { mapKeys, useMapVersions } from '../hooks'
 
 export type MapRasterState = { map: OccupancyMap | null; error: string | null; retry: () => void }
 
@@ -41,7 +41,7 @@ export function useMapRaster(mapVersionId: string | null | undefined): MapRaster
   const listed = versions.data?.find(item => item.map.id === id)
   // A proposal can sit on a version the list no longer returns.
   const details = useQuery({
-    queryKey: ['technical', 'map', id],
+    queryKey: mapKeys.detail(id),
     queryFn: () => mapsApi.getMap(id!),
     enabled: Boolean(id) && !listed && !versions.isPending,
   })

@@ -5,7 +5,7 @@ import { MemoryRouter, Route, Routes } from 'react-router'
 import TechnicalRobotsPage from '../../routes/technical/TechnicalRobotsPage'
 import { useAuthStore } from '../../stores/auth-store'
 import { auditActionLabel } from '../administration/audit/audit-labels'
-import { bridgeVersionLine, hostMovedText } from './technical-format'
+import { bridgeVersionLine, hostMovedText } from './robot-text'
 import type { PhysicalRobotOption, RobotCredentialView } from '../robots/api/robots'
 
 const betea = {

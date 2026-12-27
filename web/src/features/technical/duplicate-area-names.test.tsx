@@ -6,10 +6,10 @@ import TechnicalMapsPage from '../../routes/technical/TechnicalMapsPage'
 import TechnicalRobotsPage from '../../routes/technical/TechnicalRobotsPage'
 import { useAuthStore } from '../../stores/auth-store'
 import { ApiError } from '../../api/client'
-import { mapUploadFieldErrors } from './technical-format'
 import type { PhysicalRobotOption } from '../robots/api/robots'
 import { areaLabel, duplicateAreaNames, mapLabel, mapShortLabel, mapVersionLabel, sameAreaName } from '../maps/map-labels'
 import { areaHoldingName, freeAreaKeyFrom } from './map-area-names'
+import { mapUploadFieldErrors } from './map-text'
 
 // Two areas named "Tầng 6" (spec technical-readiness W9): the live data that made the robot chip ambiguous.
 const TWO_TANG_6 = [{ areaKey: 'tang-6', displayName: 'Tầng 6' }, { areaKey: 'test123', displayName: 'Tầng 6 ' }, { areaKey: 'betea', displayName: 'Betea' }]

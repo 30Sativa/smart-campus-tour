@@ -33,6 +33,7 @@ import { type MapVersionItem, mapsApi } from '../../../features/maps/api/maps'
 import type { PoiProposal } from '../../../features/pois/api/pois'
 import { narrationStatus, usableForRoute } from '../../../features/pois/poi-labels'
 import { useMapPoiProposals, usePoiProposals } from '../../../features/pois/hooks'
+import { mapKeys } from '../../../features/maps/hooks'
 
 type StopDraft = { poiRevisionId: string; dwellSeconds: number; headSteps: Array<{ preset: 'FRONT' | 'LEFT' | 'RIGHT'; holdSeconds: number }> }
 type Draft = { name: string; description: string; mapVersionId: string; startX: number | null; startY: number | null; startYaw: number | null; endMode: 'LAST_POI' | 'POSE'; endX: number | null; endY: number | null; endYaw: number | null; viewerChoosesNextStop: boolean }
@@ -85,7 +86,7 @@ export default function StaffManageRouteFormPage() {
   // Saving makes a new revision; these Tours keep the one they were created on (ADR-0034).
   const scheduledTours = useRouteScheduledTours(routeId)
   const proposals = usePoiProposals()
-  const maps = useQuery({ queryKey: ['technical', 'maps'], queryFn: mapsApi.listMaps })
+  const maps = useQuery({ queryKey: mapKeys.all, queryFn: mapsApi.listMaps })
   const [draftOverride, setDraftOverride] = useState<Draft | null>(null)
   const [stopsOverride, setStopsOverride] = useState<StopDraft[] | null>(null)
   const [step, setStep] = useState(0)

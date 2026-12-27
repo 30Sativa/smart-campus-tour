@@ -7,10 +7,10 @@ import { rosToImage, screenToImage } from '../maps/raster/occupancy-grid'
 import { useMapRaster } from '../maps/raster/use-map-raster'
 import { ZoomableMap } from '../maps/raster/ZoomableMap'
 import { computeInitialPoseFromImageDrag, headingTip, type InitialPoseDraft } from './initial-pose'
-import { useRobotDiagnostics } from './technical-hooks'
 import { SETUP_REFRESH_MS } from './robot-setup-helpers'
 import type { PhysicalRobotOption } from '../robots/api/robots'
 import type { MapVersion } from '../maps/api/maps'
+import { useRobotDiagnostics } from './dashboard-hooks'
 
 /**
  * Shared by the deployment check and the robot page map section (ADR-0100 update): small map showing the robot's latest

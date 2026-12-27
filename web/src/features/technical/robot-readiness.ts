@@ -1,11 +1,12 @@
 import { formatRelative, formatTime } from '../../components/ui/date-time'
 import type { StatusTone } from '../../components/ui/status-tone'
-import { awaitingMapLabel, mappingStartBlockText, mappingText, runningTourText } from './technical-format'
+import { awaitingMapLabel, runningTourText } from './robot-text'
 import { technicalReturnPath } from './technical-nav'
 import type { PhysicalRobotOption, RobotReadiness } from '../robots/api/robots'
 import type { MapVersion } from '../maps/api/maps'
 import { connectionStatusLabel } from '../robots/robot-labels'
 import { mapShortLabel } from '../maps/map-labels'
+import { mappingStartBlockText, mappingText } from './mapping-text'
 
 /**
  * The one chip for "may this robot be used on its map", from the server's readiness; the web never re-derives it.

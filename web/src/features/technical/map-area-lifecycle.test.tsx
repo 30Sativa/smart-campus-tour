@@ -5,9 +5,9 @@ import { MemoryRouter } from 'react-router'
 import TechnicalMapsPage from '../../routes/technical/TechnicalMapsPage'
 import { useAuthStore } from '../../stores/auth-store'
 import { useToastStore } from '../../components/ui/toast-store'
-import { mapText } from './technical-format'
 import { RetireMapAreaDialog } from './MapAreaDialogs'
 import type { MapAreaOption, MapVersion, MapVersionItem } from '../maps/api/maps'
+import { mapText } from './map-text'
 
 // ADR-0097: "Ngừng sử dụng khu vực" asks once and shows why the server refused; "Xóa khu vực" shows only when the server
 // says canDelete and needs the exact area key typed; the "Ngừng sử dụng" tab lists and counts areas.

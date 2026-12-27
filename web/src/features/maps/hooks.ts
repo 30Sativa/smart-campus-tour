@@ -7,6 +7,8 @@ import { duplicateAreaNames, mapShortLabel } from './map-labels'
 export const mapKeys = {
   all: ['technical', 'maps'] as const,
   areas: ['technical', 'map-areas'] as const,
+  /** One map version with its raster fields. */
+  detail: (mapVersionId: string | null | undefined) => ['technical', 'map', mapVersionId] as const,
 }
 
 export function useMapVersions() {

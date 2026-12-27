@@ -16,8 +16,6 @@ import { MapPackageDownloadButton } from '../../features/technical/MapPackageDow
 import { RobotMapAssignmentModal } from '../../features/technical/RobotMapAssignmentModal'
 import { DetailFact, TechnicalPage, TechPanelHead, techPanelClass } from '../../features/technical/TechnicalUi'
 import type { MappingSessionView } from '../../features/technical/api/mapping-sessions'
-import { mapCheckStatus, mapSourceLabel, mapText, mappingEndReasonText, mappingText } from '../../features/technical/technical-format'
-import { isOpenMappingSession, useCancelMappingSession, useMappingPreview, useMappingSession, useStopMappingSession } from '../../features/technical/technical-hooks'
 import { mappingStartPath } from '../../features/technical/technical-nav'
 import { scanStatusLine, type ScanStatusLine } from '../../features/technical/scan-status'
 import { ScanSteps } from '../../features/technical/ScanSteps'
@@ -25,7 +23,11 @@ import { scanSteps } from '../../features/technical/scan-steps'
 import { ScanLiveMap } from '../../features/technical/ScanLiveMap'
 import { apiErrorCode, errorText } from '../../api/error-text'
 import { ToneBadge } from '../../components/ui/ToneBadge'
-import { useMapVersions } from '../../features/maps/hooks'
+import { mapKeys, useMapVersions } from '../../features/maps/hooks'
+import { robotKeys } from '../../features/robots/hooks'
+import { isOpenMappingSession, useCancelMappingSession, useMappingPreview, useMappingSession, useStopMappingSession } from '../../features/technical/mapping-hooks'
+import { mapCheckStatus, mapSourceLabel, mapText } from '../../features/technical/map-text'
+import { mappingEndReasonText, mappingText } from '../../features/technical/mapping-text'
 
 /** How long a running scan may wait for its first picture before the page points at the robot side. */
 const NO_PREVIEW_WARN_MS = 60_000
@@ -90,9 +92,9 @@ function SessionBody({ session }: { session: MappingSessionView }) {
     if (session.state !== 'COMPLETED' || invalidatedCompleted.current === session.id) return
     invalidatedCompleted.current = session.id
     void Promise.all([
-      queryClient.invalidateQueries({ queryKey: ['technical', 'maps'] }),
-      queryClient.invalidateQueries({ queryKey: ['technical', 'map-areas'] }),
-      queryClient.invalidateQueries({ queryKey: ['technical', 'physical-robots'] }),
+      queryClient.invalidateQueries({ queryKey: mapKeys.all }),
+      queryClient.invalidateQueries({ queryKey: mapKeys.areas }),
+      queryClient.invalidateQueries({ queryKey: robotKeys.all }),
     ])
   }, [queryClient, session.id, session.state])
   const open = isOpenMappingSession(session)

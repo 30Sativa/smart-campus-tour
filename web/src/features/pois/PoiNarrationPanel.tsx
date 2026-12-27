@@ -11,8 +11,8 @@ import { Notice } from '../../components/ui/Notice'
 import { errorText } from '../../api/error-text'
 import { useMapVersions } from '../maps/hooks'
 import type { PoiNarrationRevision, PoiProposal } from './api/pois'
-import { narrationErrorText } from './errors'
 import { useApprovePoiNarration, useDiscardPoiNarration, usePoiNarrations, useSavePoiNarrationDraft } from './hooks'
+import { narrationErrorText } from './narration-errors'
 
 const card = 'ct-panel min-w-0 rounded-[15px] bg-white shadow-[0_3.5px_5.5px_rgba(0,0,0,0.04)]'
 

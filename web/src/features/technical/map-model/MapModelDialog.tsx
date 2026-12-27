@@ -4,7 +4,6 @@ import { Modal } from '../../../components/ui/Drawer'
 import { buttonClass, inputClass } from '../../../components/ui/ui-classes'
 import { formatDateTime } from '../../../components/ui/date-time'
 import { useMapRaster } from '../../maps/raster/use-map-raster'
-import { useRemoveMapVersionModel, useSaveMapVersionModel } from '../technical-hooks'
 import { Note } from '../TechnicalUi'
 import {
   IDENTITY_FIT, MANUAL_SCALE_MAX, MANUAL_SCALE_MIN, MANUAL_Z_MAX, MAP_MODEL_ACCEPT, MAP_MODEL_BUDGET_BYTES, glbProblem, isManualLandmarks,
@@ -14,6 +13,7 @@ import type { PreviewSource } from './MapModelPreview'
 import type { ScanModelStats } from './scan-model'
 import { Notice } from '../../../components/ui/Notice'
 import type { MapVersionItem, MapVersionModel } from '../../maps/api/maps'
+import { useRemoveMapVersionModel, useSaveMapVersionModel } from '../map-hooks'
 
 const MapModelPreview = lazy(() => import('./MapModelPreview'))
 

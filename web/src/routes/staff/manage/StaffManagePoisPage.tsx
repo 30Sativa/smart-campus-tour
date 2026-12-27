@@ -29,7 +29,7 @@ import { mapCheckLabel } from '../../../features/maps/map-labels'
 import { useMapVersions } from '../../../features/maps/hooks'
 import { type PoiProposal, poisApi } from '../../../features/pois/api/pois'
 import { narrationStatus, routeUseLine, VERIFICATION } from '../../../features/pois/poi-labels'
-import { useDeletePoiProposal, usePoiProposals, useReactivatePoiProposal, useRetirePoiProposal } from '../../../features/pois/hooks'
+import { poiKeys, useDeletePoiProposal, usePoiProposals, useReactivatePoiProposal, useRetirePoiProposal } from '../../../features/pois/hooks'
 import { poiToursApi } from '../../../features/tours/route-usage/poi-tours-api'
 
 type Status = PoiStatus
@@ -211,7 +211,7 @@ type Missing = { key: string; text: string; reason?: string; action?: { label: s
 
 /** One line of the FAIL reason in effect, from the same history the POI page reads (shared query cache). */
 function useFailReason(proposal: PoiProposal, enabled: boolean): string {
-  const history = useQuery({ queryKey: ['technical', 'poi-history', proposal.id], queryFn: () => poisApi.getPoiHistory(proposal.id), enabled })
+  const history = useQuery({ queryKey: poiKeys.history(proposal.id), queryFn: () => poisApi.getPoiHistory(proposal.id), enabled })
   if (!enabled) return ''
   if (history.isPending) return 'Đang tải lý do…'
   if (history.isError) return 'Không tải được lý do.'

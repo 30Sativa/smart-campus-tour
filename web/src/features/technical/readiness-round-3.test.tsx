@@ -7,7 +7,7 @@ import TechnicalRobotsPage from '../../routes/technical/TechnicalRobotsPage'
 import TechnicalRouteTestsPage from '../../routes/technical/TechnicalRouteTestsPage'
 import { useAuthStore } from '../../stores/auth-store'
 import { robotSetupPath } from './robot-readiness'
-import { setupText, wrongMapText } from './technical-format'
+import { setupText, wrongMapText } from './robot-text'
 import { returnTarget, technicalReturnPath } from './technical-nav'
 import type { PhysicalRobotOption } from '../robots/api/robots'
 

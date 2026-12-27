@@ -1,7 +1,7 @@
 import { Download } from 'lucide-react'
 import { buttonClass } from '../../components/ui/ui-classes'
-import { mapText } from './technical-format'
 import { useMapPackageDownload } from './use-map-package-download'
+import { mapText } from './map-text'
 
 /**
  * "Tải tệp bản đồ (.zip)": the uploaded package as the server stores it. Shared by the map detail, each older version

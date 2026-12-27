@@ -2,7 +2,7 @@ import type { UseQueryResult } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { buttonClass, inputClass, labelClass } from '../../components/ui/ui-classes'
 import { RefreshButton } from '../../components/ui/ConsolePrimitives'
-import { poiImportText } from './poi-labels'
+import { poiImportText } from './pose-file-text'
 import { errorText } from '../../api/error-text'
 import type { PhysicalRobotOption } from '../robots/api/robots'
 

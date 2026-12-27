@@ -30,10 +30,10 @@ import { ConsolePage } from '../../../components/ui/ConsolePage'
 import { SkeletonRows } from '../../../components/ui/ConsoleTable'
 import { mapCheckLabel } from '../../../features/maps/map-labels'
 import { mapsApi } from '../../../features/maps/api/maps'
-import { useMapVersions } from '../../../features/maps/hooks'
+import { mapKeys, useMapVersions } from '../../../features/maps/hooks'
 import { type PoiProposal, type PoiVerification, poisApi } from '../../../features/pois/api/pois'
 import { narrationStatus, poiCheckBadge, poiObservationLabels, routeUseLine, verificationMethodLabel } from '../../../features/pois/poi-labels'
-import { usePoiProposals, useReactivatePoiProposal } from '../../../features/pois/hooks'
+import { poiKeys, usePoiProposals, useReactivatePoiProposal } from '../../../features/pois/hooks'
 
 function PoiPage({ children }: { children: ReactNode }) {
   return <ConsolePage><div className={poiThemeClass}>{children}</div></ConsolePage>
@@ -94,7 +94,7 @@ export default function StaffManagePoiFormPage() {
   const tab: Tab = poiId && TABS.some(([key]) => key === requestedTab) ? requestedTab as Tab : 'vi-tri'
   const queryClient = useQueryClient()
   const maps = useMapVersions()
-  const proposalQuery = useQuery({ queryKey: ['technical', 'poi-proposal', poiId], queryFn: () => poisApi.getPoiProposal(poiId!), enabled: Boolean(poiId) })
+  const proposalQuery = useQuery({ queryKey: poiKeys.detail(poiId), queryFn: () => poisApi.getPoiProposal(poiId!), enabled: Boolean(poiId) })
   const [draftOverride, setDraftOverride] = useState<Draft | null>(null)
   const [saved, setSaved] = useState<PoiProposal | null>(null)
   const [busy, setBusy] = useState(false)
@@ -121,7 +121,7 @@ export default function StaffManagePoiFormPage() {
   const failed = current?.revision.navigationStatus === 'FAIL' && !waiting
   const mapMissingFromList = Boolean(poiId && current && !maps.data?.some(item => item.map.id === current.revision.mapVersionId))
   const mapDetailsQuery = useQuery({
-    queryKey: ['technical', 'map', current?.revision.mapVersionId],
+    queryKey: mapKeys.detail(current?.revision.mapVersionId),
     queryFn: () => mapsApi.getMap(current!.revision.mapVersionId),
     enabled: mapMissingFromList,
   })
@@ -143,7 +143,7 @@ export default function StaffManagePoiFormPage() {
   const pose: PickerPose = { x: draft.x, y: draft.y, yaw: draft.yaw }
   const proposals = usePoiProposals()
 
-  const history = useQuery({ queryKey: ['technical', 'poi-history', poiId], queryFn: () => poisApi.getPoiHistory(poiId!), enabled: Boolean(poiId) })
+  const history = useQuery({ queryKey: poiKeys.history(poiId), queryFn: () => poisApi.getPoiHistory(poiId!), enabled: Boolean(poiId) })
   const mapSectionRef = useRef<HTMLElement>(null)
   // "Sent before": this revision or an earlier one went to Technical, so sending now is a re-check.
   const sentBefore = Boolean(current) && (Boolean(current!.revision.isSubmitted) || passed || failed
@@ -153,9 +153,9 @@ export default function StaffManagePoiFormPage() {
   const failRecord = failed && current ? effectiveFailRecord(current.revision, history.data?.revisions ?? [], history.data?.verificationRecords ?? []) : null
   const invalidatePoi = async (id: string) => {
     await Promise.all([
-      queryClient.invalidateQueries({ queryKey: ['technical', 'poi-proposals'] }),
-      queryClient.invalidateQueries({ queryKey: ['technical', 'poi-proposal', id] }),
-      queryClient.invalidateQueries({ queryKey: ['technical', 'poi-history', id] }),
+      queryClient.invalidateQueries({ queryKey: poiKeys.all }),
+      queryClient.invalidateQueries({ queryKey: poiKeys.detail(id) }),
+      queryClient.invalidateQueries({ queryKey: poiKeys.history(id) }),
     ])
   }
   const openPosition = () => {

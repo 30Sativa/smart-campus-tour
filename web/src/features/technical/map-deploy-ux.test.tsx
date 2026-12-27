@@ -7,9 +7,10 @@ import TechnicalMapsPage from '../../routes/technical/TechnicalMapsPage'
 import TechnicalRobotsPage from '../../routes/technical/TechnicalRobotsPage'
 import { useAuthStore } from '../../stores/auth-store'
 import { DeploymentCheckForm } from './DeploymentCheckForm'
-import { deploymentFormText, mapText } from './technical-format'
 import type { PhysicalRobotOption, RobotCredentialView } from '../robots/api/robots'
 import type { MapVersion, MapVersionItem } from '../maps/api/maps'
+import { mapText } from './map-text'
+import { deploymentFormText } from './deployment-text'
 
 const raster = vi.hoisted(() => ({
   state: {

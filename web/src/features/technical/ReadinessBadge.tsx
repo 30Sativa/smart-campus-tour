@@ -1,5 +1,5 @@
 import { readinessView } from './robot-readiness'
-import { setupText } from './technical-format'
+import { setupText } from './robot-text'
 import { ToneBadge } from '../../components/ui/ToneBadge'
 import type { RobotReadiness } from '../robots/api/robots'
 

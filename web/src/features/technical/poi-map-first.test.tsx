@@ -6,7 +6,7 @@ import TechnicalPoisPage from '../../routes/technical/TechnicalPoisPage'
 import { useAuthStore } from '../../stores/auth-store'
 import { DEFAULT_POI_MAP } from '../maps/raster/catalog'
 import { poiCheckProgress } from './poi-check-progress'
-import type { PoiCheckRunView } from './api/technical'
+import type { PoiCheckRunView } from './api/poi-checks'
 
 // jsdom cannot decode a map package, so the raster is given.
 vi.mock('../maps/raster/use-map-raster', () => ({

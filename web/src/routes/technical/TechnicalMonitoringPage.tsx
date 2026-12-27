@@ -9,9 +9,8 @@ import {
   connectionStatusView, flagLabel, formatBytes, middlewareStatusView, nav2StateLabel, nodeStatusView,
   mostRecentRobot, reading, sensorStatusView, sourceState, sourceStateView, type SourceState,
 } from '../../features/technical/diagnostics-status'
-import { deploymentStepText, setupText } from '../../features/technical/technical-format'
+import { setupText } from '../../features/technical/robot-text'
 import { formatDateTime } from '../../components/ui/date-time'
-import { useRobotDiagnostics, useTechnicalDashboard } from '../../features/technical/technical-hooks'
 import { ReadinessBadge } from '../../features/technical/ReadinessBadge'
 import { readyButNotDriving } from '../../features/technical/robot-readiness'
 import { Notice } from '../../components/ui/Notice'
@@ -20,6 +19,8 @@ import { ToneBadge } from '../../components/ui/ToneBadge'
 import type { PhysicalRobotOption } from '../../features/robots/api/robots'
 import { usePhysicalRobots } from '../../features/robots/hooks'
 import { useMapLabelByKey, useMapShortLabel } from '../../features/maps/hooks'
+import { useRobotDiagnostics, useTechnicalDashboard } from '../../features/technical/dashboard-hooks'
+import { deploymentStepText } from '../../features/technical/deployment-text'
 
 const REFRESH_MS = 15_000
 

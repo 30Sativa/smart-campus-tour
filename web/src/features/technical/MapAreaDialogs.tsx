@@ -1,10 +1,10 @@
 import { Link } from 'react-router'
 import { ApiError } from '../../api/client'
 import { ConfirmationDialog } from '../../components/ui/ConfirmationDialog'
-import { useDeleteMapArea, useRetireMapArea } from './technical-hooks'
 import './technical-dialogs.css'
 import { errorText } from '../../api/error-text'
 import type { MapAreaOption } from '../maps/api/maps'
+import { useDeleteMapArea, useRetireMapArea } from './map-hooks'
 
 type Blocker = { code: string; message: string }
 

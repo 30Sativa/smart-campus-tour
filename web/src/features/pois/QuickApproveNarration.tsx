@@ -5,8 +5,8 @@ import { ConfirmationDialog } from '../../components/ui/ConfirmationDialog'
 import { narrationDiff } from './narration-diff'
 import { errorText } from '../../api/error-text'
 import type { PoiProposal } from './api/pois'
-import { narrationErrorText } from './errors'
 import { useApprovePoiNarration, usePoiNarrations } from './hooks'
+import { narrationErrorText } from './narration-errors'
 
 /**
  * Approves a POI's saved narration draft from the POI card, without opening the POI page (ADR-0060). The dialog loads

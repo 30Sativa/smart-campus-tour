@@ -1,5 +1,5 @@
 import type { MiniPcSetup } from './MiniPcSetupScript'
-import { runningTourText, setupText } from './technical-format'
+import { runningTourText, setupText } from './robot-text'
 import type { PhysicalRobotConnectionStatus, PhysicalRobotOption, RobotCredentialView, RobotReadinessNextStep } from '../robots/api/robots'
 import type { MapVersionItem } from '../maps/api/maps'
 

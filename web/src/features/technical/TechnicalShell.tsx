@@ -15,8 +15,8 @@ import { GroupedSidebar } from '../../components/ui/GroupedSidebar'
 import { TECHNICAL_NAV, TECHNICAL_NAV_ENTRIES, TECHNICAL_NAV_SECTIONS, technicalActivePath, technicalNavCounts } from './technical-nav'
 import { useSeenNavBadges } from './nav-badge-seen'
 import { TechnicalBell } from './TechnicalBell'
-import { TECHNICAL_BELL_POLL_MS, useTechnicalDashboard } from './technical-hooks'
 import { useTechnicalPoiSync } from './technical-poi-sync'
+import { TECHNICAL_BELL_POLL_MS, useTechnicalDashboard } from './dashboard-hooks'
 
 /**
  * The Technical Staff shell: the same sidebar and header as the other consoles.

@@ -1,4 +1,4 @@
-import type { PoiCheckRunView, PoiRevisionCheckRunsView } from './api/technical'
+import type { PoiCheckRunView, PoiRevisionCheckRunsView } from './api/poi-checks'
 
 export const POI_CHECK_STEPS = ['Robot sẵn sàng', 'Chạy tới điểm', 'Xác nhận camera', 'Đã ghi kết quả'] as const
 
