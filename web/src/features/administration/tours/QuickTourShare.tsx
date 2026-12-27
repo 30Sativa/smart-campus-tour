@@ -5,7 +5,7 @@ import { panelClass } from '../../../components/ui/ConsolePrimitives'
 import { CopyButton } from '../../../components/ui/CopyButton'
 import { formatTime } from '../../../components/ui/date-time'
 import { inputClass } from '../../../components/ui/ui-classes'
-import { useNow } from '../../staff/use-now'
+import { useNow } from '../../../components/ui/use-now'
 import { quickTourDeadline, representativeTourPath } from './quick-tour'
 import type { TourSummary } from './types'
 

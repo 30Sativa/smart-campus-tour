@@ -10,7 +10,8 @@ import { dotClass, toneClass, type StatusTone } from '../../components/ui/status
 import { buttonClass, tdClass, thClass } from '../../components/ui/ui-classes'
 import { ErrorPanel, StaffPage } from '../../features/staff/StaffUi'
 import type { PhysicalRobotConnectionStatus } from '../../features/technical/api/technical'
-import { connectionStatusLabel, errorText } from '../../features/technical/technical-format'
+import { connectionStatusLabel } from '../../features/technical/technical-format'
+import { errorText } from '../../api/error-text'
 
 type StaffRobot = { id: string; robotCode: string; displayName: string | null; connectionStatus: PhysicalRobotConnectionStatus; lastSyncReceivedAt: string | null }
 

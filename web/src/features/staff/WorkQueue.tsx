@@ -16,7 +16,7 @@ import { REQUEST_REASONS } from '../registrations/invitations/reissue-request'
 import { useStaffReissueRequests } from '../registrations/invitations/use-reissue-requests'
 import { usePoiProposals } from '../technical/technical-hooks'
 import { ErrorPanel } from './StaffUi'
-import { useNow } from './use-now'
+import { useNow } from '../../components/ui/use-now'
 
 const PREVIEW = 5
 

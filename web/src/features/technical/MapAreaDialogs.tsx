@@ -2,9 +2,9 @@ import { Link } from 'react-router'
 import { ApiError } from '../../api/client'
 import { ConfirmationDialog } from '../../components/ui/ConfirmationDialog'
 import type { MapAreaOption } from './api/technical'
-import { errorText } from './technical-format'
 import { useDeleteMapArea, useRetireMapArea } from './technical-hooks'
 import './technical-dialogs.css'
+import { errorText } from '../../api/error-text'
 
 type Blocker = { code: string; message: string }
 

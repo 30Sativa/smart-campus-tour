@@ -8,7 +8,8 @@ import { routeRobotTestApi, type RouteRobotTestRunStatus, type RouteRobotTestRun
 import { diagnosticsApi } from './api/diagnostics-api'
 import { mappingSessionsApi, type MappingSessionView } from './api/mapping-sessions'
 import { duplicateAreaNames, mapShortLabel } from './poi-labels'
-import { errorText, isStaleRobotMapAssignment } from './technical-format'
+import { isStaleRobotMapAssignment } from './technical-format'
+import { errorText } from '../../api/error-text'
 
 const keys = {
   maps: ['technical', 'maps'] as const,

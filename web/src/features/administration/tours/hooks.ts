@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { routeKeys } from '../routes/hooks'
 import { versionedRoutesApi } from '../routes/versioned-api'
 import { toursApi } from './api/tours'
-import { dayEnd, dayStart } from './tour-calendar'
+import { dayEnd, dayStart } from '../../../components/ui/campus-time'
 import type { CreateTourInput, TourInput, TourListQuery } from './types'
 
 // Separate from the labelled Tour demo's ['admin', 'tours'] cache; never used as its fallback.

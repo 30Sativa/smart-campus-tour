@@ -4,8 +4,10 @@ import { MemoryRouter } from 'react-router'
 import { ListChecks } from 'lucide-react'
 import { StatTile } from '../../components/ui/ConsolePrimitives'
 import { toneClass } from '../../components/ui/status-tone'
-import { Note, TechnicalPage, ToneBadge, ToneScaleProvider } from './TechnicalUi'
+import { Note, TechnicalPage } from './TechnicalUi'
 import { overviewTextClass, overviewToneClass } from './overview-palette'
+import { ToneScaleProvider } from '../../components/ui/tone-scale'
+import { ToneBadge } from '../../components/ui/ToneBadge'
 
 const classesOf = (value: string) => value.split(' ')
 

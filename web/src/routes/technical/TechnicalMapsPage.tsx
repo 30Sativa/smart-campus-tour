@@ -24,10 +24,11 @@ import { formatMapAreaRestoreSummary, useAllMapVersions, useDuplicateAreaNames, 
 import { DeleteMapAreaDialog, RetireMapAreaDialog, type AreaAssignedRobot } from '../../features/technical/MapAreaDialogs'
 import { areaLabel } from '../../features/technical/poi-labels'
 import { isRobotOnline } from '../../features/technical/robot-readiness'
-import { areaDeleteBlockedText, errorText, mappingText } from '../../features/technical/technical-format'
+import { areaDeleteBlockedText, mappingText } from '../../features/technical/technical-format'
 import { mappingSessionPath } from '../../features/technical/technical-nav'
 import { Notice } from '../../components/ui/Notice'
 import type { MapAreaOption, MapVersionItem, PhysicalRobotOption } from '../../features/technical/api/technical'
+import { errorText } from '../../api/error-text'
 
 type MapFilter = 'all' | 'usable' | 'assign' | 'ready' | 'unchecked' | 'empty'
 

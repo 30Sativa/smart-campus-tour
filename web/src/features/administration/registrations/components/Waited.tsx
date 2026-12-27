@@ -1,4 +1,4 @@
-import { useNow } from '../../../staff/use-now'
+import { useNow } from '../../../../components/ui/use-now'
 import { reviewTime } from '../presentation'
 
 /**

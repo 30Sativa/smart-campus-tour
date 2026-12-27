@@ -2,17 +2,18 @@ import { useState } from 'react'
 import { Plus, RotateCcw } from 'lucide-react'
 import { PageHeader, Pagination, SearchField, panelClass } from '../../components/ui/ConsolePrimitives'
 import { buttonClass } from '../../components/ui/ui-classes'
-import { AdminPage, SkeletonRows } from '../../features/administration/AdminUi'
 import { AccountStatusAction } from '../../features/administration/accounts/components/AccountStatusAction'
 import { AccountTable, type AccountLifecycleAction } from '../../features/administration/accounts/components/AccountTable'
 import { EditAccountDialog } from '../../features/administration/accounts/components/EditAccountDialog'
 import { CreateAccountDialog } from '../../features/administration/accounts/components/CreateAccountDialog'
 import { accountRequestError } from '../../features/administration/accounts/errors'
 import { useAccounts } from '../../features/administration/accounts/hooks'
-import { useDebouncedValue } from '../../features/administration/use-debounced-value'
+import { useDebouncedValue } from '../../components/ui/use-debounced-value'
 import type { AccountListItem, AccountSort, AccountSortField } from '../../features/administration/accounts/types'
 import { Notice } from '../../components/ui/Notice'
 import { EmptyState } from '../../components/ui/EmptyState'
+import { ConsolePage } from '../../components/ui/ConsolePage'
+import { SkeletonRows } from '../../components/ui/ConsoleTable'
 
 const PAGE_SIZE = 20
 
@@ -35,7 +36,7 @@ export default function AdminAccountsPage() {
   const totalPages = Math.max(pageData?.pagination.totalPages ?? 1, 1)
 
   return (
-    <AdminPage>
+    <ConsolePage>
       <PageHeader
         eyebrow="Quản trị"
         title="Tài khoản"
@@ -100,6 +101,6 @@ export default function AdminAccountsPage() {
         onClose={() => setPendingAction(null)}
         onCompleted={() => setPendingAction(null)}
       />}
-    </AdminPage>
+    </ConsolePage>
   )
 }

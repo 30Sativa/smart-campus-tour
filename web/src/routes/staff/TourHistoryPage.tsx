@@ -12,7 +12,7 @@ import { buttonClass, inputClass, rowClass, tdClass, thClass } from '../../compo
 import { toursApi } from '../../features/administration/tours/api/tours'
 import { tourKeys, useTours } from '../../features/administration/tours/hooks'
 import { TOUR_STATE_LABEL, tourError } from '../../features/administration/tours/tour-messages'
-import { useDebouncedValue } from '../../features/administration/use-debounced-value'
+import { useDebouncedValue } from '../../components/ui/use-debounced-value'
 import { OutcomeBadge } from '../../features/staff/engagement/EngagementParts'
 import { deriveTourOutcome } from '../../features/staff/engagement/engagement-labels'
 import { ErrorPanel, StaffPage } from '../../features/staff/StaffUi'

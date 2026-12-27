@@ -1,8 +1,9 @@
-import { ApiError, apiErrorDetail, apiServerErrorText } from '../../api/client'
+import { ApiError, apiErrorDetail } from '../../api/client'
 import { formatDateTime, formatDayMonth, formatTime } from '../../components/ui/date-time'
 import type { StatusTone } from '../../components/ui/status-tone'
 import type { BridgeVersionView, DeploymentCheck, MapVersion, MapVersionItem, PhysicalRobotConnectionStatus, PhysicalRobotOption, RobotCredentialView } from './api/technical'
 import type { MappingSessionView } from './api/mapping-sessions'
+import { errorText, apiErrorCode, serverMessage } from '../../api/error-text'
 
 export const connectionStatusLabel = (status: PhysicalRobotConnectionStatus) => ({
   UNCONFIRMED: 'Chưa xác nhận kết nối',
@@ -615,20 +616,6 @@ export function robotRenameErrorText(error: unknown): string {
   return apiErrorCode(error) === 'ROBOT_CONCURRENCY_CONFLICT' ? 'Robot vừa được người khác cập nhật. Tải lại rồi thử lại.' : errorText(error)
 }
 
-export function errorText(error: unknown) {
-  const server = apiServerErrorText(error)
-  if (server) return server
-  const detail = apiErrorDetail(error)
-  if (detail) return detail
-  if (error instanceof ApiError && error.body) {
-    try {
-      const payload = JSON.parse(error.body) as { message?: unknown }
-      if (typeof payload.message === 'string' && payload.message.trim()) return payload.message
-    } catch { /* Non-JSON responses use the transport error below. */ }
-  }
-  return error instanceof Error ? error.message : 'Không lưu được. Thử lại.'
-}
-
 /** A robot map assignment refused because the robot row changed since the dialog loaded it. */
 export const isStaleRobotMapAssignment = (error: unknown) =>
   ['ROBOT_MAP_ASSIGNMENT_STALE', 'STALE_VERSION'].includes(apiErrorCode(error) ?? '')
@@ -640,24 +627,6 @@ export const robotMapReloadedText = {
   reloaded: 'Dữ liệu robot vừa thay đổi, đã tải lại. Bấm Lưu lần nữa.',
   deactivated: 'Dữ liệu robot vừa thay đổi, đã tải lại: robot đã ngừng sử dụng nên không gán bản đồ được.',
   versionGone: 'Dữ liệu robot vừa thay đổi, đã tải lại: phiên bản đã chọn không còn dùng được (có thể đã ngừng sử dụng). Chọn phiên bản khác rồi bấm Lưu.',
-}
-
-/** The `errors.code` of a refused request, when the backend sent one. */
-export function apiErrorCode(error: unknown): string | null {
-  if (!(error instanceof ApiError) || !error.body) return null
-  try {
-    const code = (JSON.parse(error.body) as { errors?: { code?: unknown } }).errors?.code
-    return typeof code === 'string' ? code : null
-  } catch { return null }
-}
-
-/** The refusal's own `message`, which the server writes in Vietnamese for the readiness codes. */
-function serverMessage(error: unknown): string | null {
-  if (!(error instanceof ApiError) || !error.body) return null
-  try {
-    const message = (JSON.parse(error.body) as { message?: unknown }).message
-    return typeof message === 'string' && message.trim() ? message : null
-  } catch { return null }
 }
 
 /**
@@ -889,8 +858,6 @@ export function releaseInspectionError(error: unknown) {
   if (typeof errors.code === 'string' && releaseInspectionRefusals[errors.code]) return releaseInspectionRefusals[errors.code]
   return errorText(error)
 }
-
-export const stamp =(iso: string | null) => iso ? new Date(iso).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' }) : '-'
 
 /**
  * ADR-0096: "Bridge <commit>" on the robot page, and a warning when the MiniPC runs a bridge older than this server needs.

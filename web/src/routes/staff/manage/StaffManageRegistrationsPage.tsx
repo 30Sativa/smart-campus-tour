@@ -5,7 +5,6 @@ import { DateInput } from '../../../components/ui/DateInput'
 import { isoToDisplay } from '../../../components/ui/date-time'
 import { EmptyState } from '../../../components/ui/EmptyState'
 import { buttonClass, inputClass, rowClass, tdClass, thClass } from '../../../components/ui/ui-classes'
-import { AdminPage, SkeletonRows } from '../../../features/administration/AdminUi'
 import { usePendingReviewCount, useRegistrationReviews } from '../../../features/administration/registrations/hooks'
 import { ReviewDrawer } from '../../../features/administration/registrations/components/ReviewDrawer'
 import { dateBoundary, endedTourLabel, expiryLabel, pendingExpiresAt, reviewTime } from '../../../features/administration/registrations/presentation'
@@ -14,10 +13,12 @@ import { isRegistrationState, REGISTRATION_STATE_LABEL, REGISTRATION_STATES, typ
 import type { ReviewSummary } from '../../../features/administration/registrations/types'
 import { useReviewParam } from '../../../features/administration/use-review-param'
 import { Waited } from '../../../features/administration/registrations/components/Waited'
-import { useNow } from '../../../features/staff/use-now'
+import { useNow } from '../../../components/ui/use-now'
 import { Notice } from '../../../components/ui/Notice'
 import { EmailChangeQueueRow, WorkKind } from '../../../features/administration/registrations/components/EmailChangeQueue'
 import { useEmailChangeQueue } from '../../../features/administration/registrations/use-email-change-queue'
+import { ConsolePage } from '../../../components/ui/ConsolePage'
+import { SkeletonRows } from '../../../components/ui/ConsoleTable'
 
 /** The demo's field label: 12px semibold above its input. */
 const fieldLabel = 'block text-xs font-semibold text-[#475569]'
@@ -82,7 +83,7 @@ export default function StaffManageRegistrationsPage({ mode }: { mode: 'pending'
     if (value) next.set('state', value)
     return next.size ? `?${next}` : ''
   }
-  return <AdminPage>
+  return <ConsolePage>
     <PageHeader eyebrow="Tour & đăng ký" title="Đăng ký đoàn"
       description="Mở một đăng ký để xét duyệt từng dòng lời mời." />
     <section className={panelClass} aria-label="Danh sách đăng ký">
@@ -132,5 +133,5 @@ export default function StaffManageRegistrationsPage({ mode }: { mode: 'pending'
         onPage={value => update({ page: String(value) })} label="Phân trang đăng ký" />}
     </section>
     {reviewId && <ReviewDrawer key={reviewId} id={reviewId} onClose={close} />}
-  </AdminPage>
+  </ConsolePage>
 }

@@ -7,10 +7,7 @@ import { ActiveFilters, FilterPopover } from '../../../components/ui/FilterPopov
 import { ConfirmationDialog } from '../../../components/ui/ConfirmationDialog'
 import { cardClass, buttonClass, inputClass } from '../../../components/ui/ui-classes'
 import { formatDateTime } from '../../../components/ui/date-time'
-import { AdminPage, SkeletonRows } from '../../../features/administration/AdminUi'
-import { ToneBadge } from '../../../features/technical/TechnicalUi'
 import { useDeletePoiProposal, useMapVersions, usePoiProposals, useReactivatePoiProposal, useRetirePoiProposal } from '../../../features/technical/technical-hooks'
-import { errorText } from '../../../features/technical/technical-format'
 import { technicalApi, type MapVersionItem, type PoiProposal } from '../../../features/technical/api/technical'
 import { mapCheckLabel, narrationStatus, routeUseLine, VERIFICATION } from '../../../features/technical/poi-labels'
 import { headPresetLabel } from '../../../features/technical/head-camera-preset'
@@ -26,6 +23,10 @@ import { RouteScheduledToursList } from '../../../features/administration/routes
 import { useAuthStore } from '../../../stores/auth-store'
 import { Notice } from '../../../components/ui/Notice'
 import { EmptyState } from '../../../components/ui/EmptyState'
+import { errorText } from '../../../api/error-text'
+import { ToneBadge } from '../../../components/ui/ToneBadge'
+import { ConsolePage } from '../../../components/ui/ConsolePage'
+import { SkeletonRows } from '../../../components/ui/ConsoleTable'
 
 type Status = PoiStatus
 /** A retired POI (ADR-0062) has its own filter and label; the check-state filters leave it out. */
@@ -117,7 +118,7 @@ export default function StaffManagePoisPage() {
     return found ? staffMapLabels(mapItems)(found) : fallback
   }
 
-  return <AdminPage>
+  return <ConsolePage>
     <PageHeader eyebrow="Nội dung tham quan" title="Quản lý POI"
       description="Bấm một điểm trên bản đồ hoặc trong danh sách để xem ghi chú và việc cần làm. Chỉ điểm đã đạt và có thuyết minh đã duyệt mới dùng được khi tạo tuyến."
       action={<>
@@ -199,7 +200,7 @@ export default function StaffManagePoisPage() {
           })}</ul>}
       </section>
     </div>
-  </AdminPage>
+  </ConsolePage>
 }
 
 type Missing = { key: string; text: string; reason?: string; action?: { label: string; tab: 'vi-tri' | 'thuyet-minh' | null; icon: typeof Send }; approve?: boolean }

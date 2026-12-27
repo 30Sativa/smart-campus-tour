@@ -7,14 +7,15 @@ import { KpiRow, KpiTile } from '../../components/ui/Charts'
 import { formatDuration } from '../../components/ui/date-time'
 import { AutoRefreshToggle, LoadErrorPanel, PageHeader, RefreshButton, panelClass, PanelHead } from '../../components/ui/ConsolePrimitives'
 import { rowClass, tdClass, thClass } from '../../components/ui/ui-classes'
-import { AdminPage, SkeletonRows } from '../../features/administration/AdminUi'
 import {
   getInfrastructureHealth,
   type InfrastructureHealth,
 } from '../../features/administration/infrastructure/infrastructure-api'
-import { ToneBadge } from '../../features/technical/TechnicalUi'
-import { stamp } from '../../features/technical/technical-format'
 import { Notice } from '../../components/ui/Notice'
+import { stamp } from '../../components/ui/campus-time'
+import { ToneBadge } from '../../components/ui/ToneBadge'
+import { ConsolePage } from '../../components/ui/ConsolePage'
+import { SkeletonRows } from '../../components/ui/ConsoleTable'
 
 function formatBytes(bytes: number | null | undefined, decimals = 1): string {
   if (bytes === null || bytes === undefined || isNaN(bytes) || bytes === 0) return '0 B'
@@ -41,7 +42,7 @@ export default function AdminInfrastructurePage() {
   const diskKnown = data?.host.disk.status !== 'UNAVAILABLE'
 
   return (
-    <AdminPage>
+    <ConsolePage>
       <PageHeader
         eyebrow="Giám sát"
         title="Hạ tầng máy chủ"
@@ -344,6 +345,6 @@ export default function AdminInfrastructurePage() {
           </div>
         </div>
       )}
-    </AdminPage>
+    </ConsolePage>
   )
 }

@@ -1,10 +1,10 @@
 import { Crosshair, History } from 'lucide-react'
 import { buttonClass } from '../../components/ui/ui-classes'
 import type { MapVersion, PhysicalRobotOption } from './api/technical'
-import { errorText } from './technical-format'
 import { RobotPoseMiniMap } from './RobotPoseMiniMap'
 import { hasPoseSinceNavOn, savedPoseText } from './robot-pose-status'
 import type { useInitialPosePlacement } from './use-initial-pose-placement'
+import { errorText } from '../../api/error-text'
 
 type Placement = ReturnType<typeof useInitialPosePlacement>
 

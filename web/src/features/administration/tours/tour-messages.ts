@@ -1,6 +1,7 @@
 import { ApiError } from '../../../api/client'
 import { formatDateTime } from '../../../components/ui/date-time'
 import type { TourState, TourSummary } from './types'
+import { errorBody, backendMessage, MISSING_ENDPOINT_MESSAGE } from '../../../api/error-text'
 
 export const TOUR_STATE_LABEL: Record<TourState, string> = {
   SCHEDULED: 'Đang nhận đăng ký', READY: 'Đã chốt', RUNNING: 'Đang diễn ra', COMPLETED: 'Đã kết thúc', CANCELLED: 'Đã hủy',
@@ -50,23 +51,6 @@ const CONFLICTS: Record<string, string> = {
   TOUR_CONFIGURATION_LOCKED: 'Tour đã có đăng ký hoặc lịch sử nên không đổi được lịch và tuyến. Chỉ sửa tên, mô tả.',
   IDEMPOTENCY_CONFLICT: 'Yêu cầu trùng với một thao tác trước đó. Tải lại trang rồi thử lại.',
 }
-
-type ErrorBody = { message?: unknown; errors?: { code?: string } | Record<string, string[]> }
-function errorBody(error: ApiError): ErrorBody {
-  try {
-    const decoded: unknown = JSON.parse(error.body)
-    return decoded && typeof decoded === 'object' ? decoded as ErrorBody : {}
-  } catch { return {} }
-}
-
-/** The backend's own explanation of a 4xx; null when it sent none, which is what a route the server lacks looks like. */
-export function backendMessage(error: ApiError): string | null {
-  if (error.status < 400 || error.status >= 500) return null
-  const { message } = errorBody(error)
-  return typeof message === 'string' && message.trim() ? message.trim() : null
-}
-
-export const MISSING_ENDPOINT_MESSAGE = 'Không kết nối được chức năng này, có thể máy chủ chưa cập nhật.'
 
 /** Seats still free (never negative); null when the server has not sent seats. */
 export function seatsLeft(tour: { capacity?: number; heldSeats?: number }): number | null {

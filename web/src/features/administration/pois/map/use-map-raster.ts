@@ -1,10 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
 import { ApiError } from '../../../../api/client'
 import { technicalApi, type MapVersionItem } from '../../../technical/api/technical'
-import { errorText } from '../../../technical/technical-format'
 import { useMapVersions } from '../../../technical/technical-hooks'
 import type { OccupancyMap } from './catalog'
 import { parseVersionedMapPackage, rasterPngBlob } from './versioned-package'
+import { errorText } from '../../../../api/error-text'
 
 export type MapRasterState = { map: OccupancyMap | null; error: string | null; retry: () => void }
 

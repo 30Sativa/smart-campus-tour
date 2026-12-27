@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import type { PoiNarrationState, PoiRevision, PoiVerification } from '../../technical/api/technical'
 import { usePoiNarrations } from '../../technical/technical-hooks'
 import { poiObservationLabels, poiStatus, verificationMethodLabel } from '../../technical/poi-labels'
-import { campusShortStamp } from '../tours/tour-calendar'
+import { campusShortStamp } from '../../../components/ui/campus-time'
 import { revisionChange } from './poi-revision-change'
 
 const card = 'ct-panel min-w-0 rounded-[15px] bg-white shadow-[0_3.5px_5.5px_rgba(0,0,0,0.04)]'

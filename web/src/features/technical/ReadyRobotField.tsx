@@ -7,7 +7,8 @@ import { RefreshButton } from '../../components/ui/ConsolePrimitives'
 import type { MapVersion, PhysicalRobotOption } from './api/technical'
 import { robotForMap, robotSetupPath, robotsReturnPath } from './robot-readiness'
 import { useAllMapVersions, useMapLabel } from './technical-hooks'
-import { errorText, robotFieldText } from './technical-format'
+import { robotFieldText } from './technical-format'
+import { errorText } from '../../api/error-text'
 
 const sameName = (a: string | null | undefined, b: string | null | undefined) =>
   Boolean(a && b) && a!.normalize('NFC').trim().toLocaleLowerCase('vi') === b!.normalize('NFC').trim().toLocaleLowerCase('vi')

@@ -4,8 +4,9 @@ import { buttonClass } from '../../../components/ui/ui-classes'
 import { ConfirmationDialog } from '../../../components/ui/ConfirmationDialog'
 import type { PoiProposal } from '../../technical/api/technical'
 import { useApprovePoiNarration, usePoiNarrations } from '../../technical/technical-hooks'
-import { errorText, narrationErrorText } from '../../technical/technical-format'
+import { narrationErrorText } from '../../technical/technical-format'
 import { narrationDiff } from './narration-diff'
+import { errorText } from '../../../api/error-text'
 
 /**
  * Approves a POI's saved narration draft from the POI card, without opening the POI page (ADR-0060). The dialog loads

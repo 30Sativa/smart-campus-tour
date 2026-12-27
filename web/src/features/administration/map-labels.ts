@@ -1,5 +1,5 @@
 import type { MapVersion, MapVersionItem } from '../technical/api/technical'
-import { campusShortDate } from './tours/tour-calendar'
+import { campusShortDate } from '../../components/ui/campus-time'
 
 /**
  * How Staff tells maps apart, without version numbers: "{area} · {mapKey}", "(mới nhất)" on the newest

@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { notify } from '../../components/ui/toast-store'
 import { technicalApi } from './api/technical'
-import { errorText, mapText } from './technical-format'
+import { mapText } from './technical-format'
+import { errorText } from '../../api/error-text'
 
 /**
  * Fetches a version's stored package and saves it under the name the server sends with it (its stored package file

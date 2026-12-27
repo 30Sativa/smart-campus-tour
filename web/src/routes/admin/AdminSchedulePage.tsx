@@ -5,11 +5,12 @@ import { LoadErrorPanel, PageHeader, panelClass } from '../../components/ui/Cons
 import { formatDate, formatDateTime, formatTime } from '../../components/ui/date-time'
 import { notify } from '../../components/ui/toast-store'
 import { buttonClass, tdClass, thClass } from '../../components/ui/ui-classes'
-import { AdminPage, SkeletonRows } from '../../features/administration/AdminUi'
 import { scheduleBlockError, useCreateScheduleBlock, useRemoveScheduleBlock, useScheduleBlocks } from '../../features/administration/schedule/schedule-blocks'
-import { campusDay } from '../../features/administration/tours/tour-calendar'
+import { campusDay } from '../../components/ui/campus-time'
 import { tourStateLabel } from '../../features/administration/tours/tour-messages'
 import type { TourShift, TourShiftBlock, TourShiftTour } from '../../features/administration/tours/types'
+import { ConsolePage } from '../../components/ui/ConsolePage'
+import { SkeletonRows } from '../../components/ui/ConsoleTable'
 
 const addDays = (day: string, delta: number) => {
   const date = new Date(`${day}T00:00:00Z`)
@@ -64,7 +65,7 @@ export default function AdminSchedulePage() {
   const occupying: TourShiftTour[] = target?.kind !== 'close' ? []
     : (target.shift ? targetDay?.shifts.find(shift => shift.code === target.shift!.code)?.tours : targetDay?.tours) ?? []
 
-  return <AdminPage>
+  return <ConsolePage>
     <PageHeader eyebrow="Quản trị" title="Lịch vận hành" description="Khoá cả ngày hoặc một ca khi nghỉ lễ, bảo trì." />
     <section className={panelClass} aria-label="Các ca trong tuần">
       <div className="flex flex-wrap items-center gap-2 border-b border-[#f1f5f9] p-3">
@@ -128,7 +129,7 @@ export default function AdminSchedulePage() {
         <ul aria-label="Tour đang chiếm chỗ" className="mt-1 list-inside list-disc">{refusal.tours.map(tour => <li key={tour}>{tour}</li>)}</ul>
       </div>}
     </ConfirmationDialog>}
-  </AdminPage>
+  </ConsolePage>
 }
 
 const touchOnly = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(hover: none)').matches

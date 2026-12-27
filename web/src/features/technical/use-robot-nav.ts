@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { PhysicalRobotOption } from './api/technical'
-import { apiErrorCode, errorText } from './technical-format'
 import { useSetRobotNav } from './technical-hooks'
+import { apiErrorCode, errorText } from '../../api/error-text'
 
 const navGateReasons: Record<string, string> = {
   NAV_NO_MAP: 'Robot chưa được gán bản đồ.',

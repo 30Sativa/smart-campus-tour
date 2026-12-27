@@ -1,5 +1,5 @@
 import { CircleAlert } from 'lucide-react'
-import { campusShortStamp } from '../tours/tour-calendar'
+import { campusShortStamp } from '../../../components/ui/campus-time'
 import type { VersionedRoute } from './versioned-api'
 import { robotRunFailedPoints, robotRunFailedPointText } from './route-robot-run-failure'
 

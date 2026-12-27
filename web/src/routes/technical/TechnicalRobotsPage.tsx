@@ -17,7 +17,7 @@ import { onlineRobotsFirst } from '../../features/technical/robot-order'
 import { isBusy, isHeld, isReady, runsTour, SETUP_REFRESH_MS, SETUP_STEP } from '../../features/technical/robot-setup-helpers'
 import { techTable } from '../../features/technical/tech-table'
 import { WizardPane, WizardSteps } from '../../features/technical/TechnicalDialogParts'
-import { errorText, returnStripText, robotNameHint, robotRegistrationText } from '../../features/technical/technical-format'
+import { returnStripText, robotNameHint, robotRegistrationText } from '../../features/technical/technical-format'
 import {
   useAllMapVersions,
   useAllPhysicalRobots,
@@ -29,7 +29,9 @@ import {
   useSubmittedRoutes,
 } from '../../features/technical/technical-hooks'
 import { mappingSessionPath, returnTarget, technicalReturnPath } from '../../features/technical/technical-nav'
-import { SlidingSwitch, TechPanelHead, TechnicalPage, ToneBadge, techGhostButtonClass, techLineButtonClass, techPanelClass } from '../../features/technical/TechnicalUi'
+import { SlidingSwitch, TechPanelHead, TechnicalPage, techGhostButtonClass, techLineButtonClass, techPanelClass } from '../../features/technical/TechnicalUi'
+import { errorText } from '../../api/error-text'
+import { ToneBadge } from '../../components/ui/ToneBadge'
 
 type RobotFilter = 'active' | 'deactivated' | 'all'
 const filterCountText: Record<RobotFilter, string> = { active: 'đang dùng', deactivated: 'ngừng sử dụng', all: 'trong hệ thống' }

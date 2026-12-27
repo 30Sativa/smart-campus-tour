@@ -1,8 +1,8 @@
 import { ConfirmationDialog } from '../../components/ui/ConfirmationDialog'
 import type { PhysicalRobotOption } from './api/technical'
 import { AffectedTours } from './RobotMapAssignmentModal'
-import { errorText } from './technical-format'
 import { useClearRobotMap, useRobotAffectedTours } from './technical-hooks'
+import { errorText } from '../../api/error-text'
 
 /**
  * Shared confirmation dialog for unassigning a robot's map, reused by RobotSetupModal and MapVersionTable

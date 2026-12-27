@@ -4,13 +4,12 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { LoadErrorPanel, PageHeader, panelClass } from '../../../components/ui/ConsolePrimitives'
 import { buttonClass } from '../../../components/ui/ui-classes'
-import { AdminPage, SkeletonRows } from '../../../features/administration/AdminUi'
 import { Notice } from '../../../components/ui/Notice'
 import { routeDeleteBlockedText, RERUN_NEEDED, RESULT_KEPT, expectedDurationText, failedCheckNames, historyResultSource, legCoverageText, missingLegsText, passedAt, revisionLabel, routeAvailabilityError, saveResultText, scheduleFitLabel, staffRouteStatus } from '../../../features/administration/routes/route-messages'
 import { RouteFailBanner } from '../../../features/administration/routes/RouteFailBanner'
 import { RouteRobotRunFailureBanner } from '../../../features/administration/routes/RouteRobotRunFailureBanner'
 import { robotRunFailedPoints } from '../../../features/administration/routes/route-robot-run-failure'
-import { campusShortDate, campusShortStamp } from '../../../features/administration/tours/tour-calendar'
+import { campusShortDate, campusShortStamp } from '../../../components/ui/campus-time'
 import { ScheduleFitBadge } from '../../../features/administration/routes/ScheduleFitBadge'
 import { ViewerVoteBadge } from '../../../features/administration/routes/ViewerVoteBadge'
 import { ShiftLengthWarning } from '../../../features/administration/routes/ShiftLengthWarning'
@@ -29,7 +28,9 @@ import { useMapVersions } from '../../../features/technical/technical-hooks'
 import { ApiError } from '../../../api/client'
 import { notify } from '../../../components/ui/toast-store'
 import { ConfirmationDialog } from '../../../components/ui/ConfirmationDialog'
-import { errorText } from '../../../features/technical/technical-format'
+import { errorText } from '../../../api/error-text'
+import { ConsolePage } from '../../../components/ui/ConsolePage'
+import { SkeletonRows } from '../../../components/ui/ConsoleTable'
 
 function submitMessage(error: unknown): string {
   if (!(error instanceof ApiError)) return 'Không gửi được tuyến. Kiểm tra kết nối rồi thử lại.'
@@ -121,8 +122,8 @@ export default function StaffManageRouteDetailsPage() {
       await Promise.all([client.invalidateQueries({ queryKey: ['versioned-routes'], refetchType: 'all' }), client.invalidateQueries({ queryKey: tourKeys.all })])
     },
   })
-  if (route.isPending) return <AdminPage><SkeletonRows rows={5} label="Đang tải tuyến" /></AdminPage>
-  if (route.error || !value) return <AdminPage><LoadErrorPanel title="Không tải được tuyến." onRetry={() => void route.refetch()} /></AdminPage>
+  if (route.isPending) return <ConsolePage><SkeletonRows rows={5} label="Đang tải tuyến" /></ConsolePage>
+  if (route.error || !value) return <ConsolePage><LoadErrorPanel title="Không tải được tuyến." onRetry={() => void route.refetch()} /></ConsolePage>
   const latestRevisionNumber = Math.max(...value.revisionHistory.map(revision => revision.revisionNumber), value.revisionNumber)
   const isCurrentRevision = value.revisionNumber === latestRevisionNumber && value.revisionHistory.some(revision => revision.revisionId === value.revisionId && revision.revisionNumber === latestRevisionNumber)
   const hasUnverifiedPoi = value.eligibilityIssues.some(issue => issue.startsWith('POI_VERIFICATION_REQUIRED:'))
@@ -136,7 +137,7 @@ export default function StaffManageRouteDetailsPage() {
   const canSubmit = isCurrentRevision && !value.isSubmitted && !hasUnverifiedPoi && !submitMutation.isPending
   const reload = async () => { submitMutation.reset(); await route.refetch() }
   const status = staffRouteStatus(value)
-  return <AdminPage>
+  return <ConsolePage>
     <PageHeader eyebrow="Nội dung tham quan" back={{ to: '/staff/manage/routes', label: 'Danh mục tuyến' }} title={value.name} description={statusLine(value, retiredPoi)} action={<>
       <Link className={buttonClass('secondary')} to={`/staff/manage/routes/${value.routeId}/edit`}>Sửa tuyến</Link>
       {!value.isSubmitted && isCurrentRevision && <button className={buttonClass('primary')} disabled={!canSubmit} onClick={() => void submitMutation.mutateAsync(value).catch(() => undefined)}>{submitMutation.isPending ? 'Đang gửi…' : 'Gửi chạy thử'}</button>}
@@ -258,5 +259,5 @@ export default function StaffManageRouteDetailsPage() {
       onConfirm={() => removal.mutate(deleting)} onCancel={() => { removal.reset(); setDeleting(null) }} />}
     {deactivating && <DeactivateRouteDialog route={deactivating} busy={availability.isPending} error={availability.isError ? routeAvailabilityError(availability.error) : null}
       onConfirm={requestId => availability.mutate({ target: deactivating, requestId, open: false })} onCancel={() => { availability.reset(); setDeactivating(null) }} />}
-  </AdminPage>
+  </ConsolePage>
 }

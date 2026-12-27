@@ -1,11 +1,13 @@
-import { createContext, useContext, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useContext, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { ChevronDown, Eye, type LucideIcon } from 'lucide-react'
 import { Link } from 'react-router'
-import { toneClass, type StatusTone } from '../../components/ui/status-tone'
+import type { StatusTone } from '../../components/ui/status-tone'
 import { buttonClass } from '../../components/ui/ui-classes'
 import { prefersReducedMotion, revealPage, useSlidingMarker } from './technical-motion'
 import { CheckCircle, ProgressRing } from './TechnicalDialogParts'
+import { ToneScale, TechChips } from '../../components/ui/tone-scale'
+import { ToneBadge } from '../../components/ui/ToneBadge'
 
 export function TechnicalPage({ children }: { children: ReactNode }) {
   const contentRef = useRef<HTMLDivElement>(null)
@@ -140,35 +142,6 @@ export function ResultSwitch({ label, value, onPass, onFail, reasonId }: { label
       <button type="button" aria-pressed={value === 'FAIL'} onClick={fail} className={side(value === 'FAIL', true)}>Không đạt</button>
     </div>
   )
-}
-
-const ToneScale = createContext<Record<StatusTone, string>>(toneClass)
-/** Lets one page draw its ToneBadges and Notes in a palette of its own; every other page keeps the shared scale. */
-export const ToneScaleProvider = ToneScale.Provider
-
-/**
- * The Technical console's chip: a pale pill with a small dot, blue for what is in order, slate for everything that
- * waits and the one red for a fault, so a page of chips stays calm and the words carry the state.
- */
-const techChipToneClass: Record<StatusTone, string> = {
-  ok: 'border-[#d9e9f5] bg-[#f1f8fe] text-[#285c7d]',
-  info: 'border-[#d9e9f5] bg-[#f1f8fe] text-[#285c7d]',
-  warn: 'border-[#e2e8f0] bg-[#f6f8fb] text-[#475569]',
-  danger: 'border-[#f5c8c2] bg-[#fff4f2] text-[#b23e31]',
-  muted: 'border-[#e2e8f0] bg-[#f6f8fb] text-[#475569]',
-}
-const TechChips = createContext(false)
-
-export function ToneBadge({ tone, children }: { tone: StatusTone; children: ReactNode }) {
-  const scale = useContext(ToneScale)
-  if (useContext(TechChips)) {
-    return (
-      <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-px text-[12px] font-semibold whitespace-nowrap ${techChipToneClass[tone]}`}>
-        <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-current opacity-70" />{children}
-      </span>
-    )
-  }
-  return <span className={`inline-flex items-center rounded-full border px-2 py-px text-[11px] font-bold whitespace-nowrap ${scale[tone]}`}>{children}</span>
 }
 
 /** The eye on a table row: the row stays short and the rest opens on demand. */
@@ -325,47 +298,6 @@ export function SetupSteps({ title, steps, current, currentTitled = false, note,
       </ol>
       {footer && <div className="mt-3 border-t border-[#f1f5f9] pt-3">{footer}</div>}
     </section>
-  )
-}
-
-// Lucian UX/UI Prompt #244 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#244
-/**
- * Beside a disabled save button: what is still missing, so a greyed-out button never leaves the reader guessing.
- * It is the button's description (pass the same `id` to its aria-describedby), not a live region, so a screen
- * reader hears it on reaching the button instead of on every keystroke.
- *
- * Port of Lucian #244's error summary: the block unfolds rather than appearing all at once, so the save row does
- * not jump under the pointer, and from two items up it counts them and prints one chip each instead of one
- * run-on sentence. The element's red alert card, its shake and its jump-to-the-field links are left out: these
- * buttons stay disabled until the form is complete, so there is no failed press to answer, and every field
- * already says its own refusal beside itself. One item keeps the plain sentence it always had, which needs no
- * count. It folds out but not away, so an empty hint takes no room in the save row at all.
- */
-export function SaveBlockedHint({ id, missing, lead = 'Chưa lưu được', tone = 'danger' }: {
-  id: string; missing: string[]; lead?: string
-  /** `neutral` for what a form simply still needs (grey); the default red is for a real refusal. */
-  tone?: 'danger' | 'neutral'
-}) {
-  if (!missing.length) return null
-  const neutral = tone === 'neutral'
-  return (
-    <div
-      id={id}
-      className="mr-auto grid min-w-0 grid-rows-[1fr] transition-[grid-template-rows] duration-300 ease-[cubic-bezier(0.3,1,0.4,1)] starting:grid-rows-[0fr] motion-reduce:transition-none"
-    >
-      <div className={`min-h-0 overflow-hidden text-xs ${neutral ? 'text-[#64748b]' : 'text-[#b23e18]'}`}>
-        {missing.length < 2
-          ? <p>{lead}: {missing[0]}.</p>
-          : <>
-            <p className="font-semibold">{lead} ({missing.length} việc):</p>
-            <ul className="mt-1 flex flex-wrap gap-1">
-              {missing.map(item => (
-                <li key={item} className={`ui-chip-in rounded-md px-1.5 py-0.5 ${neutral ? 'bg-[#f1f5f9]' : 'bg-[#fbeeec]'}`}>{item}</li>
-              ))}
-            </ul>
-          </>}
-      </div>
-    </div>
   )
 }
 

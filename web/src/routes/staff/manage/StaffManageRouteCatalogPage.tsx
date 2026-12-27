@@ -8,7 +8,6 @@ import { ActiveFilters, FilterPopover, type FilterCondition } from '../../../com
 import { buttonClass, inputClass } from '../../../components/ui/ui-classes'
 import { EmptyState } from '../../../components/ui/EmptyState'
 import { Notice } from '../../../components/ui/Notice'
-import { AdminPage, SkeletonRows } from '../../../features/administration/AdminUi'
 import { routeAvailabilityError, staffRouteStatus } from '../../../features/administration/routes/route-messages'
 import { CATALOG_SORTS, catalogGroup, catalogLabels, catalogReason, loadRouteCatalog, sortCatalog, type CatalogFilter, type CatalogGroup, type CatalogSort } from '../../../features/administration/routes/route-catalog'
 import { RouteMetroStops } from '../../../features/administration/routes/RouteMetroStops'
@@ -18,6 +17,8 @@ import { RETIRED_POI_LABEL, retiredPoiChip, retiredPoiTitle } from '../../../fea
 import { versionedRoutesApi, type VersionedRoute } from '../../../features/administration/routes/versioned-api'
 import { tourKeys } from '../../../features/administration/tours/hooks'
 import { useMapVersions } from '../../../features/technical/technical-hooks'
+import { ConsolePage } from '../../../components/ui/ConsolePage'
+import { SkeletonRows } from '../../../components/ui/ConsoleTable'
 
 const GROUP_BADGE: Record<CatalogGroup, { icon: LucideIcon; className: string }> = {
   ready: { icon: CheckCircle2, className: 'border-[#bfe3cf] bg-[#effaf4] text-[#1f7a55]' },
@@ -148,7 +149,7 @@ export default function StaffManageRouteCatalogPage() {
   const reset = () => { setSearch(''); setArea(''); setFilter('all') }
   const pickFilter = (next: CatalogFilter) => setFilter(current => current === next ? 'all' : next)
 
-  return <AdminPage>
+  return <ConsolePage>
     <PageHeader eyebrow="Nội dung tham quan" title="Danh mục tuyến" description="Xem lộ trình, các điểm tham quan và trạng thái kiểm chứng của từng tuyến."
       action={<Link to="/staff/manage/routes/new" className={buttonClass('primary')}><Plus size={15} aria-hidden="true" />Tạo tuyến</Link>} />
     <p className="mb-3 text-[13px] text-[#64748b]">Chỉ tuyến đã chạy thử đạt mới tạo được Tour.</p>
@@ -219,7 +220,7 @@ export default function StaffManageRouteCatalogPage() {
         <span className="tabular-nums">{shown.length} / {rows.length} tuyến</span>
       </footer>}
     </section>
-  </AdminPage>
+  </ConsolePage>
 }
 
 function RouteCard({ route, area, reopening, onReopen }: { route: VersionedRoute; area?: string; reopening: boolean; onReopen: () => void }) {

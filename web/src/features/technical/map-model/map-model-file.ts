@@ -1,7 +1,7 @@
 import { ApiError } from '../../../api/client'
 import { CloudinaryUploadError, megabytes, uploadToCloudinary } from '../../../api/cloudinary-upload'
 import { technicalApi, type MapModelLandmark } from '../api/technical'
-import { errorText } from '../technical-format'
+import { errorText } from '../../../api/error-text'
 
 /**
  * ADR-0100: a 3D model is one self-contained binary glTF (.glb) in metres. The page checks the file before asking the

@@ -2,7 +2,7 @@ import { ConfirmationDialog } from '../../../../components/ui/ConfirmationDialog
 import { Field } from '../../../../components/ui/ConsolePrimitives'
 import { notify } from '../../../../components/ui/toast-store'
 import { buttonClass } from '../../../../components/ui/ui-classes'
-import { useNow } from '../../../staff/use-now'
+import { useNow } from '../../../../components/ui/use-now'
 import { reviewError } from '../errors'
 import { useEmailChangeDecision, useStaffEmailChanges } from '../hooks'
 import { expiryLabel, reviewTime } from '../presentation'

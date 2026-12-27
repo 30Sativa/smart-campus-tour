@@ -1,7 +1,7 @@
 import { useAuthStore } from '../../stores/auth-store'
 import { BellBody, BellFooter, BellNote, BellNoticeSection, NotificationBell, type BellTone } from '../../components/ui/NotificationBell'
 import { useBellNotices } from '../../components/ui/read-notices'
-import { useNow } from '../staff/use-now'
+import { useNow } from '../../components/ui/use-now'
 import { useRepRegistrations } from './representative-hooks'
 import { buildRepNotices, type RepNotice, type RepNoticeTone } from './rep-notices'
 import { toRepStaffNotices, useRepStaffNotifications } from './rep-staff-notices'

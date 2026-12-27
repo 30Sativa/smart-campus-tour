@@ -1,6 +1,6 @@
 import type { PoiProposal, PoiRevision, PoiVerification } from '../../technical/api/technical'
 import { verificationState, type VerificationState } from '../../technical/poi-labels'
-import { campusShortDate } from '../tours/tour-calendar'
+import { campusShortDate } from '../../../components/ui/campus-time'
 
 /**
  * Where a POI proposal stands, from its current revision: a draft not yet

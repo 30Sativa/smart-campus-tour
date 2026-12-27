@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useReducer, useState } from 'react'
 import type { RealtimeConnectionState } from '../../api/contracts/staff-realtime'
 import { panelClass } from '../../components/ui/ConsolePrimitives'
-import { useNow } from '../staff/use-now'
+import { useNow } from '../../components/ui/use-now'
 import { mapConfigFor } from './map-config'
 import { acceptObservation, observationView, type RobotObservation, type RobotTelemetrySource } from './robot-telemetry'
 import type { CampusModelKey } from './campus-model'

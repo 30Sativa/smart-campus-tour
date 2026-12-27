@@ -4,7 +4,7 @@ import { buttonClass, inputClass, labelClass } from '../../components/ui/ui-clas
 import { RefreshButton } from '../../components/ui/ConsolePrimitives'
 import type { PhysicalRobotOption } from './api/technical'
 import { poiImportText } from './poi-labels'
-import { errorText } from './technical-format'
+import { errorText } from '../../api/error-text'
 
 
 /**

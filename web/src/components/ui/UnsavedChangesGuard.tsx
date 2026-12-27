@@ -1,6 +1,6 @@
 import { useContext, useEffect } from 'react'
 import { UNSAFE_DataRouterContext, useBlocker } from 'react-router'
-import { ConfirmationDialog } from '../../components/ui/ConfirmationDialog'
+import { ConfirmationDialog } from './ConfirmationDialog'
 import { isAfterSave } from './after-save'
 
 /**

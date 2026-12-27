@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { CircleAlert } from 'lucide-react'
-import { campusShortStamp } from '../tours/tour-calendar'
+import { campusShortStamp } from '../../../components/ui/campus-time'
 import { appliedFail, failedCheckNames, resultSource, revisionLabel } from './route-messages'
 import type { VersionedRoute } from './versioned-api'
 

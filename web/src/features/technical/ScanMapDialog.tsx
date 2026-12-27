@@ -5,12 +5,13 @@ import { Modal } from '../../components/ui/Drawer'
 import { buttonClass, inputClass, labelClass } from '../../components/ui/ui-classes'
 import type { MapAreaOption, PhysicalRobotOption } from './api/technical'
 import { areaHoldingName, freeAreaKeyFrom } from './poi-labels'
-import { useNow } from '../staff/use-now'
+import { useNow } from '../../components/ui/use-now'
 import { pollAgo, scanRobotRow, type ScanReason } from './robot-readiness'
-import { apiErrorCode, errorText, isRobotStartGateCode, MAPPING_START_GATE_CODES, mapCheckStatus, mappingStartBlockText, mappingText } from './technical-format'
+import { isRobotStartGateCode, MAPPING_START_GATE_CODES, mapCheckStatus, mappingStartBlockText, mappingText } from './technical-format'
 import { useAllMapVersions, useClearRobotMap, useMapAreas, useMapShortLabel, usePhysicalRobots, useStartMappingSession } from './technical-hooks'
 import { mappingSessionPath } from './technical-nav'
 import { Notice } from '../../components/ui/Notice'
+import { apiErrorCode, errorText } from '../../api/error-text'
 
 const SCAN_ROBOTS_REFRESH_MS = 5_000
 

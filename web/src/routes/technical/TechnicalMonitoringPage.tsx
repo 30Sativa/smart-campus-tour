@@ -3,19 +3,21 @@ import { useSearchParams } from 'react-router'
 import { AutoRefreshToggle, LoadErrorPanel, LoadingPanel, PageHeader, PanelHead, panelClass, RefreshButton } from '../../components/ui/ConsolePrimitives'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { inputClass, labelClass, rowClass, tdClass, thClass } from '../../components/ui/ui-classes'
-import { DetailFact, TechnicalPage, ToneBadge } from '../../features/technical/TechnicalUi'
+import { DetailFact, TechnicalPage } from '../../features/technical/TechnicalUi'
 import type { RobotDiagnosticsDetail, SensorStatus } from '../../features/technical/api/diagnostics-api'
 import {
   connectionStatusView, flagLabel, formatBytes, middlewareStatusView, nav2StateLabel, nodeStatusView,
   mostRecentRobot, reading, sensorStatusView, sourceState, sourceStateView, type SourceState,
 } from '../../features/technical/diagnostics-status'
-import { deploymentStepText, errorText, setupText } from '../../features/technical/technical-format'
+import { deploymentStepText, setupText } from '../../features/technical/technical-format'
 import { formatDateTime } from '../../components/ui/date-time'
 import { useMapLabelByKey, useMapShortLabel, usePhysicalRobots, useRobotDiagnostics, useTechnicalDashboard } from '../../features/technical/technical-hooks'
 import { ReadinessBadge } from '../../features/technical/ReadinessBadge'
 import { readyButNotDriving } from '../../features/technical/robot-readiness'
 import type { PhysicalRobotOption } from '../../features/technical/api/technical'
 import { Notice } from '../../components/ui/Notice'
+import { errorText } from '../../api/error-text'
+import { ToneBadge } from '../../components/ui/ToneBadge'
 
 const REFRESH_MS = 15_000
 

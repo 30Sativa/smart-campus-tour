@@ -4,14 +4,11 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, CircleAlert, Info, MapPinned, MapPinOff } from 'lucide-react'
 import { LoadErrorPanel, PageHeader, panelClass } from '../../../components/ui/ConsolePrimitives'
 import { buttonClass } from '../../../components/ui/ui-classes'
-import { AdminPage, SkeletonRows } from '../../../features/administration/AdminUi'
 import { celebrate, notify } from '../../../components/ui/toast-store'
 import { technicalApi, type PoiProposal, type PoiVerification } from '../../../features/technical/api/technical'
-import { apiErrorCode, errorText } from '../../../features/technical/technical-format'
 import { useMapVersions, usePoiProposals } from '../../../features/technical/technical-hooks'
 import { mapCheckLabel, narrationStatus, poiCheckBadge, poiObservationLabels, routeUseLine, verificationMethodLabel } from '../../../features/technical/poi-labels'
-import { campusShortStamp } from '../../../features/administration/tours/tour-calendar'
-import { ToneBadge } from '../../../features/technical/TechnicalUi'
+import { campusShortStamp } from '../../../components/ui/campus-time'
 import { headPresetProblem } from '../../../features/technical/head-camera-preset'
 import { HeadCameraPresetField } from '../../../features/administration/pois/HeadCameraPresetField'
 import { staffMapLabels, staffMapNote } from '../../../features/administration/map-labels'
@@ -19,8 +16,8 @@ import { PoiPosePicker, type PickerPose } from '../../../features/administration
 import { poiTooCloseMessage } from '../../../features/administration/pois/map/poi-separation'
 import { clearanceMessage, poseClearance, quantizeMeters, sampleCell, yawDegreesText, yawFromDegrees } from '../../../features/administration/pois/map/occupancy-grid'
 import { useMapRaster } from '../../../features/administration/pois/map/use-map-raster'
-import { UnsavedChangesGuard } from '../../../features/administration/UnsavedChangesGuard'
-import { AFTER_SAVE } from '../../../features/administration/after-save'
+import { UnsavedChangesGuard } from '../../../components/ui/UnsavedChangesGuard'
+import { AFTER_SAVE } from '../../../components/ui/after-save'
 import { PoiNarrationPanel } from '../../../features/administration/pois/PoiNarrationPanel'
 import { PoiHistory } from '../../../features/administration/pois/PoiHistory'
 import { awaitingAgainText, effectiveFailRecord, isAwaitingResult } from '../../../features/administration/pois/poi-status'
@@ -31,9 +28,13 @@ import { poiThemeClass, poiInputClass } from '../../../features/administration/p
 import { Notice } from '../../../components/ui/Notice'
 import { NarrationTextField } from '../../../features/administration/pois/NarrationTextField'
 import { narrationEstimateText, useNarrationPreview } from '../../../features/administration/pois/use-narration-preview'
+import { apiErrorCode, errorText } from '../../../api/error-text'
+import { ToneBadge } from '../../../components/ui/ToneBadge'
+import { ConsolePage } from '../../../components/ui/ConsolePage'
+import { SkeletonRows } from '../../../components/ui/ConsoleTable'
 
 function PoiPage({ children }: { children: ReactNode }) {
-  return <AdminPage><div className={poiThemeClass}>{children}</div></AdminPage>
+  return <ConsolePage><div className={poiThemeClass}>{children}</div></ConsolePage>
 }
 
 const card = 'ct-panel min-w-0 rounded-[15px] bg-white shadow-[0_3.5px_5.5px_var(--poi-shadow)]'

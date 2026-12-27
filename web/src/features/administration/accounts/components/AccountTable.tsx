@@ -2,8 +2,8 @@ import { roleLabel } from '../../../../auth/roles'
 import { formatStamp } from '../../admin-format'
 import { AdminStatusBadge } from '../../AdminUi'
 import { buttonClass, rowClass, tdClass, thClass } from '../../../../components/ui/ui-classes'
-import { TableFrame } from '../../AdminUi'
 import type { AccountListItem, AccountSort, AccountSortField } from '../types'
+import { TableFrame } from '../../../../components/ui/ConsoleTable'
 
 export type AccountLifecycleAction = 'deactivate' | 'reactivate'
 

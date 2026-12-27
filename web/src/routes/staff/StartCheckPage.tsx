@@ -11,7 +11,7 @@ import { DEV_QUEST_SOURCE, toQuestSource } from '../../features/quest-stream/str
 import { cameraLeaseHint, useCameraLease } from '../../features/quest-stream/camera-lease'
 import { ErrorPanel, StaffPage } from '../../features/staff/StaffUi'
 import { isTourStale, useOpenTour, useOperationTour, useStartChecks } from '../../features/staff/operations/hooks'
-import { useNow } from '../../features/staff/use-now'
+import { useNow } from '../../components/ui/use-now'
 import { blockerOwner, checkCountText, checkCounts, checkVerdict, opensAtText } from '../../features/staff/operations/operation-labels'
 import { operationRefusal } from '../../features/staff/operations/operation-errors'
 import { CameraRobotCard, RouteStopList, TourStateBadge } from '../../features/staff/operations/OperationParts'

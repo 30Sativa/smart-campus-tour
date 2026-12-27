@@ -1,4 +1,4 @@
-import { campusDay } from './tour-calendar'
+import { campusDay } from '../../../components/ui/campus-time'
 import type { TourShift } from './types'
 
 /**

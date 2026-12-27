@@ -1,7 +1,7 @@
-import { ToneBadge } from './TechnicalUi'
 import type { RobotReadiness } from './api/technical'
 import { readinessView } from './robot-readiness'
 import { setupText } from './technical-format'
+import { ToneBadge } from '../../components/ui/ToneBadge'
 
 export function ReadinessBadge({ readiness, mapText }: { readiness: Pick<RobotReadiness, 'state' | 'mapLabel'>; mapText?: string | null }) {
   const view = readinessView(readiness, mapText)

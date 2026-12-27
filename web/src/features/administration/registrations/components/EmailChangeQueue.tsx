@@ -1,5 +1,5 @@
 import { buttonClass, rowClass, tdClass } from '../../../../components/ui/ui-classes'
-import { useNow } from '../../../staff/use-now'
+import { useNow } from '../../../../components/ui/use-now'
 import { expiryLabel, reviewTime } from '../presentation'
 import type { EmailChangeQueueItem } from '../use-email-change-queue'
 import { Waited } from './Waited'

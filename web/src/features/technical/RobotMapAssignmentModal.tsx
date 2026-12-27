@@ -9,10 +9,11 @@ import type { PhysicalRobotOption, RobotAffectedTour } from './api/technical'
 import { CopyValue } from './MiniPcSetupScript'
 import { areaLabel, duplicateAreaNames, mapShortLabel } from './poi-labels'
 import { CardTag, RadioCards, WizardPane, type RadioCard } from './TechnicalDialogParts'
-import { errorText, isStaleRobotMapAssignment, mapCheckStatus, mapSourceKind, mappingText, robotMapReloadedText, robotMapReviewText, versionOrigin } from './technical-format'
+import { isStaleRobotMapAssignment, mapCheckStatus, mapSourceKind, mappingText, robotMapReloadedText, robotMapReviewText, versionOrigin } from './technical-format'
 import { onlineRobotsFirst } from './robot-order'
 import { isAwaitingMap, mapBlockedLine, robotConnectionLabel, robotOfflineWarning } from './robot-readiness'
 import { useAssignRobotMap, useClearRobotMap, useMapAreas, useMapVersions, usePhysicalRobots, useCachedPhysicalRobot, useRefetchRobotMapData, useRobotAffectedTours } from './technical-hooks'
+import { errorText } from '../../api/error-text'
 
 export const ASSIGNMENT_POLICY_NOTE =
   'Có thể gán trước khi bản đồ có kiểm tra triển khai đạt, nhưng robot chỉ sẵn sàng nhận Tour khi đã kiểm tra triển khai đạt trên đúng phiên bản này.'

@@ -6,11 +6,12 @@ import { connectionStatusView, reading, sensorStatusView, sourceState, sourceSta
 import { readyButNotDriving } from './robot-readiness'
 import { ReadinessBadge } from './ReadinessBadge'
 import { setupText, wrongMapText } from './technical-format'
-import { DetailsToggle, LiveDot, ToneBadge, detailsRevealClass, techGhostButtonClass } from './TechnicalUi'
+import { DetailsToggle, LiveDot, detailsRevealClass, techGhostButtonClass } from './TechnicalUi'
 import { OverviewCard } from './TechnicalOverviewCharts'
 import { OVERVIEW_BAR, overviewBorderClass, overviewDotClass, overviewTextClass } from './overview-palette'
 import { onlineRobotsFirst } from './robot-order'
 import { formatDateTime } from '../../components/ui/date-time'
+import { ToneBadge } from '../../components/ui/ToneBadge'
 
 /**
  * The robots of the Technical overview, one short card each: readiness, connection and map, battery and Mini PC load.

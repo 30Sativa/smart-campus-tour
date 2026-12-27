@@ -1,8 +1,7 @@
 import { useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { PageHeader } from '../../../components/ui/ConsolePrimitives'
-import { AdminPage } from '../../../features/administration/AdminUi'
-import { AFTER_SAVE } from '../../../features/administration/after-save'
+import { AFTER_SAVE } from '../../../components/ui/after-save'
 import { newRequestId, useCreateTour } from '../../../features/administration/tours/hooks'
 import { tourError } from '../../../features/administration/tours/tour-messages'
 import { CreateTourForm } from '../../../features/administration/tours/CreateTourForm'
@@ -11,6 +10,7 @@ import type { CreateTourInput } from '../../../features/administration/tours/typ
 import { celebrate, notify } from '../../../components/ui/toast-store'
 import { coverUploadError, uploadTourCover } from '../../../features/administration/tours/api/cover-image'
 import { Notice } from '../../../components/ui/Notice'
+import { ConsolePage } from '../../../components/ui/ConsolePage'
 
 /**
  * "Tạo Tour mới" against the live API: a Tour on a shift, or a quick Tour (ADR-0053). A retried identical submit
@@ -44,7 +44,7 @@ export default function StaffManageTourCreatePage() {
       navigate(`/staff/manage/tours/${id}`, { replace: true, ...AFTER_SAVE })
     } })
   }
-  return <AdminPage>
+  return <ConsolePage>
     <div className="tour-create-page">
     <PageHeader eyebrow="Tour & đăng ký" title="Tạo Tour" back={{ to: '/staff/schedule', label: 'Lịch Tour' }}
       description={quick
@@ -54,5 +54,5 @@ export default function StaffManageTourCreatePage() {
       ? <Notice tone="ok">Đã tạo Tour “{created.name}”. {created.uploadingCover ? 'Đang tải ảnh bìa…' : 'Đang mở Tour…'}</Notice>
       : <CreateTourForm busy={create.isPending} error={create.isError ? tourError(create.error, { quick }) : null} onSubmit={submit} />}
     </div>
-  </AdminPage>
+  </ConsolePage>
 }

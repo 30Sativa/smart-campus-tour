@@ -7,8 +7,9 @@ import { buttonClass, inputClass, labelClass } from '../../components/ui/ui-clas
 import type { MapAreaOption } from './api/technical'
 import { areaHoldingName, freeAreaKeyFrom } from './poi-labels'
 import { useMapAreas, useUploadMap } from './technical-hooks'
-import { errorText, mapUploadFieldErrors, mappingText } from './technical-format'
+import { mapUploadFieldErrors, mappingText } from './technical-format'
 import { Notice } from '../../components/ui/Notice'
+import { errorText } from '../../api/error-text'
 
 export function ImportNewMapDialog({ area, initialAreaName, onClose }: { area?: MapAreaOption; initialAreaName?: string; onClose: () => void }) {
   const upload = useUploadMap()

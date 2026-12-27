@@ -1,4 +1,4 @@
-import { campusTime } from './tour-calendar'
+import { campusTime } from '../../../components/ui/campus-time'
 import type { TourReservation, TourSummary } from './types'
 
 /** Start is accepted until 15 minutes after the scheduled start (backend FleetCommands:StartLateLimitMinutes). */

@@ -6,12 +6,13 @@ import { DateInput } from '../../components/ui/DateInput'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { formatDateTime, isoToDisplay } from '../../components/ui/date-time'
 import { buttonClass, inputClass, labelClass, rowClass, thClass } from '../../components/ui/ui-classes'
-import { AdminPage, SkeletonRows } from '../../features/administration/AdminUi'
 import { AUDIT_PAGE_SIZE, listAuditLogs, type AuditLogEntry } from '../../features/administration/audit/audit-api'
 import { AUDIT_ACTION_GROUPS, auditActionLabel, auditActorLabel, auditEntityLabel, auditResult, auditTargetLabel } from '../../features/administration/audit/audit-labels'
-import { useDebouncedValue } from '../../features/administration/use-debounced-value'
-import { ToneBadge } from '../../features/technical/TechnicalUi'
-import { errorText } from '../../features/technical/technical-format'
+import { useDebouncedValue } from '../../components/ui/use-debounced-value'
+import { errorText } from '../../api/error-text'
+import { ToneBadge } from '../../components/ui/ToneBadge'
+import { ConsolePage } from '../../components/ui/ConsolePage'
+import { SkeletonRows } from '../../components/ui/ConsoleTable'
 
 const blankFilters = { action: '', actor: '', from: '', to: '' }
 const COLUMNS = ['Thời điểm', 'Thao tác', 'Đối tượng', 'Người thực hiện', 'Kết quả']
@@ -34,7 +35,7 @@ export default function AdminAuditLogsPage() {
     ...(filters.to ? [{ id: 'to', label: `Đến ${isoToDisplay(filters.to)}`, onRemove: () => change({ to: '' }) }] : []),
   ]
 
-  return <AdminPage>
+  return <ConsolePage>
     <PageHeader eyebrow="Giám sát" title="Nhật ký hệ thống" description="Xem ai đã làm gì, trên đối tượng nào và khi nào." />
     <section className={panelClass} aria-label="Nhật ký hệ thống">
       {/* One toolbar row: the name is typed straight in, while the kind of action and the day range
@@ -72,7 +73,7 @@ export default function AdminAuditLogsPage() {
           <Pagination page={page} pageCount={logs.data.pagination.totalPages} total={logs.data.pagination.totalItems} pageSize={AUDIT_PAGE_SIZE} onPage={setPage} label="Phân trang nhật ký" />
         </>}
     </section>
-  </AdminPage>
+  </ConsolePage>
 }
 
 function AuditRow({ entry }: { entry: AuditLogEntry }) {

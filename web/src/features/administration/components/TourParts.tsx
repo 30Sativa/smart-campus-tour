@@ -5,7 +5,8 @@ import type { AdminTour, ReadyCheck, RegistrationCounts } from '../../../api/con
 import { buttonClass } from '../../../components/ui/ui-classes'
 import { formatSlot } from '../admin-format'
 import { rowClass, tdClass, thClass } from '../../../components/ui/ui-classes'
-import { TableFrame, TourStateBadge } from '../AdminUi'
+import { TourStateBadge } from '../AdminUi'
+import { TableFrame } from '../../../components/ui/ConsoleTable'
 
 /**
  * The READY checklist as the server evaluated it (scope §5.2). Every line

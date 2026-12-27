@@ -4,8 +4,8 @@ import { ConfirmationDialog } from '../../components/ui/ConfirmationDialog'
 import { formatDateTime } from '../../components/ui/date-time'
 import { ApiError } from '../../api/client'
 import type { MapRetirementImpact, MapVersion } from './api/technical'
-import { errorText } from './technical-format'
 import { useMapLabel, useMapRetirementImpact, useRetireMap } from './technical-hooks'
+import { errorText } from '../../api/error-text'
 
 const linkClass = 'font-semibold text-[#1d4ed8] underline'
 

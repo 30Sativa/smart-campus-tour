@@ -1,9 +1,9 @@
 import { ApiError, apiErrorDetail, apiServerErrorText } from '../../../api/client'
 import { formatExpectedDuration } from '../../../components/ui/date-time'
-import { MISSING_ENDPOINT_MESSAGE, backendMessage } from '../tours/tour-messages'
 import type { StopDraft } from './RouteStopsEditor'
 import type { RouteLegCoverage, RouteMissingLeg, RouteScheduledTour, RouteSharedResultRevision, RouteTestRun, VersionedRoute } from './versioned-api'
-import { campusShortStamp } from '../tours/tour-calendar'
+import { campusShortStamp } from '../../../components/ui/campus-time'
+import { MISSING_ENDPOINT_MESSAGE, backendMessage } from '../../../api/error-text'
 
 const fitMinutes = formatExpectedDuration
 

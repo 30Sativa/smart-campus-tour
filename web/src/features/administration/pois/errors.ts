@@ -1,5 +1,5 @@
 import { ApiError, apiErrorDetail, apiServerErrorText } from '../../../api/client'
-import { apiErrorCode, errorText } from '../../technical/technical-format'
+import { apiErrorCode, errorText } from '../../../api/error-text'
 
 type ApiFailure = { message?: unknown; errors?: unknown }
 

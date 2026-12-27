@@ -9,7 +9,7 @@ import { buttonClass } from '../../components/ui/ui-classes'
 import { useOverlay } from '../../components/ui/use-overlay'
 import { usePagination } from '../../components/ui/use-pagination'
 import { useMapRaster } from '../administration/pois/map/use-map-raster'
-import { DetailFact, TechPanelHead, ToneBadge, techPanelClass } from './TechnicalUi'
+import { DetailFact, TechPanelHead, techPanelClass } from './TechnicalUi'
 import type { MapAreaOption, MapRunningRobot, MapVersionItem, PhysicalRobotOption } from './api/technical'
 import { useDuplicateAreaNames, useMapAreas, useMapLabel } from './technical-hooks'
 import { areaDeleteBlockedText, mapCheckStatus, mapSourceKind, mapSourceLabel, mapText, mappingText, versionOrigin } from './technical-format'
@@ -23,6 +23,7 @@ import { areaLabel } from './poi-labels'
 import { formatDateTime, formatDayMonth } from '../../components/ui/date-time'
 import type { StatusTone } from '../../components/ui/status-tone'
 import { EmptyState } from '../../components/ui/EmptyState'
+import { ToneBadge } from '../../components/ui/ToneBadge'
 
 type Actions = {
   onRescan?: (area: MapAreaOption, versionNumber: number) => void

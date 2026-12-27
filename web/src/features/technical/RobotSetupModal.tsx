@@ -7,7 +7,7 @@ import { formatDateTime, formatTime } from '../../components/ui/date-time'
 import { Modal } from '../../components/ui/Drawer'
 import { Notice } from '../../components/ui/Notice'
 import { buttonClass, inputClass, labelClass } from '../../components/ui/ui-classes'
-import { useNow } from '../staff/use-now'
+import { useNow } from '../../components/ui/use-now'
 import type { MapVersion, PhysicalRobotOption, RobotCredentialSecret, RobotCredentialView, RobotReadinessNextStep } from './api/technical'
 import { DeploymentCheckForm, DeploymentCheckModal } from './DeploymentCheckForm'
 import { CopyValue, KeyLeaveDialog, MiniPcSetupScript } from './MiniPcSetupScript'
@@ -33,28 +33,7 @@ import {
   type NextStep,
 } from './robot-setup-helpers'
 import { techTable } from './tech-table'
-import {
-  apiErrorCode,
-  bridgeVersionLine,
-  connectionStatusLabel,
-  credentialStatusLine,
-  credentialText,
-  deploymentStepText,
-  dispatchText,
-  errorText,
-  hostMovedText,
-  isHostMoved,
-  mapLoadStatusText,
-  mapLoadTooSlow,
-  mappingText,
-  releaseInspectionError,
-  reportedMapText,
-  robotNameHint,
-  robotRenameErrorText,
-  setupText,
-  wrongMapText,
-  awaitingMapLabel,
-} from './technical-format'
+import { bridgeVersionLine, connectionStatusLabel, credentialStatusLine, credentialText, deploymentStepText, dispatchText, hostMovedText, isHostMoved, mapLoadStatusText, mapLoadTooSlow, mappingText, releaseInspectionError, reportedMapText, robotNameHint, robotRenameErrorText, setupText, wrongMapText, awaitingMapLabel } from './technical-format'
 import {
   useActivateRobot,
   useAllMapVersions,
@@ -75,7 +54,9 @@ import { InitialPoseButton, RobotMapPose } from './RobotMapPose'
 import { poseStatusText } from './robot-pose-status'
 import { mappingSessionPath } from './technical-nav'
 import { PillTabPanel, PillTabs } from './TechnicalDialogParts'
-import { LiveDot, SetupSteps, ToneBadge, type SetupStep } from './TechnicalUi'
+import { LiveDot, SetupSteps, type SetupStep } from './TechnicalUi'
+import { apiErrorCode, errorText } from '../../api/error-text'
+import { ToneBadge } from '../../components/ui/ToneBadge'
 
 function ConnectionBadge({ robot }: { robot: PhysicalRobotOption }) {
   if (isAwaitingMap(robot)) return <ToneBadge tone="info">{awaitingMapLabel}</ToneBadge>
