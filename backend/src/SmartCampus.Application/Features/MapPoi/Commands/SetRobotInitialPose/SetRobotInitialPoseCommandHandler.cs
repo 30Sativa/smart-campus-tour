@@ -18,7 +18,7 @@ public sealed class SetRobotInitialPoseCommandHandler(
     IRobotCommandRepository robotCommands,
     IMapVersionRepository mapVersions,
     TimeProvider clock,
-    IRouteRobotTestRepository? routeTests = null)
+    IRouteRobotTestRepository routeTests)
     : IRequestHandler<SetRobotInitialPoseCommand, SetRobotInitialPoseResult>
 {
     public const string NavOffCode = "NAV_OFF";
@@ -42,7 +42,7 @@ public sealed class SetRobotInitialPoseCommandHandler(
             throw new ConflictException("Robot chưa được gán bản đồ.", NavNoMapCode);
         if (await poiCheckRuns.HasOpenPoiCheckRunAsync(robot.Id, ct))
             throw new ConflictException("Robot đang chạy kiểm tra POI.", PoiCheckActiveCode);
-        if (routeTests is not null && await routeTests.HasOpenRunForRobotAsync(robot.Id, ct))
+        if (await routeTests.HasOpenRunForRobotAsync(robot.Id, ct))
             throw new ConflictException("Robot đang chạy thử tuyến.", RouteTestActiveCode);
         if (robot.CurrentTourId is not null || await poiCheckRuns.HasActiveMappingSessionAsync(robot.Id, ct))
             throw new ConflictException("Robot đang bận thực hiện Tour hoặc quét bản đồ.", RobotBusyCode);

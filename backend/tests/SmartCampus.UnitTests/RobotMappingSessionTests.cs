@@ -113,9 +113,8 @@ public sealed class RobotMappingSessionTests
     public async Task RobotList_ShowsLastPollAndTheSameStartAnswerAsTheStart()
     {
         var world = new World();
-        var list = new ListPhysicalRobotsQueryHandler(OneRobot(world.Robot), world.RobotCommands, new NoTelemetry(), new FleetSyncSettings(TimeSpan.FromSeconds(30),
-            TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5)), world.Clock,
-            world.Sessions, world.Polls, world.Settings);
+        var list = FleetHandlers.RobotList(OneRobot(world.Robot), new NoTelemetry(), world.Clock,
+            commands: world.RobotCommands, sessions: world.Sessions, polls: world.Polls, mapping: world.Settings);
 
         var online = (await list.Handle(new ListPhysicalRobotsQuery(), CancellationToken.None)).Single();
         Assert.Equal(T0.AddSeconds(-2), online.LastPollAt);
@@ -834,7 +833,8 @@ public sealed class RobotMappingSessionTests
         public MappingSession Session => Sessions.Sessions.Single();
 
         public Task<MappingSessionView> StartAsync(Guid? requestId = null, string? areaKey = "tang-6", NewMappingArea? newArea = null) =>
-            new StartMappingSessionCommandHandler(Sessions, RobotCommands, Maps.Proxy, Events, Settings, Polls, Clock)
+            new StartMappingSessionCommandHandler(Sessions, RobotCommands, Maps.Proxy, Events, Settings, Polls, Clock,
+                    Stub.Empty<IPoiCheckRunRepository>(), new RecordingNavNotifier())
                 .Handle(new(Actor, requestId ?? Guid.NewGuid(), Robot.Id, areaKey, newArea), CancellationToken.None);
 
         /// <summary>Rule A2 (ADR-0099): the rescan first unloads the robot's map, so StartMapping is not queued yet.</summary>

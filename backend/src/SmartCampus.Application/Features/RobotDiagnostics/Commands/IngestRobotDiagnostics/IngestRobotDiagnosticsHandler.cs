@@ -9,8 +9,8 @@ namespace SmartCampus.Application.Features.RobotDiagnostics.Commands.IngestRobot
 public sealed class IngestRobotDiagnosticsHandler(
     IRobotDiagnosticsStore store,
     TimeProvider clock,
-    IFleetRobotHostTracker? hostTracker = null,
-    ILogger<IngestRobotDiagnosticsHandler>? logger = null) : IRequestHandler<IngestRobotDiagnostics, IngestRobotDiagnosticsResult>
+    IFleetRobotHostTracker hostTracker,
+    ILogger<IngestRobotDiagnosticsHandler> logger) : IRequestHandler<IngestRobotDiagnostics, IngestRobotDiagnosticsResult>
 {
     public async Task<IngestRobotDiagnosticsResult> Handle(
         IngestRobotDiagnostics request,
@@ -26,7 +26,7 @@ public sealed class IngestRobotDiagnosticsHandler(
             request.Report.Sensors);
 
         var accepted = await store.ApplyAsync(snapshot, cancellationToken);
-        if (accepted && hostTracker is not null &&
+        if (accepted &&
             NormalizedRobotHostIdentity.Normalize(request.Report.HostId, request.Report.Hostname).HasAny)
         {
             try
@@ -41,7 +41,7 @@ public sealed class IngestRobotDiagnosticsHandler(
             }
             catch (Exception exception)
             {
-                logger?.LogError(exception,
+                logger.LogError(exception,
                     "Robot diagnostics report could not persist host identity for robot {RobotCode}; diagnostics remain accepted.",
                     request.Robot.RobotCode);
             }

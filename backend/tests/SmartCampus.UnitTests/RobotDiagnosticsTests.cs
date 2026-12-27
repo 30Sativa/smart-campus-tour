@@ -1,4 +1,5 @@
 using MediatR;
+using Microsoft.Extensions.Logging.Abstractions;
 using SmartCampus.Application.Common.Abstractions.FleetSync;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Abstractions.RobotDiagnostics;
@@ -16,6 +17,7 @@ using SmartCampus.Application.Features.Routes.Models;
 using SmartCampus.Application.Features.Routes.Queries.ListRouteRerunQueue;
 using SmartCampus.Application.Features.Routes.Queries.ListRouteRevisionQueue;
 using SmartCampus.Domain.Entities;
+using SmartCampus.UnitTests.Support;
 
 namespace SmartCampus.UnitTests;
 
@@ -103,7 +105,8 @@ public sealed class RobotDiagnosticsTests
     public async Task IngestHandler_StoresSnapshotAndReturnsAccepted()
     {
         var store = new TestDiagnosticsStore();
-        var handler = new IngestRobotDiagnosticsHandler(store, new FixedTimeProvider(Now));
+        var handler = new IngestRobotDiagnosticsHandler(store, new FixedTimeProvider(Now), Stub.Empty<IFleetRobotHostTracker>(),
+            NullLogger<IngestRobotDiagnosticsHandler>.Instance);
         var report = new RobotDiagnosticsReport("amr-01", Now, null, null, null);
 
         var result = await handler.Handle(new IngestRobotDiagnostics(TestIdentity("amr-01"), report), CancellationToken.None);

@@ -8,6 +8,7 @@ using System.Text.RegularExpressions;
 using MediatR;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using SmartCampus.Application;
 using SmartCampus.Application.Common.Abstractions.FleetSync;
@@ -48,6 +49,7 @@ using SmartCampus.Infrastructure.Authentication.PasswordHashing;
 using SmartCampus.Infrastructure.Integrations.FleetSync;
 using SmartCampus.Infrastructure.Persistence;
 using SmartCampus.Infrastructure.Persistence.Repositories;
+using SmartCampus.Infrastructure;
 using Xunit.Abstractions;
 using Xunit.Sdk;
 
@@ -2506,49 +2508,25 @@ public sealed class SchemaV11Tests
 
         public TestClock Clock { get; } = new();
 
+        /// <summary>The production registrations against this database; only what a test must control is replaced.</summary>
         public ServiceProvider BuildFeatureServiceProvider()
         {
+            var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ConnectionStrings:DefaultConnection"] = settings.ConnectionString
+            }).Build();
             var services = new ServiceCollection();
+            services.AddSingleton<IConfiguration>(configuration);
             services.AddLogging();
             services.AddApplication();
-            services.AddDbContext<ApplicationDbContext>(options => options.UseSqlServer(settings.ConnectionString));
-            services.AddScoped<IApplicationDbContext>(provider => provider.GetRequiredService<ApplicationDbContext>());
-            services.AddScoped<IMapPoiRequestLock, EfMapPoiRequestLock>();
-            services.AddScoped<IMapVersionRepository, EfMapVersionRepository>();
-            services.AddScoped<IRobotCommandRepository, EfRobotCommandRepository>();
-            services.AddScoped<IPoiProposalRepository, EfPoiProposalRepository>();
-            services.AddScoped<IPoiImportRepository, EfPoiImportRepository>();
-            services.AddScoped<IPoiVerificationRepository, EfPoiVerificationRepository>();
-            services.AddScoped<IPoiManagementTransaction, EfPoiManagementTransaction>();
-            services.AddScoped<IRouteRevisionRepository, EfRouteRevisionRepository>();
-            services.AddScoped<IPhysicalRobotRepository, EfPhysicalRobotRepository>();
-            services.AddScoped<IRouteManagementTransaction, EfRouteManagementTransaction>();
-            services.AddScoped<IRouteManagementRepository, EfRouteManagementRepository>();
-            services.AddScoped<ITourManagementRepository, EfTourManagementRepository>();
-            services.AddScoped<ITourVoteRepository, EfTourVoteRepository>();
-            services.AddScoped<IScheduleBlockRepository, EfScheduleBlockRepository>();
-            services.AddScoped<ITourManagementTransaction, EfTourManagementTransaction>();
-            services.AddScoped<IRegistrationRepository, EfRegistrationRepository>();
-            services.AddScoped<IInvitationRepository, EfInvitationRepository>();
-            services.AddScoped<IStudentTourViewReader, EfStudentTourViewReader>();
+            services.AddInfrastructure(configuration);
             services.AddSingleton<TimeProvider>(Clock);
-            services.AddSingleton<IFleetTelemetryStore, InMemoryFleetTelemetryStore>();
             // ADR-0066: a deployment PASS and the readiness views read live Fleet Sync data against this freshness.
             services.AddSingleton(new FleetSyncSettings(TimeSpan.FromMinutes(5), TimeSpan.FromSeconds(30), TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(1), TimeSpan.FromSeconds(5)));
-            services.AddSingleton<IOperatorConsolePresence, UnavailableOperatorConsolePresence>();
-            // GET Tour reads the Operator's auto-advance switch (ADR-0059); registered like AddInfrastructure does.
-            services.AddSingleton<SmartCampus.Application.Common.Abstractions.Tours.ITourAutoAdvanceStore,
-                SmartCampus.Infrastructure.Integrations.Tours.InMemoryTourAutoAdvanceStore>();
-            // GET Tour also reads whether narration speech is on (#616); no Azure Speech here, as in TourReadySqlTests.
+            // GET Tour reads whether narration speech is on (#616); the Api composes it, and there is no Azure Speech here.
             services.AddSingleton<SmartCampus.Application.Common.Abstractions.Speech.INarrationSpeech,
                 TourReadySqlTests.NoNarrationSpeech>();
-            services.AddSingleton(new FleetCommandSettings());
-            services.AddSingleton(new SmartCampus.Application.Common.Abstractions.Invitations.InvitationSettings(false, 24));
             services.AddSingleton(Shifts);
-            services.AddSingleton(new MapPoiSettings(null));
-            services.AddSingleton(new RouteRuleSettings(null, null));
-            // ADR-0078: evidence records validate photo links against Cloudinary; unconfigured here, so a record carries none.
-            services.AddSingleton(new SmartCampus.Application.Features.FallbackVideo.CloudinarySettings());
             return services.BuildServiceProvider(validateScopes: true);
         }
 

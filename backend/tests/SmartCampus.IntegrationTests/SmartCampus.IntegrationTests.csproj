@@ -25,7 +25,9 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\SmartCampus.UnitTests\Support\FleetHandlers.cs" Link="Support\FleetHandlers.cs" />
     <Compile Include="..\SmartCampus.UnitTests\Support\InMemoryRobotCommands.cs" Link="Support\InMemoryRobotCommands.cs" />
+    <Compile Include="..\SmartCampus.UnitTests\Support\PollTrackerStub.cs" Link="Support\PollTrackerStub.cs" />
     <Compile Include="..\SmartCampus.UnitTests\Support\Stub.cs" Link="Support\Stub.cs" />
   </ItemGroup>
 

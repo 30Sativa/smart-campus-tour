@@ -129,7 +129,7 @@ public sealed class MapsFlowAfterScanTests
         var poiRepo = new StubPoiCheckRunRepo(robot);
         var events = new MappingEventQueue();
         var handler = new StartMappingSessionCommandHandler(
-            sessionsRepo, robotCommands, mapsRepo, events, new MappingSettings(), new StubPollTracker(now.AddSeconds(-2)), clock, poiRepo);
+            sessionsRepo, robotCommands, mapsRepo, events, new MappingSettings(), new StubPollTracker(now.AddSeconds(-2)), clock, poiRepo, new RecordingNavNotifier());
 
         var view = await handler.Handle(new StartMappingSessionCommand(actorId, Guid.NewGuid(), robotId, "room-huong", null), CancellationToken.None);
 

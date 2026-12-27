@@ -14,14 +14,14 @@ namespace SmartCampus.Api.ExceptionHandling;
 
 public sealed class GlobalExceptionHandler(
     ILogger<GlobalExceptionHandler> logger,
-    IDatabaseErrorClassifier? dbErrorClassifier = null) : IExceptionHandler
+    IDatabaseErrorClassifier dbErrorClassifier) : IExceptionHandler
 {
     public async ValueTask<bool> TryHandleAsync(
         HttpContext httpContext,
         Exception exception,
         CancellationToken cancellationToken)
     {
-        var effectiveException = dbErrorClassifier?.TryTranslateUniqueViolation(exception) ?? exception;
+        var effectiveException = dbErrorClassifier.TryTranslateUniqueViolation(exception) ?? exception;
         var (statusCode, message, errors) = effectiveException switch
         {
             ValidationException validationException when UnprocessableFailure(validationException) is { } failure => (
@@ -115,7 +115,7 @@ public sealed class GlobalExceptionHandler(
                 "Request {TraceId} failed with {ExceptionType}; SQL error {SqlNumber}.",
                 responseTraceId,
                 exception.GetType().FullName,
-                dbErrorClassifier?.GetProviderErrorNumber(exception));
+                dbErrorClassifier.GetProviderErrorNumber(exception));
         }
 
         httpContext.Response.StatusCode = statusCode;

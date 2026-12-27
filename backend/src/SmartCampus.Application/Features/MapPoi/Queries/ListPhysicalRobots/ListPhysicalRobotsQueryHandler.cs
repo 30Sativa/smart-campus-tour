@@ -12,12 +12,12 @@ public sealed class ListPhysicalRobotsQueryHandler(
     IFleetTelemetryStore telemetryStore,
     FleetSyncSettings fleetSyncSettings,
     TimeProvider timeProvider,
-    IMappingSessionRepository? mappingSessions = null,
-    IRobotCommandPollTracker? polls = null,
-    Mapping.MappingSettings? mappingSettings = null,
-    IPoiCheckRunRepository? poiCheckRuns = null,
-    BridgeVersionSettings? bridgeSettings = null,
-    IMapVersionRepository? mapVersions = null)
+    IMappingSessionRepository mappingSessions,
+    IRobotCommandPollTracker polls,
+    Mapping.MappingSettings mappingSettings,
+    IPoiCheckRunRepository poiCheckRuns,
+    BridgeVersionSettings bridgeSettings,
+    IMapVersionRepository mapVersions)
     : IRequestHandler<ListPhysicalRobotsQuery, IReadOnlyList<PhysicalRobotStatus>>
 {
     public async Task<IReadOnlyList<PhysicalRobotStatus>> Handle(ListPhysicalRobotsQuery query, CancellationToken ct)
@@ -28,32 +28,18 @@ public sealed class ListPhysicalRobotsQueryHandler(
         // At most one per robot (UX_RobotCommands_OneOpenPrimary).
         var openPrimaryByRobot = (await robotCommands.ListOpenPrimaryAsync(ct))
             .ToDictionary(command => command.RobotId);
-        var openPoiCheckRobotIds = poiCheckRuns is null
-            ? new HashSet<Guid>()
-            : (await poiCheckRuns.ListOpenPoiCheckRunRobotIdsAsync(ct));
+        var openPoiCheckRobotIds = await poiCheckRuns.ListOpenPoiCheckRunRobotIdsAsync(ct);
         var latestByRobot = telemetryStore.GetLatest()
             .ToDictionary(snapshot => snapshot.Robot.RobotCode, StringComparer.OrdinalIgnoreCase);
-        var mappingByRobot = mappingSessions is null ? new Dictionary<Guid, Domain.Entities.MappingSession>()
-            : (await mappingSessions.ListAsync(activeOnly: true, take: 100, ct)).ToDictionary(session => session.RobotId);
+        var mappingByRobot = (await mappingSessions.ListAsync(activeOnly: true, take: 100, ct)).ToDictionary(session => session.RobotId);
         var now = timeProvider.GetUtcNow();
-        var reservedByRobot = mappingSessions is null ? new Dictionary<Guid, string>()
-            : await mappingSessions.ListEffectiveReservationTourNamesAsync(now, ct);
-        var startSettings = mappingSettings ?? new Mapping.MappingSettings();
+        var reservedByRobot = await mappingSessions.ListEffectiveReservationTourNamesAsync(now, ct);
         var robotById = robots.ToDictionary(robot => robot.Id);
         var assignedVersionIds = robots.Where(r => r.AssignedMapVersionId is not null).Select(r => r.AssignedMapVersionId!.Value).Distinct().ToArray();
         var checkedVersionIds = new HashSet<Guid>();
-        if (mapVersions is not null)
-        {
-            foreach (var versionId in assignedVersionIds)
-                if (await mapVersions.HasPassedDeploymentCheckAsync(versionId, ct))
-                    checkedVersionIds.Add(versionId);
-        }
-        else
-        {
-            foreach (var check in latestDeploymentByRobot.Values)
-                if (check.LocalizationPassed && check.DisplayPassed)
-                    checkedVersionIds.Add(check.MapVersionId);
-        }
+        foreach (var versionId in assignedVersionIds)
+            if (await mapVersions.HasPassedDeploymentCheckAsync(versionId, ct))
+                checkedVersionIds.Add(versionId);
         return robots.Where(robot => query.IncludeDeactivated || !robot.IsDeactivated).Select(robot =>
         {
             latestByRobot.TryGetValue(robot.RobotCode, out var latest);
@@ -69,10 +55,10 @@ public sealed class ListPhysicalRobotsQueryHandler(
             var movedTo = robot.HostMovedToRobot
                 ?? (robot.HostMovedToRobotId is { } movedId && robotById.TryGetValue(movedId, out var movedTarget) ? movedTarget : null);
             mappingByRobot.TryGetValue(robot.Id, out var scan);
-            var lastPollAt = polls?.LastPollAt(robot.Id);
+            var lastPollAt = polls.LastPollAt(robot.Id);
             var mappingStart = Mapping.MappingStartView.From(Mapping.MappingStartRules.Check(new Mapping.MappingStartFacts(robot, lastPollAt, scan,
                 reservedByRobot.TryGetValue(robot.Id, out var reservedFor) ? reservedFor : null,
-                openPrimary is not null && Mapping.MappingStartRules.Blocks(openPrimary)), now, startSettings));
+                openPrimary is not null && Mapping.MappingStartRules.Blocks(openPrimary)), now, mappingSettings));
             var openNav = openPrimary?.Purpose == Domain.Entities.RobotCommandPurposes.Nav ? openPrimary : null;
             var navStartGate = BuildNavStartGate(robot, scan is not null, openPrimary is not null || openPoiCheckRobotIds.Contains(robot.Id));
             return new PhysicalRobotStatus(robot.Id, robot.RobotCode, robot.DisplayName,
@@ -115,7 +101,7 @@ public sealed class ListPhysicalRobotsQueryHandler(
                 robot.LastNavErrorMessage,
                 robot.LastNavErrorAt,
                 navStartGate,
-                BridgeVersion.View(robot, bridgeSettings ?? new BridgeVersionSettings()),
+                BridgeVersion.View(robot, bridgeSettings),
                 robot.AssignedMapVersion?.AreaKey,
                 robot.AssignedMapVersionId is { } assignedId ? checkedVersionIds.Contains(assignedId) : null,
                 RobotSavedPose.ForAssignedMap(robot));

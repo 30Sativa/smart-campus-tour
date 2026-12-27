@@ -89,12 +89,10 @@ public sealed class RobotHostIdentityTests
         var telemetryStore = new InMemoryTelemetryStore();
         var diagStore = new InMemoryDiagnosticsStore();
 
-        var syncHandler = new SyncFleetTelemetryHandler(
-            telemetryStore, new NoopConfirmationStore(), clock,
-            NullLogger<SyncFleetTelemetryHandler>.Instance, tracker);
+        var syncHandler = FleetHandlers.Sync(telemetryStore, new NoopConfirmationStore(), clock, tracker);
         var diagHandler = new IngestRobotDiagnosticsHandler(
             diagStore, clock, tracker, NullLogger<IngestRobotDiagnosticsHandler>.Instance);
-        var listHandler = new ListPhysicalRobotsQueryHandler(repo, new InMemoryRobotCommands(), telemetryStore, Settings, clock);
+        var listHandler = FleetHandlers.RobotList(repo, telemetryStore, clock, Settings);
         var detailHandler = new GetRobotDiagnosticsQueryHandler(repo, telemetryStore, diagStore, Settings, clock);
 
         // 1. Robot A reports (hostId, hostname) via Fleet Sync
@@ -216,9 +214,7 @@ public sealed class RobotHostIdentityTests
         var robotA = MakeRobot("amr_01", "Robot Alpha");
         var repo = new InMemoryHostAndRobotRepository([robotA]);
         var tracker = new FleetRobotHostTracker(repo);
-        var syncHandler = new SyncFleetTelemetryHandler(
-            new InMemoryTelemetryStore(), new NoopConfirmationStore(), clock,
-            NullLogger<SyncFleetTelemetryHandler>.Instance, tracker);
+        var syncHandler = FleetHandlers.Sync(new InMemoryTelemetryStore(), new NoopConfirmationStore(), clock, tracker);
         var diagHandler = new IngestRobotDiagnosticsHandler(
             new InMemoryDiagnosticsStore(), clock, tracker, NullLogger<IngestRobotDiagnosticsHandler>.Instance);
 
@@ -248,9 +244,7 @@ public sealed class RobotHostIdentityTests
         var robotB = MakeRobot("amr_02", "Robot Beta");
         var repo = new InMemoryHostAndRobotRepository([robotA, robotB]);
         var tracker = new FleetRobotHostTracker(repo);
-        var syncHandler = new SyncFleetTelemetryHandler(
-            new InMemoryTelemetryStore(), new NoopConfirmationStore(), clock,
-            NullLogger<SyncFleetTelemetryHandler>.Instance, tracker);
+        var syncHandler = FleetHandlers.Sync(new InMemoryTelemetryStore(), new NoopConfirmationStore(), clock, tracker);
 
         // Robot B has no assigned map -> 503 MAP_CONTEXT_UNCONFIGURED, but host identity is still tracked
         await Assert.ThrowsAsync<ServiceUnavailableException>(() => syncHandler.Handle(
@@ -281,9 +275,7 @@ public sealed class RobotHostIdentityTests
     {
         var clock = new MutableClock(T0);
         var failingTracker = new ThrowingHostTracker();
-        var syncHandler = new SyncFleetTelemetryHandler(
-            new InMemoryTelemetryStore(), new NoopConfirmationStore(), clock,
-            NullLogger<SyncFleetTelemetryHandler>.Instance, failingTracker);
+        var syncHandler = FleetHandlers.Sync(new InMemoryTelemetryStore(), new NoopConfirmationStore(), clock, failingTracker);
         var diagHandler = new IngestRobotDiagnosticsHandler(
             new InMemoryDiagnosticsStore(), clock, failingTracker, NullLogger<IngestRobotDiagnosticsHandler>.Instance);
 
@@ -305,9 +297,7 @@ public sealed class RobotHostIdentityTests
         var robotA = MakeRobot("amr_01", "Robot Alpha");
         var repo = new InMemoryHostAndRobotRepository([robotA]);
         var tracker = new FleetRobotHostTracker(repo);
-        var syncHandler = new SyncFleetTelemetryHandler(
-            new InMemoryTelemetryStore(), new NoopConfirmationStore(), clock,
-            NullLogger<SyncFleetTelemetryHandler>.Instance, tracker);
+        var syncHandler = FleetHandlers.Sync(new InMemoryTelemetryStore(), new NoopConfirmationStore(), clock, tracker);
 
         await syncHandler.Handle(
             new SyncFleetTelemetry(Identity("amr_01"), TelemetryReport("amr_01", T0, seq: 1, hostId: "abcd1234", hostname: "nuc-01"), FakeHash, true),
@@ -361,8 +351,7 @@ public sealed class RobotHostIdentityTests
     {
         var clock = new MutableClock(T0);
         var recorder = new RecordingBridgeVersions();
-        var handler = new SyncFleetTelemetryHandler(new InMemoryTelemetryStore(), new NoopConfirmationStore(), clock,
-            NullLogger<SyncFleetTelemetryHandler>.Instance, bridgeVersions: recorder);
+        var handler = FleetHandlers.Sync(new InMemoryTelemetryStore(), new NoopConfirmationStore(), clock, bridgeVersions: recorder);
 
         await handler.Handle(new SyncFleetTelemetry(Identity("amr_01"),
             TelemetryReport("amr_01", T0) with { BridgeCommit = " 84ADBFEDDE ", BridgeBuild = 754 }, FakeHash, true), CancellationToken.None);

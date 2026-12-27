@@ -39,7 +39,7 @@ public sealed class GetTourQueryHandler(
     ITourVoteRepository votes,
     IStudentTourViewReader tourView,
     INarrationSpeech speech,
-    NarrationTimingSettings? timing = null) : IRequestHandler<GetTourQuery, TourDetails>
+    NarrationTimingSettings timing) : IRequestHandler<GetTourQuery, TourDetails>
 {
     public async Task<TourDetails> Handle(GetTourQuery query, CancellationToken ct)
     {
@@ -52,7 +52,7 @@ public sealed class GetTourQueryHandler(
         var endedEarly = await repository.GetEndedEarlyAsync(tour.Id, ct);
         var video = tour.State == TourRuntime.Running ? await repository.GetVideoModeAsync(tour.Id, ct) : null;
         var narration = tour.State == TourRuntime.Running && tour.CurrentStep == TourRuntime.Observing
-            ? TourNarrationNow.For(await tourView.LoadAsync(tour.Id, ct), speech.Enabled, timing ?? new NarrationTimingSettings(), clock.GetUtcNow())
+            ? TourNarrationNow.For(await tourView.LoadAsync(tour.Id, ct), speech.Enabled, timing, clock.GetUtcNow())
             : null;
         var marks = TourFallbackVideoMarks.For(await repository.GetFallbackVideoMarksAsync(tour.Id, ct), tour.FallbackVideoUrl);
         var summary = TourAutoCancel.WithDeadlines(

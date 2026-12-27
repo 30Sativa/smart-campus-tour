@@ -32,7 +32,7 @@ public sealed class StudentTourViewTests
     private static GetStudentTourViewQueryHandler Handler(FakeAccess access, FakeReader reader, bool enabled = true,
         bool speech = false) =>
         new(access, reader, new FakeCodes(), new InvitationSettings(enabled, 24), TimeProvider.System, new NoVotingRoute(),
-            new FakeSpeech { Enabled = speech });
+            new FakeSpeech { Enabled = speech }, new NarrationTimingSettings());
 
     [Fact]
     public async Task StopPositionsAndMapKey_ArePassedOnForTheTwin()

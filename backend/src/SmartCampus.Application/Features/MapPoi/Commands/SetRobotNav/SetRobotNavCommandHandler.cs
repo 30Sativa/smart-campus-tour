@@ -11,7 +11,7 @@ public sealed class SetRobotNavCommandHandler(
     IPoiCheckRunRepository poiCheckRuns,
     IRobotCommandRepository robotCommands,
     TimeProvider clock,
-    ITechnicalNavAndPoiCheckNotifier? notifier = null)
+    ITechnicalNavAndPoiCheckNotifier notifier)
     : IRequestHandler<SetRobotNavCommand, RobotNavCommandView>
 {
     public async Task<RobotNavCommandView> Handle(SetRobotNavCommand command, CancellationToken ct)
@@ -36,7 +36,7 @@ public sealed class SetRobotNavCommandHandler(
             ? RobotCommand.StartNav(robot.Id, now, command.ActorUserId)
             : RobotCommand.StopNav(robot.Id, now, command.ActorUserId);
         robotCommands.Add(navCommand);
-        notifier?.RobotNavUpdated(robot.Id, robot.NavActive, navCommand.Kind);
+        notifier.RobotNavUpdated(robot.Id, robot.NavActive, navCommand.Kind);
 
         return new RobotNavCommandView(navCommand.Id, robot.Id, navCommand.Kind, navCommand.State);
     }

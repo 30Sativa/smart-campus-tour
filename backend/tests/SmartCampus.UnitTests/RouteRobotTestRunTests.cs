@@ -403,7 +403,7 @@ public sealed class RouteRobotTestRunTests
     public async Task ARobotRunPass_IsThePassOfAVotingRoute_WhileAnOldManualRunStillNeedsItsLegs()
     {
         var w = new World(voting: true);
-        var handler = new GetRouteRevisionHandler(w.RevisionRepository(), TourShiftsFixture.Settings);
+        var handler = new GetRouteRevisionHandler(w.RevisionRepository(), TourShiftsFixture.Settings, w.Runs);
 
         // An old manual PASS without a driven order covers no leg (ADR-0065), as before.
         w.RouteRuns.Add(w.ManualRun("PASS"));
@@ -424,7 +424,7 @@ public sealed class RouteRobotTestRunTests
     public async Task ANewRevision_OrAPoiThatMoved_IsNotPass()
     {
         var w = new World();
-        var handler = new GetRouteRevisionHandler(w.RevisionRepository(), TourShiftsFixture.Settings);
+        var handler = new GetRouteRevisionHandler(w.RevisionRepository(), TourShiftsFixture.Settings, w.Runs);
         w.RouteRuns.Add(w.ManualRun("PASS"));
         Assert.Equal("PASS", (await handler.Handle(new GetRouteRevisionQuery(w.Revision.RouteId, w.Revision.Id, false), CancellationToken.None))
             .VerificationStatus);

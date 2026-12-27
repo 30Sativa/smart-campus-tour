@@ -1,6 +1,7 @@
 using FluentValidation;
 using SmartCampus.Application.Common.Abstractions.FleetSync;
 using SmartCampus.Application.Common.Abstractions.MapPoi;
+using SmartCampus.Application.Common.Abstractions.Notifications;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
 using SmartCampus.Application.Features.FallbackVideo;
@@ -389,7 +390,8 @@ public sealed class PoiCheckAndNavTests
         var repo = new FakePoiCheckRunRepository();
         var verifications = new FakePoiVerificationRepository();
         var clock = new FixedClock(new DateTimeOffset(2026, 12, 10, 12, 5, 0, TimeSpan.Zero));
-        var handler = new ConfirmPoiCheckCameraCommandHandler(repo, verifications, Cloudinary, null, new RecordingNavNotifier(), clock);
+        var handler = new ConfirmPoiCheckCameraCommandHandler(repo, verifications, Cloudinary, Stub.Empty<IPoiQueueNotifier>(),
+            new PoiCheckRunJournal(repo, new RecordingNavNotifier()), clock);
         var mapId = Guid.NewGuid();
         var rev = MakeRevision(mapId, "Cổng chính", 1, submitted: true);
         var robot = MakeRobot(mapId, loadedMapId: mapId, navActive: true);
@@ -537,7 +539,7 @@ public sealed class PoiCheckAndNavTests
         var navStore = new FakeNavStateStore(robotId, initialNavActive: false);
         var notifier = new RecordingNavNotifier();
         var logger = Microsoft.Extensions.Logging.Abstractions.NullLogger<SyncFleetTelemetryHandler>.Instance;
-        var handler = new SyncFleetTelemetryHandler(store, confirmStore, clock, logger, null, navStore, notifier);
+        var handler = FleetHandlers.Sync(store, confirmStore, clock, navStates: navStore, navNotifier: notifier);
 
         var identity = new FleetRobotIdentity("amr_01", "PHYSICAL", "AMR 01", false, "main_v1", "map");
         var streamId = Guid.NewGuid();

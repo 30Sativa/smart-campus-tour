@@ -15,8 +15,8 @@ namespace SmartCampus.Infrastructure.Monitoring;
 public sealed class InfrastructureMetricsCollector(
     IDatabaseHealthChecker databaseHealthChecker,
     TimeProvider clock,
-    IConfiguration? configuration = null,
-    ILogger<InfrastructureMetricsCollector>? logger = null) : IInfrastructureMetricsCollector
+    IConfiguration configuration,
+    ILogger<InfrastructureMetricsCollector> logger) : IInfrastructureMetricsCollector
 {
     public const string BackupStatePathKey = BackupStatusReader.BackupStatePathKey;
 
@@ -42,7 +42,7 @@ public sealed class InfrastructureMetricsCollector(
         }
         catch (Exception ex)
         {
-            logger?.LogWarning(ex, "Infrastructure section {Section} could not be collected.", section);
+            logger.LogWarning(ex, "Infrastructure section {Section} could not be collected.", section);
             return fallback;
         }
     }
@@ -71,7 +71,7 @@ public sealed class InfrastructureMetricsCollector(
         }
         catch (Exception ex)
         {
-            logger?.LogWarning(ex, "Database connectivity check failed.");
+            logger.LogWarning(ex, "Database connectivity check failed.");
             // Never return the raw exception text: it may contain server names or connection details.
             return new DatabaseHealthMetrics("UNAVAILABLE", false, null, fallbackProvider,
                 "Database connectivity check failed or timed out.");

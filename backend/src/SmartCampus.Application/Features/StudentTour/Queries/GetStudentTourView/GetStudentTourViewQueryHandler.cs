@@ -10,11 +10,9 @@ namespace SmartCampus.Application.Features.StudentTour.Queries.GetStudentTourVie
 
 public sealed class GetStudentTourViewQueryHandler(IStudentAccessRepository access, IStudentTourViewReader reader,
     IInvitationCodeService codes, InvitationSettings settings, TimeProvider clock, ITourVoteRepository votes,
-    INarrationSpeech speech, NarrationTimingSettings? timing = null)
+    INarrationSpeech speech, NarrationTimingSettings timing)
     : IRequestHandler<GetStudentTourViewQuery, StudentTourView>
 {
-    private readonly NarrationTimingSettings timing = timing ?? new NarrationTimingSettings();
-
     private static UnauthorizedException Invalid() =>
         new("Mã truy cập hoặc phiên không hợp lệ, đã hết hạn hoặc bị thu hồi.");
 

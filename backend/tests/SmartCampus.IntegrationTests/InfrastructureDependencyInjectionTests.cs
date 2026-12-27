@@ -75,7 +75,9 @@ public sealed class InfrastructureDependencyInjectionTests
                 ["ConnectionStrings:DefaultConnection"] = "Server=localhost,1433;Database=SmartCampusTests;Trusted_Connection=True;"
             })
             .Build();
-        using var provider = new ServiceCollection().AddInfrastructure(configuration).BuildServiceProvider();
+        // The host supplies configuration and logging in production.
+        using var provider = new ServiceCollection().AddSingleton<IConfiguration>(configuration).AddLogging()
+            .AddInfrastructure(configuration).BuildServiceProvider();
 
         var settings = provider.GetRequiredService<FleetCommandSettings>();
         Assert.False(settings.Enabled);

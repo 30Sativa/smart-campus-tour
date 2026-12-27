@@ -9,11 +9,11 @@ internal static class BackupStatusReader
     public const string BackupStatePathKey = "Monitoring:BackupStatePath";
 
     public static BackupHealthMetrics Collect(
-        IConfiguration? configuration,
+        IConfiguration configuration,
         DateTimeOffset now,
-        ILogger? logger)
+        ILogger logger)
     {
-        var path = configuration?[BackupStatePathKey];
+        var path = configuration[BackupStatePathKey];
         if (string.IsNullOrWhiteSpace(path))
         {
             return new BackupHealthMetrics("UNKNOWN", null, null, null, null,
@@ -34,7 +34,7 @@ internal static class BackupStatusReader
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            logger?.LogWarning(ex, "Backup state marker could not be read.");
+            logger.LogWarning(ex, "Backup state marker could not be read.");
             return new BackupHealthMetrics("UNKNOWN", null, null, null, null,
                 "API không đọc được marker sao lưu (thiếu quyền hoặc lỗi I/O).");
         }

@@ -7,7 +7,9 @@ using SmartCampus.Application.Features.FleetCamera.Commands.PollCameraDemand;
 using SmartCampus.Application.Features.FleetCamera.Commands.SendHeadsetCommand;
 using SmartCampus.Application.Features.FleetCamera.Models;
 using SmartCampus.Application.Features.FleetCamera.Queries.GetRobotHeadset;
+using SmartCampus.Application.Features.StreamRelay;
 using SmartCampus.Application.Features.StudentTour;
+using SmartCampus.UnitTests.Support;
 
 namespace SmartCampus.UnitTests;
 
@@ -52,7 +54,7 @@ public sealed class FleetCameraTests
         var robots = new FakeRobots(new RobotCameraFacts(Robot, false));
         var settings = new FleetCameraSettings(leaseSeconds: 120);
 
-        var status = await new LeaseCameraHandler(store, robots, settings, clock).Handle(new LeaseCamera(Robot), default);
+        var status = await Lease(store, robots, settings, clock).Handle(new LeaseCamera(Robot), default);
         Assert.True(status.Wanted);
         Assert.Equal(CameraDemandReasons.StaffWatching, status.Reason);
         Assert.Equal(Now.AddSeconds(120), status.LeaseUntil);
@@ -68,9 +70,9 @@ public sealed class FleetCameraTests
     {
         var (store, clock) = (new FakeStore(), new Clock(Now));
         var robots = new FakeRobots(new RobotCameraFacts(Robot, false));
-        await new LeaseCameraHandler(store, robots, new FleetCameraSettings(leaseSeconds: 600), clock).Handle(new LeaseCamera(Robot), default);
+        await Lease(store, robots, new FleetCameraSettings(leaseSeconds: 600), clock).Handle(new LeaseCamera(Robot), default);
 
-        var status = await new LeaseCameraHandler(store, robots, new FleetCameraSettings(leaseSeconds: 60), clock)
+        var status = await Lease(store, robots, new FleetCameraSettings(leaseSeconds: 60), clock)
             .Handle(new LeaseCamera(Robot), default);
         Assert.Equal(Now.AddSeconds(600), status.LeaseUntil);
     }
@@ -80,7 +82,7 @@ public sealed class FleetCameraTests
     {
         var (store, clock) = (new FakeStore(), new Clock(Now));
         var robots = new FakeRobots(new RobotCameraFacts(Robot, false));
-        var handler = new LeaseCameraHandler(store, robots, new FleetCameraSettings(robotListeningWithinSeconds: 20), clock);
+        var handler = Lease(store, robots, new FleetCameraSettings(robotListeningWithinSeconds: 20), clock);
 
         var never = await handler.Handle(new LeaseCamera(Robot), default);
         Assert.False(never.RobotListening);
@@ -96,7 +98,7 @@ public sealed class FleetCameraTests
     [Fact]
     public async Task Lease_OfAnUnknownOrDeactivatedRobot_IsNotFound()
     {
-        var handler = new LeaseCameraHandler(new FakeStore(), new FakeRobots(null), new FleetCameraSettings(), new Clock(Now));
+        var handler = Lease(new FakeStore(), new FakeRobots(null), new FleetCameraSettings(), new Clock(Now));
         await Assert.ThrowsAsync<NotFoundException>(() => handler.Handle(new LeaseCamera(Robot), default));
     }
 
@@ -132,7 +134,7 @@ public sealed class FleetCameraTests
     {
         var (store, clock) = (new FakeStore(), new Clock(Now));
         var robots = new FakeRobots(new RobotCameraFacts(Robot, false));
-        await new PollCameraDemandHandler(store, robots, new FleetCameraSettings(), clock)
+        await PollHandler(store, robots, new FleetCameraSettings(), clock)
             .Handle(new PollCameraDemand(Robot, new HeadsetReport("connected", 54, true, "live")), default);
 
         var status = await new GetRobotHeadsetHandler(store, robots, new FleetCameraSettings(robotListeningWithinSeconds: 20), clock)
@@ -145,7 +147,7 @@ public sealed class FleetCameraTests
     {
         var (store, clock) = (new FakeStore(), new Clock(Now));
         var robots = new FakeRobots(new RobotCameraFacts(Robot, false));
-        var poll = new PollCameraDemandHandler(store, robots, new FleetCameraSettings(), clock);
+        var poll = PollHandler(store, robots, new FleetCameraSettings(), clock);
         await poll.Handle(new PollCameraDemand(Robot, new HeadsetReport("connected", 80, false, "paused")), default);
         clock.Now = Now.AddSeconds(5);
         await poll.Handle(new PollCameraDemand(Robot), default);
@@ -208,7 +210,7 @@ public sealed class FleetCameraTests
         Assert.Equal(HeadsetActions.Wake, queued.Action);
         Assert.Equal(Now.AddSeconds(20), queued.ExpiresAt);
 
-        var poll = new PollCameraDemandHandler(store, robots, Settings, clock);
+        var poll = PollHandler(store, robots, Settings, clock);
         var first = await poll.Handle(new PollCameraDemand(Robot), default);
         Assert.Equal(new HeadsetCommandOrder(queued.CommandId, HeadsetActions.Wake), first.HeadsetCommand);
         var second = await poll.Handle(new PollCameraDemand(Robot), default);
@@ -224,7 +226,7 @@ public sealed class FleetCameraTests
         await SendHeadset(store, robots, clock, HeadsetActions.Wake);
         var sleep = await SendHeadset(store, robots, clock, HeadsetActions.Sleep);
 
-        var demand = await new PollCameraDemandHandler(store, robots, Settings, clock).Handle(new PollCameraDemand(Robot), default);
+        var demand = await PollHandler(store, robots, Settings, clock).Handle(new PollCameraDemand(Robot), default);
         Assert.Equal(new HeadsetCommandOrder(sleep.CommandId, HeadsetActions.Sleep), demand.HeadsetCommand);
     }
 
@@ -237,7 +239,7 @@ public sealed class FleetCameraTests
         await SendHeadset(store, robots, clock, HeadsetActions.Wake);
 
         clock.Now = Now.AddSeconds(20);
-        var demand = await new PollCameraDemandHandler(store, robots, Settings, clock).Handle(new PollCameraDemand(Robot), default);
+        var demand = await PollHandler(store, robots, Settings, clock).Handle(new PollCameraDemand(Robot), default);
         Assert.Null(demand.HeadsetCommand);
     }
 
@@ -273,7 +275,7 @@ public sealed class FleetCameraTests
     {
         var (store, clock) = (new FakeStore(), new Clock(Now));
         var robots = new FakeRobots(new RobotCameraFacts(Robot, false));
-        await new PollCameraDemandHandler(store, robots, Settings, clock)
+        await PollHandler(store, robots, Settings, clock)
             .Handle(new PollCameraDemand(Robot, HeadsetReports.Normalise(connection, 50, false, "paused", screen)), default);
         var ex = await Assert.ThrowsAsync<ConflictException>(() => SendHeadset(store, robots, clock, HeadsetActions.Wake));
         Assert.Equal(code, ex.Code);
@@ -321,7 +323,7 @@ public sealed class FleetCameraTests
     {
         var stop = new QuestTourStopFacts(Guid.NewGuid(), "OBSERVING", false, Guid.NewGuid(), Guid.NewGuid(), 2, "Thư viện",
             "Đây là thư viện.");
-        var demand = await new PollCameraDemandHandler(new FakeStore(), new FakeRobots(new RobotCameraFacts(Robot, true)),
+        var demand = await PollHandler(new FakeStore(), new FakeRobots(new RobotCameraFacts(Robot, true)),
             new FleetCameraSettings(), new Clock(Now), new FakeTourStops(stop)).Handle(new PollCameraDemand(Robot), default);
 
         Assert.Equal(new QuestTourStop(stop.TourId, "OBSERVING", false, stop.VisitId, stop.StopId, 2, "Thư viện",
@@ -350,13 +352,21 @@ public sealed class FleetCameraTests
     {
         var stop = new QuestTourStopFacts(Guid.NewGuid(), "OBSERVING", false, Guid.NewGuid(), Guid.NewGuid(), 2, "Thư viện",
             "Đây là thư viện.", Now, Guid.NewGuid());
-        var demand = await new PollCameraDemandHandler(new FakeStore(), new FakeRobots(new RobotCameraFacts(Robot, true)),
+        var demand = await PollHandler(new FakeStore(), new FakeRobots(new RobotCameraFacts(Robot, true)),
             new FleetCameraSettings(), new Clock(Now), new FakeTourStops(stop), new FakeSpeech(false))
             .Handle(new PollCameraDemand(Robot), default);
 
         Assert.Null(demand.Tour!.NarrationAudioUrl);
         Assert.Equal(Now.AddSeconds(6), demand.Tour.NarrationStartsAt); // the default lead-in
     }
+
+    /// <summary>No relay serves the camera, so the lease never carries a relay token (StreamRelayTests covers that).</summary>
+    private static LeaseCameraHandler Lease(ICameraDemandStore store, IRobotCameraReader robots, FleetCameraSettings settings, TimeProvider clock) =>
+        new(store, robots, settings, clock, new StreamEntitlement(new StreamRelaySettings(), Stub.Refusing<IStreamEntitlementReader>(), store, clock));
+
+    private static PollCameraDemandHandler PollHandler(ICameraDemandStore store, IRobotCameraReader robots, FleetCameraSettings settings, TimeProvider clock,
+        FakeTourStops? stops = null, FakeSpeech? speech = null) =>
+        new(store, robots, settings, clock, stops ?? new FakeTourStops(null), speech ?? new FakeSpeech(false), new NarrationTimingSettings());
 
     private sealed class FakeSpeech(bool enabled) : SmartCampus.Application.Common.Abstractions.Speech.INarrationSpeech
     {
@@ -368,7 +378,7 @@ public sealed class FleetCameraTests
     public async Task Poll_WithoutARunningTour_NeverReadsOrSendsAStop()
     {
         var stops = new FakeTourStops(new QuestTourStopFacts(Guid.NewGuid(), "OBSERVING", false, null, null, null, null, null));
-        var demand = await new PollCameraDemandHandler(new FakeStore(), new FakeRobots(new RobotCameraFacts(Robot, false)),
+        var demand = await PollHandler(new FakeStore(), new FakeRobots(new RobotCameraFacts(Robot, false)),
             new FleetCameraSettings(), new Clock(Now), stops).Handle(new PollCameraDemand(Robot), default);
 
         Assert.Null(demand.Tour);
@@ -389,7 +399,7 @@ public sealed class FleetCameraTests
 
     private static Task<CameraDemand> ReportHeadset(ICameraDemandStore store, IRobotCameraReader robots, TimeProvider clock,
         string screen) =>
-        new PollCameraDemandHandler(store, robots, Settings, clock)
+        PollHandler(store, robots, Settings, clock)
             .Handle(new PollCameraDemand(Robot, new HeadsetReport("connected", 50, true, "paused", screen)), default);
 
     private static Task<SendHeadsetCommandResult> SendHeadset(ICameraDemandStore store, IRobotCameraReader robots,
@@ -397,7 +407,7 @@ public sealed class FleetCameraTests
         new SendHeadsetCommandHandler(store, robots, Settings, clock).Handle(new SendHeadsetCommand(Robot, action), default);
 
     private static Task<CameraDemand> Poll(ICameraDemandStore store, TimeProvider clock, RobotCameraFacts? facts) =>
-        new PollCameraDemandHandler(store, new FakeRobots(facts), new FleetCameraSettings(), clock)
+        PollHandler(store, new FakeRobots(facts), new FleetCameraSettings(), clock)
             .Handle(new PollCameraDemand(Robot), default);
 
     private sealed class Clock(DateTimeOffset now) : TimeProvider

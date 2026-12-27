@@ -23,7 +23,7 @@ public sealed class FleetWrongMapConnectionTests
     private readonly MapVersion oldMap = Map("test123", "Tầng 6");
     private readonly MapVersion newMap = Map("tang-6", "Tầng 6");
     private readonly Clock clock = new(new DateTimeOffset(2026, 11, 23, 9, 5, 0, TimeSpan.Zero));
-    private readonly InMemoryFleetTelemetryStore store = new();
+    private readonly InMemoryFleetTelemetryStore store = new(NullLogger<InMemoryFleetTelemetryStore>.Instance);
     private readonly Guid stream = Guid.NewGuid();
     private readonly Robot robot;
     private long seq;
@@ -143,13 +143,13 @@ public sealed class FleetWrongMapConnectionTests
             robot.AssignedMapVersion?.MapKey, robot.AssignedMapVersion?.FrameId);
         var report = new FleetTelemetryReport(robot.RobotCode, stream, ++seq, clock.GetUtcNow(), sent.MapKey, frameId ?? sent.FrameId,
             null, "IDLE", null, true, true, null, 80);
-        var handler = new SyncFleetTelemetryHandler(store, new NoConfirmation(), clock, NullLogger<SyncFleetTelemetryHandler>.Instance);
+        var handler = FleetHandlers.Sync(store, new NoConfirmation(), clock);
         return handler.Handle(new SyncFleetTelemetry(identity, report, new byte[32], IsConnectionConfirmedForCredential: true),
             CancellationToken.None);
     }
 
     private async Task<PhysicalRobotStatus> ListAsync() => Assert.Single(
-        await new ListPhysicalRobotsQueryHandler(new Robots(robot), new InMemoryRobotCommands(), store, Settings, clock).Handle(new ListPhysicalRobotsQuery(), default));
+        await FleetHandlers.RobotList(new Robots(robot), store, clock, Settings).Handle(new ListPhysicalRobotsQuery(), default));
 
     private static MapVersion Map(string areaKey, string areaName) => new()
     {

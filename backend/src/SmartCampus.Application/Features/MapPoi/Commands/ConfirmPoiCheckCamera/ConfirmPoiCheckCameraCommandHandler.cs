@@ -1,7 +1,6 @@
 using FluentValidation;
 using FluentValidation.Results;
 using MediatR;
-using SmartCampus.Application.Common.Abstractions.MapPoi;
 using SmartCampus.Application.Common.Abstractions.Notifications;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
@@ -18,9 +17,9 @@ public sealed class ConfirmPoiCheckCameraCommandHandler(
     IPoiCheckRunRepository poiCheckRuns,
     IPoiVerificationRepository verificationRepository,
     CloudinarySettings cloudinarySettings,
-    IPoiQueueNotifier? queueNotifier = null,
-    ITechnicalNavAndPoiCheckNotifier? notifier = null,
-    TimeProvider? clock = null)
+    IPoiQueueNotifier queueNotifier,
+    PoiCheckRunJournal journal,
+    TimeProvider clock)
     : IRequestHandler<ConfirmPoiCheckCameraCommand, PoiCheckRunView>
 {
     public const string PhotoRequiredMessage = "Cần chụp một ảnh tại chỗ trước khi xác nhận POI đạt.";
@@ -46,7 +45,7 @@ public sealed class ConfirmPoiCheckCameraCommandHandler(
                 { ErrorCode = PoiCheckRunCodes.PhotoRequired }]);
         }
 
-        var now = (clock ?? TimeProvider.System).GetUtcNow();
+        var now = clock.GetUtcNow();
         var note = string.IsNullOrWhiteSpace(command.Note) ? null : command.Note.Trim();
         run.CameraConfirmedAt = now;
         run.CameraConfirmedByUserId = command.ActorUserId;
@@ -91,7 +90,7 @@ public sealed class ConfirmPoiCheckCameraCommandHandler(
                     cameraPresetConfirmed: null,
                     now,
                     photos.Count);
-                queueNotifier?.PoiQueueChanged();
+                queueNotifier.PoiQueueChanged();
             }
         }
         else
@@ -101,7 +100,7 @@ public sealed class ConfirmPoiCheckCameraCommandHandler(
             run.FailureMessage = note ?? "Người chạy kiểm tra xác nhận tại chỗ: không đạt.";
         }
 
-        notifier?.PoiCheckRunUpdated(run.Id, run.PoiRevisionId, run.ProposalId, run.Status, run.Result);
+        journal.Notify(run);
         return PoiCheckRunMapper.ToView(run);
     }
 }
