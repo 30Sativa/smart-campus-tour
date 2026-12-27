@@ -834,7 +834,7 @@ public sealed class RobotMappingSessionTests
 
         public Task<MappingSessionView> StartAsync(Guid? requestId = null, string? areaKey = "tang-6", NewMappingArea? newArea = null) =>
             new StartMappingSessionCommandHandler(Sessions, RobotCommands, Maps.Proxy, Events, Settings, Polls, Clock,
-                    Stub.Empty<IPoiCheckRunRepository>(), new RecordingNavNotifier())
+                    Stub.Empty<IPhysicalRobotRepository>(), new RecordingNavNotifier())
                 .Handle(new(Actor, requestId ?? Guid.NewGuid(), Robot.Id, areaKey, newArea), CancellationToken.None);
 
         /// <summary>Rule A2 (ADR-0099): the rescan first unloads the robot's map, so StartMapping is not queued yet.</summary>

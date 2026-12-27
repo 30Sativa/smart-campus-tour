@@ -4,6 +4,10 @@ namespace SmartCampus.Application.Common.Abstractions.Persistence;
 
 public interface IPhysicalRobotRepository
 {
+    /// <summary>The robot row with its map, tracked behind an update lock: the root lock of Nav2 commands and of a run's commands.</summary>
+    Task<Robot?> LockPhysicalRobotAsync(Guid robotId, CancellationToken cancellationToken);
+    /// <summary>Every physical robot with its assigned and its loaded map, read without locks to choose one for a run.</summary>
+    Task<IReadOnlyList<Robot>> ListPhysicalRobotsWithNavStateAsync(CancellationToken cancellationToken);
     Task<IReadOnlyList<Robot>> ListPhysicalRobotsAsync(CancellationToken cancellationToken);
     Task<IReadOnlyList<MapDeploymentCheck>> ListLatestDeploymentChecksAsync(CancellationToken cancellationToken);
     /// <summary>

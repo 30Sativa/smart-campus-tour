@@ -126,10 +126,9 @@ public sealed class MapsFlowAfterScanTests
         var robotCommands = new InMemoryRobotCommands();
         var sessionsRepo = new InMemoryMappingSessionRepo(robot, area);
         var mapsRepo = new SimpleMapRepo(area, oldVersion, isChecked: false);
-        var poiRepo = new StubPoiCheckRunRepo(robot);
         var events = new MappingEventQueue();
         var handler = new StartMappingSessionCommandHandler(
-            sessionsRepo, robotCommands, mapsRepo, events, new MappingSettings(), new StubPollTracker(now.AddSeconds(-2)), clock, poiRepo, new RecordingNavNotifier());
+            sessionsRepo, robotCommands, mapsRepo, events, new MappingSettings(), new StubPollTracker(now.AddSeconds(-2)), clock, PhysicalRobots.Of(robot), new RecordingNavNotifier());
 
         var view = await handler.Handle(new StartMappingSessionCommand(actorId, Guid.NewGuid(), robotId, "room-huong", null), CancellationToken.None);
 
@@ -184,10 +183,10 @@ public sealed class MapsFlowAfterScanTests
             RowVersion = [1]
         };
 
-        var poiRepo = new StubPoiCheckRunRepo(robot);
+        var poiRepo = new StubPoiCheckRunRepo();
         var routeRepo = new StubRouteTestRepo();
         var mapsRepo = new SimpleMapRepo(new MapArea { AreaKey = "room-a", DisplayName = "Room A" }, map, isChecked: false);
-        var handler = new SetRobotInitialPoseCommandHandler(poiRepo, poiRepo.RobotCommands, mapsRepo, new FixedTime(now), routeRepo);
+        var handler = new SetRobotInitialPoseCommandHandler(PhysicalRobots.Of(robot), poiRepo, poiRepo.RobotCommands, mapsRepo, new FixedTime(now), routeRepo);
 
         // NAV_OFF
         var navOff = await Assert.ThrowsAsync<ConflictException>(() =>
@@ -239,8 +238,8 @@ public sealed class MapsFlowAfterScanTests
             Id = Guid.NewGuid(), RobotCode = "amr_02", SourceType = "PHYSICAL", NavActive = true,
             AssignedMapVersionId = map.Id, AssignedMapVersion = map, RowVersion = [1]
         };
-        var poiRepo = new StubPoiCheckRunRepo(robot);
-        var handler = new SetRobotInitialPoseCommandHandler(poiRepo, poiRepo.RobotCommands,
+        var poiRepo = new StubPoiCheckRunRepo();
+        var handler = new SetRobotInitialPoseCommandHandler(PhysicalRobots.Of(robot), poiRepo, poiRepo.RobotCommands,
             new SimpleMapRepo(new MapArea { AreaKey = "room-a", DisplayName = "Room A" }, map, isChecked: false),
             new FixedTime(now), new StubRouteTestRepo());
         var startNav = RobotCommand.StartNav(robot.Id, now.AddMinutes(-2), Guid.NewGuid());
@@ -269,11 +268,11 @@ public sealed class MapsFlowAfterScanTests
         Assert.Contains(poiRepo.Audits, a => a.Action == "ROBOT_NAV_START_CONFIRMED_BY_TELEMETRY" && a.EntityId == startNav.Id.ToString("D"));
 
         // An open StopNav is never skipped.
-        var other = new StubPoiCheckRunRepo(robot);
+        var other = new StubPoiCheckRunRepo();
         var stopNav = RobotCommand.StopNav(robot.Id, now.AddSeconds(-30), Guid.NewGuid());
         stopNav.Deliver(Guid.NewGuid(), now.AddSeconds(-20));
         other.Commands.Add(stopNav);
-        var stopHandler = new SetRobotInitialPoseCommandHandler(other, other.RobotCommands,
+        var stopHandler = new SetRobotInitialPoseCommandHandler(PhysicalRobots.Of(robot), other, other.RobotCommands,
             new SimpleMapRepo(new MapArea { AreaKey = "room-a", DisplayName = "Room A" }, map, isChecked: false),
             new FixedTime(now), new StubRouteTestRepo());
         Assert.Equal(SetRobotInitialPoseCommandHandler.RobotBusyCode,
@@ -296,8 +295,8 @@ public sealed class MapsFlowAfterScanTests
             Id = Guid.NewGuid(), RobotCode = "amr_02", SourceType = "PHYSICAL", NavActive = true,
             AssignedMapVersionId = map.Id, AssignedMapVersion = map, RowVersion = [1]
         };
-        var poiRepo = new StubPoiCheckRunRepo(robot);
-        var handler = new SetRobotInitialPoseCommandHandler(poiRepo, poiRepo.RobotCommands,
+        var poiRepo = new StubPoiCheckRunRepo();
+        var handler = new SetRobotInitialPoseCommandHandler(PhysicalRobots.Of(robot), poiRepo, poiRepo.RobotCommands,
             new SimpleMapRepo(new MapArea { AreaKey = "room-a", DisplayName = "Room A" }, map, isChecked: true), new FixedTime(now),
             new StubRouteTestRepo());
 
@@ -459,12 +458,11 @@ public sealed class MapsFlowAfterScanTests
         public void AddAuditLog(AuditLog l) { }
     }
 
-    private sealed class StubPoiCheckRunRepo(Robot robot) : IPoiCheckRunRepository
+    private sealed class StubPoiCheckRunRepo : IPoiCheckRunRepository
     {
         public bool HasOpenPoiRun { get; set; }
         public InMemoryRobotCommands RobotCommands { get; } = new();
         public List<RobotCommand> Commands => RobotCommands.Commands;
-        public Task<Robot?> LockPhysicalRobotAsync(Guid id, CancellationToken ct) => Task.FromResult<Robot?>(robot.Id == id ? robot : null);
         public Task<bool> HasActiveMappingSessionAsync(Guid id, CancellationToken ct) => Task.FromResult(false);
         public Task<bool> HasOpenPoiCheckRunAsync(Guid id, CancellationToken ct) => Task.FromResult(HasOpenPoiRun);
         public Task<PoiCheckRun?> FindByIdAsync(Guid id, CancellationToken ct) => Task.FromResult<PoiCheckRun?>(null);
@@ -473,7 +471,6 @@ public sealed class MapsFlowAfterScanTests
         public Task<IReadOnlyList<PoiCheckRun>> ListByPoiRevisionAsync(Guid id, CancellationToken ct) => Task.FromResult<IReadOnlyList<PoiCheckRun>>([]);
         public Task<IReadOnlySet<Guid>> ListOpenPoiCheckRunRobotIdsAsync(CancellationToken ct) => Task.FromResult<IReadOnlySet<Guid>>(new HashSet<Guid>());
         public Task<PoiProposalRevision?> FindPoiRevisionWithDetailsAsync(Guid poiRevisionId, CancellationToken ct) => Task.FromResult<PoiProposalRevision?>(null);
-        public Task<IReadOnlyList<Robot>> ListPhysicalRobotsWithNavStateAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<Robot>>([robot]);
         public Task FlushAsync(CancellationToken ct) => Task.CompletedTask;
         public void Add(PoiCheckRun r) { }
         public List<AuditLog> Audits { get; } = [];

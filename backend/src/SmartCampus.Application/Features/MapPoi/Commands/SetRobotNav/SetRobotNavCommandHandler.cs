@@ -8,6 +8,7 @@ using SmartCampus.Domain.Entities;
 namespace SmartCampus.Application.Features.MapPoi.Commands.SetRobotNav;
 
 public sealed class SetRobotNavCommandHandler(
+    IPhysicalRobotRepository robots,
     IPoiCheckRunRepository poiCheckRuns,
     IRobotCommandRepository robotCommands,
     TimeProvider clock,
@@ -16,7 +17,7 @@ public sealed class SetRobotNavCommandHandler(
 {
     public async Task<RobotNavCommandView> Handle(SetRobotNavCommand command, CancellationToken ct)
     {
-        var robot = await poiCheckRuns.LockPhysicalRobotAsync(command.RobotId, ct)
+        var robot = await robots.LockPhysicalRobotAsync(command.RobotId, ct)
             ?? throw new NotFoundException("Physical robot", command.RobotId);
         RobotLifecycleRules.EnsureActive(robot);
 

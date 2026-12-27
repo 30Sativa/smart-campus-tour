@@ -534,6 +534,8 @@ public sealed class RobotHostIdentityTests
         public Task<IReadOnlyList<Robot>> ListPhysicalRobotsAsync(CancellationToken cancellationToken) => Task.FromResult(robots);
         public Task<IReadOnlyList<MapDeploymentCheck>> ListLatestDeploymentChecksAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<MapDeploymentCheck>>([]);
         public Task<IReadOnlyList<UpcomingTourTarget>> ListUpcomingTourTargetsAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<UpcomingTourTarget>>([]);
+        public Task<Robot?> LockPhysicalRobotAsync(Guid robotId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IReadOnlyList<Robot>> ListPhysicalRobotsWithNavStateAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<IReadOnlyList<string>> ListRobotCodesAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<string>>(robots.Select(r => r.RobotCode).ToArray());
         public Task<bool> TryInsertRegisteredRobotAsync(Robot robot, AuditLog auditLog, CancellationToken cancellationToken) => throw new NotSupportedException();
     }

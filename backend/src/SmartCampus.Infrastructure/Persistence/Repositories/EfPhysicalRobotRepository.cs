@@ -9,6 +9,21 @@ public sealed class EfPhysicalRobotRepository(ApplicationDbContext dbContext) : 
 {
     private const string RobotCodeConflict = "ROBOT_CODE_CONFLICT";
 
+    public async Task<Robot?> LockPhysicalRobotAsync(Guid robotId, CancellationToken cancellationToken) =>
+        await dbContext.Robots
+            .FromSqlInterpolated($"SELECT * FROM dbo.Robots WITH (UPDLOCK, ROWLOCK) WHERE Id = {robotId} AND SourceType = 'PHYSICAL'")
+            .Include(robot => robot.RobotMapLoad)
+            .Include(robot => robot.AssignedMapVersion)
+            .SingleOrDefaultAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<Robot>> ListPhysicalRobotsWithNavStateAsync(CancellationToken cancellationToken) =>
+        await dbContext.Robots.AsNoTracking()
+            .Where(robot => robot.SourceType == "PHYSICAL")
+            .Include(robot => robot.RobotMapLoad)
+            .Include(robot => robot.AssignedMapVersion)
+            .OrderBy(robot => robot.DisplayName).ThenBy(robot => robot.RobotCode)
+            .ToArrayAsync(cancellationToken);
+
     public async Task<IReadOnlyList<Robot>> ListPhysicalRobotsAsync(CancellationToken cancellationToken) =>
         await dbContext.Robots.AsNoTracking()
             .Where(robot => robot.SourceType == "PHYSICAL")

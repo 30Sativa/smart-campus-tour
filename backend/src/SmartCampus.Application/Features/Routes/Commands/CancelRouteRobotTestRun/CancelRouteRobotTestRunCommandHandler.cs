@@ -11,7 +11,7 @@ public sealed class CancelRouteRobotTestRunCommandHandler(
     IRouteRobotTestRepository runs,
     IRobotCommandRepository robotCommands,
     IRouteRevisionRepository revisions,
-    IPoiCheckRunRepository robots,
+    IPhysicalRobotRepository robots,
     TimeProvider clock,
     IRouteTestRunNotifier notifier)
     : IRequestHandler<CancelRouteRobotTestRunCommand, RouteRobotTestRunView>

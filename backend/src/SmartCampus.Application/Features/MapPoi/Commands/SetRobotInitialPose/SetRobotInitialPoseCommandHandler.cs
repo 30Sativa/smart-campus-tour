@@ -14,6 +14,7 @@ namespace SmartCampus.Application.Features.MapPoi.Commands.SetRobotInitialPose;
 /// <c>/initialpose</c> (PoseWithCovarianceStamped) while navigation is active.
 /// </summary>
 public sealed class SetRobotInitialPoseCommandHandler(
+    IPhysicalRobotRepository robots,
     IPoiCheckRunRepository poiCheckRuns,
     IRobotCommandRepository robotCommands,
     IMapVersionRepository mapVersions,
@@ -31,7 +32,7 @@ public sealed class SetRobotInitialPoseCommandHandler(
 
     public async Task<SetRobotInitialPoseResult> Handle(SetRobotInitialPoseCommand command, CancellationToken ct)
     {
-        var robot = await poiCheckRuns.LockPhysicalRobotAsync(command.RobotId, ct)
+        var robot = await robots.LockPhysicalRobotAsync(command.RobotId, ct)
             ?? throw new NotFoundException("Không tìm thấy robot.", "ROBOT_NOT_FOUND");
 
         if (robot.IsDeactivated)

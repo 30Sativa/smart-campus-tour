@@ -374,7 +374,7 @@ public sealed class RouteRobotTestRunTests
         var run = await w.Start();
         var goTo = w.OpenGoTo();
         goTo.Deliver(Guid.NewGuid(), Now);
-        var handler = new CancelRouteRobotTestRunCommandHandler(w.Runs, w.RobotCommands, w.RevisionRepository(), w.RobotRepository(), new FixedClock(Now), w.Notifier);
+        var handler = new CancelRouteRobotTestRunCommandHandler(w.Runs, w.RobotCommands, w.RevisionRepository(), PhysicalRobots.Of(w.Robot), new FixedClock(Now), w.Notifier);
 
         var cancelled = await handler.Handle(new CancelRouteRobotTestRunCommand(run.Id, w.TechnicalId), CancellationToken.None);
         Assert.Equal((RouteRobotTestRunStatuses.Aborted, RouteRobotTestAbortReasons.Cancelled), (cancelled.Status, cancelled.AbortReason));
@@ -616,7 +616,7 @@ public sealed class RouteRobotTestRunTests
         public ListRouteRevisionRobotTestRunsQueryHandler ListHandler() =>
             new(RevisionRepository(), Runs, RunSources(), Settings, TourShiftsFixture.Settings, new FixedClock(Now));
 
-        private RobotRunSources RunSources() => new(RobotRepository(), RobotCommands, TourRepository(), Runs, new TelemetryStub());
+        private RobotRunSources RunSources() => new(PhysicalRobots.Of(Robot), PoiCheckRepository(), RobotCommands, TourRepository(), Runs, new TelemetryStub());
 
         public RouteRobotTestProgress Progress() => new(Runs, RobotCommands, RevisionRepository(), Settings, Notifier, new NoRouteQueueNotifier(), StaffNotices);
 
@@ -697,10 +697,8 @@ public sealed class RouteRobotTestRunTests
             return null;
         }
 
-        public IPoiCheckRunRepository RobotRepository() => Stub.Of<IPoiCheckRunRepository>((method, args) => method.Name switch
+        private IPoiCheckRunRepository PoiCheckRepository() => Stub.Of<IPoiCheckRunRepository>((method, args) => method.Name switch
         {
-            nameof(IPoiCheckRunRepository.ListPhysicalRobotsWithNavStateAsync) => Task.FromResult<IReadOnlyList<Robot>>([Robot]),
-            nameof(IPoiCheckRunRepository.LockPhysicalRobotAsync) => Task.FromResult<Robot?>((Guid)args[0]! == Robot.Id ? Robot : null),
             nameof(IPoiCheckRunRepository.HasActiveMappingSessionAsync) => Task.FromResult(false),
             nameof(IPoiCheckRunRepository.HasOpenPoiCheckRunAsync) => Task.FromResult(OpenPoiCheck),
             _ => Stub.Nothing(method.ReturnType)

@@ -16,7 +16,7 @@ namespace SmartCampus.Application.Features.Mapping.Commands.StartMappingSession;
 /// </summary>
 public sealed class StartMappingSessionCommandHandler(IMappingSessionRepository sessions, IRobotCommandRepository robotCommands, IMapVersionRepository maps,
     MappingEventQueue events, MappingSettings settings, IRobotCommandPollTracker polls, TimeProvider clock,
-    IPoiCheckRunRepository poiCheckRuns, ITechnicalNavAndPoiCheckNotifier navNotifier)
+    IPhysicalRobotRepository robots, ITechnicalNavAndPoiCheckNotifier navNotifier)
     : IRequestHandler<StartMappingSessionCommand, MappingSessionView>
 {
     public const string AssignedCode = MappingStartRules.AssignedCode;
@@ -91,7 +91,7 @@ public sealed class StartMappingSessionCommandHandler(IMappingSessionRepository 
 
         if (reassignUnchecked)
         {
-            if (await poiCheckRuns.LockPhysicalRobotAsync(robot.Id, ct) is { } lockedRobot)
+            if (await robots.LockPhysicalRobotAsync(robot.Id, ct) is { } lockedRobot)
             {
                 lockedRobot.ChangeMap(null, command.ActorUserId, now);
                 StopNav(lockedRobot, now);
@@ -114,7 +114,7 @@ public sealed class StartMappingSessionCommandHandler(IMappingSessionRepository 
             return await ViewAsync(session.Id, ct);
         }
 
-        if (robot.NavActive && await poiCheckRuns.LockPhysicalRobotAsync(robot.Id, ct) is { } scanningRobot)
+        if (robot.NavActive && await robots.LockPhysicalRobotAsync(robot.Id, ct) is { } scanningRobot)
             StopNav(scanningRobot, now);
 
         var normalSession = MappingSession.Start(robot.Id, areaKey, command.ActorUserId, command.RequestId, now);

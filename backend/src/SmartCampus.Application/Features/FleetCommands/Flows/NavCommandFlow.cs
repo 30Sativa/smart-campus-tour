@@ -11,7 +11,7 @@ namespace SmartCampus.Application.Features.FleetCommands.Flows;
 /// StartNav/StopNav (ADR-0094) and SetInitialPose. Lock order: robot, command. A lost or refused SetInitialPose says nothing
 /// about Nav2 itself, so it never leaves a navigation error on the robot.
 /// </summary>
-public sealed class NavCommandFlow(IPoiCheckRunRepository robots, IRobotCommandRepository robotCommands,
+public sealed class NavCommandFlow(IPhysicalRobotRepository robots, IRobotCommandRepository robotCommands,
     ITechnicalNavAndPoiCheckNotifier notifier, FleetCommandSettings settings, TimeProvider clock) : IRobotConfigurationFlow
 {
     private const string TimeoutMessage = "Quá thời gian chờ phản hồi lệnh dẫn đường.";

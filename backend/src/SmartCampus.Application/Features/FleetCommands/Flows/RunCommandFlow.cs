@@ -12,7 +12,7 @@ namespace SmartCampus.Application.Features.FleetCommands.Flows;
 /// <c>FleetCommands:Enabled</c>. A delivered GoTo that times out closes FAILED, never UNKNOWN, and a Cancel by targetCommandId
 /// is queued, so the robot is free for the next run. What each step means for the run is <typeparamref name="TRun"/>'s.
 /// </summary>
-public sealed class RunCommandFlow<TRun>(TRun run, IRobotCommandRepository robotCommands, IPoiCheckRunRepository robots,
+public sealed class RunCommandFlow<TRun>(TRun run, IRobotCommandRepository robotCommands, IPhysicalRobotRepository robots,
     IRouteRevisionRepository revisions, IFleetTelemetryStore telemetry, IRobotCommandPollTracker polls,
     FleetCommandSettings settings, TimeProvider clock) : IRobotMovementFlow
     where TRun : IRobotRunProgress

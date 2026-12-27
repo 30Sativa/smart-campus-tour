@@ -146,7 +146,7 @@ public sealed class PoiCheckAndNavTests
         var repo = new FakePoiCheckRunRepository();
         var notifier = new RecordingNavNotifier();
         var clock = new FixedClock(new DateTimeOffset(2026, 12, 9, 12, 0, 0, TimeSpan.Zero));
-        var handler = new SetRobotNavCommandHandler(repo, repo.RobotCommands, clock, notifier);
+        var handler = new SetRobotNavCommandHandler(PhysicalRobots.Of(repo.Robots), repo, repo.RobotCommands, clock, notifier);
         var mapId = Guid.NewGuid();
         var robot = MakeRobot(mapId, loadedMapId: null);
         repo.Robots.Add(robot);
@@ -629,9 +629,8 @@ public sealed class PoiCheckAndNavTests
 
         /// <summary>No Tour reservation and no route test run; the rest from this repository.</summary>
         public RobotRunSources RunSources(IFleetTelemetryStore telemetry) =>
-            new(this, RobotCommands, Stub.Empty<ITourManagementRepository>(), Stub.Empty<IRouteRobotTestRepository>(), telemetry);
+            new(PhysicalRobots.Of(Robots), this, RobotCommands, Stub.Empty<ITourManagementRepository>(), Stub.Empty<IRouteRobotTestRepository>(), telemetry);
 
-        public Task<Robot?> LockPhysicalRobotAsync(Guid robotId, CancellationToken ct) => Task.FromResult(Robots.SingleOrDefault(r => r.Id == robotId));
         public Task<bool> HasActiveMappingSessionAsync(Guid robotId, CancellationToken ct) => Task.FromResult(ActiveMappingRobots.Contains(robotId));
         public Task<bool> HasOpenPoiCheckRunAsync(Guid robotId, CancellationToken ct) => Task.FromResult(OpenPoiCheckRobots.Contains(robotId));
         public Task<PoiCheckRun?> FindByIdAsync(Guid runId, CancellationToken ct) => Task.FromResult(Runs.SingleOrDefault(r => r.Id == runId));
@@ -640,7 +639,6 @@ public sealed class PoiCheckAndNavTests
         public Task<IReadOnlyList<PoiCheckRun>> ListByPoiRevisionAsync(Guid poiRevisionId, CancellationToken ct) => Task.FromResult<IReadOnlyList<PoiCheckRun>>(Runs.Where(r => r.PoiRevisionId == poiRevisionId).ToArray());
         public Task<IReadOnlySet<Guid>> ListOpenPoiCheckRunRobotIdsAsync(CancellationToken ct) => Task.FromResult<IReadOnlySet<Guid>>(OpenPoiCheckRobots);
         public Task<PoiProposalRevision?> FindPoiRevisionWithDetailsAsync(Guid poiRevisionId, CancellationToken ct) => Task.FromResult(Revisions.SingleOrDefault(r => r.Id == poiRevisionId));
-        public Task<IReadOnlyList<Robot>> ListPhysicalRobotsWithNavStateAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<Robot>>(Robots);
         public void Add(PoiCheckRun run) => Runs.Add(run);
         public void AddAuditLog(AuditLog auditLog) => AuditLogs.Add(auditLog);
         public Task FlushAsync(CancellationToken ct) => Task.CompletedTask;

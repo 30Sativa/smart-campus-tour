@@ -80,9 +80,9 @@ public static class RobotRunEligibility
         if ((await sources.Tours.GetActiveReservationsAsync(robot.Id, now, now + holdWindow, ct)).FirstOrDefault() is { } hold)
             return new(HeldForTourCode,
                 $"Robot {robot.RobotCode} đang được giữ cho Tour {hold.TourName} ({Time(hold.StartsAt)}–{Time(hold.EndsAt)}).");
-        if (await sources.Robots.HasActiveMappingSessionAsync(robot.Id, ct) ||
+        if (await sources.PoiChecks.HasActiveMappingSessionAsync(robot.Id, ct) ||
             await sources.Commands.HasOpenPrimaryAsync(robot.Id, ct) ||
-            await sources.Robots.HasOpenPoiCheckRunAsync(robot.Id, ct) ||
+            await sources.PoiChecks.HasOpenPoiCheckRunAsync(robot.Id, ct) ||
             await sources.RouteTests.HasOpenRunForRobotAsync(robot.Id, ct))
             return new(BusyCode, BusyMessage(mapAreaName, mapVersionNumber));
         // The same Localized the delivery of a GoTo asks for (PollRobotCommand), so a run is refused now, not expired later.

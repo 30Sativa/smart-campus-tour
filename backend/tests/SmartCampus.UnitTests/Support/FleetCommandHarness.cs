@@ -34,7 +34,6 @@ internal sealed class FleetCommandHarness
         });
         PoiCheckRuns = Stub.Of<IPoiCheckRunRepository>((method, args) => method.Name switch
         {
-            nameof(IPoiCheckRunRepository.LockPhysicalRobotAsync) => Task.FromResult(robot.Id == (Guid)args[0]! ? robot : null),
             nameof(IPoiCheckRunRepository.LockByCommandIdAsync) => Task.FromResult(PoiRuns.SingleOrDefault(run => run.RobotCommandId == (Guid)args[0]!)),
             nameof(IPoiCheckRunRepository.AddAuditLog) => Record((AuditLog)args[0]!),
             _ => Stub.Nothing(method.ReturnType)
@@ -76,14 +75,14 @@ internal sealed class FleetCommandHarness
     {
         var mapping = Mapping ?? new(MappingSessions, Commands, Stub.Empty<IMappingPreviewStore>(), new MappingEventQueue());
         return new(new(mapping, Commands, Settings, Clock), new(Commands, mapping, Settings, Clock),
-            new(PoiCheckRuns, Commands, Notices, Settings, Clock),
+            new(PhysicalRobots.Of(robot), Commands, Notices, Settings, Clock),
             Run(new PoiCheckRunProgress(PoiCheckRuns, new(PoiCheckRuns, Notices), Settings)),
             Run(RouteProgress ?? new(RouteTests, Commands, Revisions, Settings, new NoRouteTestRunNotifier(), new NoRouteQueueNotifier(), new NoStaffNoticeNotifier())),
             new(Tours, Commands, Registrations, Revisions, Votes, new(RouteTests, Revisions, Settings), Telemetry, Settings, Clock));
     }
 
     private RunCommandFlow<TRun> Run<TRun>(TRun run) where TRun : IRobotRunProgress =>
-        new(run, Commands, PoiCheckRuns, Revisions, Telemetry, Polls, Settings, Clock);
+        new(run, Commands, PhysicalRobots.Of(robot), Revisions, Telemetry, Polls, Settings, Clock);
 
     private object? Record(AuditLog audit)
     {

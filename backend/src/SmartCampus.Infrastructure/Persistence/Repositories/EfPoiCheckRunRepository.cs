@@ -6,13 +6,6 @@ namespace SmartCampus.Infrastructure.Persistence.Repositories;
 
 public sealed class EfPoiCheckRunRepository(ApplicationDbContext db) : IPoiCheckRunRepository
 {
-    public async Task<Robot?> LockPhysicalRobotAsync(Guid robotId, CancellationToken ct) =>
-        await db.Robots
-            .FromSqlInterpolated($"SELECT * FROM dbo.Robots WITH (UPDLOCK, ROWLOCK) WHERE Id = {robotId} AND SourceType = 'PHYSICAL'")
-            .Include(r => r.RobotMapLoad)
-            .Include(r => r.AssignedMapVersion)
-            .SingleOrDefaultAsync(ct);
-
     public Task<bool> HasActiveMappingSessionAsync(Guid robotId, CancellationToken ct) =>
         db.MappingSessions.AsNoTracking()
             .AnyAsync(s => s.RobotId == robotId && (s.State == "RUNNING" || s.State == "SAVING"), ct);
@@ -64,14 +57,6 @@ public sealed class EfPoiCheckRunRepository(ApplicationDbContext db) : IPoiCheck
             .Include(r => r.PoiProposalSubmission)
             .Include(r => r.PoiVerificationRecord)
             .SingleOrDefaultAsync(r => r.Id == poiRevisionId, ct);
-
-    public async Task<IReadOnlyList<Robot>> ListPhysicalRobotsWithNavStateAsync(CancellationToken ct) =>
-        await db.Robots.AsNoTracking()
-            .Where(r => r.SourceType == "PHYSICAL")
-            .Include(r => r.RobotMapLoad)
-            .Include(r => r.AssignedMapVersion)
-            .OrderBy(r => r.DisplayName).ThenBy(r => r.RobotCode)
-            .ToArrayAsync(ct);
 
     public void Add(PoiCheckRun run) => db.PoiCheckRuns.Add(run);
 
