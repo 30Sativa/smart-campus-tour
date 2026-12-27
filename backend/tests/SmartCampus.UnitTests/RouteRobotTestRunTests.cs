@@ -374,7 +374,7 @@ public sealed class RouteRobotTestRunTests
         var run = await w.Start();
         var goTo = w.OpenGoTo();
         goTo.Deliver(Guid.NewGuid(), Now);
-        var handler = new CancelRouteRobotTestRunCommandHandler(w.Runs, w.RobotCommands, w.RevisionRepository(), new FixedClock(Now), w.Notifier);
+        var handler = new CancelRouteRobotTestRunCommandHandler(w.Runs, w.RobotCommands, w.RevisionRepository(), w.RobotRepository(), new FixedClock(Now), w.Notifier);
 
         var cancelled = await handler.Handle(new CancelRouteRobotTestRunCommand(run.Id, w.TechnicalId), CancellationToken.None);
         Assert.Equal((RouteRobotTestRunStatuses.Aborted, RouteRobotTestAbortReasons.Cancelled), (cancelled.Status, cancelled.AbortReason));

@@ -242,6 +242,21 @@ public sealed class PoiCheckAndNavSqlTests
     }
 
     [SchemaV11Fact]
+    public async Task CancellingAPoiCheck_WhileTheRobotReports_WaitsWithoutHoldingTheRun()
+    {
+        await using var h = await Harness.Create();
+        await h.EnableNavAsync();
+        var run = await h.Send(new StartPoiCheckRunCommand(h.RevisionId, h.TechnicalId));
+        h.PushHealthyTelemetry();
+        var command = (await h.Send(new PollRobotCommandCommand(RobotCode, h.StreamId))).Command!;
+
+        await RunCancelLockOrder.AssertCancelDoesNotHoldTheRunAsync(h.Database.ConnectionString, command.Id, "dbo.PoiCheckRuns", run.Id,
+            () => h.Send(new CancelPoiCheckRunCommand(run.Id, h.TechnicalId)));
+
+        Assert.Equal(PoiCheckRunStatuses.Cancelled, (await h.Send(new GetPoiCheckRunQuery(run.Id))).Status);
+    }
+
+    [SchemaV11Fact]
     public async Task PoiCheckRun_OutOfTolerance_BecomesDeviatedFail()
     {
         await using var h = await Harness.Create();

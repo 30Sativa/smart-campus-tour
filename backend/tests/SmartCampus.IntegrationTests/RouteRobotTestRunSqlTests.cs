@@ -11,6 +11,7 @@ using SmartCampus.Application.Features.FleetCommands.Commands.PollRobotCommand;
 using SmartCampus.Application.Features.FleetCommands.Commands.ReportCommandResult;
 using SmartCampus.Application.Features.FleetCommands.Commands.SweepRobotCommand;
 using SmartCampus.Application.Features.Routes;
+using SmartCampus.Application.Features.Routes.Commands.CancelRouteRobotTestRun;
 using SmartCampus.Application.Features.Routes.Commands.SaveRouteRevision;
 using SmartCampus.Application.Features.Routes.Commands.StartRouteRobotTestRun;
 using SmartCampus.Application.Features.Routes.Commands.SubmitRouteRevision;
@@ -225,6 +226,20 @@ public sealed class RouteRobotTestRunSqlTests
         await using var db = h.Context();
         var row = await db.RouteRobotTestRuns.AsNoTracking().SingleAsync(run => run.Id == started.Id);
         Assert.Equal(("Aborted", "TIMEOUT"), (row.Status, row.AbortReason));
+    }
+
+    [SchemaV11Fact]
+    public async Task CancellingARouteTest_WhileTheRobotReports_WaitsWithoutHoldingTheRun()
+    {
+        await using var h = await Harness();
+        var (_, started, stream) = await StartedAsync(h);
+        var command = (await h.Send(new PollRobotCommandCommand(Robot, stream))).Command!;
+
+        await RunCancelLockOrder.AssertCancelDoesNotHoldTheRunAsync(h.Database.ConnectionString, command.Id, "dbo.RouteRobotTestRuns", started.Id,
+            () => h.Send(new CancelRouteRobotTestRunCommand(started.Id, h.TechnicalId)));
+
+        var cancelled = await h.Send(new GetRouteRobotTestRunQuery(started.Id));
+        Assert.Equal((RouteRobotTestRunStatuses.Aborted, RouteRobotTestAbortReasons.Cancelled), (cancelled.Status, cancelled.AbortReason));
     }
 
     [SchemaV11Fact]

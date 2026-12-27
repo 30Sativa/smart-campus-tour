@@ -11,6 +11,7 @@ public sealed class CancelRouteRobotTestRunCommandHandler(
     IRouteRobotTestRepository runs,
     IRobotCommandRepository robotCommands,
     IRouteRevisionRepository revisions,
+    IPoiCheckRunRepository robots,
     TimeProvider clock,
     IRouteTestRunNotifier notifier)
     : IRequestHandler<CancelRouteRobotTestRunCommand, RouteRobotTestRunView>
@@ -19,13 +20,18 @@ public sealed class CancelRouteRobotTestRunCommandHandler(
 
     public async Task<RouteRobotTestRunView> Handle(CancelRouteRobotTestRunCommand command, CancellationToken ct)
     {
+        // The command before the run, as a poll and a report take them; the other order deadlocks with them. The robot before
+        // both: a report holds it while it moves the run on to the command of the next leg.
+        var known = await runs.FindRunAsync(command.RunId, ct) ?? throw new NotFoundException("Route test run", command.RunId);
+        await robots.LockPhysicalRobotAsync(known.RobotId, ct);
+        var goTo = await robotCommands.LockOpenGoToAsync(known.RobotId, RobotCommandPurposes.RouteTest, ct);
         var run = await runs.LockRunAsync(command.RunId, ct) ?? throw new NotFoundException("Route test run", command.RunId);
         if (!RouteRobotTestRunStatuses.IsOpen(run.Status))
             throw new ConflictException("Lượt chạy thử không còn ở trạng thái đang chạy.", RunNotActiveCode);
 
         var now = clock.GetUtcNow();
         var leg = run.RouteRobotTestLegs.FirstOrDefault(item => item.LegIndex == run.CurrentLegIndex);
-        if (leg?.RobotCommandId is { } commandId && await robotCommands.LockAsync(commandId, ct) is { IsOpen: true } goTo)
+        if (goTo is not null)
         {
             if (goTo.State == RobotCommandStates.Pending)
                 goTo.Expire(now, CancelPoiCheckRunCommandHandler.CancelledByStaffReason);

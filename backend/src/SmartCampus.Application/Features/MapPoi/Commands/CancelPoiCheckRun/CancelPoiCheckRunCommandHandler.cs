@@ -18,6 +18,10 @@ public sealed class CancelPoiCheckRunCommandHandler(
 
     public async Task<PoiCheckRunView> Handle(CancelPoiCheckRunCommand command, CancellationToken ct)
     {
+        // The command before the run, as a poll and a report take them; the other order deadlocks with them.
+        var known = await poiCheckRuns.FindByIdAsync(command.RunId, ct)
+            ?? throw new NotFoundException("POI check run", command.RunId);
+        var goTo = await robotCommands.LockAsync(known.RobotCommandId, ct);
         var run = await poiCheckRuns.LockByIdAsync(command.RunId, ct)
             ?? throw new NotFoundException("POI check run", command.RunId);
 
@@ -25,7 +29,6 @@ public sealed class CancelPoiCheckRunCommandHandler(
             throw new ConflictException("Lượt kiểm tra không còn ở trạng thái đang chạy.", "RUN_NOT_ACTIVE");
 
         var now = clock.GetUtcNow();
-        var goTo = await robotCommands.LockAsync(run.RobotCommandId, ct);
         if (goTo is not null && goTo.IsOpen)
         {
             if (goTo.State == RobotCommandStates.Pending)
