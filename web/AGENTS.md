@@ -161,7 +161,8 @@ web/scripts/verify
 ```
 
 `npm ci`, `maps:check`, `typecheck`, `lint`, `test`, `build`, in that order; `.github/workflows/web-verify.yml` runs the
-same script. Checks that hold the rules above:
+same script. `maps:check` compares the shipped map with `robot/robot_maps/`; no robot, SQL or credential is needed. Session
+cookies between the deployed web and API sites are not covered: check them over real HTTPS. Checks that hold the rules above:
 
 | Test | Holds |
 |---|---|
