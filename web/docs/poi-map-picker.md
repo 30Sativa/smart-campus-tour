@@ -69,7 +69,7 @@ outside this slice.
 ## Source and geometry contract
 
 Staff POI screens draw uploaded map versions through `useMapRaster(mapVersionId)`
-in `web/src/features/administration/pois/map/use-map-raster.ts`, which reads the
+in `web/src/features/maps/raster/use-map-raster.ts`, which reads the
 version's package from `/api/maps/versions/{id}/package`. The static snapshots
 below are not a source for those screens; they only feed the legacy `map2-v1`
 and `map2-v2` presentation entries in `web/src/features/digital-twin/map-config.ts`.
@@ -129,14 +129,14 @@ The palette is semantic, not an unchanged copy of source grayscale values.
 
 Generated outputs:
 
-- `web/src/features/administration/pois/map/map2-v2.generated.json` records
+- `web/src/features/maps/raster/map2-v2.generated.json` records
   dimensions, full origin, thresholds, source hashes and semantic fingerprint.
 - `web/public/maps/map2-v2/occupancy-1d2cd4d1fec9fe1c.png` is the current
   fingerprinted deployment image.
 
 The exporter refuses changed geometry/occupancy under an existing key. For
 a new snapshot, run `npm run maps:export -- --map-key map2-v3`, register its
-manifest in `web/src/features/administration/pois/map/catalog.ts`, and update
+manifest in `web/src/features/maps/raster/catalog.ts`, and update
 the export/check default key (including `maps:check`) and real-source tests.
 The current check deliberately fails if the robot source changes under
 the current `map2-v2`; it must not silently accept a new source as that snapshot.

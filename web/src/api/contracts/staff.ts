@@ -3,7 +3,7 @@
  *
  * Types only. They still describe the local Digital Twin workbench and robot
  * fixtures (`features/digital-twin`). The operations console itself now reads
- * the real Tour API (`features/administration/tours/api/tours.ts`, ADR-0042/0043)
+ * the real Tour API (`features/tours/api/tours.ts`, ADR-0042/0043)
  * and `/hubs/operations` telemetry (`features/staff/operations/`). The former
  * unwired `staffApi` proposal (`/api/staff/tours/*`) was removed with the mock
  * console: it never matched the backend (ADR-0042 open decision 10).

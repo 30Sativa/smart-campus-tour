@@ -221,8 +221,8 @@ Admin never prepares, starts or operates a Tour.
 ## Code layout
 
 ```
-src/features/administration/tours/api/tours.ts   Tour API, incl. ready/reopen/start-checks/start/next
-src/features/administration/tours/TourReadyPanel.tsx   Chốt Tour / Mở lại on the preparation detail
+src/features/tours/api/tours.ts                  Tour API, incl. ready/reopen/start-checks/start/next
+src/features/staff/operations/TourReadyPanel.tsx Chốt Tour / Mở lại on the preparation detail
 src/features/staff/operations/hooks.ts           operation queries (polling), freshness, write mutations, per-intent request ids
 src/features/staff/operations/fleet-telemetry.ts /hubs/operations FleetUpdated, connection state
 src/features/staff/operations/operation-labels.ts check, step, command-state and reason vocabulary
