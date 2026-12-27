@@ -15,12 +15,11 @@ import {
   refusalPoiNames, routeNodeName, routeTestBlockerText, runResultText, runStatusBadge, runSummaryText, sortedLegs,
 } from './route-robot-test'
 import { cancelRunText } from './technical-format'
-import {
-  isOpenRouteTestRun, useCancelRouteRobotTestRun, useMapVersions, usePhysicalRobots, useReturnRouteToStaff, useRouteLegEvidence, useRouteRobotTestRun,
-  useRouteRobotTestRuns, useStartRouteRobotTestRun,
-} from './technical-hooks'
+import { isOpenRouteTestRun, useCancelRouteRobotTestRun, useReturnRouteToStaff, useRouteLegEvidence, useRouteRobotTestRun, useRouteRobotTestRuns, useStartRouteRobotTestRun } from './technical-hooks'
 import { apiErrorCode, errorText } from '../../api/error-text'
 import { ToneBadge } from '../../components/ui/ToneBadge'
+import { usePhysicalRobots } from '../robots/hooks'
+import { useMapVersions } from '../maps/hooks'
 
 type PanelRoute = Pick<VersionedRoute, 'revisionId' | 'name' | 'mapVersionId' | 'mapKey' | 'startX' | 'startY' | 'stops' | 'verificationStatus'>
 type Rerun = { disabled: boolean; pending: boolean; onClick: () => void }

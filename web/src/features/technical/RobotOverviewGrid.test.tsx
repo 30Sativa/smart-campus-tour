@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { MemoryRouter } from 'react-router'
 import { RobotOverviewGrid } from './RobotOverviewGrid'
 import type { TechnicalRobotSummary } from './api/diagnostics-api'
-import type { PhysicalRobotOption, RobotReadinessState } from './api/technical'
+import type { PhysicalRobotOption, RobotReadinessState } from '../robots/api/robots'
 
 const robot = (overrides: Partial<TechnicalRobotSummary>): TechnicalRobotSummary => ({
   id: 'r', robotCode: 'amr-01', displayName: null, connectionStatus: 'CONNECTED', syncFresh: true, lastSeenAt: '2026-11-05T08:00:00Z',

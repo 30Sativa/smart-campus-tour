@@ -7,13 +7,14 @@ import TechnicalMapsPage from '../../routes/technical/TechnicalMapsPage'
 import TechnicalDashboardPage from '../../routes/technical/TechnicalDashboardPage'
 import TechnicalMonitoringPage from '../../routes/technical/TechnicalMonitoringPage'
 import { useAuthStore } from '../../stores/auth-store'
-import type { PhysicalRobotOption, RobotCredentialView } from './api/technical'
 import type { RobotDiagnosticsDetail, TechnicalActionItem, TechnicalDashboard, TechnicalRobotSummary } from './api/diagnostics-api'
 import { TechnicalBell } from './TechnicalBell'
 import { technicalApi } from './api/technical'
-import { connectionStatusLabel, credentialText, dispatchText, mapText, robotNameHint, scriptText, setupText } from './technical-format'
+import { credentialText, dispatchText, mapText, robotNameHint, scriptText, setupText } from './technical-format'
 import { RobotCredentialPanel } from '../../routes/technical/RobotCredentialPanel'
 import { buttonClass } from '../../components/ui/ui-classes'
+import type { PhysicalRobotOption, RobotCredentialView } from '../robots/api/robots'
+import { connectionStatusLabel } from '../robots/robot-labels'
 
 // Round 7 (27/11): a freshly registered robot walked through the setup by someone new to the Technical area.
 const betea = {

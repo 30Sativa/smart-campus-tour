@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { MapVersionItem } from '../technical/api/technical'
-import { MAP_NOT_CHECKED_NOTE, NO_READY_ROBOT_NOTE, staffMapNote } from './map-labels'
+import { MAP_NOT_CHECKED_NOTE, NO_READY_ROBOT_NOTE, staffMapNote } from './staff-map-labels'
+import type { MapVersionItem } from './api/maps'
 
 type Readiness = 'READY' | 'NOT_READY'
 const item = (canUseForPoiPreparation: boolean, readiness: Readiness | null) => ({

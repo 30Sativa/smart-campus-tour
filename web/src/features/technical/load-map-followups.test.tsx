@@ -4,8 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import TechnicalRobotsPage from '../../routes/technical/TechnicalRobotsPage'
 import { useAuthStore } from '../../stores/auth-store'
-import type { PhysicalRobotOption, RobotCredentialView, RobotMapLoadStatus } from './api/technical'
 import { mapLoadStatusText } from './technical-format'
+import type { PhysicalRobotOption, RobotCredentialView, RobotMapLoadStatus } from '../robots/api/robots'
 
 // 08/12 (amr_07, 16:11): step 2 was ticked as soon as a key was issued although the MiniPC had never connected.
 const betea = {

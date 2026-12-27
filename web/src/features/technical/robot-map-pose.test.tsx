@@ -2,10 +2,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAuthStore } from '../../stores/auth-store'
-import type { MapVersion, PhysicalRobotOption, RobotSavedPose } from './api/technical'
 import { InitialPoseButton, RobotMapPose } from './RobotMapPose'
 import { hasPoseSinceNavOn, poseStatusText } from './robot-pose-status'
 import { useInitialPosePlacement } from './use-initial-pose-placement'
+import type { PhysicalRobotOption, RobotSavedPose } from '../robots/api/robots'
+import type { MapVersion } from '../maps/api/maps'
 
 // ADR-0100 update (17/12/2026): the robot page Map section places the robot with the deployment check's own
 // placement, and after navigation comes on offers the pose saved before the restart. Nothing is sent unasked.
@@ -17,7 +18,7 @@ const raster = vi.hoisted(() => ({
     retry: vi.fn(),
   },
 }))
-vi.mock('../administration/pois/map/use-map-raster', () => ({ useMapRaster: () => raster.state }))
+vi.mock('../maps/raster/use-map-raster', () => ({ useMapRaster: () => raster.state }))
 
 const ok = (data: unknown) =>
   new Response(JSON.stringify({ success: true, message: 'OK', data, errors: null }), { status: 200, headers: { 'Content-Type': 'application/json' } })

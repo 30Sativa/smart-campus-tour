@@ -9,9 +9,9 @@ import { EmptyState } from '../../components/ui/EmptyState'
 import { dotClass, toneClass, type StatusTone } from '../../components/ui/status-tone'
 import { buttonClass, tdClass, thClass } from '../../components/ui/ui-classes'
 import { ErrorPanel, StaffPage } from '../../features/staff/StaffUi'
-import type { PhysicalRobotConnectionStatus } from '../../features/technical/api/technical'
-import { connectionStatusLabel } from '../../features/technical/technical-format'
 import { errorText } from '../../api/error-text'
+import type { PhysicalRobotConnectionStatus } from '../../features/robots/api/robots'
+import { connectionStatusLabel } from '../../features/robots/robot-labels'
 
 type StaffRobot = { id: string; robotCode: string; displayName: string | null; connectionStatus: PhysicalRobotConnectionStatus; lastSyncReceivedAt: string | null }
 

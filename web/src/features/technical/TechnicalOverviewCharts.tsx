@@ -3,12 +3,12 @@ import { Link } from 'react-router'
 import { ArrowRight, ChevronRight, CircleAlert, CircleCheck, Info } from 'lucide-react'
 import type { StatusTone } from '../../components/ui/status-tone'
 import type { TechnicalActionItem, TechnicalKpiSummary } from './api/diagnostics-api'
-import type { PhysicalRobotOption } from './api/technical'
 import { connectionStatusView } from './diagnostics-status'
 import { actionItemDescription, readinessView } from './robot-readiness'
 import { technicalInternalLink } from './technical-nav'
 import { overviewDotClass, overviewSegmentClass } from './overview-palette'
 import { TechPanelHead, techLineButtonClass, techPanelClass } from './TechnicalUi'
+import type { PhysicalRobotOption } from '../robots/api/robots'
 
 /**
  * The Technical overview's charts. Every figure is read from the one Dashboard

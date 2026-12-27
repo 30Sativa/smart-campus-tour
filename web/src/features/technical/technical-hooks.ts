@@ -1,101 +1,35 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { notify, type ToastInput } from '../../components/ui/toast-store'
 import { versionedRoutesApi } from '../administration/routes/versioned-api'
 import { tourKeys } from '../administration/tours/hooks'
-import { technicalApi, type InitialPoseSource, type MapAreaRestoreResult, type MapVersionItem, type PhysicalRobotOption, type RobotCredentialSecret, type RobotCredentialView, type ReleaseRobotInspectionInput, type SetRobotDispatchInput } from './api/technical'
+import { technicalApi, type InitialPoseSource, type MapAreaRestoreResult, type RobotCredentialSecret, type ReleaseRobotInspectionInput, type SetRobotDispatchInput } from './api/technical'
 import { routeRobotTestApi, type RouteRobotTestRunStatus, type RouteRobotTestRunView } from './api/technical'
 import { diagnosticsApi } from './api/diagnostics-api'
 import { mappingSessionsApi, type MappingSessionView } from './api/mapping-sessions'
-import { duplicateAreaNames, mapShortLabel } from './poi-labels'
 import { isStaleRobotMapAssignment } from './technical-format'
 import { errorText } from '../../api/error-text'
+import type { PhysicalRobotOption, RobotCredentialView } from '../robots/api/robots'
+import { mapShortLabel } from '../maps/map-labels'
+import { robotKeys } from '../robots/hooks'
+import { mapKeys, useDuplicateAreaNames } from '../maps/hooks'
+
+export const poiKeys = {
+  all: ['technical', 'poi-proposals'] as const,
+}
 
 const keys = {
-  maps: ['technical', 'maps'] as const,
-  physicalRobots: ['technical', 'physical-robots'] as const,
-  poiProposals: ['technical', 'poi-proposals'] as const,
   poiCheckRuns: ['technical', 'poi-check-runs'] as const,
   routeTests: ['technical', 'route-tests'] as const,
-}
-
-export function useMapVersions() {
-  return useQuery({ queryKey: keys.maps, queryFn: technicalApi.listMaps })
-}
-
-/** Map Management: active and retired versions together, each with its status (ADR-0041). */
-export function useAllMapVersions() {
-  return useQuery({ queryKey: [...keys.maps, 'all'], queryFn: technicalApi.listAllMaps })
 }
 
 /** Routes, robots, waiting items and Tours that retiring this version would touch or be blocked by. */
 export function useMapRetirementImpact(mapVersionId: string | undefined) {
   return useQuery({
-    queryKey: [...keys.maps, 'retirement-impact', mapVersionId],
+    queryKey: [...mapKeys.all, 'retirement-impact', mapVersionId],
     queryFn: () => technicalApi.getMapRetirementImpact(mapVersionId!),
     enabled: Boolean(mapVersionId),
   })
-}
-
-export function useMapAreas(enabled = true) {
-  return useQuery({ queryKey: ['technical', 'map-areas'], queryFn: technicalApi.listMapAreas, enabled })
-}
-
-/**
- * Area names that more than one area uses; only those print their area key beside the name. Every map version names
- * its area too, so the versions (and any `extra` the caller already holds) count alongside the area list.
- */
-export function useDuplicateAreaNames(extra?: MapVersionItem[]) {
-  const areas = useMapAreas()
-  const maps = useAllMapVersions()
-  return useMemo(() => duplicateAreaNames([
-    ...(areas.data ?? []).map(area => ({ areaKey: area.areaKey, name: area.displayName })),
-    ...[...(maps.data ?? []), ...(extra ?? [])].map(item => ({ areaKey: item.map.areaKey, name: item.map.areaName })),
-  ]), [areas.data, maps.data, extra])
-}
-
-/** `mapLabel` with the shared-name check: pass a map version, get "{area} · v{n}" (with the area key when the name is shared). */
-export function useMapLabel(extra?: MapVersionItem[]) {
-  const duplicates = useDuplicateAreaNames(extra)
-  return useMemo(() => (map: { areaName: string; areaKey: string; versionNumber: number }) => mapShortLabel(map, duplicates), [duplicates])
-}
-
-/**
- * "{area} · v{n}" of a map version by its MapKey, for summaries that carry only the key (dashboard robots, the last
- * deployment check); null while the version is unknown, so the caller falls back to the key.
- */
-export function useMapLabelByKey() {
-  const maps = useAllMapVersions()
-  const duplicates = useDuplicateAreaNames()
-  return useMemo(() => {
-    const byKey = new Map((maps.data ?? []).map(item => [item.map.mapKey, item.map]))
-    return (mapKey: string | null | undefined) => {
-      const map = mapKey ? byKey.get(mapKey) : undefined
-      return map ? mapShortLabel(map, duplicates) : null
-    }
-  }, [maps.data, duplicates])
-}
-
-/** "{area} · v{n}" of a map version by id, with the area key when the name is shared; null while the version is unknown. */
-export function useMapShortLabel() {
-  const maps = useAllMapVersions()
-  const duplicates = useDuplicateAreaNames()
-  return useMemo(() => {
-    const byId = new Map((maps.data ?? []).map(item => [item.map.id, item.map]))
-    return (mapVersionId: string | null | undefined) => {
-      const map = mapVersionId ? byId.get(mapVersionId) : undefined
-      return map ? mapShortLabel(map, duplicates) : null
-    }
-  }, [maps.data, duplicates])
-}
-
-export function usePhysicalRobots(enabled = true, refetchInterval: number | false = false) {
-  return useQuery({ queryKey: keys.physicalRobots, queryFn: technicalApi.listPhysicalRobots, enabled, refetchInterval })
-}
-
-/** The robot page only; every picker uses usePhysicalRobots, which leaves deactivated robots out. */
-export function useAllPhysicalRobots(refetchInterval: number | false = false) {
-  return useQuery({ queryKey: [...keys.physicalRobots, 'all'], queryFn: technicalApi.listAllPhysicalRobots, refetchInterval })
 }
 
 /** The robot's MiniPC key status; the key panel invalidates this same key after issue, rotate or revoke. */
@@ -115,7 +49,7 @@ export function useRobotCredentialChange(robotCode: string) {
   const refreshRobotViews = () => Promise.all([
     queryClient.invalidateQueries({ queryKey: ['technical', 'robot-credential', robotCode] }),
     // The deployment-check picker uses this same physical-robot query.
-    queryClient.invalidateQueries({ queryKey: keys.physicalRobots }),
+    queryClient.invalidateQueries({ queryKey: robotKeys.all }),
   ])
   const change = async (operation: 'issue' | 'rotate' | 'revoke', current: RobotCredentialView, reason = '') => {
     if (pending) return
@@ -140,11 +74,11 @@ export function useRobotCredentialChange(robotCode: string) {
 }
 
 export function useRobotAffectedTours(robotId: string, mapVersionId: string | undefined, enabled: boolean) {
-  return useQuery({ queryKey: [...keys.physicalRobots, 'affected-tours', robotId, mapVersionId ?? ''], queryFn: () => technicalApi.listRobotAffectedTours(robotId, mapVersionId), enabled })
+  return useQuery({ queryKey: [...robotKeys.all, 'affected-tours', robotId, mapVersionId ?? ''], queryFn: () => technicalApi.listRobotAffectedTours(robotId, mapVersionId), enabled })
 }
 
 export function usePoiProposals() {
-  return useQuery({ queryKey: keys.poiProposals, queryFn: () => technicalApi.listPoiProposals() })
+  return useQuery({ queryKey: poiKeys.all, queryFn: () => technicalApi.listPoiProposals() })
 }
 
 /**
@@ -152,15 +86,15 @@ export function usePoiProposals() {
  * updated POIs, so a check about one map asks the server for that map instead. Idle until a map id is given.
  */
 export function useMapPoiProposals(mapVersionId: string | null | undefined) {
-  return useQuery({ queryKey: [...keys.poiProposals, 'map', mapVersionId ?? ''], queryFn: () => technicalApi.listPoiProposals(mapVersionId!), enabled: Boolean(mapVersionId) })
+  return useQuery({ queryKey: [...poiKeys.all, 'map', mapVersionId ?? ''], queryFn: () => technicalApi.listPoiProposals(mapVersionId!), enabled: Boolean(mapVersionId) })
 }
 
 export function usePoiVerificationQueue() {
-  return useQuery({ queryKey: [...keys.poiProposals, 'verification-queue'], queryFn: () => technicalApi.listPoiVerificationQueue() })
+  return useQuery({ queryKey: [...poiKeys.all, 'verification-queue'], queryFn: () => technicalApi.listPoiVerificationQueue() })
 }
 
 export function usePoiHistory(proposalId: string) {
-  return useQuery({ queryKey: [...keys.poiProposals, 'history', proposalId], queryFn: () => technicalApi.getPoiHistory(proposalId) })
+  return useQuery({ queryKey: [...poiKeys.all, 'history', proposalId], queryFn: () => technicalApi.getPoiHistory(proposalId) })
 }
 
 export function usePoiCheckRuns(poiRevisionId: string | undefined) {
@@ -173,7 +107,7 @@ export function usePoiCheckRuns(poiRevisionId: string | undefined) {
 
 /** Every narration version of one POI, newest first (ADR-0060). */
 export function usePoiNarrations(proposalId: string | undefined) {
-  return useQuery({ queryKey: [...keys.poiProposals, 'narrations', proposalId], queryFn: () => technicalApi.listPoiNarrations(proposalId!), enabled: Boolean(proposalId) })
+  return useQuery({ queryKey: [...poiKeys.all, 'narrations', proposalId], queryFn: () => technicalApi.listPoiNarrations(proposalId!), enabled: Boolean(proposalId) })
 }
 
 /**
@@ -184,7 +118,7 @@ export function usePoiNarrations(proposalId: string | undefined) {
 function useNarrationMutation<T, R>(run: (input: T) => Promise<R>, done: (input: T) => ToastInput) {
   const client = useQueryClient()
   const refresh = () => Promise.all([
-    client.invalidateQueries({ queryKey: keys.poiProposals }),
+    client.invalidateQueries({ queryKey: poiKeys.all }),
     ...poiDetailKeys.map(queryKey => client.invalidateQueries({ queryKey })),
   ])
   return useMutation({
@@ -253,7 +187,7 @@ function useTechnicalMutation<T, R>(run: (input: T) => Promise<R>, invalidate: r
 
 export function useUploadMap() {
   const duplicates = useDuplicateAreaNames()
-  return useTechnicalMutation(technicalApi.uploadMap, keys.maps, (input, map) => {
+  return useTechnicalMutation(technicalApi.uploadMap, mapKeys.all, (input, map) => {
     if (map?.replacedVersionNumber != null && map?.reassignedRobotCode) {
       return {
         tone: 'info',
@@ -264,19 +198,19 @@ export function useUploadMap() {
       title: `Đã lưu ${map ? mapShortLabel(map, duplicates) : input.package.name}`,
       detail: 'Đã lưu phiên bản bản đồ (chưa kiểm triển khai). Gán cho robot và kiểm triển khai trước khi dùng.',
     }
-  }, [['technical', 'map-areas'], keys.physicalRobots])
+  }, [mapKeys.areas, robotKeys.all])
 }
 
 /** ADR-0100: the version's 3D model and its fit; the Student view draws it from the next read. */
 export function useSaveMapVersionModel() {
-  return useTechnicalMutation(technicalApi.saveMapVersionModel, keys.maps, () => ({
+  return useTechnicalMutation(technicalApi.saveMapVersionModel, mapKeys.all, () => ({
     title: 'Đã lưu mô hình 3D',
     detail: 'Bản đồ 3D của các tour chạy trên phiên bản này dùng mô hình và cách khớp vừa lưu.',
   }))
 }
 
 export function useRemoveMapVersionModel() {
-  return useTechnicalMutation(technicalApi.removeMapVersionModel, keys.maps, (_input, result) => ({
+  return useTechnicalMutation(technicalApi.removeMapVersionModel, mapKeys.all, (_input, result) => ({
     title: result.removed ? 'Đã gỡ mô hình 3D' : 'Phiên bản này không còn mô hình 3D',
     detail: 'Bản đồ 3D của phiên bản này trở lại như trước khi tải mô hình lên.',
   }))
@@ -285,7 +219,7 @@ export function useRemoveMapVersionModel() {
 /** Nothing is deleted: the version leaves every picker and keeps its history (ADR-0041). */
 export function useRetireMap() {
   const duplicates = useDuplicateAreaNames()
-  return useTechnicalMutation(technicalApi.retireMap, keys.maps, (_input, map) => ({
+  return useTechnicalMutation(technicalApi.retireMap, mapKeys.all, (_input, map) => ({
     title: `Đã ngừng sử dụng ${mapShortLabel(map, duplicates)}`,
     detail: 'POI, tuyến và kết quả kiểm tra trên phiên bản này vẫn được giữ.',
   }))
@@ -293,19 +227,19 @@ export function useRetireMap() {
 
 export function useReopenMap() {
   const duplicates = useDuplicateAreaNames()
-  return useTechnicalMutation(technicalApi.reopenMap, keys.maps, (_input, map) => ({
+  return useTechnicalMutation(technicalApi.reopenMap, mapKeys.all, (_input, map) => ({
     title: `Đã khôi phục ${mapShortLabel(map, duplicates)}`,
     detail: 'Phiên bản này lại dùng được cho việc mới.',
-  }), [['technical', 'map-areas'], ['technical', 'dashboard']])
+  }), [mapKeys.areas, ['technical', 'dashboard']])
 }
 
 /** ADR-0097: every version of the area still in use stops at once; nothing is deleted. */
-export const useRetireMapArea = () => useTechnicalMutation(technicalApi.retireMapArea, keys.maps, (area, result) => ({
+export const useRetireMapArea = () => useTechnicalMutation(technicalApi.retireMapArea, mapKeys.all, (area, result) => ({
   title: `Đã ngừng sử dụng khu vực ${area.displayName}`,
   detail: result.retiredVersionCount > 0
     ? `${result.retiredVersionCount} phiên bản đã ngừng. Khôi phục ở tab Ngừng sử dụng.`
     : 'Khu vực không còn phiên bản nào đang dùng.',
-}), [['technical', 'map-areas'], ['technical', 'dashboard']])
+}), [mapKeys.areas, ['technical', 'dashboard']])
 
 export function formatMapAreaRestoreSummary(result: MapAreaRestoreResult): string {
   if (result.summary?.trim()) return result.summary.trim()
@@ -321,7 +255,7 @@ export function formatMapAreaRestoreSummary(result: MapAreaRestoreResult): strin
   return 'Khu vực không có phiên bản nào đang ngừng.'
 }
 
-export const useRestoreMapArea = () => useTechnicalMutation(technicalApi.restoreMapArea, keys.maps, (area, result) => {
+export const useRestoreMapArea = () => useTechnicalMutation(technicalApi.restoreMapArea, mapKeys.all, (area, result) => {
   const restoredCount = result.restoredVersions?.length ?? (result.restoredVersion ? 1 : 0)
   const skippedCount = result.skippedVersions?.length ?? 0
   return {
@@ -330,31 +264,31 @@ export const useRestoreMapArea = () => useTechnicalMutation(technicalApi.restore
       : `Đã khôi phục khu vực ${area.displayName}`,
     detail: formatMapAreaRestoreSummary(result),
   }
-}, [['technical', 'map-areas'], ['technical', 'dashboard']])
+}, [mapKeys.areas, ['technical', 'dashboard']])
 
-export const useDeleteMapArea = () => useTechnicalMutation(technicalApi.deleteMapArea, keys.maps, (area, result) => ({
+export const useDeleteMapArea = () => useTechnicalMutation(technicalApi.deleteMapArea, mapKeys.all, (area, result) => ({
   title: `Đã xóa khu vực ${area.displayName}`,
   detail: `Đã xóa ${result.deletedVersionCount} phiên bản cùng tệp bản đồ của khu vực.`,
-}), [['technical', 'map-areas'], ['technical', 'dashboard']])
+}), [mapKeys.areas, ['technical', 'dashboard']])
 
 /** Staff remove a never-passed POI from the list; its history stays on the server (ADR-0051). */
-export const useDiscardPoiProposal = () => useTechnicalMutation(technicalApi.discardPoiProposal, keys.poiProposals, input => ({
+export const useDiscardPoiProposal = () => useTechnicalMutation(technicalApi.discardPoiProposal, poiKeys.all, input => ({
   title: `Đã xoá ${input.revision.name} khỏi danh sách`,
   detail: 'Lịch sử chỉnh sửa và kiểm chứng của điểm này vẫn được lưu.',
 }), poiDetailKeys)
 
 /** ADR-0102: Staff delete a POI no route uses, for good, with its checks and narration. */
-export const useDeletePoiProposal = () => useTechnicalMutation(technicalApi.deletePoiProposal, keys.poiProposals, input => ({
+export const useDeletePoiProposal = () => useTechnicalMutation(technicalApi.deletePoiProposal, poiKeys.all, input => ({
   title: `Đã xóa ${input.revision.name}`,
   detail: 'Đã xóa POI cùng lịch sử kiểm tra và thuyết minh của nó.',
 }), poiDetailKeys)
 
-export const useRetirePoiProposal = () => useTechnicalMutation(technicalApi.retirePoiProposal, keys.poiProposals, input => ({
+export const useRetirePoiProposal = () => useTechnicalMutation(technicalApi.retirePoiProposal, poiKeys.all, input => ({
   title: `Đã ngưng dùng ${input.revision.name}`,
   detail: 'Tuyến và Tour đã lưu không đổi. Tuyến mới không chọn được điểm này.',
 }), poiDetailKeys)
 
-export const useReactivatePoiProposal = () => useTechnicalMutation(technicalApi.reactivatePoiProposal, keys.poiProposals, input => ({
+export const useReactivatePoiProposal = () => useTechnicalMutation(technicalApi.reactivatePoiProposal, poiKeys.all, input => ({
   title: `Đã dùng lại ${input.revision.name}`,
 }), poiDetailKeys)
 
@@ -363,18 +297,18 @@ export function usePreviewPoiImport() {
   return useMutation({ mutationFn: technicalApi.previewPoiImport })
 }
 
-export const useImportPoiFiles = () => useTechnicalMutation(technicalApi.importPoiFiles, keys.poiProposals, (_input, result) => ({
+export const useImportPoiFiles = () => useTechnicalMutation(technicalApi.importPoiFiles, poiKeys.all, (_input, result) => ({
   title: `Đã nhập ${result.files.length} tệp POI`,
   detail: 'Staff cần bổ sung tên và thuyết minh cho POI mới.',
 }))
 
 /** A check changes the robot's readiness as well as the map's, so both lists reload. */
-export const useRecordDeployment = () => useTechnicalMutation(technicalApi.recordDeployment, keys.maps, (input, check) => check?.passed
+export const useRecordDeployment = () => useTechnicalMutation(technicalApi.recordDeployment, mapKeys.all, (input, check) => check?.passed
   ? { title: `Đã ghi kiểm tra triển khai trên ${input.robotCode}: đạt`, detail: 'Robot đã sẵn sàng trên bản đồ này.' }
   : { tone: 'info', title: `Đã ghi kiểm tra triển khai trên ${input.robotCode}: không đạt`, detail: 'Robot chưa sẵn sàng trên bản đồ này cho tới khi kiểm tra lại đạt.' },
-[keys.physicalRobots])
+[robotKeys.all])
 
-export const useRegisterPhysicalRobot = () => useTechnicalMutation(technicalApi.registerPhysicalRobot, keys.physicalRobots, (_input, robot) => ({
+export const useRegisterPhysicalRobot = () => useTechnicalMutation(technicalApi.registerPhysicalRobot, robotKeys.all, (_input, robot) => ({
   title: `Đã đăng ký ${robot.robotCode}`,
   detail: 'Đăng ký tạo danh tính robot trong hệ thống. Thiết lập kết nối ROS2 được thực hiện riêng.',
 }))
@@ -383,31 +317,31 @@ export const useRegisterPhysicalRobot = () => useTechnicalMutation(technicalApi.
  * The name shows wherever a robot is listed: the Technical pages, the Staff overview's Robot card (same list key),
  * the Staff robot page and the Tour forms, so all of them reload.
  */
-export const useRenamePhysicalRobot = () => useTechnicalMutation(technicalApi.renamePhysicalRobot, keys.physicalRobots, (_input, robot) => ({
+export const useRenamePhysicalRobot = () => useTechnicalMutation(technicalApi.renamePhysicalRobot, robotKeys.all, (_input, robot) => ({
   title: `Đã đổi tên ${robot.robotCode}`,
   detail: `Tên mới: ${robot.displayName}. Mã robot không đổi.`,
 }), [['technical', 'dashboard'], ['technical', 'robot-diagnostics'], ['staff', 'physical-robots'], tourKeys.all])
 
-export const useDeactivateRobot = () => useTechnicalMutation(technicalApi.deactivateRobot, keys.physicalRobots, (_input, result) => ({
+export const useDeactivateRobot = () => useTechnicalMutation(technicalApi.deactivateRobot, robotKeys.all, (_input, result) => ({
     title: `Đã ngừng sử dụng ${result.robotCode}`,
   detail: 'Khóa kết nối đã bị thu hồi và bản đồ đã được gỡ gán.',
 }))
 
-export const useActivateRobot = () => useTechnicalMutation(technicalApi.activateRobot, keys.physicalRobots, (_input, result) => ({
+export const useActivateRobot = () => useTechnicalMutation(technicalApi.activateRobot, robotKeys.all, (_input, result) => ({
   title: `Đã kích hoạt lại ${result.robotCode}`,
   detail: 'Cần cấp khóa mới và gán lại bản đồ trước khi dùng robot.',
 }))
 
 export const useReleaseRobotInspection = () => useTechnicalMutation(
   (input: ReleaseRobotInspectionInput & { robotCode: string }) => technicalApi.releaseRobotInspection(input),
-  keys.physicalRobots, input => ({
+  robotKeys.all, input => ({
     title: `Đã trả ${input.robotCode} về sử dụng`,
     detail: 'Robot không còn bị giữ và có thể được xếp cho Tour mới.',
   }))
 
 export const useSetRobotDispatch = () => useTechnicalMutation(
   (input: SetRobotDispatchInput & { robotCode: string }) => technicalApi.setRobotDispatch(input),
-  keys.physicalRobots, input => input.enabled
+  robotKeys.all, input => input.enabled
     ? { title: `Đã cho phép điều phối ${input.robotCode}`, detail: 'Tour bắt đầu trên web giờ có thể gửi lệnh cho robot khi backend bật FleetCommands.' }
     : { title: `Đã tắt điều phối ${input.robotCode}`, detail: 'Tour mới không gửi lệnh cho robot nữa. Lệnh đang chạy không bị dừng.' })
 
@@ -417,7 +351,7 @@ export function useAssignRobotMap() {
     mutationFn: ({ id, ...input }: { id: string; requestId: string; expectedConfigVersion: number; mapVersionId: string }) => technicalApi.assignRobotMap(id, input),
     // The toast is left to the caller: what it says depends on whether the robot is online to load the map now.
     onSuccess: async () => {
-      await Promise.all([client.invalidateQueries({ queryKey: keys.physicalRobots }), client.invalidateQueries({ queryKey: keys.maps })])
+      await Promise.all([client.invalidateQueries({ queryKey: robotKeys.all }), client.invalidateQueries({ queryKey: mapKeys.all })])
     },
   })
 }
@@ -426,7 +360,7 @@ export function useAssignRobotMap() {
 export function useCachedPhysicalRobot() {
   const client = useQueryClient()
   return (id: string): PhysicalRobotOption | undefined => client.getQueryCache()
-    .findAll({ queryKey: keys.physicalRobots })
+    .findAll({ queryKey: robotKeys.all })
     .sort((a, b) => b.state.dataUpdatedAt - a.state.dataUpdatedAt)
     .map(query => (Array.isArray(query.state.data) ? (query.state.data as PhysicalRobotOption[]).find(robot => robot.id === id) : undefined))
     .find(Boolean)
@@ -439,8 +373,8 @@ export function useCachedPhysicalRobot() {
 export function useRefetchRobotMapData() {
   const client = useQueryClient()
   return () => Promise.all([
-    client.refetchQueries({ queryKey: keys.physicalRobots }),
-    client.refetchQueries({ queryKey: keys.maps }),
+    client.refetchQueries({ queryKey: robotKeys.all }),
+    client.refetchQueries({ queryKey: mapKeys.all }),
   ])
 }
 
@@ -450,7 +384,7 @@ export function useReloadRobotMap() {
     mutationFn: ({ id }: { id: string; robotCode: string }) => technicalApi.reloadRobotMap(id),
     onSuccess: async (_result, input) => {
       notify({ title: `Đã xếp lệnh nạp lại bản đồ cho ${input.robotCode}`, detail: 'Chờ robot tải gói và nạp lại điều hướng.' })
-      await client.invalidateQueries({ queryKey: keys.physicalRobots })
+      await client.invalidateQueries({ queryKey: robotKeys.all })
     },
   })
 }
@@ -461,27 +395,27 @@ export function useClearRobotMap() {
     mutationFn: ({ id, ...input }: { id: string; requestId: string; expectedConfigVersion: number }) => technicalApi.clearRobotMap(id, input),
     // ADR-0104: a stale configuration version means someone else changed the robot; load its current state.
     onError: async error => {
-      if (isStaleRobotMapAssignment(error)) await client.invalidateQueries({ queryKey: keys.physicalRobots })
+      if (isStaleRobotMapAssignment(error)) await client.invalidateQueries({ queryKey: robotKeys.all })
     },
     onSuccess: async result => {
       notify({ title: `Đã gỡ gán bản đồ khỏi ${result.robotCode}` })
       await Promise.all([
-        client.invalidateQueries({ queryKey: keys.physicalRobots }),
-        client.invalidateQueries({ queryKey: keys.maps }),
+        client.invalidateQueries({ queryKey: robotKeys.all }),
+        client.invalidateQueries({ queryKey: mapKeys.all }),
         client.invalidateQueries({ queryKey: ['technical', 'dashboard'] }),
       ])
     },
   })
 }
 
-export const useVerifyPoi = () => useTechnicalMutation(technicalApi.verifyPoi, keys.poiProposals, (input) => input.resultCode === 'PASS'
+export const useVerifyPoi = () => useTechnicalMutation(technicalApi.verifyPoi, poiKeys.all, (input) => input.resultCode === 'PASS'
   ? { title: 'Đã ghi POI đạt', detail: `Kiểm chứng cùng robot ${input.robotCode}, gắn với phiên bản POI ${input.revisionNumber}.` }
   : { tone: 'info', title: 'Đã ghi POI không đạt', detail: 'Staff cần chỉnh POI rồi gửi lại để kiểm chứng.' })
 
 export function useSetRobotNav() {
   const client = useQueryClient()
   const refresh = () => Promise.all([
-    client.invalidateQueries({ queryKey: keys.physicalRobots }),
+    client.invalidateQueries({ queryKey: robotKeys.all }),
     client.invalidateQueries({ queryKey: keys.poiCheckRuns }),
     client.invalidateQueries({ queryKey: ['technical', 'dashboard'] }),
   ])
@@ -499,7 +433,7 @@ export function useSetRobotNav() {
 
 export function useRefreshPhysicalRobots() {
   const client = useQueryClient()
-  return useCallback(() => client.invalidateQueries({ queryKey: keys.physicalRobots }), [client])
+  return useCallback(() => client.invalidateQueries({ queryKey: robotKeys.all }), [client])
 }
 
 export function useSetRobotInitialPose() {
@@ -508,7 +442,7 @@ export function useSetRobotInitialPose() {
     mutationFn: ({ id, x, y, yawDeg, source }: { id: string; robotCode: string; x: number; y: number; yawDeg: number; source?: InitialPoseSource }) =>
       technicalApi.setRobotInitialPose(id, source ? { x, y, yawDeg, source } : { x, y, yawDeg }),
     onSuccess: () => Promise.all([
-      client.invalidateQueries({ queryKey: keys.physicalRobots }),
+      client.invalidateQueries({ queryKey: robotKeys.all }),
     ]),
   })
 }
@@ -517,7 +451,7 @@ export function useStartPoiCheckRun(poiRevisionId: string) {
   const client = useQueryClient()
   const refresh = () => Promise.all([
     client.invalidateQueries({ queryKey: [...keys.poiCheckRuns, poiRevisionId] }),
-    client.invalidateQueries({ queryKey: keys.physicalRobots }),
+    client.invalidateQueries({ queryKey: robotKeys.all }),
     client.invalidateQueries({ queryKey: ['technical', 'dashboard'] }),
   ])
   return useMutation({
@@ -534,9 +468,9 @@ export function useConfirmPoiCheckRunCamera(poiRevisionId: string) {
   const client = useQueryClient()
   const refresh = () => Promise.all([
     client.invalidateQueries({ queryKey: [...keys.poiCheckRuns, poiRevisionId] }),
-    client.invalidateQueries({ queryKey: keys.poiProposals }),
+    client.invalidateQueries({ queryKey: poiKeys.all }),
     ...poiDetailKeys.map(queryKey => client.invalidateQueries({ queryKey })),
-    client.invalidateQueries({ queryKey: keys.physicalRobots }),
+    client.invalidateQueries({ queryKey: robotKeys.all }),
     client.invalidateQueries({ queryKey: ['technical', 'dashboard'] }),
   ])
   return useMutation({
@@ -556,7 +490,7 @@ export function useCancelPoiCheckRun(poiRevisionId: string) {
   const client = useQueryClient()
   const refresh = () => Promise.all([
     client.invalidateQueries({ queryKey: [...keys.poiCheckRuns, poiRevisionId] }),
-    client.invalidateQueries({ queryKey: keys.physicalRobots }),
+    client.invalidateQueries({ queryKey: robotKeys.all }),
     client.invalidateQueries({ queryKey: ['technical', 'dashboard'] }),
   ])
   return useMutation({
@@ -633,7 +567,7 @@ function useMappingMutation<T>(run: (input: T) => Promise<MappingSessionView>, d
     onSuccess: session => {
       client.setQueryData(mappingKeys.detail(session.id), session)
       notify(done(session))
-      return Promise.all([mappingKeys.all, keys.physicalRobots, ['technical', 'map-areas'], ['technical', 'dashboard']]
+      return Promise.all([mappingKeys.all, robotKeys.all, mapKeys.areas, ['technical', 'dashboard']]
         .map(queryKey => client.invalidateQueries({ queryKey })))
     },
   })
@@ -658,7 +592,7 @@ export const useCancelMappingSession = () => useMappingMutation(mappingSessionsA
 /** ADR-0092: the edited package becomes the next version of the same area. */
 export function useUploadEditedMapPackage() {
   const duplicates = useDuplicateAreaNames()
-  return useTechnicalMutation(technicalApi.uploadEditedMapPackage, keys.maps, (_input, map) => ({
+  return useTechnicalMutation(technicalApi.uploadEditedMapPackage, mapKeys.all, (_input, map) => ({
     title: `Đã lưu ${mapShortLabel(map, duplicates)}`,
     detail: 'Bản chỉnh thành phiên bản mới của cùng khu vực; chưa nạp lên robot.',
   }))
@@ -690,7 +624,7 @@ export function useRouteLegEvidence(routeRevisionId: string) {
 function useRouteTestRunRefresh() {
   const client = useQueryClient()
   return (routeRevisionId: string) => Promise.all([
-    routeTestRunKeys.revision(routeRevisionId), routeTestRunKeys.legs(routeRevisionId), keys.routeTests, keys.physicalRobots, ['technical', 'dashboard'],
+    routeTestRunKeys.revision(routeRevisionId), routeTestRunKeys.legs(routeRevisionId), keys.routeTests, robotKeys.all, ['technical', 'dashboard'],
   ].map(queryKey => client.invalidateQueries({ queryKey })))
 }
 

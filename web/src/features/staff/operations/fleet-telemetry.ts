@@ -7,6 +7,7 @@ import { useAuthStore } from '../../../stores/auth-store'
 import { tourKeys } from '../../administration/tours/hooks'
 import { applyBallotSignal, BALLOT_UPDATED } from './ballot-live'
 import { STAFF_NOTIFICATIONS_UPDATED, staffNotificationKeys } from '../notifications/notifications-api'
+import type { FleetPose, FleetPlannedPath } from '../../robots/telemetry'
 
 /**
  * Live robot telemetry from the Staff-only `/hubs/operations` SignalR hub
@@ -14,8 +15,6 @@ import { STAFF_NOTIFICATIONS_UPDATED, staffNotificationKeys } from '../notificat
  * report as the backend received it: it is not a Tour state and not proof that
  * a command ran. The hub sends no command and accepts none.
  */
-export type FleetPose = { x: number; y: number; yaw: number; capturedAt: string }
-export type FleetPlannedPath = { capturedAt: string; points: { x: number; y: number }[] }
 export type FleetRobot = {
   /** The robot code. */
   id: string

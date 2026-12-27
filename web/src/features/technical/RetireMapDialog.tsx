@@ -3,9 +3,11 @@ import { Link } from 'react-router'
 import { ConfirmationDialog } from '../../components/ui/ConfirmationDialog'
 import { formatDateTime } from '../../components/ui/date-time'
 import { ApiError } from '../../api/client'
-import type { MapRetirementImpact, MapVersion } from './api/technical'
-import { useMapLabel, useMapRetirementImpact, useRetireMap } from './technical-hooks'
+import type { MapRetirementImpact } from './api/technical'
+import { useMapRetirementImpact, useRetireMap } from './technical-hooks'
 import { errorText } from '../../api/error-text'
+import type { MapVersion } from '../maps/api/maps'
+import { useMapLabel } from '../maps/hooks'
 
 const linkClass = 'font-semibold text-[#1d4ed8] underline'
 

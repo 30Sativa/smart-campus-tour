@@ -5,11 +5,11 @@ import { Modal } from '../../components/ui/Drawer'
 import { DropOutline } from '../../components/ui/DropOutline'
 import { useFileDrop } from '../../components/ui/file-drop'
 import { buttonClass, labelClass } from '../../components/ui/ui-classes'
-import type { MapAreaOption } from './api/technical'
 import { mappingText, mapUploadFieldErrors } from './technical-format'
 import { useUploadMap } from './technical-hooks'
 import './technical-dialogs.css'
 import { Notice } from '../../components/ui/Notice'
+import type { MapAreaOption } from '../maps/api/maps'
 
 const formatSize = (bytes: number) =>
   bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`

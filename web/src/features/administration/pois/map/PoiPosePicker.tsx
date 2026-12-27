@@ -1,16 +1,16 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { ArrowRight, Check, ChevronRight, CircleCheck, Info, LocateFixed, Maximize, Minus, Plus, RotateCcw, TriangleAlert, Undo2, X } from 'lucide-react'
 import { buttonClass } from '../../../../components/ui/ui-classes'
-import type { OccupancyMap } from './catalog'
+import type { OccupancyMap } from '../../../maps/raster/catalog'
 import '../poi-form.css'
 import { poiThemeClass } from '../poi-ui'
-import { loadMapImage, type MapRaster } from './load-map-image'
-import { isTouchScreen } from './touch-screen'
+import { loadMapImage, type MapRaster } from '../../../maps/raster/load-map-image'
+import { isTouchScreen } from '../../../maps/raster/touch-screen'
 import { nearestTooClose, poiTooCloseMessage } from './poi-separation'
 import {
   cellAtPose, clearanceMessage, headingFromPoints, imageToRos, placementProblem, poseClearance, quantizePosition, quantizeYaw,
   rosToImage, sampleCell, screenToImage, yawDegrees, type ImagePoint, type RosPoint,
-} from './occupancy-grid'
+} from '../../../maps/raster/occupancy-grid'
 
 export type PickerPose = { x: number | null; y: number | null; yaw: number | null }
 

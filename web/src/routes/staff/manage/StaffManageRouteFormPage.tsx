@@ -7,8 +7,8 @@ import { ActionBar, PageHeader, panelClass } from '../../../components/ui/Consol
 import { buttonClass, inputClass } from '../../../components/ui/ui-classes'
 import { Notice } from '../../../components/ui/Notice'
 import { celebrate, notify } from '../../../components/ui/toast-store'
-import { technicalApi, type MapVersionItem, type PoiProposal } from '../../../features/technical/api/technical'
-import { MAP_NOT_CHECKED_NOTE, staffMapLabels, staffMapNote } from '../../../features/administration/map-labels'
+import type { PoiProposal } from '../../../features/technical/api/technical'
+import { MAP_NOT_CHECKED_NOTE, staffMapLabels, staffMapNote } from '../../../features/maps/staff-map-labels'
 import { narrationStatus, usableForRoute } from '../../../features/technical/poi-labels'
 import { defaultDwellSeconds, estimatedNarrationSeconds } from '../../../features/technical/narration-estimate'
 import { useMapPoiProposals, usePoiProposals } from '../../../features/technical/technical-hooks'
@@ -26,12 +26,13 @@ import { estimatedRouteSeconds } from '../../../features/administration/routes/r
 import { useTourShifts } from '../../../features/administration/tours/hooks'
 import { UnsavedChangesGuard } from '../../../components/ui/UnsavedChangesGuard'
 import { AFTER_SAVE } from '../../../components/ui/after-save'
-import { clearanceMessage, poseClearance, yawDegrees } from '../../../features/administration/pois/map/occupancy-grid'
-import { useMapRaster } from '../../../features/administration/pois/map/use-map-raster'
+import { clearanceMessage, poseClearance, yawDegrees } from '../../../features/maps/raster/occupancy-grid'
+import { useMapRaster } from '../../../features/maps/raster/use-map-raster'
 import { apiErrorCode, errorText } from '../../../api/error-text'
 import { ToneBadge } from '../../../components/ui/ToneBadge'
 import { SaveBlockedHint } from '../../../components/ui/SaveBlockedHint'
 import { ConsolePage } from '../../../components/ui/ConsolePage'
+import { type MapVersionItem, mapsApi } from '../../../features/maps/api/maps'
 
 type StopDraft = { poiRevisionId: string; dwellSeconds: number; headSteps: Array<{ preset: 'FRONT' | 'LEFT' | 'RIGHT'; holdSeconds: number }> }
 type Draft = { name: string; description: string; mapVersionId: string; startX: number | null; startY: number | null; startYaw: number | null; endMode: 'LAST_POI' | 'POSE'; endX: number | null; endY: number | null; endYaw: number | null; viewerChoosesNextStop: boolean }
@@ -84,7 +85,7 @@ export default function StaffManageRouteFormPage() {
   // Saving makes a new revision; these Tours keep the one they were created on (ADR-0034).
   const scheduledTours = useRouteScheduledTours(routeId)
   const proposals = usePoiProposals()
-  const maps = useQuery({ queryKey: ['technical', 'maps'], queryFn: technicalApi.listMaps })
+  const maps = useQuery({ queryKey: ['technical', 'maps'], queryFn: mapsApi.listMaps })
   const [draftOverride, setDraftOverride] = useState<Draft | null>(null)
   const [stopsOverride, setStopsOverride] = useState<StopDraft[] | null>(null)
   const [step, setStep] = useState(0)

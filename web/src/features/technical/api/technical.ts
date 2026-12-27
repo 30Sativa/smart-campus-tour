@@ -1,54 +1,8 @@
 import { apiClient } from '../../../api/client'
 import type { ApiResponse } from '../../../api/contracts/shared'
 import type { RouteScheduledTour, VersionedRoute } from '../../administration/routes/versioned-api'
-
-export type MapVersion = {
-  id: string
-  areaKey: string
-  areaName: string
-  versionNumber: number
-  mapKey: string
-  packageFileName: string
-  packageSha256: string
-  imageFileName: string
-  imageWidth: number
-  imageHeight: number
-  resolution: number
-  originX: number
-  originY: number
-  originYaw: number
-  negate: boolean
-  occupiedThreshold: number
-  freeThreshold: number
-  frameId: string
-  validationStatus: string
-  uploadedAt: string
-  /** ADR-0041: a retired version stays readable but takes no new work. Older fixtures may omit these. */
-  status?: MapVersionStatus
-  retiredAt?: string | null
-  retiredByName?: string | null
-  retirementReason?: string | null
-  /** Opaque version the retire call echoes back. */
-  rowVersion?: string
-  /** ADR-0092: how the package came in. Absent from an older server, which only had uploads. */
-  source?: MapVersionSource
-  /** EDITED: the version this one was edited from, and its number. */
-  sourceMapVersionId?: string | null
-  sourceVersionNumber?: number | null
-  /** ROBOT_SCAN: the robot that scanned it and when. */
-  scannedByRobotId?: string | null
-  scannedByRobotCode?: string | null
-  scanStartedAt?: string | null
-  scanEndedAt?: string | null
-  /** Rule A1 (ADR-0099): populated when this new version replaced an unchecked version and auto-reassigned its robot. */
-  replacedVersionNumber?: number | null
-  reassignedRobotId?: string | null
-  reassignedRobotCode?: string | null
-}
-
-export type MapVersionSource = 'UPLOAD' | 'ROBOT_SCAN' | 'EDITED'
-
-export type MapVersionStatus = 'ACTIVE' | 'RETIRED'
+import type { PhysicalRobotRegistration, PhysicalRobotOption, RobotCredentialAudit, RobotCredentialView } from '../../robots/api/robots'
+import type { MapVersion, MapAreaOption, DeploymentCheck, MapModelLandmark, MapModelFitMethod, MapVersionModel } from '../../maps/api/maps'
 
 /** What retiring a version touches or is blocked by; nothing listed is changed (ADR-0041). */
 export type MapRetirementImpact = {
@@ -62,18 +16,6 @@ export type MapRetirementImpact = {
 
 export type RobotAffectedTour = { tourId: string; name: string; scheduledStartAt: string; state: string }
 export type RobotLifecycleResult = { id: string; robotCode: string; deactivatedAt: string | null; deactivationReason: string | null; configVersion: number; affectedTours: RobotAffectedTour[] }
-export type MapAreaOption = {
-  areaKey: string
-  displayName: string
-  activeVersionCount?: number
-  /** Nothing refers to the area yet, so "Xóa khu vực" is offered; the delete itself counts again (ADR-0097). */
-  canDelete?: boolean
-  /** Every version, retired ones included; 0 is an area with no map yet. An older server omits it. */
-  versionCount?: number
-  /** What keeps the area from being deleted, one kind per entry with its count; empty when `canDelete`. */
-  deleteBlockedBy?: MapAreaDeleteBlocker[] | null
-}
-export type MapAreaDeleteBlocker = { code: string; count: number }
 export type MapAreaRetirementResult = { areaKey: string; displayName: string; retiredVersionCount: number }
 export type MapAreaRestoreSkippedVersion = {
   mapVersionId: string
@@ -91,229 +33,23 @@ export type MapAreaRestoreResult = {
   summary?: string
 }
 export type MapAreaDeleteResult = { areaKey: string; displayName: string; deletedVersionCount: number; deletedMappingSessionCount: number }
-export type PhysicalRobotRegistration = { id: string; robotCode: string; displayName: string | null }
 /** ADR-0085: only the name changes; the code stays as the server allocated it. */
 export type RobotRenameResult = { id: string; robotCode: string; displayName: string; configVersion: number }
-/** WRONG_MAP: the robot is sending fresh data, refused because it names another map than the assigned one (F2). */
-export type PhysicalRobotConnectionStatus = 'UNCONFIRMED' | 'CONNECTED' | 'DISCONNECTED' | 'AWAITING_DATA' | 'WRONG_MAP'
-/** The newest Fleet Sync report refused with MAP_CONTEXT_MISMATCH, kept in memory by the server while it is fresh. */
-export type RejectedFleetReport = { mapKey: string; frameId: string; at: string; /** The server's sentence: what was sent, what is assigned, what to change. */ message?: string | null }
-/**
- * Whether the robot may be used on its assigned map version, judged by the server's one rule (not deactivated,
- * connection confirmed, assigned to that version, and its latest deployment check passed there). The web never
- * re-derives it; NOT_SET_UP means not assigned or connection not confirmed yet.
- */
-export type RobotReadinessState = 'READY' | 'NOT_READY' | 'NOT_SET_UP'
-/** What to do next on the robot's assigned map, from the server; display only, null when READY. */
-export type RobotReadinessNextStep = 'ASSIGN_MAP' | 'CONFIRM_CONNECTION' | 'CONFIGURE_MINIPC' | 'DEPLOYMENT_CHECK'
-export type RobotReadiness = {
-  state: RobotReadinessState
-  reasonCode: string | null
-  /** The main sentence: what is missing on the assigned map. */
-  reason: string | null
-  /** A secondary fact, such as where the newest deployment check was recorded; shown small in the setup dialog. */
-  detail?: string | null
-  nextStep?: RobotReadinessNextStep | null
-  mapVersionId: string | null
-  /** "{area} · v{n}" of the assigned version. */
-  mapLabel: string | null
-  /** When the robot's latest deployment check was recorded, on any map. */
-  deploymentCheckedAt: string | null
-  /** Fleet Sync has fresh data from the robot sent after the assignment, so fleet_bridge runs the assigned map. Display only. */
-  reportingOnAssignedMap: boolean
-}
-export type RobotMapLoadState = 'UNASSIGNED' | 'LOADING' | 'LOADED' | 'FAILED' | 'NOT_LOADED'
-export type RobotMapLoadStatus = {
-  state: RobotMapLoadState
-  loadedMapVersionId: string | null
-  loadedPackageSha256: string | null
-  mapLoadedAt: string | null
-  openCommandId: string | null
-  openCommandState: string | null
-  lastErrorCode: string | null
-  lastErrorAt: string | null
-  matchesAssignedMap: boolean
-  reportingAfterLoad: boolean
-  /** When the open LoadMap reached the robot; null while it waits for the robot's next poll. Absent from an older server. */
-  openCommandDeliveredAt?: string | null
-}
-export type PhysicalRobotOption = PhysicalRobotRegistration & {
-  deactivatedAt?: string | null
-  deactivationReason?: string | null
-  firstAcceptedSyncAt: string | null
-  firstAcceptedMapKey: string | null
-  firstAcceptedFrameId: string | null
-  connectionStatus: PhysicalRobotConnectionStatus
-  lastSyncReceivedAt: string | null
-  /** MapKey/FrameId of the newest accepted report (received at lastSyncReceivedAt); a refused one is lastRejectedReport. Absent from an older server. */
-  latestReportMapKey?: string | null
-  latestReportFrameId?: string | null
-  /** Changes on every write, telemetry included: a display refresh key only, never sent back (ADR-0104). */
-  rowVersion: string
-  /** ADR-0104: changes only when the robot's configuration does; every robot change dialog sends it back. */
-  configVersion: number
-  assignedMapVersionId: string | null
-  assignedAreaName: string | null
-  assignedVersionNumber: number | null
-  assignedMapKey: string | null
-  assignedFrameId: string | null
-  mapAssignedAt: string | null
-  mapAssignedByName: string | null
-  latestDeployedMapKey: string | null
-  latestDeployedFrameId: string | null
-  latestDeploymentPassed: boolean | null
-  /** Set by End Early or Reconcile (ADR-0043 D13); with `currentTourId` it means the robot is held until released on site. */
-  needsInspection: boolean
-  currentTourId: string | null
-  currentTourName: string | null
-  currentTourState: string | null
-  /** Tours may send commands to this robot (ADR-0049 Decision 8). Allowing it does not move the robot by itself. */
-  isDispatchEnabled: boolean
-  readiness: RobotReadiness
-  /** Set with WRONG_MAP: what the refused report named. */
-  lastRejectedReport?: RejectedFleetReport | null
-  /** ADR-0090: robot self-load map state from RobotMapLoads + open LoadMap command. */
-  mapLoad?: RobotMapLoadStatus | null
-  /** NOT_ISSUED, ACTIVE or REVOKED: the MiniPC key, as the key dialog reads it. Absent from older fixtures. */
-  credentialStatus?: string
-  /** ADR-0092: the scan this robot is running (RUNNING or SAVING), or null. */
-  activeMappingSession?: ActiveMappingSession | null
-  /** Last poll the MiniPC made with the current key; null when none. Absent from an older server (no connection line, no gate). */
-  lastPollAt?: string | null
-  /** Whether the server would start a scan with this robot now, and why not. Absent from an older server. */
-  mappingStart?: { allowed: boolean; reasonCode: string | null }
-  /** Last MiniPC host identity reported by this robot, and whether that MiniPC has since moved to another robot. */
-  lastHostId?: string | null
-  lastHostname?: string | null
-  hostSeenAt?: string | null
-  hostMovedToRobotId?: string | null
-  hostMovedToRobotCode?: string | null
-  hostMovedToRobotDisplayName?: string | null
-  hostMovedAt?: string | null
-  /** Navigation state and gate on the robot's MiniPC. */
-  navActive?: boolean
-  navChangedAt?: string | null
-  openNavCommandKind?: 'StartNav' | 'StopNav' | null
-  lastNavErrorCode?: string | null
-  lastNavErrorMessage?: string | null
-  lastNavErrorAt?: string | null
-  navStartGate?: { allowed: boolean; reasonCode: string | null } | null
-  /** ADR-0096: the fleet_bridge runtime the robot last reported, compared with FleetCommands:MinBridgeBuild. */
-  bridge?: BridgeVersionView | null
-  /** Rule A2 (ADR-0099): lets the scan picker allow a robot holding an unchecked version of the chosen area. */
-  assignedAreaKey?: string | null
-  assignedMapVersionChecked?: boolean | null
-  /** ADR-0100 update: the pose the robot saved before its last restart, only on the assigned map version. */
-  lastSavedPose?: RobotSavedPose | null
-}
-export type RobotSavedPose = { x: number; y: number; yawDeg: number; mapVersionId: string; savedAt: string }
 /** "manual" is picked on the map; "lastSaved" is "Dùng lại" (the server publishes the stored pose). */
 export type InitialPoseSource = 'manual' | 'lastSaved'
-export type BridgeVersionView = {
-  commit: string | null
-  build: number | null
-  seenAt: string | null
-  status: 'CURRENT' | 'OUTDATED' | 'UNVERIFIABLE' | 'UNREPORTED'
-  requiredCommit: string | null
-  requiredBuild: number | null
-}
 export type RobotNavCommandResult = {
   commandId: string
   robotId: string
   kind: 'StartNav' | 'StopNav'
   state: string
 }
-export type ActiveMappingSession = { id: string; areaKey: string; areaName: string; state: 'RUNNING' | 'SAVING'; startedAt: string }
 export type SetRobotDispatchInput = { id: string; requestId: string; expectedConfigVersion: number; enabled: boolean; reason: string; evidenceRef?: string }
 export type SetRobotDispatchResult = { robotId: string; isDispatchEnabled: boolean }
 export type ReleaseRobotInspectionInput = { id: string; requestId: string; expectedConfigVersion: number; reason: string }
 export type RobotMapAssignment = Pick<PhysicalRobotOption,
   'id' | 'robotCode' | 'assignedMapVersionId' | 'assignedAreaName' | 'assignedVersionNumber' |
   'assignedMapKey' | 'assignedFrameId' | 'mapAssignedAt' | 'mapAssignedByName' | 'configVersion'>
-export type RobotCredentialAudit = {
-  id: number; robotCode: string; action: string; actorUserId: string | null; actorName: string | null
-  hint: string | null; reason: string | null; source: 'WEB' | 'CLI'; occurredAt: string; resultCode: string | null
-}
-export type RobotCredentialView = {
-  robotCode: string; status: 'NOT_ISSUED' | 'ACTIVE' | 'REVOKED'; issuedAt: string | null
-  issuedByUserId: string | null; issuedByName: string | null; hint: string | null
-  revokedAt: string | null; revokedByUserId: string | null; revokedByName: string | null
-  configVersion: number; history: RobotCredentialAudit[]
-}
 export type RobotCredentialSecret = { secret: string; hint: string; issuedAt: string }
-
-export type DeploymentCheck = {
-  id: string
-  mapVersionId: string
-  robotCode: string
-  packageSha256: string
-  localizationPassed: boolean
-  displayPassed: boolean
-  passed: boolean
-  evidenceNote: string
-  checkedAt: string
-  /** ADR-0078: the photos saved with the check; an older server omits them. */
-  evidencePhotoUrls?: string[]
-}
-
-export type LatestPassedDeployment = {
-  robotCode: string
-  /** When the check passed. */
-  recordedAt: string
-  packageSha256: string
-  /** Newer servers also name the robot by id. */
-  robotId?: string
-}
-
-export type MapVersionItem = {
-  map: MapVersion
-  latestDeployment: DeploymentCheck | null
-  latestPassedDeployment?: LatestPassedDeployment | null
-  technicalCheckStatus: 'PENDING' | 'FAILED' | 'PASSED'
-  canUseForPoiPreparation: boolean
-  preparationBlockReasonCode: string | null
-  preparationBlockReason: string | null
-  preparationEvidence: DeploymentCheck | null
-  /** Kept for older readers; the web shows `runningRobot` instead. */
-  currentlyDeployedOn: Array<{ robotCode: string; checkedAt: string }>
-  /** The robot assigned to this version, with its readiness, or null. */
-  runningRobot: MapRunningRobot | null
-  /** Active robots whose assigned map is this version; the area header reads it. Absent from an older server. */
-  assignedRobots?: Array<{ robotId: string; robotCode: string }>
-  poiClearanceMeters: number
-  // Route rules sent with the map, like the clearance, so the form never hard-codes them (docs/lich-tour-theo-ca.md §2).
-  routeMinStops: number
-  routeMinStopSeparationMeters: number
-  /** ADR-0076: the reading pace (characters per second) the server's READY check estimates narration length with. */
-  routeNarrationCharsPerSecond?: number
-  /** ADR-0100: the version's active 3D model and its fit, or null. Absent from an older server. */
-  model?: MapVersionModel | null
-}
-
-/** ADR-0100: one landmark pair, a point of the ROS `map` frame and the same point of the model (glTF x and z, metres). */
-export type MapModelLandmark = { mapX: number; mapY: number; modelX: number; modelZ: number }
-
-export type MapModelFitMethod = 'IDENTITY' | 'LANDMARKS'
-
-/** ADR-0100: a public .glb on Cloudinary drawn with `plan = scale·R(theta)·(x, y) + (x0, y0)`. */
-export type MapVersionModel = {
-  id: string
-  mapVersionId: string
-  url: string
-  sha256: string
-  sizeBytes: number
-  fitMethod: MapModelFitMethod
-  theta: number
-  scale: number
-  x0: number
-  y0: number
-  /** v1.43: the scan's height on the model (glTF y above its lowest point), metres; absent from an older server = 0. */
-  z0?: number
-  landmarks: MapModelLandmark[] | null
-  medianResidualMeters: number | null
-  maxResidualMeters: number | null
-  uploadedAt: string
-}
 
 /** What the backend signs for one direct upload of a model (ADR-0100 decision 3). */
 export type MapModelUploadTicket = { uploadUrl: string; fields: Record<string, string>; storedUrl: string; maxBytes: number; budgetBytes: number }
@@ -329,8 +65,6 @@ export type SaveMapVersionModelInput = {
   /** v1.43: lifts the scan along the model's vertical axis, metres (±50). */
   z0: number
 }
-
-export type MapRunningRobot = { id: string; robotCode: string; displayName: string | null; readiness: RobotReadiness }
 
 export type PoiVerificationMethod = 'MANUAL_CHECK' | 'POSE_CAPTURE' | 'ROBOT_RUN'
 
@@ -488,10 +222,6 @@ export type RouteTestParticipant = { userId: string; fullName: string; username:
 type Envelope<T> = ApiResponse<T>
 
 export const technicalApi = {
-  listMaps: () => apiClient<Envelope<MapVersionItem[]>>('/api/maps/versions').then(response => response.data ?? []),
-  /** Map Management only: every picker uses listMaps, which leaves retired versions out (ADR-0041). */
-  listAllMaps: () => apiClient<Envelope<MapVersionItem[]>>('/api/maps/versions?includeRetired=true&take=100').then(response => response.data ?? []),
-  getMap: (id: string) => apiClient<Envelope<MapVersionItem>>(`/api/maps/versions/${id}`).then(response => response.data!),
   getMapRetirementImpact: (id: string) =>
     apiClient<Envelope<MapRetirementImpact>>(`/api/technical/map-versions/${id}/retirement-impact`).then(response => response.data!),
   retireMap: ({ map, reason }: { map: MapVersion; reason: string }) =>
@@ -506,7 +236,6 @@ export const technicalApi = {
     apiClient<Envelope<MapVersionModel>>(`/api/technical/map-versions/${mapVersionId}/model`, { method: 'POST', json }).then(response => response.data!),
   removeMapVersionModel: (mapVersionId: string) =>
     apiClient<Envelope<{ mapVersionId: string; removed: boolean }>>(`/api/technical/map-versions/${mapVersionId}/model`, { method: 'DELETE' }).then(response => response.data!),
-  listMapAreas: () => apiClient<Envelope<MapAreaOption[]>>('/api/technical/map-areas').then(response => response.data ?? []),
   /** ADR-0097: retires every version of the area still in use, or 409 AREA_IN_USE naming the robots and Tours. */
   /** The reason is optional (ADR-0097): sent only when the technician wrote one. */
   retireMapArea: (area: MapAreaOption & { reason?: string }) =>
@@ -517,8 +246,6 @@ export const technicalApi = {
   /** Only an area nothing refers to; otherwise 409 AREA_HAS_DATA with what refers to it. */
   deleteMapArea: (area: MapAreaOption) =>
     apiClient<Envelope<MapAreaDeleteResult>>(`/api/technical/map-areas/${encodeURIComponent(area.areaKey)}`, { method: 'DELETE' }).then(response => response.data!),
-  listPhysicalRobots: () => apiClient<Envelope<PhysicalRobotOption[]>>('/api/technical/physical-robots').then(response => response.data ?? []),
-  listAllPhysicalRobots: () => apiClient<Envelope<PhysicalRobotOption[]>>('/api/technical/physical-robots?includeDeactivated=true').then(response => response.data ?? []),
   listRobotAffectedTours: (id: string, mapVersionId?: string) =>
     apiClient<Envelope<RobotAffectedTour[]>>(`/api/technical/physical-robots/${id}/affected-tours${mapVersionId ? `?mapVersionId=${encodeURIComponent(mapVersionId)}` : ''}`).then(response => response.data ?? []),
   deactivateRobot: ({ id, ...input }: { id: string; requestId: string; expectedConfigVersion: number; reason: string }) =>
@@ -567,7 +294,6 @@ export const technicalApi = {
     formData.set('package', file)
     return apiClient<Envelope<MapVersion>>(`/api/technical/map-versions/${mapVersionId}/edited-package`, { method: 'POST', formData }).then(response => response.data!)
   },
-  getMapPackage: (id: string) => apiClient<Blob>(`/api/maps/versions/${id}/package`, { responseType: 'blob' }),
   uploadMap: (input: { areaKey: string; areaName: string; requestId: string; package: File; confirmDimensionMismatch?: boolean; createFirstVersion?: boolean }) => {
     const formData = new FormData()
     formData.set('areaKey', input.areaKey)

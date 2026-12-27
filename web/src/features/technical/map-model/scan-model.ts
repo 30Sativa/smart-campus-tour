@@ -1,5 +1,5 @@
 import { BufferGeometry, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial, Uint32BufferAttribute, Vector3 } from 'three'
-import { imageToRos, type GridGeometry } from '../../administration/pois/map/occupancy-grid'
+import { imageToRos, type GridGeometry } from '../../maps/raster/occupancy-grid'
 
 /**
  * ADR-0103: a 3D model built from a map version's own scan, with no hand work and no AI. The occupied cells of the

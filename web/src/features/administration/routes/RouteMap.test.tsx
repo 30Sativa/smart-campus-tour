@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { RouteMap } from './RouteMap'
 
-vi.mock('../pois/map/use-map-raster', () => ({ useMapRaster: () => ({ map: { width: 100, height: 100, resolution: 0.05, origin: [0, 0, 0], imageUrl: 'map.png' }, error: null, retry: () => {} }) }))
+vi.mock('../../maps/raster/use-map-raster', () => ({ useMapRaster: () => ({ map: { width: 100, height: 100, resolution: 0.05, origin: [0, 0, 0], imageUrl: 'map.png' }, error: null, retry: () => {} }) }))
 
 const stop = { id: 's1', name: 'Thư viện', x: 1, y: 1 }
 

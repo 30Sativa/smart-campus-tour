@@ -6,10 +6,10 @@ import TechnicalPoisPage from '../../routes/technical/TechnicalPoisPage'
 import TechnicalRobotsPage from '../../routes/technical/TechnicalRobotsPage'
 import TechnicalRouteTestsPage from '../../routes/technical/TechnicalRouteTestsPage'
 import { useAuthStore } from '../../stores/auth-store'
-import type { PhysicalRobotOption } from './api/technical'
 import { robotSetupPath } from './robot-readiness'
 import { setupText, wrongMapText } from './technical-format'
 import { returnTarget, technicalReturnPath } from './technical-nav'
+import type { PhysicalRobotOption } from '../robots/api/robots'
 
 // Round 3 (23/11): from the POI check to preparing the robot and back, without losing the POI. amr_01 was moved to
 // Tầng 6 · tang-6 · v1 while its MiniPC still sent test123-v1, the other "Tầng 6".

@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import type { InitialPoseDraft } from './initial-pose'
-import type { InitialPoseSource, PhysicalRobotOption } from './api/technical'
+import type { InitialPoseSource } from './api/technical'
 import { useRefreshPhysicalRobots, useRobotDiagnostics, useSetRobotInitialPose } from './technical-hooks'
 import { POSE_WAIT_REFRESH_MS, SETUP_REFRESH_MS } from './robot-setup-helpers'
+import type { PhysicalRobotOption } from '../robots/api/robots'
 
 /**
  * Initial pose placement from the web (ADR-0100), shared by the deployment check and the robot page map section so

@@ -9,13 +9,13 @@ import { Modal } from '../../components/ui/Drawer'
 import { buttonClass, inputClass, labelClass, tdClass, thClass } from '../../components/ui/ui-classes'
 import { apiClient } from '../../api/client'
 import type { ApiResponse } from '../../api/contracts/shared'
-import type { RobotCredentialAudit, RobotCredentialView } from '../../features/technical/api/technical'
 import { Notice } from '../../components/ui/Notice'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { errorText } from '../../api/error-text'
 import { stamp } from '../../components/ui/campus-time'
 import { ConsolePage } from '../../components/ui/ConsolePage'
 import { SkeletonRows } from '../../components/ui/ConsoleTable'
+import type { RobotCredentialAudit, RobotCredentialView } from '../../features/robots/api/robots'
 
 type AuditPage = { items: RobotCredentialAudit[]; page: number; pageSize: number; totalItems: number }
 type Filters = { action: string; robotCode: string; actorUserId: string; from: string; to: string }

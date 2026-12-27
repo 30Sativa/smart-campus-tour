@@ -5,7 +5,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import TechnicalPoisPage from '../../routes/technical/TechnicalPoisPage'
 import TechnicalRobotsPage from '../../routes/technical/TechnicalRobotsPage'
 import { useAuthStore } from '../../stores/auth-store'
-import type { PhysicalRobotOption } from './api/technical'
+import type { PhysicalRobotOption } from '../robots/api/robots'
 
 // Round 4 (24/11): amr_01 is ready on Betea · v1, the POI "test" and the route wait on Tầng 6 · tang-6 · v1. The strip
 // above the robot dialogs said "Robot đã sẵn sàng" for the POI while the robot was ready on the other map.

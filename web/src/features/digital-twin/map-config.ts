@@ -18,7 +18,7 @@
  * entry: it is the robot's own scanned map, in the map frame (ADR-0099).
  */
 
-import { occupancyMapFor } from '../administration/pois/map/catalog'
+import { occupancyMapFor } from '../maps/raster/catalog'
 import { BETA_FIT, FPT_HCM_F1_FIT, NVH_V3_FIT, type CampusFit, type CampusModelKey } from './campus-model'
 
 /** out = [a b; c d] · [x y] + [tx ty] */

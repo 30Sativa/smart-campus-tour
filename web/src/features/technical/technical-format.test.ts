@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../api/client'
 import { credentialStatusLine, deploymentErrorText, mapUploadFieldErrors, miniPcText, poiVerifyErrors } from './technical-format'
-import type { RobotCredentialView } from './api/technical'
+import type { RobotCredentialView } from '../robots/api/robots'
 
 describe('map upload errors', () => {
   it('shows a duplicate package beside the file with the area and version from the server', () => {

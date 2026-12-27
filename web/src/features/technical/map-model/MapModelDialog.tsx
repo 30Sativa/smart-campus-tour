@@ -3,8 +3,7 @@ import { Box, Download, Move, RotateCcw, RotateCw, Upload, WandSparkles } from '
 import { Modal } from '../../../components/ui/Drawer'
 import { buttonClass, inputClass } from '../../../components/ui/ui-classes'
 import { formatDateTime } from '../../../components/ui/date-time'
-import { useMapRaster } from '../../administration/pois/map/use-map-raster'
-import type { MapVersionItem, MapVersionModel } from '../api/technical'
+import { useMapRaster } from '../../maps/raster/use-map-raster'
 import { useRemoveMapVersionModel, useSaveMapVersionModel } from '../technical-hooks'
 import { Note } from '../TechnicalUi'
 import {
@@ -14,6 +13,7 @@ import {
 import type { PreviewSource } from './MapModelPreview'
 import type { ScanModelStats } from './scan-model'
 import { Notice } from '../../../components/ui/Notice'
+import type { MapVersionItem, MapVersionModel } from '../../maps/api/maps'
 
 const MapModelPreview = lazy(() => import('./MapModelPreview'))
 

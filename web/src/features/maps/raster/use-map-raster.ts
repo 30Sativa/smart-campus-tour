@@ -1,10 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
-import { ApiError } from '../../../../api/client'
-import { technicalApi, type MapVersionItem } from '../../../technical/api/technical'
-import { useMapVersions } from '../../../technical/technical-hooks'
+import { ApiError } from '../../../api/client'
 import type { OccupancyMap } from './catalog'
 import { parseVersionedMapPackage, rasterPngBlob } from './versioned-package'
-import { errorText } from '../../../../api/error-text'
+import { errorText } from '../../../api/error-text'
+import { type MapVersionItem, mapsApi } from '../api/maps'
+import { useMapVersions } from '../hooks'
 
 export type MapRasterState = { map: OccupancyMap | null; error: string | null; retry: () => void }
 
@@ -19,7 +19,7 @@ function pngDataUrl(png: Blob): Promise<string> {
 }
 
 async function loadRaster({ id, mapKey, frameId, imageFileName, packageSha256 }: MapVersionItem['map']): Promise<OccupancyMap> {
-  const bytes = await technicalApi.getMapPackage(id)
+  const bytes = await mapsApi.getMapPackage(id)
   const raster = await parseVersionedMapPackage(await bytes.arrayBuffer(), imageFileName)
   const imageUrl = await pngDataUrl(await rasterPngBlob(raster))
   return { schemaVersion: 1, mapKey, frameId, imageUrl, imageSha256: raster.imageSha256, fingerprint: packageSha256,
@@ -42,7 +42,7 @@ export function useMapRaster(mapVersionId: string | null | undefined): MapRaster
   // A proposal can sit on a version the list no longer returns.
   const details = useQuery({
     queryKey: ['technical', 'map', id],
-    queryFn: () => technicalApi.getMap(id!),
+    queryFn: () => mapsApi.getMap(id!),
     enabled: Boolean(id) && !listed && !versions.isPending,
   })
   const version = (listed ?? details.data)?.map

@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import { mockApi, ok } from './support/mock-api'
 import { mapVersion } from './fixtures/map'
 import { technicalHandlers } from './fixtures/technical'
-import type { MapVersionItem } from '../src/features/technical/api/technical'
+import type { MapVersionItem } from '../src/features/maps/api/maps'
 
 test('maps: latest-area counts, separate robot readiness, empty areas and responsive layout', async ({ page }) => {
   const newest: MapVersionItem = {

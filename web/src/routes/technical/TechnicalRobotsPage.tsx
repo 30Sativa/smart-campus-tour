@@ -8,7 +8,6 @@ import { Notice } from '../../components/ui/Notice'
 import { CopyButton } from '../../components/ui/CopyButton'
 import { formatDateTime } from '../../components/ui/date-time'
 import { buttonClass, inputClass, labelClass } from '../../components/ui/ui-classes'
-import type { PhysicalRobotOption, PhysicalRobotRegistration } from '../../features/technical/api/technical'
 import { RobotCredentialPanel } from '../../features/technical/RobotCredentialPanel'
 import { RobotMapAssignmentModal } from '../../features/technical/RobotMapAssignmentModal'
 import { DeploymentCheckModal } from '../../features/technical/DeploymentCheckForm'
@@ -18,20 +17,14 @@ import { isBusy, isHeld, isReady, runsTour, SETUP_REFRESH_MS, SETUP_STEP } from 
 import { techTable } from '../../features/technical/tech-table'
 import { WizardPane, WizardSteps } from '../../features/technical/TechnicalDialogParts'
 import { returnStripText, robotNameHint, robotRegistrationText } from '../../features/technical/technical-format'
-import {
-  useAllMapVersions,
-  useAllPhysicalRobots,
-  useMapShortLabel,
-  usePoiProposals,
-  usePoiVerificationQueue,
-  useRegisterPhysicalRobot,
-  useRouteTestQueue,
-  useSubmittedRoutes,
-} from '../../features/technical/technical-hooks'
+import { usePoiProposals, usePoiVerificationQueue, useRegisterPhysicalRobot, useRouteTestQueue, useSubmittedRoutes } from '../../features/technical/technical-hooks'
 import { mappingSessionPath, returnTarget, technicalReturnPath } from '../../features/technical/technical-nav'
 import { SlidingSwitch, TechPanelHead, TechnicalPage, techGhostButtonClass, techLineButtonClass, techPanelClass } from '../../features/technical/TechnicalUi'
 import { errorText } from '../../api/error-text'
 import { ToneBadge } from '../../components/ui/ToneBadge'
+import type { PhysicalRobotOption, PhysicalRobotRegistration } from '../../features/robots/api/robots'
+import { useAllPhysicalRobots } from '../../features/robots/hooks'
+import { useAllMapVersions, useMapShortLabel } from '../../features/maps/hooks'
 
 type RobotFilter = 'active' | 'deactivated' | 'all'
 const filterCountText: Record<RobotFilter, string> = { active: 'đang dùng', deactivated: 'ngừng sử dụng', all: 'trong hệ thống' }

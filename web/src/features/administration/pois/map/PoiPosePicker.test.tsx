@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { DEFAULT_POI_MAP } from './catalog'
-import { loadMapImage } from './load-map-image'
+import { DEFAULT_POI_MAP } from '../../../maps/raster/catalog'
+import { loadMapImage } from '../../../maps/raster/load-map-image'
 import { PoiPosePicker, type PickerPose } from './PoiPosePicker'
-import { clickAt, installSvgLayout, pointerAt } from './picker-test-support'
+import { clickAt, installSvgLayout, pointerAt } from '../../../maps/raster/picker-test-support'
 
-vi.mock('./load-map-image', () => ({ loadMapImage: vi.fn() }))
+vi.mock('../../../maps/raster/load-map-image', () => ({ loadMapImage: vi.fn() }))
 const map = { ...DEFAULT_POI_MAP, width: 40, height: 30, origin: [-1, -1, 0] as const }
 let restoreLayout: () => void
 

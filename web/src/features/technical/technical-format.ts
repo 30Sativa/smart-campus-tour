@@ -1,17 +1,10 @@
 import { ApiError, apiErrorDetail } from '../../api/client'
 import { formatDateTime, formatDayMonth, formatTime } from '../../components/ui/date-time'
 import type { StatusTone } from '../../components/ui/status-tone'
-import type { BridgeVersionView, DeploymentCheck, MapVersion, MapVersionItem, PhysicalRobotConnectionStatus, PhysicalRobotOption, RobotCredentialView } from './api/technical'
 import type { MappingSessionView } from './api/mapping-sessions'
 import { errorText, apiErrorCode, serverMessage } from '../../api/error-text'
-
-export const connectionStatusLabel = (status: PhysicalRobotConnectionStatus) => ({
-  UNCONFIRMED: 'Chưa xác nhận kết nối',
-  CONNECTED: 'Trực tuyến',
-  DISCONNECTED: 'Đã xác nhận · Mất kết nối',
-  AWAITING_DATA: 'Đã xác nhận · Chưa nhận dữ liệu',
-  WRONG_MAP: 'Sai bản đồ',
-})[status]
+import type { BridgeVersionView, PhysicalRobotOption, RobotCredentialView } from '../robots/api/robots'
+import type { DeploymentCheck, MapVersion, MapVersionItem } from '../maps/api/maps'
 
 /** A robot without a map that still polls: it sends no telemetry until it has one (ADR-0090 AWAITING_MAP). */
 export const awaitingMapLabel = 'Đã xác nhận · Chờ gán bản đồ'
@@ -591,12 +584,6 @@ export const mappingEndReasonText = (code: string | null | undefined) =>
   (code && MAPPING_END_REASON[code]) || 'Phiên quét dừng vì một lỗi chưa rõ.'
 /** Why the robot refused a scan command (its ReasonCode), for the status line: the sentence when known, else the code. */
 export const mappingCommandFailureText = (code: string) => MAPPING_END_REASON[code] ?? `Lỗi chưa rõ (mã ${code}).`
-
-/** The Staff overview's Robot card (2.3): the server's readiness, said for someone who asks Technical to fix it. */
-export const staffReadinessText = {
-  ready: (mapLabel: string | null) => mapLabel ? `Sẵn sàng · ${mapLabel}` : 'Sẵn sàng',
-  notReady: 'Chưa sẵn sàng · báo Kỹ thuật',
-}
 
 /** Under "Tên robot" when registering (1.8). ADR-0085: the name can be changed later, the code cannot. */
 export const robotNameHint = 'Đặt theo đặc điểm dễ nhận ra của robot, không theo tầng hay bản đồ, vì robot có thể đổi bản đồ. Tên sửa được sau khi đăng ký.'

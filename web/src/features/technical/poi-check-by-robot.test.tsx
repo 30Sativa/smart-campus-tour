@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import TechnicalPoisPage from '../../routes/technical/TechnicalPoisPage'
 import TechnicalRobotsPage from '../../routes/technical/TechnicalRobotsPage'
 import { useAuthStore } from '../../stores/auth-store'
-import type { PhysicalRobotOption, PoiCheckRunView, PoiRevisionCheckRunsView, RobotCredentialView } from './api/technical'
+import type { PoiCheckRunView, PoiRevisionCheckRunsView } from './api/technical'
+import type { PhysicalRobotOption, RobotCredentialView } from '../robots/api/robots'
 
 // ADR-0078: the on-site photo goes straight to Cloudinary; the test only sees the stored address it returns.
 const upload = vi.hoisted(() => vi.fn())

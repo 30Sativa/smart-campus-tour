@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import TechnicalRobotsPage from '../../routes/technical/TechnicalRobotsPage'
 import { useAuthStore } from '../../stores/auth-store'
-import type { PhysicalRobotOption } from './api/technical'
+import type { PhysicalRobotOption } from '../robots/api/robots'
 
 // Round 5 (27/11): amr_01 passed on Betea 23/11 13:25, moved to tang-6, then back to Betea 26/11 14:31 with no check since.
 const betea = {

@@ -23,14 +23,14 @@ import { UpdateRouteMapButton } from '../../../features/administration/routes/Up
 import { NewerPoiRevisionNotice } from '../../../features/administration/routes/NewerPoiRevisionNotice'
 import { RetiredPoiBadge } from '../../../features/administration/routes/RetiredPoiBadge'
 import { tourKeys } from '../../../features/administration/tours/hooks'
-import { mapAreaName } from '../../../features/administration/map-labels'
-import { useMapVersions } from '../../../features/technical/technical-hooks'
+import { mapAreaName } from '../../../features/maps/staff-map-labels'
 import { ApiError } from '../../../api/client'
 import { notify } from '../../../components/ui/toast-store'
 import { ConfirmationDialog } from '../../../components/ui/ConfirmationDialog'
 import { errorText } from '../../../api/error-text'
 import { ConsolePage } from '../../../components/ui/ConsolePage'
 import { SkeletonRows } from '../../../components/ui/ConsoleTable'
+import { useMapVersions } from '../../../features/maps/hooks'
 
 function submitMessage(error: unknown): string {
   if (!(error instanceof ApiError)) return 'Không gửi được tuyến. Kiểm tra kết nối rồi thử lại.'

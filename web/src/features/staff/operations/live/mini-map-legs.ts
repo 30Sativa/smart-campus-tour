@@ -1,5 +1,5 @@
-import type { RosPoint } from '../../../administration/pois/map/occupancy-grid'
-import { pathAhead } from '../../../administration/pois/map/planned-path'
+import type { RosPoint } from '../../../maps/raster/occupancy-grid'
+import { pathAhead } from '../../../maps/raster/planned-path'
 import type { TourLeg } from '../../components/fleet-twin'
 
 /** A leg of the mini map: the points it is drawn through, first to last. */

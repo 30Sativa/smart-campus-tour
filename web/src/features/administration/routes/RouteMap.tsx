@@ -1,9 +1,9 @@
 import { buttonClass } from '../../../components/ui/ui-classes'
-import { fitView, type FittedView } from '../pois/map/fit-view'
-import { rosToImage, type RosPoint } from '../pois/map/occupancy-grid'
-import { ROBOT_LENGTH } from '../pois/map/robot-footprint'
-import { useMapRaster } from '../pois/map/use-map-raster'
-import { ZoomableMap } from '../pois/map/ZoomableMap'
+import { fitView, type FittedView } from '../../maps/raster/fit-view'
+import { rosToImage, type RosPoint } from '../../maps/raster/occupancy-grid'
+import { ROBOT_LENGTH } from '../../maps/raster/robot-footprint'
+import { useMapRaster } from '../../maps/raster/use-map-raster'
+import { ZoomableMap } from '../../maps/raster/ZoomableMap'
 
 export type RouteMapPoint = RosPoint & { id: string; name: string }
 

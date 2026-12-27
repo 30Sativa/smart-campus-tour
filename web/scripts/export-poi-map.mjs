@@ -112,7 +112,7 @@ export function buildMapPackage({ sourceYaml, mapKey, frameId = 'map', root = re
 
 export function exportMap({ sourceYaml = 'robot/robot_maps/map2.yaml', mapKey = 'map2-v2', check = false, root = repoRoot, outputRoot = webRoot } = {}) {
   const { manifest, imageBytes } = buildMapPackage({ sourceYaml, mapKey, root })
-  const manifestPath = resolve(outputRoot, `src/features/administration/pois/map/${mapKey}.generated.json`)
+  const manifestPath = resolve(outputRoot, `src/features/maps/raster/${mapKey}.generated.json`)
   const imagePath = resolve(outputRoot, `public${manifest.imageUrl}`)
   const manifestBytes = Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`)
   if (check) {

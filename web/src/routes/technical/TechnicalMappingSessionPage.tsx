@@ -17,7 +17,7 @@ import { RobotMapAssignmentModal } from '../../features/technical/RobotMapAssign
 import { DetailFact, TechnicalPage, TechPanelHead, techPanelClass } from '../../features/technical/TechnicalUi'
 import type { MappingSessionView } from '../../features/technical/api/mapping-sessions'
 import { mapCheckStatus, mapSourceLabel, mapText, mappingEndReasonText, mappingText } from '../../features/technical/technical-format'
-import { isOpenMappingSession, useCancelMappingSession, useMapVersions, useMappingPreview, useMappingSession, useStopMappingSession } from '../../features/technical/technical-hooks'
+import { isOpenMappingSession, useCancelMappingSession, useMappingPreview, useMappingSession, useStopMappingSession } from '../../features/technical/technical-hooks'
 import { mappingStartPath } from '../../features/technical/technical-nav'
 import { scanStatusLine, type ScanStatusLine } from '../../features/technical/scan-status'
 import { ScanSteps } from '../../features/technical/ScanSteps'
@@ -25,6 +25,7 @@ import { scanSteps } from '../../features/technical/scan-steps'
 import { ScanLiveMap } from '../../features/technical/ScanLiveMap'
 import { apiErrorCode, errorText } from '../../api/error-text'
 import { ToneBadge } from '../../components/ui/ToneBadge'
+import { useMapVersions } from '../../features/maps/hooks'
 
 /** How long a running scan may wait for its first picture before the page points at the robot side. */
 const NO_PREVIEW_WARN_MS = 60_000

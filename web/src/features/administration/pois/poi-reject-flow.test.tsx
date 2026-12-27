@@ -5,13 +5,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import StaffManagePoiFormPage from '../../../routes/staff/manage/StaffManagePoiFormPage'
 import StaffManagePoisPage from '../../../routes/staff/manage/StaffManagePoisPage'
 import { useAuthStore } from '../../../stores/auth-store'
-import { installSvgLayout } from './map/picker-test-support'
+import { installSvgLayout } from '../../maps/raster/picker-test-support'
 
-vi.mock('./map/versioned-package', () => ({
+vi.mock('../../maps/raster/versioned-package', () => ({
   parseVersionedMapPackage: vi.fn(async () => ({ width: 2, height: 2, resolution: 0.5, origin: [10, 20, 0], frameId: 'map', imageSha256: 'b'.repeat(64), sourceYaml: 'image: map.pgm', pixels: new Uint8ClampedArray(16) })),
   rasterPngBlob: vi.fn(async () => new Blob(['preview'], { type: 'image/png' })),
 }))
-vi.mock('./map/load-map-image', () => ({ loadMapImage: vi.fn(async () => ({ pixels: null })) }))
+vi.mock('../../maps/raster/load-map-image', () => ({ loadMapImage: vi.fn(async () => ({ pixels: null })) }))
 
 const NativeURL = URL
 const map = { id: 'map-v1', areaKey: 'library', areaName: 'Library', versionNumber: 1, mapKey: 'library-v1', packageFileName: 'library.zip', packageSha256: 'a'.repeat(64), imageFileName: 'map.pgm', imageWidth: 2, imageHeight: 2, resolution: 0.5, originX: 10, originY: 20, originYaw: 0, negate: false, occupiedThreshold: 0.65, freeThreshold: 0.25, frameId: 'map', validationStatus: 'VALID', uploadedAt: '2026-10-27T10:00:00Z' }

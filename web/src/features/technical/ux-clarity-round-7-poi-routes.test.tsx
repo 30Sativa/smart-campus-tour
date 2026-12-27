@@ -7,15 +7,15 @@ import TechnicalRouteTestsPage from '../../routes/technical/TechnicalRouteTestsP
 import { buttonClass } from '../../components/ui/ui-classes'
 import { useAuthStore } from '../../stores/auth-store'
 import { useToastStore } from '../../components/ui/toast-store'
-import { DEFAULT_POI_MAP } from '../administration/pois/map/catalog'
+import { DEFAULT_POI_MAP } from '../maps/raster/catalog'
 import { PoiPosePicker } from '../administration/pois/map/PoiPosePicker'
 import { poiVerifyText } from './poi-labels'
 
 // The POI dialogs draw a read-only map; jsdom cannot decode the package, so the raster is given.
-vi.mock('../administration/pois/map/use-map-raster', () => ({
+vi.mock('../maps/raster/use-map-raster', () => ({
   useMapRaster: () => ({ map: { ...DEFAULT_POI_MAP, width: 40, height: 30, origin: [-1, -1, 0] }, error: null, retry: () => {} }),
 }))
-vi.mock('../administration/pois/map/load-map-image', () => ({ loadMapImage: vi.fn().mockResolvedValue({ pixels: null }) }))
+vi.mock('../maps/raster/load-map-image', () => ({ loadMapImage: vi.fn().mockResolvedValue({ pixels: null }) }))
 
 const map = { id: 'map-v1', areaKey: 'library', areaName: 'Library', versionNumber: 1, mapKey: 'library-v1', frameId: 'map' }
 const readiness = { state: 'READY', reasonCode: null, reason: null, mapVersionId: 'map-v1', mapLabel: 'Library · v1', deploymentCheckedAt: '2026-10-27T10:00:00Z', reportingOnAssignedMap: true, nextStep: null, detail: null }

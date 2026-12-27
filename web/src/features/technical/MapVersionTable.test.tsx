@@ -3,10 +3,11 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MapVersionTable } from './MapVersionTable'
-import type { MapRunningRobot, MapVersionItem, PhysicalRobotOption, RobotReadiness } from './api/technical'
+import type { PhysicalRobotOption, RobotReadiness } from '../robots/api/robots'
+import type { MapRunningRobot, MapVersionItem } from '../maps/api/maps'
 
 const raster = vi.hoisted(() => ({ state: { map: null as { imageUrl: string; width: number; height: number } | null, error: null as string | null, retry: vi.fn() } }))
-vi.mock('../administration/pois/map/use-map-raster', () => ({ useMapRaster: () => raster.state }))
+vi.mock('../maps/raster/use-map-raster', () => ({ useMapRaster: () => raster.state }))
 
 const version = (areaKey: string, areaName: string, versionNumber: number, overrides: Partial<MapVersionItem> = {}) => ({
   map: { id: `${areaKey}-${versionNumber}`, areaKey, areaName, versionNumber, packageFileName: `${areaKey}-v${versionNumber}.zip`, packageSha256: 'a'.repeat(64),

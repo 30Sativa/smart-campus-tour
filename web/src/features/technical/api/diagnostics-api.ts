@@ -1,7 +1,7 @@
 import { apiClient } from '../../../api/client'
 import type { ApiResponse } from '../../../api/contracts/shared'
-import type { FleetPlannedPath, FleetPose } from '../../staff/operations/fleet-telemetry'
-import type { RejectedFleetReport } from './technical'
+import type { RejectedFleetReport } from '../../robots/api/robots'
+import type { FleetPlannedPath, FleetPose } from '../../robots/telemetry'
 
 export type TechnicalKpiSummary = {
   totalRobots: number

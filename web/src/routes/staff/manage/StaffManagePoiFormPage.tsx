@@ -6,16 +6,16 @@ import { LoadErrorPanel, PageHeader, panelClass } from '../../../components/ui/C
 import { buttonClass } from '../../../components/ui/ui-classes'
 import { celebrate, notify } from '../../../components/ui/toast-store'
 import { technicalApi, type PoiProposal, type PoiVerification } from '../../../features/technical/api/technical'
-import { useMapVersions, usePoiProposals } from '../../../features/technical/technical-hooks'
-import { mapCheckLabel, narrationStatus, poiCheckBadge, poiObservationLabels, routeUseLine, verificationMethodLabel } from '../../../features/technical/poi-labels'
+import { usePoiProposals } from '../../../features/technical/technical-hooks'
+import { narrationStatus, poiCheckBadge, poiObservationLabels, routeUseLine, verificationMethodLabel } from '../../../features/technical/poi-labels'
 import { campusShortStamp } from '../../../components/ui/campus-time'
 import { headPresetProblem } from '../../../features/technical/head-camera-preset'
 import { HeadCameraPresetField } from '../../../features/administration/pois/HeadCameraPresetField'
-import { staffMapLabels, staffMapNote } from '../../../features/administration/map-labels'
+import { staffMapLabels, staffMapNote } from '../../../features/maps/staff-map-labels'
 import { PoiPosePicker, type PickerPose } from '../../../features/administration/pois/map/PoiPosePicker'
 import { poiTooCloseMessage } from '../../../features/administration/pois/map/poi-separation'
-import { clearanceMessage, poseClearance, quantizeMeters, sampleCell, yawDegreesText, yawFromDegrees } from '../../../features/administration/pois/map/occupancy-grid'
-import { useMapRaster } from '../../../features/administration/pois/map/use-map-raster'
+import { clearanceMessage, poseClearance, quantizeMeters, sampleCell, yawDegreesText, yawFromDegrees } from '../../../features/maps/raster/occupancy-grid'
+import { useMapRaster } from '../../../features/maps/raster/use-map-raster'
 import { UnsavedChangesGuard } from '../../../components/ui/UnsavedChangesGuard'
 import { AFTER_SAVE } from '../../../components/ui/after-save'
 import { PoiNarrationPanel } from '../../../features/administration/pois/PoiNarrationPanel'
@@ -32,6 +32,9 @@ import { apiErrorCode, errorText } from '../../../api/error-text'
 import { ToneBadge } from '../../../components/ui/ToneBadge'
 import { ConsolePage } from '../../../components/ui/ConsolePage'
 import { SkeletonRows } from '../../../components/ui/ConsoleTable'
+import { mapCheckLabel } from '../../../features/maps/map-labels'
+import { mapsApi } from '../../../features/maps/api/maps'
+import { useMapVersions } from '../../../features/maps/hooks'
 
 function PoiPage({ children }: { children: ReactNode }) {
   return <ConsolePage><div className={poiThemeClass}>{children}</div></ConsolePage>
@@ -120,7 +123,7 @@ export default function StaffManagePoiFormPage() {
   const mapMissingFromList = Boolean(poiId && current && !maps.data?.some(item => item.map.id === current.revision.mapVersionId))
   const mapDetailsQuery = useQuery({
     queryKey: ['technical', 'map', current?.revision.mapVersionId],
-    queryFn: () => technicalApi.getMap(current!.revision.mapVersionId),
+    queryFn: () => mapsApi.getMap(current!.revision.mapVersionId),
     enabled: mapMissingFromList,
   })
   const selectedItem = maps.data?.find(item => item.map.id === draft.mapVersionId)

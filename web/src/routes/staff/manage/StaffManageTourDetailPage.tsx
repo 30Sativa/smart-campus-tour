@@ -9,8 +9,7 @@ import { appliedFail, passedAt } from '../../../features/administration/routes/r
 import { campusShortDate, campusTime } from '../../../components/ui/campus-time'
 import { RouteTwinButton } from '../../../features/administration/routes/RouteTwinDialog'
 import { NewerRevisionNotice } from '../../../features/administration/routes/NewerRevisionNotice'
-import { mapAreaName } from '../../../features/administration/map-labels'
-import { useMapVersions } from '../../../features/technical/technical-hooks'
+import { mapAreaName } from '../../../features/maps/staff-map-labels'
 import { newRequestId, useCancelTour, useTour, useTourNarration } from '../../../features/administration/tours/hooks'
 import { overdueStartLabel } from '../../../features/administration/tours/overdue-start'
 import { isRegistrationClosed, openSeatsLabel, tourError, tourStateLabel } from '../../../features/administration/tours/tour-messages'
@@ -24,6 +23,7 @@ import { Notice } from '../../../components/ui/Notice'
 import { tourCoverUrl } from '../../../api/tour-cover'
 import { ConsolePage } from '../../../components/ui/ConsolePage'
 import { SkeletonRows } from '../../../components/ui/ConsoleTable'
+import { useMapVersions } from '../../../features/maps/hooks'
 
 const HEAD_LABEL = { FRONT: 'trước', LEFT: 'trái', RIGHT: 'phải' }
 const slotText = (value: string) => `${formatDate(value, { weekday: 'short' })} ${formatTime(value)}`

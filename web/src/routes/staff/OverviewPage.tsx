@@ -21,9 +21,9 @@ import { OverviewRoute } from '../../features/staff/operations/OverviewRoute'
 import { STEP_LABEL, assistanceInfo, commandStateInfo } from '../../features/staff/operations/operation-labels'
 import { noTourToday, operatorLabel, useMineFilter } from '../../features/staff/operations/mine'
 import type { TourSummary } from '../../features/administration/tours/types'
-import { usePhysicalRobots } from '../../features/technical/technical-hooks'
-import { staffReadinessText } from '../../features/technical/technical-format'
 import { Notice } from '../../components/ui/Notice'
+import { staffReadinessText } from '../../features/robots/robot-labels'
+import { usePhysicalRobots } from '../../features/robots/hooks'
 
 const CONNECTION_TEXT = { connecting: 'Đang kết nối cập nhật trực tiếp…', connected: 'Đã kết nối cập nhật trực tiếp.', reconnecting: 'Đang kết nối lại cập nhật trực tiếp…', disconnected: 'Mất kết nối cập nhật trực tiếp, đang thử lại.' } as const
 

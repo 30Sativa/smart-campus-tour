@@ -3,7 +3,7 @@
  * tests read it. The state of each stop comes from the server (progress, locks, ballot), never from the stop order.
  */
 import type { RouteStop, StopStatus } from '../../../api/contracts/staff'
-import { endsAt, pathAhead } from '../../administration/pois/map/planned-path'
+import { endsAt, pathAhead } from '../../maps/raster/planned-path'
 import type { CampusModelKey } from '../../digital-twin/campus-model'
 import { mapConfigFor, type MapConfig, type MapPose } from '../../digital-twin/map-config'
 import type { TwinRobot, TwinRoute } from '../../digital-twin/TwinScene'

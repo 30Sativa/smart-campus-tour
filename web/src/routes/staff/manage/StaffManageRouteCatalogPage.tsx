@@ -16,9 +16,9 @@ import { ViewerVoteBadge } from '../../../features/administration/routes/ViewerV
 import { RETIRED_POI_LABEL, retiredPoiChip, retiredPoiTitle } from '../../../features/administration/routes/retired-poi'
 import { versionedRoutesApi, type VersionedRoute } from '../../../features/administration/routes/versioned-api'
 import { tourKeys } from '../../../features/administration/tours/hooks'
-import { useMapVersions } from '../../../features/technical/technical-hooks'
 import { ConsolePage } from '../../../components/ui/ConsolePage'
 import { SkeletonRows } from '../../../components/ui/ConsoleTable'
+import { useMapVersions } from '../../../features/maps/hooks'
 
 const GROUP_BADGE: Record<CatalogGroup, { icon: LucideIcon; className: string }> = {
   ready: { icon: CheckCircle2, className: 'border-[#bfe3cf] bg-[#effaf4] text-[#1f7a55]' },

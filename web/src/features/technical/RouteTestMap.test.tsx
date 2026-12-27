@@ -6,7 +6,7 @@ import type { RouteRobotTestLegView, RouteRobotTestRunView } from './api/technic
 import { RouteTestMap, type MapRoute } from './RouteTestMap'
 
 // The raster is a downloaded map package; the drawing on top of it is what this screen owns.
-vi.mock('../administration/pois/map/use-map-raster', () => ({
+vi.mock('../maps/raster/use-map-raster', () => ({
   useMapRaster: () => ({ map: { width: 200, height: 200, resolution: 0.05, origin: [0, 0, 0], imageUrl: 'map.png' }, error: null, retry: () => {} }),
 }))
 

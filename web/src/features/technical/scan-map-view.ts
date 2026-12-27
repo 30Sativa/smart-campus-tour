@@ -1,5 +1,5 @@
-import { placeView, type FittedView } from '../administration/pois/map/fit-view'
-import type { ImagePoint } from '../administration/pois/map/occupancy-grid'
+import { placeView, type FittedView } from '../maps/raster/fit-view'
+import type { ImagePoint } from '../maps/raster/occupancy-grid'
 import type { MappingPreviewImage } from './api/mapping-sessions'
 
 /** A part of the picture, in picture pixels. */

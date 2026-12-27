@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { MemoryRouter } from 'react-router'
 import { FleetBreakdown, HealthSummary, WorkQueueChart } from './TechnicalOverviewCharts'
 import type { TechnicalActionItem, TechnicalKpiSummary } from './api/diagnostics-api'
-import type { PhysicalRobotOption, RobotReadinessState } from './api/technical'
+import type { PhysicalRobotOption, RobotReadinessState } from '../robots/api/robots'
 
 const kpis = (overrides: Partial<TechnicalKpiSummary> = {}): TechnicalKpiSummary => ({
   totalRobots: 3, connectedRobots: 2, awaitingDataRobots: 0, disconnectedRobots: 1, unconfirmedRobots: 0, wrongMapRobots: 0,

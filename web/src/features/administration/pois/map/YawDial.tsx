@@ -1,5 +1,5 @@
 import { useRef, type KeyboardEvent, type PointerEvent } from 'react'
-import { quantizeYaw } from './occupancy-grid'
+import { quantizeYaw } from '../../../maps/raster/occupancy-grid'
 
 type Props = {
   yaw: number | null

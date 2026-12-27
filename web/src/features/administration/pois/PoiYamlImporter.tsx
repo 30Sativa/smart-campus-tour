@@ -3,7 +3,7 @@ import { Upload } from 'lucide-react'
 import { DropOutline } from '../../../components/ui/DropOutline'
 import { useFileDrop } from '../../../components/ui/file-drop'
 import { buttonClass } from '../../../components/ui/ui-classes'
-import type { OccupancyMap } from './map/catalog'
+import type { OccupancyMap } from '../../maps/raster/catalog'
 import { importPoiYamlFile, type ImportedPoiPose } from './poi-yaml-import'
 
 type Props = {

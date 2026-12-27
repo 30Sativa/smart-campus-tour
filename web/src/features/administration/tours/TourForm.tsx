@@ -7,14 +7,14 @@ import { UnsavedChangesGuard } from '../../../components/ui/UnsavedChangesGuard'
 import { formatSlot, fromLocalInput, toLocalInput } from '../admin-format'
 import { useRoute, useRoutes } from '../routes/hooks'
 import { routeIssue } from '../routes/route-messages'
-import { mapAreaName } from '../map-labels'
-import { useMapVersions } from '../../technical/technical-hooks'
+import { mapAreaName } from '../../maps/staff-map-labels'
 import type { TourInput } from './types'
 import { FallbackVideoField } from './FallbackVideoField'
 import { draftOf, marksOf, type MarkStop } from './fallback-video-marks'
 import { CoverImageField } from './CoverImageField'
 import { Notice } from '../../../components/ui/Notice'
 import { SaveBlockedHint } from '../../../components/ui/SaveBlockedHint'
+import { useMapVersions } from '../../maps/hooks'
 
 const HEAD_LABEL = { FRONT: 'trước', LEFT: 'trái', RIGHT: 'phải' }
 

@@ -2,11 +2,12 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { MapVersion, PhysicalRobotOption } from './api/technical'
 import { DeploymentCheckForm } from './DeploymentCheckForm'
 import { headingTip } from './initial-pose'
+import type { PhysicalRobotOption } from '../robots/api/robots'
+import type { MapVersion } from '../maps/api/maps'
 
-vi.mock('../administration/pois/map/use-map-raster', () => ({
+vi.mock('../maps/raster/use-map-raster', () => ({
   useMapRaster: () => ({
     map: { imageUrl: 'data:image/png;base64,AA==', width: 200, height: 160, resolution: 0.05, origin: [0, 0, 0], pixels: null },
     error: null,

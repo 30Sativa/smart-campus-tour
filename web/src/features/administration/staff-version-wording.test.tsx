@@ -4,9 +4,9 @@ import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import StaffManageRouteCatalogPage from '../../routes/staff/manage/StaffManageRouteCatalogPage'
 import StaffManageRouteDetailsPage from '../../routes/staff/manage/StaffManageRouteDetailsPage'
-import type { MapVersionItem } from '../technical/api/technical'
-import { staffMapLabels } from './map-labels'
+import { staffMapLabels } from '../maps/staff-map-labels'
 import { staffRouteStatus } from './routes/route-messages'
+import type { MapVersionItem } from '../maps/api/maps'
 
 const mapItem = (id: string, versionNumber: number, usable = true) => ({
   map: { id, areaKey: 'tang-6', areaName: 'Tầng 6', versionNumber, mapKey: `tang-6-v${versionNumber}`, uploadedAt: '2026-11-03T02:00:00Z' },

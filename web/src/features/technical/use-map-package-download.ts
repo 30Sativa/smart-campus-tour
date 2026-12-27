@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { notify } from '../../components/ui/toast-store'
-import { technicalApi } from './api/technical'
 import { mapText } from './technical-format'
 import { errorText } from '../../api/error-text'
+import { mapsApi } from '../maps/api/maps'
 
 /**
  * Fetches a version's stored package and saves it under the name the server sends with it (its stored package file
@@ -14,7 +14,7 @@ export function useMapPackageDownload() {
   const download = async (mapVersionId: string, fileName: string) => {
     setState({ busy: true, error: null })
     try {
-      const blob = await technicalApi.getMapPackage(mapVersionId)
+      const blob = await mapsApi.getMapPackage(mapVersionId)
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = url

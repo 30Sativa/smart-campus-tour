@@ -6,9 +6,10 @@ import { useToastStore } from '../../components/ui/toast-store'
 import TechnicalMapsPage from '../../routes/technical/TechnicalMapsPage'
 import TechnicalRobotsPage from '../../routes/technical/TechnicalRobotsPage'
 import { useAuthStore } from '../../stores/auth-store'
-import type { MapVersion, MapVersionItem, PhysicalRobotOption, RobotCredentialView } from './api/technical'
 import { DeploymentCheckForm } from './DeploymentCheckForm'
 import { deploymentFormText, mapText } from './technical-format'
+import type { PhysicalRobotOption, RobotCredentialView } from '../robots/api/robots'
+import type { MapVersion, MapVersionItem } from '../maps/api/maps'
 
 const raster = vi.hoisted(() => ({
   state: {
@@ -24,7 +25,7 @@ const raster = vi.hoisted(() => ({
     retry: vi.fn(),
   },
 }))
-vi.mock('../administration/pois/map/use-map-raster', () => ({ useMapRaster: () => raster.state }))
+vi.mock('../maps/raster/use-map-raster', () => ({ useMapRaster: () => raster.state }))
 
 const ok = (data: unknown) =>
   new Response(JSON.stringify({ success: true, message: 'OK', data, errors: null }), {

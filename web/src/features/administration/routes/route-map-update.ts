@@ -1,4 +1,4 @@
-import type { MapVersionItem } from '../../technical/api/technical'
+import type { MapVersionItem } from '../../maps/api/maps'
 
 /** Only a newer active version of the same area can replace a route's map. */
 export function latestRouteMap(items: MapVersionItem[], currentMapId: string) {

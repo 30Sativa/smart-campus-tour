@@ -12,8 +12,8 @@ import { formatDateTime } from '../../../components/ui/date-time'
 import { headPresetLabel } from '../../../features/technical/head-camera-preset'
 
 // jsdom has no canvas; the package itself still goes through the real reader.
-vi.mock('../../../features/administration/pois/map/versioned-package', async importActual => ({
-  ...await importActual<typeof import('../../../features/administration/pois/map/versioned-package')>(),
+vi.mock('../../../features/maps/raster/versioned-package', async importActual => ({
+  ...await importActual<typeof import('../../../features/maps/raster/versioned-package')>(),
   rasterPngBlob: vi.fn(async (raster: { width: number }) => new Blob([`png-${raster.width}`], { type: 'image/png' })),
 }))
 

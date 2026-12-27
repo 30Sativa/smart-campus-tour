@@ -1,9 +1,10 @@
 import { Link } from 'react-router'
 import { buttonClass } from '../../../components/ui/ui-classes'
-import { useMapPoiProposals, useMapVersions } from '../../technical/technical-hooks'
+import { useMapPoiProposals } from '../../technical/technical-hooks'
 import { usableForRoute } from '../../technical/poi-labels'
 import { latestRouteMap } from './route-map-update'
 import type { VersionedRoute } from './versioned-api'
+import { useMapVersions } from '../../maps/hooks'
 
 export function UpdateRouteMapButton({ route }: { route: Pick<VersionedRoute, 'routeId' | 'mapVersionId'> }) {
   const maps = useMapVersions()

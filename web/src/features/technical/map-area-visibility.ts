@@ -1,4 +1,4 @@
-import type { MapVersionItem } from './api/technical'
+import type { MapVersionItem } from '../maps/api/maps'
 
 /** A map version is retired when its status is RETIRED or retiredAt is stamped. */
 export const isMapVersionRetired = (item: Pick<MapVersionItem, 'map'>): boolean =>

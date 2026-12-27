@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_POI_MAP, occupancyMapFor } from './map/catalog'
+import { DEFAULT_POI_MAP, occupancyMapFor } from '../../maps/raster/catalog'
 import { importPoiYamlFile, parsePoiYaml, POI_YAML_MAX_BYTES } from './poi-yaml-import'
 
 const roboticsYaml = readFileSync(resolve(process.cwd(), '../robot/robot_maps/poi_start.yaml'), 'utf8')

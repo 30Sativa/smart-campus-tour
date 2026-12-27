@@ -1,6 +1,6 @@
 import { parseDocument } from 'yaml'
-import type { OccupancyMap } from './map/catalog'
-import { cellAtPose } from './map/occupancy-grid'
+import type { OccupancyMap } from '../../maps/raster/catalog'
+import { cellAtPose } from '../../maps/raster/occupancy-grid'
 
 export const POI_YAML_MAX_BYTES = 64 * 1024
 

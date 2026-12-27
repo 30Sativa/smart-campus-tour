@@ -11,12 +11,12 @@ import { useAuthStore } from '../../../stores/auth-store'
 import { useToastStore } from '../../../components/ui/toast-store'
 
 // jsdom has no canvas; the package itself still goes through the real reader.
-vi.mock('../../administration/pois/map/versioned-package', async importActual => ({
-  ...await importActual<typeof import('../../administration/pois/map/versioned-package')>(),
+vi.mock('../../maps/raster/versioned-package', async importActual => ({
+  ...await importActual<typeof import('../../maps/raster/versioned-package')>(),
   rasterPngBlob: vi.fn(async () => new Blob(['png'], { type: 'image/png' })),
 }))
 // The picker reads the cells from the package; the image only has to load for the map to draw.
-vi.mock('../../administration/pois/map/load-map-image', () => ({ loadMapImage: vi.fn(async () => ({ pixels: null })) }))
+vi.mock('../../maps/raster/load-map-image', () => ({ loadMapImage: vi.fn(async () => ({ pixels: null })) }))
 /** 4x4 cells of 0.5 m from (10, 20), every cell occupied, so any newly written pose lacks clearance. */
 const occupiedPackage = () => zipSync({
   'map.yaml': strToU8('image: map.pgm\nmode: trinary\nresolution: 0.5\norigin: [10, 20, 0]\nnegate: 0\noccupied_thresh: 0.65\nfree_thresh: 0.25\n'),

@@ -8,7 +8,7 @@ import { Modal } from '../../components/ui/Drawer'
 import { Notice } from '../../components/ui/Notice'
 import { buttonClass, inputClass, labelClass } from '../../components/ui/ui-classes'
 import { useNow } from '../../components/ui/use-now'
-import type { MapVersion, PhysicalRobotOption, RobotCredentialSecret, RobotCredentialView, RobotReadinessNextStep } from './api/technical'
+import type { RobotCredentialSecret } from './api/technical'
 import { DeploymentCheckForm, DeploymentCheckModal } from './DeploymentCheckForm'
 import { CopyValue, KeyLeaveDialog, MiniPcSetupScript } from './MiniPcSetupScript'
 import { ReadinessBadge } from './ReadinessBadge'
@@ -33,21 +33,8 @@ import {
   type NextStep,
 } from './robot-setup-helpers'
 import { techTable } from './tech-table'
-import { bridgeVersionLine, connectionStatusLabel, credentialStatusLine, credentialText, deploymentStepText, dispatchText, hostMovedText, isHostMoved, mapLoadStatusText, mapLoadTooSlow, mappingText, releaseInspectionError, reportedMapText, robotNameHint, robotRenameErrorText, setupText, wrongMapText, awaitingMapLabel } from './technical-format'
-import {
-  useActivateRobot,
-  useAllMapVersions,
-  useAllPhysicalRobots,
-  useDeactivateRobot,
-  useMapShortLabel,
-  useReleaseRobotInspection,
-  useReloadRobotMap,
-  useRenamePhysicalRobot,
-  useRobotAffectedTours,
-  useRobotCredential,
-  useRobotCredentialChange,
-  useSetRobotDispatch,
-} from './technical-hooks'
+import { bridgeVersionLine, credentialStatusLine, credentialText, deploymentStepText, dispatchText, hostMovedText, isHostMoved, mapLoadStatusText, mapLoadTooSlow, mappingText, releaseInspectionError, reportedMapText, robotNameHint, robotRenameErrorText, setupText, wrongMapText, awaitingMapLabel } from './technical-format'
+import { useActivateRobot, useDeactivateRobot, useReleaseRobotInspection, useReloadRobotMap, useRenamePhysicalRobot, useRobotAffectedTours, useRobotCredential, useRobotCredentialChange, useSetRobotDispatch } from './technical-hooks'
 import { navErrorReason, useRobotNav } from './use-robot-nav'
 import { useInitialPosePlacement } from './use-initial-pose-placement'
 import { InitialPoseButton, RobotMapPose } from './RobotMapPose'
@@ -57,6 +44,11 @@ import { PillTabPanel, PillTabs } from './TechnicalDialogParts'
 import { LiveDot, SetupSteps, type SetupStep } from './TechnicalUi'
 import { apiErrorCode, errorText } from '../../api/error-text'
 import { ToneBadge } from '../../components/ui/ToneBadge'
+import type { PhysicalRobotOption, RobotCredentialView, RobotReadinessNextStep } from '../robots/api/robots'
+import type { MapVersion } from '../maps/api/maps'
+import { connectionStatusLabel } from '../robots/robot-labels'
+import { useAllPhysicalRobots } from '../robots/hooks'
+import { useAllMapVersions, useMapShortLabel } from '../maps/hooks'
 
 function ConnectionBadge({ robot }: { robot: PhysicalRobotOption }) {
   if (isAwaitingMap(robot)) return <ToneBadge tone="info">{awaitingMapLabel}</ToneBadge>

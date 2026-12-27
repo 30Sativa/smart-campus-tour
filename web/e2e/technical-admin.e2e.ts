@@ -4,7 +4,7 @@ import { ACCOUNTS, at, mockApi, ok } from './support/mock-api'
 import { robots, technicalHandlers } from './fixtures/technical'
 import { adminHandlers } from './fixtures/admin'
 import { MAP_ID, mapVersion } from './fixtures/map'
-import type { MapVersionItem } from '../src/features/technical/api/technical'
+import type { MapVersionItem } from '../src/features/maps/api/maps'
 
 // ADR-0095 update 2026-12-10: the one who pressed "Chạy tới điểm" confirms on site with one photo. The signed-in
 // Technical account is `ACCOUNTS.TechnicalStaff`; a run started by anyone else only says who to wait for.
