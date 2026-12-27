@@ -158,7 +158,7 @@ Every command shares that protocol; what a command means does not. So:
 - `RobotCommandResults` holds the acknowledgement rules (duplicate, wrong phase, unknown command) once.
 - Queries of the commands in progress are in `IRobotCommandRepository`; a caller locks the root of the command first. A
   command is locked before its run, also by a Staff cancel: the other order deadlocked with a robot's report
-  (`RunCancelLockOrder` in the SQL tests).
+  (`LockOrder` in the SQL tests).
 
 To add a family: a flow, its place in `RobotCommandFlows`, and tests of poll, result and sweep with `FleetCommandHarness`.
 

@@ -41,6 +41,9 @@ failure only while the flag is true; while it is false a failure is logged and t
   open LoadMap (ADR-0090; not while the robot has a RUNNING/SAVING mapping session). The poll's `streamId` is recorded
   and the results must come from it. A delivered one past `LegResultTimeout` closes FAILED (`LOAD_TIMEOUT`,
   `START_TIMEOUT`, `STOP_TIMEOUT`); a mapping timeout fails its session.
+- `StartNav`, `StopNav` and `SetInitialPose` close past `NavCommandTimeout` (a delivered `StartNav` waits `NavStartTimeout`
+  longer): EXPIRED when the robot never took it, else FAILED. The next poll closes it, or the sweeper when the robot does
+  not poll. A result that arrives after that gets 409 `RESULT_CONFLICT` and changes nothing; Staff sends the command again.
 - Before the poll itself, a robot whose connection is not confirmed for its current key gets `FirstAcceptedSyncAt`
   set by a separate statement (ADR-0092 decision 13), so a robot without a map can be connected.
 

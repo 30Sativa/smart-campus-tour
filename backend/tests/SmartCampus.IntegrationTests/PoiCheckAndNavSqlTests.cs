@@ -250,10 +250,26 @@ public sealed class PoiCheckAndNavSqlTests
         h.PushHealthyTelemetry();
         var command = (await h.Send(new PollRobotCommandCommand(RobotCode, h.StreamId))).Command!;
 
-        await RunCancelLockOrder.AssertCancelDoesNotHoldTheRunAsync(h.Database.ConnectionString, command.Id, "dbo.PoiCheckRuns", run.Id,
+        await LockOrder.AssertWaitsWithoutHoldingAsync(h.Database.ConnectionString, LockOrder.Command(command.Id), LockOrder.Row("PoiCheckRuns", run.Id),
             () => h.Send(new CancelPoiCheckRunCommand(run.Id, h.TechnicalId)));
 
         Assert.Equal(PoiCheckRunStatuses.Cancelled, (await h.Send(new GetPoiCheckRunQuery(run.Id))).Status);
+    }
+
+    [SchemaV11Fact]
+    public async Task AnUnloadResult_WhileMappingHoldsTheRobot_WaitsWithoutHoldingTheCommand()
+    {
+        await using var h = await Harness.Create();
+        var version = (await h.Send(new ListPhysicalRobotsQuery(true))).Single(robot => robot.Id == h.RobotId).ConfigVersion;
+        await h.Send(new ChangePhysicalRobotMapAssignmentCommand(h.RobotId, h.TechnicalId, Guid.NewGuid(), version, null));
+        var unload = (await h.Send(new PollRobotCommandCommand(RobotCode, h.StreamId))).Command!;
+        Assert.Equal((RobotCommandKinds.LoadMap, (Guid?)null), (unload.Kind, unload.MapVersionId));
+
+        await LockOrder.AssertWaitsWithoutHoldingAsync(h.Database.ConnectionString, LockOrder.RobotDeployment(h.RobotId), LockOrder.Command(unload.Id),
+            () => h.Send(new ReportCommandResultCommand(RobotCode, unload.Id, null, h.StreamId, CommandResultPhases.Terminal,
+                RobotCommandStates.Arrived, null, h.Now)));
+
+        Assert.Equal("UNASSIGNED", (await h.Send(new ListPhysicalRobotsQuery(true))).Single(robot => robot.Id == h.RobotId).MapLoad!.State);
     }
 
     [SchemaV11Fact]

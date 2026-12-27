@@ -50,6 +50,23 @@ public sealed class PhysicalRobotMapContextQueryTests
         Assert.False(failedView.LatestDeploymentPassed);
     }
 
+    /// <summary>
+    /// A route test closes one GoTo and opens the next in one transaction, and the list reads without locks, so it can see both.
+    /// </summary>
+    [Fact]
+    public async Task List_query_survives_two_open_commands_of_one_robot_and_shows_the_newer()
+    {
+        var robot = new Robot { Id = Guid.NewGuid(), RobotCode = "amr-driving", SourceType = "PHYSICAL", RowVersion = new byte[8] };
+        var now = DateTimeOffset.UtcNow;
+        var commands = new InMemoryRobotCommands(
+            RobotCommand.LoadMap(robot.Id, Guid.NewGuid(), "area-v2", "map", null, now, null),
+            RobotCommand.RunGoTo(RobotCommandPurposes.RouteTest, robot.Id, "area-v2", "map", 1m, 2m, 0m, now.AddMinutes(-1), now.AddMinutes(1), Guid.NewGuid()));
+        var handler = FleetHandlers.RobotList(new RobotRepository([robot], []), new EmptyTelemetryStore(), TimeProvider.System, commands: commands);
+
+        var view = Assert.Single(await handler.Handle(new ListPhysicalRobotsQuery(), default));
+        Assert.Equal("LOADING", view.MapLoad!.State);
+    }
+
     [Fact]
     public async Task List_query_returns_inspection_flag_and_holding_tour_so_release_can_be_offered()
     {
@@ -162,6 +179,8 @@ public sealed class PhysicalRobotMapContextQueryTests
         public Task<IReadOnlyList<Robot>> ListPhysicalRobotsAsync(CancellationToken cancellationToken) => Task.FromResult(robots);
         public Task<IReadOnlyList<MapDeploymentCheck>> ListLatestDeploymentChecksAsync(CancellationToken cancellationToken) => Task.FromResult(latest);
         public Task<IReadOnlyList<UpcomingTourTarget>> ListUpcomingTourTargetsAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<UpcomingTourTarget>>([]);
+        public Task<Robot?> LockPhysicalRobotAsync(Guid robotId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IReadOnlyList<Robot>> ListPhysicalRobotsWithNavStateAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<IReadOnlyList<string>> ListRobotCodesAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<bool> TryInsertRegisteredRobotAsync(Robot robot, AuditLog auditLog, CancellationToken cancellationToken) =>
             throw new NotSupportedException();

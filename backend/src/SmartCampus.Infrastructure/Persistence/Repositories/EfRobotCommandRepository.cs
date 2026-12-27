@@ -110,9 +110,13 @@ public sealed class EfRobotCommandRepository(ApplicationDbContext db) : IRobotCo
             .OrderBy(c => c.IssuedAt)
             .FirstOrDefaultAsync(ct);
 
+    /// <summary>
+    /// 'Cancel' is a literal: only then can SQL Server seek <c>UX_RobotCommands_OneOpenCancelPerTarget</c>. Otherwise it may
+    /// scan, and lock, the open commands of every robot.
+    /// </summary>
     public Task<RobotCommand?> LockOpenCancelOfAsync(Guid goToId, CancellationToken ct) =>
         db.RobotCommands
-            .FromSqlInterpolated($"SELECT * FROM dbo.RobotCommands WITH (UPDLOCK, ROWLOCK) WHERE TargetCommandId = {goToId} AND IsOpen = 1")
+            .FromSqlInterpolated($"SELECT * FROM dbo.RobotCommands WITH (UPDLOCK, ROWLOCK) WHERE TargetCommandId = {goToId} AND Kind = 'Cancel' AND IsOpen = 1")
             .SingleOrDefaultAsync(ct);
 
     public Task<bool> HasOpenCancelOfAsync(Guid goToId, CancellationToken ct) =>

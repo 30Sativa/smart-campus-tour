@@ -30,6 +30,9 @@ public sealed class LoadMapCommandFlow(IRobotCommandRepository robotCommands, Ma
 
     public async Task<CommandResultAck> ReportAsync(RobotCommand known, ReportCommandResultCommand result, CancellationToken ct)
     {
+        // The end of an unload may start a rescan, which needs the robot: lock it before the command, as mapping does.
+        var isUnload = known.MapVersionId is null;
+        if (isUnload) await mapping.LockRobotAsync(known.RobotId, ct);
         var command = await robotCommands.LockAsync(known.Id, ct) ?? throw RobotCommandResults.NotFound();
         if (RobotCommandResults.CheckOutsideTour(command, result) is { } repeat) return repeat;
         if (command.IsOpen && result is { Phase: CommandResultPhases.Terminal, Outcome: RobotCommandStates.Arrived })
@@ -45,11 +48,7 @@ public sealed class LoadMapCommandFlow(IRobotCommandRepository robotCommands, Ma
             await robotCommands.RecordMapLoadFailureAsync(command.RobotId,
                 result.Reason ?? (command.State == RobotCommandStates.Rejected ? "REJECTED" : "LOAD_FAILED"), now, ct);
         // An unload has ended, however it went: the rescan waiting for it may start.
-        if (command.MapVersionId is null)
-        {
-            await mapping.LockRobotAsync(command.RobotId, ct);
-            await mapping.EnsureStartAfterUnloadAsync(command.RobotId, now, ct);
-        }
+        if (isUnload) await mapping.EnsureStartAfterUnloadAsync(command.RobotId, now, ct);
         return RobotCommandResults.Recorded(command);
     }
 

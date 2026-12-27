@@ -235,7 +235,7 @@ public sealed class RouteRobotTestRunSqlTests
         var (_, started, stream) = await StartedAsync(h);
         var command = (await h.Send(new PollRobotCommandCommand(Robot, stream))).Command!;
 
-        await RunCancelLockOrder.AssertCancelDoesNotHoldTheRunAsync(h.Database.ConnectionString, command.Id, "dbo.RouteRobotTestRuns", started.Id,
+        await LockOrder.AssertWaitsWithoutHoldingAsync(h.Database.ConnectionString, LockOrder.Command(command.Id), LockOrder.Row("RouteRobotTestRuns", started.Id),
             () => h.Send(new CancelRouteRobotTestRunCommand(started.Id, h.TechnicalId)));
 
         var cancelled = await h.Send(new GetRouteRobotTestRunQuery(started.Id));

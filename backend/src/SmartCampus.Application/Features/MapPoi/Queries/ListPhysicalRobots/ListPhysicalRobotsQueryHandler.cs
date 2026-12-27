@@ -25,9 +25,10 @@ public sealed class ListPhysicalRobotsQueryHandler(
         var robots = await repository.ListPhysicalRobotsAsync(ct);
         var latestDeploymentByRobot = (await repository.ListLatestDeploymentChecksAsync(ct))
             .ToDictionary(check => check.RobotId);
-        // At most one per robot (UX_RobotCommands_OneOpenPrimary).
-        var openPrimaryByRobot = (await robotCommands.ListOpenPrimaryAsync(ct))
-            .ToDictionary(command => command.RobotId);
+        // One per robot at any commit (UX_RobotCommands_OneOpenPrimary), but this read takes no lock: it can see a command
+        // close and its successor open. The newer one is the truth.
+        var openPrimaryByRobot = (await robotCommands.ListOpenPrimaryAsync(ct)).GroupBy(command => command.RobotId)
+            .ToDictionary(commands => commands.Key, commands => commands.MaxBy(command => command.IssuedAt));
         var openPoiCheckRobotIds = await poiCheckRuns.ListOpenPoiCheckRunRobotIdsAsync(ct);
         var latestByRobot = telemetryStore.GetLatest()
             .ToDictionary(snapshot => snapshot.Robot.RobotCode, StringComparer.OrdinalIgnoreCase);
