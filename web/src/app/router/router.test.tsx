@@ -52,9 +52,16 @@ describe('route table', () => {
 
 
 
-  // Compile the Staff home before timing session/guard behavior on a cold Windows run.
+  // Compile the pages the first session and guard tests open before timing them: on a cold Windows run the
+  // transforms alone use up the one-second query timeout.
   beforeAll(async () => {
-    await import('../../routes/staff/OverviewPage')
+    await Promise.all([
+      import('../../routes/staff/OverviewPage'),
+      import('../../features/administration/AdminShell'),
+      import('../../routes/admin/AdminAccountsPage'),
+      import('../../features/technical/TechnicalShell'),
+      import('../../routes/technical/TechnicalRobotsPage'),
+    ])
   }, 30_000)
 
 
