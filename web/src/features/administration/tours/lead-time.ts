@@ -3,7 +3,7 @@ import type { TourShift } from './types'
 
 /**
  * A Tour on a shift is created at least this long before its Tour start (docs/lich-tour-theo-ca.md §3). The server's
- * `TourSchedule.LeadTime` (backend/src/SmartCampus.Application/Features/Tours/TourSchedule.cs) is the rule and still
+ * `TourSchedule.LeadTime` (backend/src/SmartCampus.Application/Features/Tours/Scheduling/TourSchedule.cs) is the rule and still
  * refuses a closer shift with TOUR_LEAD_TIME_TOO_SHORT; the web only uses this to stop offering what it would refuse.
  */
 export const TOUR_LEAD_TIME_HOURS = 72

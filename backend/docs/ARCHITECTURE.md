@@ -7,144 +7,47 @@
 
 ## 1. Solution Structure
 
-The backend uses a **four-project Clean Architecture** solution with two test projects—no extra abstraction layers or generic repository frameworks.
+The backend uses a **four-project Clean Architecture** solution with two test projects—no extra abstraction layers or
+generic repository frameworks. The tree names folders, not files: a file is found by its type name (§3.5).
 
 ```text
 backend/
 ├── SmartCampus.slnx
-├── database/                         SQL Server Database-First schema & additive patches
-├── docs/
-│   ├── ARCHITECTURE.md               This document
-│   └── *.md                          Feature & deployment runbooks
-├── scripts/
-│   ├── verify                        Restore (--locked-mode), build (-warnaserror), run tests
-│   └── scaffold-db                   EF Core Database-First scaffold script
+├── database/                         SQL Server Database-First schema snapshots & additive patches
+├── docs/                             This document, feature documents and deployment runbooks
+├── scripts/                          verify, scaffold-db, CI and deployment checks
 ├── src/
 │   ├── SmartCampus.Domain/
-│   │   ├── Entities/                 EF-generated partial POCOs, handwritten *.Behavior.cs partials,
-│   │   │                             and focused domain constant/value files (RobotCommandKinds,
-│   │   │                             RobotCommandPurposes, RobotCommandStates, RobotLegKinds,
-│   │   │                             RouteHeadStep, TourRuntime)
-│   │   └── Exceptions/               DomainException
-│   │
+│   │   ├── Entities/                 EF-generated POCOs, handwritten *.Behavior.cs partials, domain constants
+│   │   └── Exceptions/
 │   ├── SmartCampus.Application/
 │   │   ├── Common/
-│   │   │   ├── Abstractions/         All ports (interfaces) owned by Application (one type per file):
-│   │   │   │   ├── Assistant/        IAiAssistantClient + assistant turn/question/answer records
-│   │   │   │   ├── Authentication/   IAuthRepository, IAuthTokenService, IPasswordHasher, IAccountTransaction*
-│   │   │   │   ├── FleetCamera/      ICameraDemandStore
-│   │   │   │   ├── FleetHead/        IHeadCommandChannel, ITourHeadModeStore
-│   │   │   │   ├── FleetSync/        IFleetTelemetryStore, IFleetRobotAuthenticator, robot lifecycle/credential ports
-│   │   │   │   ├── Invitations/      IInvitationCodeService, IInvitationEmailSender, InvitationSettings, email models
-│   │   │   │   ├── Messaging/        ICommand<T>, IQuery<T>, ITourChangeNotificationCommand,
-│   │   │   │   │                     IPoiQueueCommand, IRouteQueueCommand, IStaffNoticeCommand, mutation markers
-│   │   │   │   ├── Monitoring/       IInfrastructureMetricsCollector
-│   │   │   │   ├── Notifications/    IPoiQueueNotifier, IRouteQueueNotifier, IStaffNoticeNotifier,
-│   │   │   │   │                     ITourBallotNotifier, No* defaults, TourBallotSignal, TourBallotSignalQueue
-│   │   │   │   ├── Persistence/      IApplicationDbContext, IDatabaseHealthChecker, IDatabaseErrorClassifier,
-│   │   │   │   │                     repositories, read-model readers, transaction interfaces
-│   │   │   │   ├── RobotDiagnostics/ IRobotDiagnosticsStore
-│   │   │   │   ├── Simulation/       ISimulationPosePublisher, SimulationPose
-│   │   │   │   ├── Speech/           INarrationSpeech
-│   │   │   │   ├── Tours/            ITourAutoAdvanceStore, ITourChangeNotifier, NoTourChangeNotifier
-│   │   │   │   └── TourTalk/         ITourTalkStore, TourTalkEntry
-│   │   │   ├── Authentication/       ApplicationRoles, AccountPasswordPolicy
-│   │   │   ├── Behaviors/            MediatR pipeline (notifications, validation, transactions, UnitOfWork)
-│   │   │   ├── Exceptions/           ConflictException, ConflictBlocker, ConflictCheck, NotFoundException,
-│   │   │   │                         ForbiddenException, UnauthorizedException, ServiceUnavailableException,
-│   │   │   │                         GatewayTimeoutException, TooManyRequestsException
-│   │   │   └── Models/               PagedResult<T>, ActorStamp, RowVersionToken, RequestPayloadHash
-│   │   ├── Features/                 Feature-first vertical slices (Commands/<UseCase>/, Queries/<UseCase>/, Models/, Common/)
-│   │   │   ├── Accounts/             Commands/, Queries/
-│   │   │   ├── AuditLogs/            Queries/
-│   │   │   ├── Auth/                 Commands/, Queries/
-│   │   │   ├── FallbackVideo/        Queries/GetFallbackVideoUpload/, CloudinarySettings, FallbackVideoAssets
-│   │   │   ├── FleetCamera/          Commands/, Queries/, Models/
-│   │   │   ├── FleetHead/            Commands/, Queries/, Models/
-│   │   │   ├── FleetSync/            Commands/SyncFleetTelemetry/, FleetConnectionStatus, RobotConnectionStatusEvaluator
-│   │   │   ├── Infrastructure/       Queries/GetInfrastructureHealth/, Models/
-│   │   │   ├── Invitations/          Commands/, Queries/, Models/, InvitationPolicy, InvitationIssuer
-│   │   │   ├── MapPoi/               Commands/, Queries/, Common/, Models/, PoiImport/{Models/,...}, MapPackage/
-│   │   │   ├── PersonalDataRetention/ Commands/, Queries/
-│   │   │   ├── Profile/              Commands/, Queries/
-│   │   │   ├── RegistrationReview/   Commands/{ApproveRegistration,RejectRegistration,ReviewRosterRow}/, Queries/, Common/
-│   │   │   ├── Registrations/        Shared registration invariants & models
-│   │   │   ├── Representative/       Commands/, Queries/
-│   │   │   ├── RobotCredentials/     Commands/, Queries/
-│   │   │   ├── RobotDiagnostics/     Commands/, Queries/{GetTechnicalDashboard/{...,TechnicalDashboardActionBuilder},...}, Models/
-│   │   │   ├── RosterEmailCorrection/ Commands/{CorrectRosterEmail,RequestRosterEmailChange,ReviewRosterEmailChange}/, Queries/, Models/
-│   │   │   ├── Routes/               Commands/, Queries/, Models/, RouteNavigationConfigurationFactory, LegacyRouteRevision
-│   │   │   ├── Simulation/           Commands/PublishPose/
-│   │   │   ├── StaffNotifications/   Queries/ListStaffNotifications/
-│   │   │   ├── StreamRelay/          Queries/{AuthorizeRelay,GetFallbackVideoPosition,GetFallbackVideoSource,
-│   │   │   │                         GetStaffGuideVoiceAccess,GetStudentFallbackAccess,GetStudentGuideVoiceAccess,
-│   │   │   │                         GetStudentStreamAccess}/, StreamEntitlement, GuideVoiceEntitlement
-│   │   │   ├── StudentQuestions/     Commands/AskStudentQuestion/, Models/, StudentQuestionGate
-│   │   │   ├── StudentTour/          Commands/CastStudentVote/, Queries/{GetNarrationAudio,GetStudentRobotPosition,
-│   │   │   │                         GetStudentTourView}/, NarrationTiming
-│   │   │   ├── TechnicalEvidence/    Queries/GetEvidencePhotoUpload/, TechnicalEvidencePhotos
-│   │   │   ├── TourCoverImage/       Queries/GetTourCoverImageUpload/, TourCoverImages
-│   │   │   ├── TourEngagement/       Queries/, Models/, TourEngagementCalculator, TourEngagementMetrics,
-│   │   │   │                         TourEngagementTimelineBuilder
-│   │   │   ├── Tours/                Commands/, Queries/, Models/, TourSchedule, TourVoting, TourStartPreflight
-│   │   │   └── TourTalk/             Commands/, Queries/{GetStaffTourTalk,GetViewerTourTalk,GetStaffTourTalkAudio,
-│   │   │                             GetViewerTourTalkAudio}/, Models/, TourTalkReadHelpers
-│   │   └── DependencyInjection.cs    AddApplication()
-│   │
+│   │   │   ├── Abstractions/<Area>/  Every port: Persistence/ (repositories, readers, transactions), Messaging/ (command
+│   │   │   │                         and query markers), Notifications/, FleetSync/, Mapping/, MapPoi/, Speech/, ...
+│   │   │   ├── Authentication/       Roles, account password policy
+│   │   │   ├── Behaviors/            MediatR pipeline (§3.1)
+│   │   │   ├── Exceptions/           Application exceptions the Api maps to HTTP
+│   │   │   └── Models/               PagedResult<T>, RowVersionToken, RequestPayloadHash, ActorStamp
+│   │   └── Features/<Feature>/
+│   │       ├── Commands/<UseCase>/   Command, validator, handler, request/result of that use case
+│   │       ├── Queries/<UseCase>/    Query, handler, response of that use case
+│   │       ├── Models/               DTOs several use cases of the feature share
+│   │       └── <Topic>/              Rules several use cases share, by topic: Tours/{Scheduling,Preparation,Execution,
+│   │                                 Voting,Narration,VideoMode,Cancellation}/, FleetCommands/Flows/,
+│   │                                 MapPoi/{PoiCheckRuns,PoiImport,MapPackage}/
 │   ├── SmartCampus.Infrastructure/
-│   │   ├── Authentication/           Jwt/, PasswordHashing/, Seeding/{InitialAdminSeeder,InitialAdminSeedResult},
-│   │   │                             UsernameNormalization/, FleetRobotAuthenticator, FleetRobotCredential, FleetRobotCredentialHash
-│   │   ├── Integrations/             External HTTP & in-memory runtime adapters:
-│   │   │   ├── Assistant/            HttpAiAssistantClient, AiAssistantConfiguration
-│   │   │   ├── FleetCamera/          InMemoryCameraDemandStore
-│   │   │   ├── FleetHead/            InMemoryHeadCommandChannel, InMemoryTourHeadModeStore
-│   │   │   ├── FleetSync/            InMemoryFleetTelemetryStore, UnavailableOperatorConsolePresence,
-│   │   │   │                         FleetRobotCredentialProvisioner, FleetRobotCredentialProvisionResult
-│   │   │   ├── Invitations/          ResendInvitationEmailSender, InvitationCodeService, email templates
-│   │   │   ├── RobotDiagnostics/     InMemoryRobotDiagnosticsStore
-│   │   │   ├── Speech/               AzureNarrationSpeech, GeminiNarrationSpeech, NarrationSpeechChoice
-│   │   │   ├── Tours/                InMemoryTourAutoAdvanceStore
-│   │   │   └── TourTalk/             InMemoryTourTalkStore (implements ITourTalkStore)
-│   │   ├── Monitoring/               InfrastructureMetricsCollector + HostSystem/Runtime/Backup readers
-│   │   ├── Persistence/
-│   │   │   ├── ApplicationDbContext.cs               EF-generated context (do not hand-edit)
-│   │   │   ├── ApplicationDbContext.Abstractions.cs  IApplicationDbContext + SQL unique-violation translation
-│   │   │   ├── EfDatabaseHealthChecker.cs            IDatabaseHealthChecker implementation
-│   │   │   ├── Ef*Transaction.cs                     Feature transaction boundaries
-│   │   │   ├── Extensions/           QueryablePaginationExtensions (overflow-safe ToPagedResultAsync)
-│   │   │   ├── Internal/             SqlAppLock, EfSqlExceptionTranslator, EfTransactionExecutor
-│   │   │   ├── Repositories/         Cohesive EF repositories & readers (one class per file: EfTourEngagementReader,
-│   │   │   │                         EfStudentQuestionEventRecorder, EfRobotLifecycleManager, RobotRunningTour,
-│   │   │   │                         RobotTourImpact, split Map/POI & Robot EF stores)
-│   │   │   └── Seeding/              DemoPoiSeeder, DemoPoiSeedResult, DemoPoiFixture
-│   │   └── DependencyInjection.cs    AddInfrastructure(configuration) split by subsystem
-│   │
+│   │   ├── Authentication/           JWT, password hashing, username normalization, robot credentials, admin seeding
+│   │   ├── Integrations/<Area>/      External HTTP clients and in-memory runtime stores
+│   │   ├── Monitoring/               Host, runtime and backup readers
+│   │   └── Persistence/              ApplicationDbContext, Ef*Transaction, Internal/ (locks, error translation),
+│   │                                 Repositories/, Extensions/, Seeding/
 │   └── SmartCampus.Api/
-│       ├── ApiDocumentation/         Opt-in OpenAPI / Swagger UI (ApiDocumentationSettings, ApiDocumentationExtensions,
-│       │                             ApiOperationDetails, ApiOperationDocumentation)
-│       ├── BackgroundServices/       Hosted workers (one class per file: FleetCommandRestartRecovery, FleetCommandSweeper,
-│       │                             FleetFreshnessMonitor, InvitationEmailWorker, TourAuto*, RosterExpiry*, ...)
-│       ├── Cli/                      Explicit CLI & local fixture commands (never auto-run on HTTP boot)
-│       ├── Common/
-│       │   ├── Authentication/       ApiRolePolicies, ClaimsPrincipalExtensions, CookieRequestOrigin,
-│       │   │                         FleetRobotAuthentication, FleetRobotAuthenticationHandler, StudentSessionCookie
-│       │   ├── RateLimiting/         ApiRateLimitPolicies, StudentQuestionsRateLimit
-│       │   ├── Requests/             CollectionQueryParameters, FormFileReader
-│       │   └── Responses/            BaseResponse<T>, PagedResponse<T>, PaginationMetadata
-│       ├── Composition/              Modular startup wiring (CliStartupPlan, CliStartupRunner, ApiSecurity,
-│       │                             ApiRateLimiting, ApiIntegrations, HealthEndpoints)
-│       ├── Controllers/              Thin HTTP controllers (one controller per file) + Controllers/Contracts/
-│       │                             for controller-scoped HTTP request/response wire DTOs
-│       ├── ExceptionHandling/        GlobalExceptionHandler (persistence-agnostic via IDatabaseErrorClassifier)
-│       ├── Hubs/                     SignalR Hubs & collaborators (one type per file: FleetOperationsHub,
-│       │                             FleetOperationsAuthorization, HubOperatorConsolePresence, FleetOperationsRobot,
-│       │                             FleetOperationsBroadcaster, FleetOperationsProjection, SimulationHub,
-│       │                             SimulationBroadcaster, SimulationSnapshot, TourChangeBroadcaster, ...)
-│       └── Program.cs                Thin composition root
-│
+│       ├── Controllers/ + Contracts/ Thin controllers and their wire DTOs
+│       ├── Hubs/, BackgroundServices/, Cli/, Composition/, ExceptionHandling/, ApiDocumentation/, Common/
+│       └── Program.cs                Composition root
 └── tests/
-    ├── SmartCampus.UnitTests/        References Domain + Application only (pure unit tests)
-    └── SmartCampus.IntegrationTests/ References Api + Application + Domain + Infrastructure (DI, EF, HTTP, opt-in SQL)
+    ├── SmartCampus.UnitTests/        Domain + Application, no database; shared doubles in Support/
+    └── SmartCampus.IntegrationTests/ DI, EF, HTTP, opt-in SQL; Architecture/ holds the rules of §3.5
 ```
 
 ---
@@ -181,7 +84,7 @@ Verified project references:
 
 ### Responsibility Summary
 
-- **`SmartCampus.Domain`**: Database-First generated partial entity POCOs plus handwritten `*.Behavior.cs` partials (`Tour.Behavior.cs`, `RobotCommand.Behavior.cs`, `Route.Behavior.cs`, `Robot.Behavior.cs`, `PoiProposal.Behavior.cs`, `PoiNarrationRevision.Behavior.cs`, `MapVersion.Behavior.cs`) encapsulating pure entity state predicates and state transitions. No infrastructure or framework dependencies.
+- **`SmartCampus.Domain`**: Database-First generated partial entity POCOs plus handwritten `*.Behavior.cs` partials encapsulating pure entity state predicates and state transitions. No infrastructure or framework dependencies.
 - **`SmartCampus.Application`**: Feature-first CQRS commands/queries, FluentValidation validators, MediatR handlers, pipeline behaviors, feature-local DTOs, shared domain-adjacent primitives (`RowVersionToken`, `RequestPayloadHash`, `PagedResult<T>`, `ActorStamp`), and **all** persistence/integration port interfaces under `Common/Abstractions/`.
 - **`SmartCampus.Infrastructure`**: EF Core `ApplicationDbContext`, focused per-aggregate repositories and readers under `Persistence/Repositories/`, shared SQL locking (`SqlAppLock`), transaction execution (`EfTransactionExecutor`), SQL error translation (`EfSqlExceptionTranslator` / `IDatabaseErrorClassifier`), database health checking (`EfDatabaseHealthChecker`), authentication technology, external HTTP clients, host/runtime/backup monitoring (`Monitoring/`), and in-memory runtime stores (`Integrations/*`).
 - **`SmartCampus.Api`**: Thin composition root (`Program.cs` + `Composition/`), thin resource-focused controllers (`Controllers/`), response envelopes (`BaseResponse`, `PagedResponse`), SignalR Hubs (`Hubs/`), hosted background workers (`BackgroundServices/`), explicit CLI seed/provision commands (`Cli/`), and persistence-agnostic HTTP exception mapping (`GlobalExceptionHandler`).
@@ -196,7 +99,7 @@ Commands implement `ICommand<T>` (or a transactional subtype such as `ITourMutat
 
 Pipeline behaviors run in strict outermost-to-innermost order (`SmartCampus.Application/DependencyInjection.cs`):
 
-1. `TourChangeNotificationBehavior` — broadcasts `TourUpdated` via `ITourChangeNotifier` **only** after a command implementing `ITourChangeNotificationCommand` succeeds and all inner transactions commit.
+1. Notification behaviors (`TourBallot`, `TourChange`, `StaffNotice`, `PoiQueue`, `RouteQueue`, `Mapping`) — announce a change to the hubs **only** after the command succeeded and every inner transaction committed.
 2. `ValidationBehavior` — executes registered FluentValidation validators before any transaction or handler runs.
 3. Feature Transaction Behaviors (`Account`, `PoiMutation`, `RouteMutation`, `TourMutation`, `Registration`) — open the required SQL isolation level (`ReadCommitted` or `Serializable`) and translate transient SQL deadlocks/conflicts into `ConflictException`.
 4. `UnitOfWorkBehavior` — calls `IApplicationDbContext.SaveChangesAsync` once after a successful `ICommand<T>` handler returns. Queries skip this behavior without resolving `IApplicationDbContext`.
@@ -205,13 +108,13 @@ Pipeline behaviors run in strict outermost-to-innermost order (`SmartCampus.Appl
 
 - SQL scripts under `backend/database/` are the schema source of truth. Never hand-edit generated EF POCOs or `ApplicationDbContext.cs`; place handwritten context extensions in `ApplicationDbContext.Abstractions.cs` and entity behavior in `<Entity>.Behavior.cs`.
 - Repositories do **not** call `SaveChangesAsync` in normal command flows (`UnitOfWorkBehavior` owns the single commit), except in self-transacting specialized managers (`EfPhysicalRobotCredentialManager`, `EfRobotLifecycleManager`, `EfRobotMapAssignmentManager`) that own explicit serializable transactions.
-- All `sys.sp_getapplock` calls go through `Infrastructure/Persistence/Internal/SqlAppLock.AcquireAsync`.
+- `sys.sp_getapplock` goes through `Infrastructure/Persistence/Internal/SqlAppLock.AcquireAsync`.
 - All paged EF queries use `QueryablePaginationExtensions.ToPagedResultAsync` (overflow-safe `Skip`/`Take`).
 - SQL unique-index violations on `SaveChangesAsync` are translated at the persistence boundary (`ApplicationDbContext.Abstractions.cs` + `EfSqlExceptionTranslator`) into `ConflictException`; `GlobalExceptionHandler` has zero `Microsoft.Data.SqlClient` imports.
 
 ### 3.3 Domain Modeling (Pragmatic DDD)
 
-- Use `*.Behavior.cs` partials on entities that carry real state machines or lifecycle invariants (`Tour`, `RobotCommand`, `Robot`, `Route`, `MapVersion`, `PoiProposal`, `PoiNarrationRevision`).
+- Use `*.Behavior.cs` partials on entities that carry real state machines or lifecycle invariants (for example `Tour`, `RobotCommand`, `Robot`, `PoiCheckRun`). When two use cases make the same change to an entity, that change is a method of the entity (`Robot.ChangeMap`, `PoiCheckRun.Arrive`).
 - Keep simple CRUD and read projections simple—no unnecessary Value Object wrappers, aggregate-root base classes, or generic repository layers.
 - Query handlers must **never** reach into Command handlers for business rules; shared state rules live on the Domain entity or a feature-level helper (e.g., `Tour.CanSkipStop`, `Tour.CanRetryLeg`, `TourLegDispatch`, `RobotConnectionStatusEvaluator`).
 
@@ -222,49 +125,57 @@ Pipeline behaviors run in strict outermost-to-innermost order (`SmartCampus.Appl
 - Keep controllers cohesive by domain resource (`MapVersionsController`, `PhysicalRobotsController`, `PoiImportsController`, `PoiProposalsController`, `StaffToursController`, `StaffTourHeadController`) and keep controller-scoped HTTP wire request/response DTOs in `SmartCampus.Api/Controllers/Contracts/<TypeName>.cs` rather than appending them to `*Controller.cs`.
 - Keep `ApiOperationDocumentation.cs` synchronized whenever controller or action names change.
 
-### 3.5 File & Type Organization Rules
+### 3.5 Rules the Build Enforces
 
-- **Default rule — one top-level type per `.cs` file:** every public or internal `class`, `record`, `struct`, `interface`, or `enum` lives in its own `<TypeName>.cs` file.
-- **Feature vertical slices in `SmartCampus.Application/Features/<Feature>/`:**
-  - `Commands/<UseCase>/`: `<UseCase>Request.cs` (if applicable), `<UseCase>Command.cs`, `<UseCase>Result.cs` (if applicable), `<UseCase>CommandValidator.cs`, `<UseCase>CommandHandler.cs`.
-  - `Queries/<UseCase>/`: `<UseCase>Query.cs`, `<UseCase>QueryValidator.cs` (if applicable), `<UseCase>QueryHandler.cs`, and use-case-specific response DTOs.
-  - `Models/`: feature-shared DTOs, view records, and constants (e.g., `Features/Tours/Models/`, `Features/MapPoi/Models/`, `Features/Routes/Models/`, `Features/TourEngagement/Models/`).
-  - `Common/`: feature-local shared domain/application rules (e.g., `Features/MapPoi/Common/RobotMapReadiness.cs`).
-- **One handler per use case:** never combine multiple unrelated `IRequestHandler<,>` implementations in one class (e.g., `TourTalk` queries are split into `GetStaffTourTalkQueryHandler`, `GetViewerTourTalkQueryHandler`, `GetStaffTourTalkAudioQueryHandler`, and `GetViewerTourTalkAudioQueryHandler`).
-- **Documented exceptions to the one-type-per-file rule (kept together intentionally):**
-  1. Generic / non-generic C# factory pairs: `BaseResponse.cs` (`BaseResponse` + `BaseResponse<T>`), `PagedResponse.cs` (`PagedResponse` + `PagedResponse<T>`).
-  2. Tightly coupled transaction / scope pairs: `IPoiManagementTransaction.cs` (`IPoiManagementTransaction` + `IPoiManagementTransactionScope`), `IRegistrationTransaction.cs` (`IRegistrationTransaction` + `IRegistrationTransactionScope`).
-  3. Small `private` nested implementation types inside an owning class (e.g., `Conversation` inside `InMemoryTourTalkStore`, `Visit` inside `TourEngagementCalculator`).
-  4. EF Core Database-First generated code (`ApplicationDbContext.cs` and generated `Entities/*.cs` POCOs).
+The first version of these rules was only written here, and features added later broke most of them: 67 files held several
+types, 564 namespaces did not match their folder. They are now tests in
+`tests/SmartCampus.IntegrationTests/Architecture/` that need no database and run with every `scripts/verify`.
 
-#### Practical Examples (Refactored Layout)
+| Rule | Test | Why |
+|---|---|---|
+| One top-level type per file, named after it. A generic and its non-generic form share a file; so do the two transaction/scope pairs listed in the test. | `EveryFile_HoldsTheOneTypeItIsNamedAfter` | A type is found by its name, and two people do not edit one file for two reasons. |
+| The namespace is the folder path, file-scoped. | `Namespace_IsTheFolderPath`, `EveryFile_DeclaresATypeInAFileScopedNamespace` | A `using` tells which folder a dependency is in. |
+| Projects reference inward. Domain needs only the runtime; Application knows no EF Core, SQL or ASP.NET Core. | `Projects_ReferenceInwardOnly`, `Domain_DependsOnTheRuntimeOnly`, `Application_DoesNotKnowPersistenceOrHttp` | Business rules run and are tested without a database or a web server. |
+| In Api only `Program.cs`, `Composition/` and `Cli/` name an Infrastructure type; controllers take no repository. | `Api_UsesInfrastructureOnlyToCompose`, `Controllers_DoNotTouchPersistence` | A write cannot skip validation, its transaction or the single save. |
+| One handler serves one request; every request has one handler. | `Handlers_ServeOneRequest_AndEveryRequestHasOneHandler` | A handler has one reason to change and only the dependencies of its use case. |
+| No constructor makes a service optional (`IFoo? foo = null`). | `Constructors_DoNotMakeADependencyOptional` | The container passes null for a forgotten registration, so the feature stops without an error. Use a `No…` class where nothing should happen. |
 
-```text
-# SignalR Hub & background freshness monitor (Api)
-SmartCampus.Api/
-├── BackgroundServices/FleetFreshnessMonitor.cs
-└── Hubs/
-    ├── FleetOperationsAuthorization.cs
-    ├── FleetOperationsBroadcaster.cs
-    ├── FleetOperationsHub.cs
-    ├── FleetOperationsProjection.cs
-    ├── FleetOperationsRobot.cs
-    └── HubOperatorConsolePresence.cs
+Private nested types inside their owner are fine. What a test cannot judge — a class with too many responsibilities, a rule
+copied into a second handler, an interface nobody needs — is for review (`backend/AGENTS.md` section 2).
 
-# Feature with DIP store & 1-handler-per-query (Application + Infrastructure)
-SmartCampus.Application/
-├── Common/Abstractions/TourTalk/{ITourTalkStore,TourTalkEntry}.cs
-└── Features/TourTalk/
-    ├── Commands/SendStaffTalkMessage/{SendStaffTalkMessageCommand,SendStaffTalkMessageCommandValidator,SendStaffTalkMessageCommandHandler}.cs
-    ├── Commands/SendViewerTalkMessage/{SendViewerTalkMessageCommand,SendViewerTalkMessageCommandValidator,SendViewerTalkMessageCommandHandler}.cs
-    ├── Models/{TourTalkAudio,TourTalkFeed,TourTalkLimits,TourTalkMessageView,TourTalkSenders,TourTalkWindow}.cs
-    ├── Queries/GetStaffTourTalk/{GetStaffTourTalkQuery,GetStaffTourTalkQueryHandler}.cs
-    ├── Queries/GetViewerTourTalk/{GetViewerTourTalkQuery,GetViewerTourTalkQueryHandler}.cs
-    ├── Queries/GetStaffTourTalkAudio/{GetStaffTourTalkAudioQuery,GetStaffTourTalkAudioQueryHandler}.cs
-    ├── Queries/GetViewerTourTalkAudio/{GetViewerTourTalkAudioQuery,GetViewerTourTalkAudioQueryHandler}.cs
-    └── TourTalkReadHelpers.cs
-SmartCampus.Infrastructure/Integrations/TourTalk/InMemoryTourTalkStore.cs
-```
+### 3.6 Robot Commands: One Protocol, One Flow per Family
+
+A robot polls for a command, reports phases (accepted, rejected, terminal), and a worker closes what it never answered.
+Every command shares that protocol; what a command means does not. So:
+
+- `PollRobotCommand`, `ReportCommandResult` and `SweepRobotCommand` hold only the shared steps and ask
+  `FleetCommands/Flows/RobotCommandFlows` for the flow of a command. That class is the only router, and it owns the order
+  in which a poll asks: configuration commands (mapping, map load, Nav2) before the telemetry check, because a robot
+  without a valid map must still receive them; movement commands (POI check, route test, Tour) after it.
+- A flow owns the root lock, the guards and the consequence of one family: `MappingCommandFlow`, `LoadMapCommandFlow`,
+  `NavCommandFlow`, `TourCommandFlow`, and `RunCommandFlow<TRun>` for a drive that belongs to a run. POI check and route
+  test differ only in what a run does next, which is their `IRobotRunProgress`.
+- `RobotCommandResults` holds the acknowledgement rules (duplicate, wrong phase, unknown command) once.
+- Queries of the commands in progress are in `IRobotCommandRepository`; a caller locks the root of the command first. A
+  command is locked before its run, also by a Staff cancel: the other order deadlocked with a robot's report
+  (`RunCancelLockOrder` in the SQL tests).
+
+To add a family: a flow, its place in `RobotCommandFlows`, and tests of poll, result and sweep with `FleetCommandHarness`.
+
+### 3.7 Known Debt
+
+Recorded so that nobody takes it for the intended design:
+
+- **Features depend on each other in cycles** (Tours, Routes, MapPoi, FleetCommands and Mapping; also Tours and
+  Registrations, Tours and StudentTour). They are one bounded
+  context in practice. Do not add a cycle between two other features; move a shared rule to the feature that owns it.
+- **Wide repository interfaces**: `ITourManagementRepository`, `IRouteRevisionRepository`, `IMapVersionRepository` serve many use
+  cases each. Splitting them now would lengthen most constructors, because their consumers need several parts. Put a query
+  that only one read model needs in its own reader (`IStudentTourViewReader` is the pattern) instead of adding to them.
+- **Queueing LoadMap** exists twice (`EfRobotMapAssignmentManager`, `EfMapVersionRepository`) with different answers to an open
+  command: refuse, or queue later.
+- `RefreshTourNarration` calls two Route handlers directly, to keep one transaction, and so repeats their validation step.
+- `GetTour` is a query that writes the Operator's presence.
 
 ---
 
@@ -274,6 +185,7 @@ SmartCampus.Infrastructure/Integrations/TourTalk/InMemoryTourTalkStore.cs
 |---|---|
 | New entity state rule / predicate / transition | `src/SmartCampus.Domain/Entities/<Entity>.Behavior.cs` |
 | New command (write use case) | `src/SmartCampus.Application/Features/<Feature>/Commands/<UseCase>/` |
+| New kind of robot command | `src/SmartCampus.Application/Features/FleetCommands/Flows/` (§3.6) |
 | New query (read use case) | `src/SmartCampus.Application/Features/<Feature>/Queries/<UseCase>/` |
 | New persistence or external-service interface (port) | `src/SmartCampus.Application/Common/Abstractions/<Area>/I<Name>.cs` |
 | New EF Core repository / read-model reader | `src/SmartCampus.Infrastructure/Persistence/Repositories/Ef<Name>.cs` |
@@ -289,7 +201,7 @@ SmartCampus.Infrastructure/Integrations/TourTalk/InMemoryTourTalkStore.cs
 
 ---
 
-## 5. Guidelines for Future AI Coding Agents
+## 5. Guidelines for Coding Agents
 
 1. **Respect the four-project boundary**: never add new projects, generic repositories (`IRepository<T>`), AutoMapper, or reflection query engines.
 2. **Keep ports in `Application/Common/Abstractions/`**: never define infrastructure interfaces inside `Features/*`, and never place stateful in-memory implementations of Infrastructure ports inside `Application`.
@@ -311,13 +223,12 @@ SmartCampus.Infrastructure/Integrations/TourTalk/InMemoryTourTalkStore.cs
 When reconciling repository documents against the current codebase, treat the authoritative source by layer:
 
 - **Business scope baseline**: Report 3 SRS v0.2 adopted via [`docs/decisions/0020-srs-v02-business-baseline-and-technical-staff.md`](../../docs/decisions/0020-srs-v02-business-baseline-and-technical-staff.md) and tracked in [`docs/requirements/srs-v02-backend-gap-register.md`](../../docs/requirements/srs-v02-backend-gap-register.md).
-- **Implemented SQL schema**: `backend/database/smart-campus-tour-schema-v1.34.sql` (and `backend/Dockerfile.db-init`), reflecting additive upgrades through ADR-0078 (`v1.27` technical evidence photos), ADR-0090 (`v1.28` robot self-load map), ADR-0092 (`v1.29` robot map scan), robot host identity (`v1.30`), ADR-0092 update (`v1.31` mapping first preview), ADR-0094/0095 (`v1.32` nav and POI check runs) ADR-0096 (`v1.33` bridge version) and ADR-0098/ADR-0095 (`v1.34` route test by robot and POI check photo).
+- **Implemented SQL schema**: the newest `backend/database/smart-campus-tour-schema-v*.sql`, the version named by `ARG VERSION` in `backend/Dockerfile.db-init`. This document names no version on purpose.
 - **Implemented cross-system & backend runtime**: source code plus accepted ADRs under `docs/decisions/` (including ADR-0042/0043/0049/0090 for Fleet Commands v1, Tour execution, and `LoadMap`).
 
-Known stale documentation references (intentionally left untouched in historical/root docs rather than silently rewritten):
+Known stale documentation references outside `backend/` (left for their owners):
 
-1. **`backend/AGENTS.md`**: still references `smart-campus-tour-schema-v1.1.sql` / `v1.2.sql` and describes `/hubs/fleet`, Fleet Commands, and Tour execution runtime as future work, whereas `v1.29` and those endpoints/hubs are implemented under accepted ADRs.
-2. **`docs/architecture.md` (§5)**: still cites `smart-campus-tour-schema-v1.26.sql` as the current empty-database snapshot, lagging behind `v1.27` (ADR-0078) and `v1.28` (ADR-0090).
-3. **`docs/requirements/srs-v02-backend-gap-register.md`**: last refreshed `2026-11-11` and does not yet index `v1.26`–`v1.28` additions.
+1. **`docs/architecture.md` (§5)** cites an older empty-database snapshot than `backend/Dockerfile.db-init`.
+2. **`docs/requirements/srs-v02-backend-gap-register.md`** was last refreshed `2026-11-11`.
 
 Items explicitly marked **PENDING** or requiring approval—such as F-14, branch cutoff, project YAML/frame mapping, global 8/20 Q&A queue, and physical safety acceptance evidence—are **not implemented** and must not be added without explicit authorization.
