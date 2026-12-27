@@ -1,24 +1,8 @@
-/** Date helpers for administration. Local campus time; the server stores instants. */
+/** Date-field helpers in the browser's own zone. A printed date or time goes through `components/ui/date-time.ts` (campus time). */
 
 const pad = (value: number) => String(value).padStart(2, '0')
 
-/** `dd/mm/yyyy hh:mm`, the one timestamp format admin screens print. */
-export function formatStamp(value?: string | null): string {
-  if (!value) return '-'
-  const d = new Date(value)
-  if (!Number.isFinite(d.getTime())) return '-'
-  return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`
-}
-
 const WEEKDAY = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7']
-
-/** A Tour's slot: "T2 21/09/2026 14:30". */
-export function formatSlot(value?: string | null): string {
-  if (!value) return '-'
-  const d = new Date(value)
-  if (!Number.isFinite(d.getTime())) return '-'
-  return `${WEEKDAY[d.getDay()]} ${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`
-}
 
 /** Weekday and day: "T3 22/09", for a row that already shows the time. */
 export function formatShortDay(value?: string | null): string {

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
-import { formatSlot } from '../admin-format'
+import { formatSlot } from '../../../components/ui/date-time'
 import { tourStateLabel } from '../tours/tour-messages'
 import type { RouteScheduledTour } from './versioned-api'
 

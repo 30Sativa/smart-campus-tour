@@ -4,7 +4,7 @@ import { FilterBar, LoadErrorPanel, Pagination, SearchField, Segmented } from '.
 import { ActiveFilters, FilterPopover, filterFieldClass, type FilterCondition } from '../../../components/ui/FilterPopover'
 import { inputClass, rowClass, tdClass, thClass } from '../../../components/ui/ui-classes'
 import { CapacityBar } from '../../../components/ui/Charts'
-import { formatSlot } from '../admin-format'
+import { formatSlot } from '../../../components/ui/date-time'
 import { useDebouncedValue } from '../../../components/ui/use-debounced-value'
 import { useTours } from './hooks'
 import { TOUR_STATE_FILTER_LABEL, TOUR_STATE_LABEL, tourError, tourStateLabel } from './tour-messages'

@@ -1,6 +1,6 @@
 import { Link } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
-import { formatStamp } from '../admin-format'
+import { formatDateTime } from '../../../components/ui/date-time'
 import { staffRouteStatus } from './route-messages'
 import { versionedRoutesApi } from './versioned-api'
 import { Notice } from '../../../components/ui/Notice'
@@ -37,7 +37,7 @@ export function NewerRevisionNotice({ routeId, revisionId, tourRevisionFailed = 
     : latestRetired ? 'Bản mới cũng có POI đã ngưng dùng nên chưa tạo lại Tour theo bản này được. Dùng lại POI, hoặc lưu một bản tuyến không có POI đó và chờ bản ấy chạy thử đạt, rồi hủy Tour và tạo lại.'
     : 'Muốn Tour đi theo bản mới, chờ bản mới chạy thử đạt rồi hủy Tour và tạo lại.'
   return <div className="mt-3"><Notice tone="warn" action={<Link to={`/staff/manage/routes/${routeId}`} className="text-sm whitespace-nowrap text-[#2d719e] hover:underline">Xem bản mới</Link>}>
-    Tuyến đã có bản mới{savedAt ? ` lưu ${formatStamp(savedAt)}` : ''}, {status}. {tourRevisionFailed
+    Tuyến đã có bản mới{savedAt ? ` lưu ${formatDateTime(savedAt)}` : ''}, {status}. {tourRevisionFailed
       ? 'Tour này gắn với bản đã chọn lúc tạo, và bản đó đang có kết quả chạy thử không đạt nên chưa chốt hay bắt đầu được.'
       : 'Tour này vẫn chạy bản đã chọn lúc tạo, với các điểm dừng bên dưới.'}
     {' '}{advice}

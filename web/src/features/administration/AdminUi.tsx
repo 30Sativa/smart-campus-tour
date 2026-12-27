@@ -8,7 +8,7 @@ import { FilterChips } from '../../components/ui/ConsolePrimitives'
 import { inputClass } from '../../components/ui/ui-classes'
 import type { DateRangeKey } from './admin-format'
 import { toneClass, type StatusTone } from '../../components/ui/status-tone'
-import { formatStamp } from './admin-format'
+import { formatDateTime } from '../../components/ui/date-time'
 import { ADMIN_ENTITY_STATUS, REGISTRATION_STATE, TOUR_STATE } from './admin-status'
 
 function Badge({ label, tone, size = 'sm' }: { label: string; tone: StatusTone; size?: 'sm' | 'md' }) {
@@ -50,7 +50,7 @@ export function InvitationStatus({ registration }: { registration: Pick<AdminReg
   if (registration.invitationFailed)
     return <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#b23e31]"><MailX size={14} aria-hidden="true" />Gửi lỗi, cần gửi lại</span>
   if (registration.invitationSentAt)
-    return <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#2f7a5b]"><MailCheck size={14} aria-hidden="true" />Đã gửi {formatStamp(registration.invitationSentAt)}</span>
+    return <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#2f7a5b]"><MailCheck size={14} aria-hidden="true" />Đã gửi {formatDateTime(registration.invitationSentAt)}</span>
   return <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#92400e]"><MailWarning size={14} aria-hidden="true" />Chưa gửi</span>
 }
 
