@@ -1,8 +1,9 @@
 import { apiClient } from '../../../api/client'
 import type { ApiResponse, PagedApiResponse } from '../../../api/contracts/shared'
-import type { ListParameters, RegistrationInput, RegistrationSummary, RepresentativeRegistration, RepresentativeTour, RosterEmailChange, RosterEmailChangeInput } from './types'
+import type { ListParameters, RegistrationInput, RegistrationSummary, RepresentativeRegistration, RepresentativeTour, RosterEmailChangeInput } from './types'
 import { withRegistrationDeadline, withTourDeadline } from '../registration-deadline'
 import { representativeRead } from './representative-read'
+import type { RosterEmailChange } from '../../registrations/roster'
 
 const root = '/api/representative'
 function query(parameters: ListParameters) {

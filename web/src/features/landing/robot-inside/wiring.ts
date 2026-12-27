@@ -18,8 +18,8 @@
  * cable routes are drawn, not measured: they show which part feeds which,
  * not the exact path of each wire in the robot.
  */
-import type { PartGroupId } from '../robot-explode/parts'
 import type { Box3, Point3 } from './iso'
+import type { PartGroupId } from '../../digital-twin/robot-parts'
 
 /* ---------- What a wire carries ---------- */
 

@@ -28,7 +28,7 @@ belong only to this browser session. Reset/reload clears them.
 Robot visuals are the current robot (SolidWorks `A_Full_Xe`): the Home page model
 `web/public/models/robot/campus-amr-explode.glb`, built by
 `web/scripts/build-robot-explode-glb.py` and coloured from
-`web/src/features/landing/robot-explode/parts.ts`. The twin turns it a quarter left
+`web/src/features/digital-twin/robot-parts.ts`. The twin turns it a quarter left
 so it faces +X like the ROS robot frame. It is about 0.803 × 0.563 × 1.276 m (with
 the column and the pan/tilt head carrying the Quest 3) and uses the campus model's
 display scale. The ROS URDF (`robot/ros2_ws/src/robot_description`) is not used here.

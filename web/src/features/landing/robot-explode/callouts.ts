@@ -1,4 +1,4 @@
-import type { PartGroupId } from './parts'
+import type { PartGroupId } from '../../digital-twin/robot-parts'
 
 /**
  * Labelled pointers from the edge of the 3D stage to parts of the robot, as on

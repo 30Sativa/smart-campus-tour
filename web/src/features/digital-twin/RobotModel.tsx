@@ -3,9 +3,9 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { useGLTF } from '@react-three/drei'
 import { BufferAttribute, BufferGeometry, DoubleSide, Group, Matrix3, Mesh, MeshStandardMaterial, ShaderMaterial, type Object3D } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { PART_GROUPS, groupOfNode, type PartGroupId } from '../landing/robot-explode/parts'
 import type { RobotPose } from './demo-motion'
 import { mapToScenePose, type Affine2D } from './map-config'
+import { PART_GROUPS, groupOfNode, type PartGroupId } from './robot-parts'
 
 /** The current robot (SolidWorks `A_Full_Xe`), the same file the Home page takes apart. */
 const ROBOT_URL = `${import.meta.env.BASE_URL}models/robot/campus-amr-explode.glb`

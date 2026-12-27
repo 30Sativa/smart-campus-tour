@@ -20,3 +20,5 @@ export type RouteDetails = RouteListItem & Omit<RouteInput, 'stops'> & {
   configurationIssues: string[]; availabilityIssues: string[]
 }
 export type RouteListQuery = { search?: string; isActive?: boolean; page: number; size: number }
+
+export type StopDraft = RouteStopInput & { poiName: string }

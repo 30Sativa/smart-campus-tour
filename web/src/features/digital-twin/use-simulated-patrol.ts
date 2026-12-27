@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPatrol, patrolPose, robotRoute, stepPatrol, PATROL_FLOOR_Y, PATROL_MODEL_SCALE, PATROL_TICK, PATROL_TRANSFORM, type PatrolState } from './patrol-demo'
 import type { FleetPath } from './FleetPaths'
-import type { TwinRobot } from './TwinScene'
 import type { RobotPose } from './demo-motion'
+import type { TwinRobot } from './twin-scene-types'
 
 /** React (lists, panels, traffic rings) sees the patrol at most this often; the 3D robots read it every frame. */
 export const PATROL_SNAPSHOT_MS = 250

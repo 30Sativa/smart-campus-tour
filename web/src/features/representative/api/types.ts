@@ -35,12 +35,6 @@ export type RepresentativeRosterRow = RosterRow & {
   canRemove?: boolean; invitationRowVersion?: string | null
 }
 export type RegistrationRosterInput = RosterRow & { rowId?: string | null }
-export type RosterEmailChange = {
-  id: string; registrationId: string; rowId: string; rowNumber: number; currentEmail: string; proposedEmail: string
-  state: 'PENDING' | 'ACCEPTED' | 'REJECTED' | 'EXPIRED'; requestedByUserId: string; createdAt: string
-  reviewedAt: string | null; reviewedByUserId: string | null; reviewReason: string | null
-  rowVersion: string; tourRowVersion: string; registrationRowVersion: string; rosterRowVersion: string; canReview: boolean
-}
 export type RosterEmailChangeInput = {
   requestId: string; proposedEmail: string; expectedTourRowVersion: string
   expectedRegistrationRowVersion: string; expectedRowVersion: string

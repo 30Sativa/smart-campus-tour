@@ -2,8 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { BETA_TICK, betaRobotPose, createBetaPatrol, stepBetaPatrol } from './beta-patrol'
 import { BETA_PLAN_TRANSFORM, BETA_SCALE } from './beta-plan'
 import type { FptPatrolState } from './fpt-patrol'
-import type { TwinRobot } from './TwinScene'
 import type { RobotPose } from './demo-motion'
+import type { TwinRobot } from './twin-scene-types'
 
 const SNAPSHOT_MS = 250
 type Clock = { previous: FptPatrolState; current: FptPatrolState; steppedAt: number; tickMs: number }

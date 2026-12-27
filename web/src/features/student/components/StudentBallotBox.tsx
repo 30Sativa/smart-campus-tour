@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Box, Check, ChevronDown, ChevronUp, Lock, Timer, Vote } from 'lucide-react'
 import { candidateSummary, clockText, decisionText, voteRefusal, votesText, VOTE_PAUSED_TEXT, type BallotLockedStop, type TourBallot } from '../../tour-vote/vote'
-import { useBallot } from '../../tour-vote/use-ballot'
+import { useBallot } from '../use-ballot'
 import type { PoiDetail } from '../student-types'
 
 /**

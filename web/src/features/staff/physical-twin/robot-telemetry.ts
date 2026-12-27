@@ -1,6 +1,6 @@
-import type { RealtimeConnectionState } from '../../api/contracts/staff-realtime'
-import { POSE_STALE_SECONDS } from '../staff/attention'
-import { mapConfigFor, mapToScenePose, type MapConfig, type MapPose } from './map-config'
+import type { RealtimeConnectionState } from '../../../api/contracts/staff-realtime'
+import { POSE_STALE_SECONDS } from '../attention'
+import { mapConfigFor, mapToScenePose, type MapConfig, type MapPose } from '../../digital-twin/map-config'
 
 /** Browser view model only. Future operations projections must map to this;
  * this does not define or approve a fleet/operations wire payload. */

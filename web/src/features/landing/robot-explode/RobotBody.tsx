@@ -2,11 +2,11 @@ import { useEffect, useMemo, useRef, type MutableRefObject, type ReactNode } fro
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import { useProgress } from '@react-three/drei'
 import { AdditiveBlending, DoubleSide, type Group, type Mesh, type MeshStandardMaterial } from 'three'
-import { groupOfNode, type PartGroupId } from './parts'
 import { poseRobot, styleRobot, useRobotParts, type RobotParts } from './robot-rig'
 import type { DriveState } from './drive'
 import { ACCENT, type RigState } from './stage'
 import type { DriveWorld } from './worlds/world'
+import { groupOfNode, type PartGroupId } from '../../digital-twin/robot-parts'
 
 /** Seconds the robot takes to come apart or go back together, and to open or close. */
 const EXPLODE_SECONDS = 1.3

@@ -4,8 +4,8 @@
  */
 import { useEffect, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { studentTourViewKey, voteForNextStop, type StudentTourView } from '../student/invitation/student-tour-view'
-import { ballotPhase, secondsLeft, type BallotPhase, type TourBallot } from './vote'
+import { studentTourViewKey, voteForNextStop, type StudentTourView } from './invitation/student-tour-view'
+import { ballotPhase, secondsLeft, type BallotPhase, type TourBallot } from '../tour-vote/vote'
 
 export type BallotState = {
   phase: BallotPhase

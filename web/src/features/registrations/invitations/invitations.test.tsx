@@ -3,7 +3,8 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { beforeEach, afterEach, expect, it, vi } from 'vitest'
 import { useAuthStore } from '../../../stores/auth-store'
 import { useToastStore } from '../../../components/ui/toast-store'
-import { InvitationPanel } from './InvitationPanel'
+import { InvitationPanel as ConsoleInvitationPanel } from './InvitationPanel'
+import { RepInvitationPanel } from '../../representative/components/RepInvitationPanel'
 import { StudentInvitationPage } from '../../student/invitation/StudentInvitationPage'
 import type { InvitationDetails } from './api'
 import { presenceSummary, time, viewerPresence } from './viewer-presence'
@@ -17,6 +18,10 @@ const initial: InvitationDetails = { enabled: true, canIssue: false, items: [{
   emailStatus: 'UNKNOWN', lastEmailAt: '2026-10-10T00:00:00Z', canSend: true, canReissue: true, canRevoke: true,
 }] }
 function response(data: unknown, status = 200) { return new Response(JSON.stringify({ success: status === 200, data }), { status }) }
+/** Both areas draw one hook (`useInvitationSupport`), so the same cases run against each view. */
+function InvitationPanel({ variant = 'console', ...props }: Parameters<typeof ConsoleInvitationPanel>[0] & { variant?: 'console' | 'representative' }) {
+  return variant === 'representative' ? <RepInvitationPanel {...props} /> : <ConsoleInvitationPanel {...props} />
+}
 function mount(element: React.ReactNode) { return render(<QueryClientProvider client={client}>{element}</QueryClientProvider>) }
 beforeEach(() => {
   client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { retry: false } } })

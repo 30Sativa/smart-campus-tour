@@ -1,4 +1,4 @@
-import type { TwinFocus } from './TwinScene'
+import type { TwinFocus } from './twin-scene-types'
 
 /**
  * How far (metres) the camera stops from a point it flies to when the caller names no distance: far enough that the

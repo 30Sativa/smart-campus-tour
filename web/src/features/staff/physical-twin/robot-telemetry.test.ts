@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { IDENTITY, MAP_CONFIGS, type MapConfig } from './map-config'
+import { IDENTITY, MAP_CONFIGS, type MapConfig } from '../../digital-twin/map-config'
 import { acceptObservation, observationView, type RobotObservation } from './robot-telemetry'
 
 const now = Date.parse('2026-10-09T05:00:00Z')

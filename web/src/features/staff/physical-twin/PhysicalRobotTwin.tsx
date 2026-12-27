@@ -1,13 +1,13 @@
 import { lazy, Suspense, useEffect, useReducer, useState } from 'react'
-import type { RealtimeConnectionState } from '../../api/contracts/staff-realtime'
-import { panelClass } from '../../components/ui/ConsolePrimitives'
-import { useNow } from '../../components/ui/use-now'
-import { mapConfigFor } from './map-config'
+import type { RealtimeConnectionState } from '../../../api/contracts/staff-realtime'
+import { panelClass } from '../../../components/ui/ConsolePrimitives'
+import { useNow } from '../../../components/ui/use-now'
+import { mapConfigFor } from '../../digital-twin/map-config'
 import { acceptObservation, observationView, type RobotObservation, type RobotTelemetrySource } from './robot-telemetry'
-import type { CampusModelKey } from './campus-model'
-import type { TwinFocus } from './TwinScene'
+import type { CampusModelKey } from '../../digital-twin/campus-model'
+import type { TwinFocus } from '../../digital-twin/twin-scene-types'
 
-const TwinScene = lazy(() => import('./TwinScene'))
+const TwinScene = lazy(() => import('../../digital-twin/TwinScene'))
 const connectionLabels: Record<RealtimeConnectionState, string> = {
   connecting: 'Đang kết nối', connected: 'Đã kết nối', reconnecting: 'Đang kết nối lại', disconnected: 'Chưa kết nối',
 }

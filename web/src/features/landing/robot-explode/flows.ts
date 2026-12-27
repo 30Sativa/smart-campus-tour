@@ -8,7 +8,7 @@
  * Each diagram node maps to a group of the 3D model (`parts.ts`) where its
  * signal starts or ends; `cloud` (the students' tour page) is off the robot.
  */
-import type { PartGroupId } from './parts'
+import type { PartGroupId } from '../../digital-twin/robot-parts'
 
 /** red: a command going out; blue: a reading coming back; amber: power; violet: video. */
 export type SignalKind = 'command' | 'feedback' | 'power' | 'video'

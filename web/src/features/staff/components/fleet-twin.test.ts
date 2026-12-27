@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { createPatrol } from '../../digital-twin/patrol-demo'
 import { patrolTwinRobots } from '../../digital-twin/use-simulated-patrol'
 import type { FleetRobot } from '../operations/fleet-telemetry'
-import type { TwinRoute } from '../../digital-twin/TwinScene'
 import { ageText, defaultRobot, fleetSummary, realRobotViews, routeProgress } from './fleet-twin'
+import type { TwinRoute } from '../../digital-twin/twin-scene-types'
 
 const robot = (patch: Partial<FleetRobot> = {}): FleetRobot => ({
   id: 'amr_01', name: 'AMR 01', connectionState: 'Live', batteryPercent: 80, lastSeenAt: '2026-11-15T02:00:00Z',

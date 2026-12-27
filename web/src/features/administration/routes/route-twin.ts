@@ -1,9 +1,9 @@
 /** The route as the Staff 3D view draws it, built from the route revision alone. Pure, so jsdom tests read it. */
 import type { RouteStop } from '../../../api/contracts/staff'
 import { mapConfigFor, type MapConfig } from '../../digital-twin/map-config'
-import type { TwinRoute } from '../../digital-twin/TwinScene'
 import type { UploadedModelRef } from '../../digital-twin/use-uploaded-model'
 import type { VersionedRoute } from './versioned-api'
+import type { TwinRoute } from '../../digital-twin/twin-scene-types'
 
 export type RouteShape = Pick<VersionedRoute, 'name' | 'mapKey' | 'endMode' | 'endX' | 'endY' | 'stops'>
 

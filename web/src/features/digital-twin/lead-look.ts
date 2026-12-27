@@ -1,4 +1,4 @@
-import type { TwinLead } from './LeadPath'
+import type { TwinLead } from './twin-scene-types'
 
 /** The dashes of the lead line, in scene metres at scale 1. */
 export const LEAD_DASH_SIZE = 0.35

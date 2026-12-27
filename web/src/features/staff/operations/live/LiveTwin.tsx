@@ -3,7 +3,6 @@ import { Link } from 'react-router'
 import { Crosshair, Eye, EyeOff, Footprints, Layers, LoaderCircle, Maximize2 } from 'lucide-react'
 import { Segmented } from '../../../../components/ui/ConsolePrimitives'
 import type { TourDetails } from '../../../administration/tours/types'
-import type { TwinRoute } from '../../../digital-twin/TwinScene'
 import { twinFrameloop, useTwinVisibility } from '../../../digital-twin/frameloop'
 import { twinIconButton } from '../../../digital-twin/twin-classes'
 import { useRobotTrails } from '../../../digital-twin/trail'
@@ -13,6 +12,7 @@ import { useStable } from '../../../../components/ui/use-stable'
 import { useFleetTelemetry } from '../fleet-telemetry'
 import { situationOf } from '../hooks'
 import { LiveMiniMap } from './LiveMiniMap'
+import type { TwinRoute } from '../../../digital-twin/twin-scene-types'
 
 const TwinScene = lazy(() => import('../../../digital-twin/TwinScene'))
 

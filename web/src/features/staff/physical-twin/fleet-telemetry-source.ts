@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { hashKey, useQueryClient, type QueryClient } from '@tanstack/react-query'
-import { fleetKey, useFleetConnection, type FleetRobot, type FleetSnapshot } from '../staff/operations/fleet-telemetry'
+import { fleetKey, useFleetConnection, type FleetRobot, type FleetSnapshot } from '../operations/fleet-telemetry'
 import type { RobotObservation, RobotTelemetrySource } from './robot-telemetry'
 
 type FleetObservation = Omit<RobotObservation, 'frameId'> & { frameId: string }

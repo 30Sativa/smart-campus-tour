@@ -1,6 +1,6 @@
 import { QueryClient } from '@tanstack/react-query'
 import { afterEach, describe, expect, it } from 'vitest'
-import { fleetKey, useFleetConnection, type FleetRobot, type FleetSnapshot } from '../staff/operations/fleet-telemetry'
+import { fleetKey, useFleetConnection, type FleetRobot, type FleetSnapshot } from '../operations/fleet-telemetry'
 import { fleetObservations, fleetTelemetrySource } from './fleet-telemetry-source'
 import { acceptObservation } from './robot-telemetry'
 

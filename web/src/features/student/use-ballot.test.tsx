@@ -3,9 +3,9 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { ApiError, apiClient } from '../../api/client'
-import { studentTourViewKey } from '../student/invitation/student-tour-view'
+import { studentTourViewKey } from './invitation/student-tour-view'
 import { useBallot } from './use-ballot'
-import type { TourBallot } from './vote'
+import type { TourBallot } from '../tour-vote/vote'
 
 vi.mock('../../api/client', async (actual) => ({
   ...await actual<typeof import('../../api/client')>(),

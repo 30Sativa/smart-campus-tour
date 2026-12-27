@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { BellBody, BellFooter, BellList, BellMessage, BellRow, BellSection, NotificationBell, type BellTone } from '../../components/ui/NotificationBell'
+import { BellBody, BellFooter, BellList, BellMessage, BellRow, BellSection, NotificationBell } from '../../components/ui/NotificationBell'
 import { TECHNICAL_BELL_POLL_MS, useTechnicalDashboard } from './technical-hooks'
 import { actionItemDescription, hasMapMismatch } from './robot-readiness'
 import { technicalInternalLink } from './technical-nav'
@@ -7,6 +7,7 @@ import { useViewedWork } from './viewed-work'
 import { useAuthStore } from '../../stores/auth-store'
 import { formatTime } from '../../components/ui/date-time'
 import { usePhysicalRobots } from '../robots/hooks'
+import type { BellTone } from '../../components/ui/read-notices'
 
 const RANK: Record<string, number> = { DANGER: 0, WARNING: 1 }
 const TONE: Record<string, BellTone> = { DANGER: 'danger', WARNING: 'warn' }

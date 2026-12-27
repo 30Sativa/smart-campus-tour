@@ -2,7 +2,7 @@
  * The 2D drawing of the robot on the "Bên trong robot" page: a three-quarter
  * view from the robot's front and its +X side, a little above it, like an
  * isometric drawing. Model units are metres, the same frame as the 3D model
- * (`robot-explode/parts.ts`): origin on the floor under the middle of the
+ * (`digital-twin/robot-parts.ts`): origin on the floor under the middle of the
  * robot, +Y up, +Z the front.
  *
  * The column between the body and the head is drawn shorter than it is

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createFptPatrol, fptRobotPose, stepFptPatrol, FPT_TICK, type FptPatrolState } from './fpt-patrol'
 import { FPT_PLAN_TRANSFORM, FPT_SCALE } from './fpt-plan'
-import type { TwinRobot } from './TwinScene'
 import type { RobotPose } from './demo-motion'
+import type { TwinRobot } from './twin-scene-types'
 
 /** React (the simulation list) sees the patrol at most this often; the 3D robots read it every frame. */
 const SNAPSHOT_MS = 250

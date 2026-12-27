@@ -1,6 +1,5 @@
 import type { RegistrationState } from '../../registrations/registration-state'
-import type { RosterRow } from '../../registrations/roster'
-import type { RosterEmailChange } from '../../representative/api/types'
+import type { RosterRow, RosterEmailChange } from '../../registrations/roster'
 
 export type { RegistrationState }
 /** The Staff view of an email-change request: the Representative's view plus when it lapses. */

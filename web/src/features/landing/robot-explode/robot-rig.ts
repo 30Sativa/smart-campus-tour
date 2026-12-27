@@ -1,8 +1,9 @@
 import { useMemo } from 'react'
 import { useGLTF } from '@react-three/drei'
 import { Box3, Color, Mesh, MeshStandardMaterial, Quaternion, Vector3, type Camera } from 'three'
-import { CASING, PART_GROUPS, explodeOffset, groupOfNode, openOffset, partGroup, type PartGroupId } from './parts'
+import { CASING, explodeOffset, openOffset } from './parts'
 import { CALLOUTS, type CalloutPoint } from './callouts'
+import { PART_GROUPS, groupOfNode, partGroup, type PartGroupId } from '../../digital-twin/robot-parts'
 
 /**
  * The CampusTour robot from its SolidWorks assembly, as one set of moving

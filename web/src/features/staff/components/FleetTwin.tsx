@@ -4,7 +4,6 @@ import { ChevronDown, Crosshair, Footprints, LoaderCircle, Map as MapIcon, Maxim
 import { EmptyState } from '../../../components/ui/EmptyState'
 import { Segmented } from '../../../components/ui/ConsolePrimitives'
 import { buttonClass } from '../../../components/ui/ui-classes'
-import type { TwinFocus, TwinPerfSample } from '../../digital-twin/TwinScene'
 import { twinFrameloop, useTwinVisibility } from '../../digital-twin/frameloop'
 import { robotModeLabel } from '../../digital-twin/fleet-analysis'
 import { twinIconButton } from '../../digital-twin/twin-classes'
@@ -25,6 +24,7 @@ import { useStable } from '../../../components/ui/use-stable'
 import { defaultRobot, fleetSummary, realRobotViews, realTwinRobots, routeProgress, tourTwinRoute, type RealRobotView } from './fleet-twin'
 import { CONNECTION_TEXT, fleetAlerts, fleetCounts, fleetEvents, fleetLogState, type FleetEvent, type FleetLogState } from './fleet-dashboard'
 import { AlertsPanel, CameraPanel, EventLogPanel, FleetOverviewPanel, RobotListPanel, RobotStatusPanel, RunningToursPanel, SelectedRobotPanel, SystemPanel } from './FleetTwinPanels'
+import type { TwinFocus, TwinPerfSample } from '../../digital-twin/twin-scene-types'
 
 const TwinScene = lazy(() => import('../../digital-twin/TwinScene'))
 const VIEWS = [

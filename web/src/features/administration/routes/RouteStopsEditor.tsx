@@ -4,9 +4,7 @@ import { SearchField } from '../../../components/ui/ConsolePrimitives'
 import { buttonClass, inputClass } from '../../../components/ui/ui-classes'
 import type { PoiListItem } from '../pois/types'
 import { stopIssue } from './route-messages'
-import type { HeadStep, RouteStopInput } from './types'
-
-export type StopDraft = RouteStopInput & { poiName: string }
+import type { HeadStep, StopDraft } from './types'
 export const MAX_STOPS = 100
 const PRESETS: { value: HeadStep['preset']; label: string }[] = [{ value: 'FRONT', label: 'Nhìn trước' }, { value: 'LEFT', label: 'Nhìn trái' }, { value: 'RIGHT', label: 'Nhìn phải' }]
 const iconButton = 'grid size-9 shrink-0 place-items-center rounded-lg text-[#2d78a9] hover:bg-[#e9f5ff] disabled:text-[#c3d0db] disabled:hover:bg-transparent'
