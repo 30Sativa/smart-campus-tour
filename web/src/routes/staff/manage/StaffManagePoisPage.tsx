@@ -7,19 +7,16 @@ import { ActiveFilters, FilterPopover } from '../../../components/ui/FilterPopov
 import { ConfirmationDialog } from '../../../components/ui/ConfirmationDialog'
 import { cardClass, buttonClass, inputClass } from '../../../components/ui/ui-classes'
 import { formatDateTime } from '../../../components/ui/date-time'
-import { useDeletePoiProposal, usePoiProposals, useReactivatePoiProposal, useRetirePoiProposal } from '../../../features/technical/technical-hooks'
-import { technicalApi, type PoiProposal } from '../../../features/technical/api/technical'
-import { narrationStatus, routeUseLine, VERIFICATION } from '../../../features/technical/poi-labels'
-import { headPresetLabel } from '../../../features/technical/head-camera-preset'
+import { headPresetLabel } from '../../../features/pois/head-camera-preset'
 import { staffMapLabels } from '../../../features/maps/staff-map-labels'
 import { rosToImage } from '../../../features/maps/raster/occupancy-grid'
 import { fitView } from '../../../features/maps/raster/fit-view'
 import { ZoomableMap, type MapPlacement } from '../../../features/maps/raster/ZoomableMap'
 import { useMapRaster } from '../../../features/maps/raster/use-map-raster'
 import { isTouchScreen, mapZoomHint } from '../../../features/maps/raster/touch-screen'
-import { awaitingAgainText, effectiveFailRecord, poiStatus, type PoiStatus } from '../../../features/administration/pois/poi-status'
-import { QuickApproveNarration } from '../../../features/administration/pois/QuickApproveNarration'
-import { RouteScheduledToursList } from '../../../features/administration/routes/RouteScheduledTours'
+import { awaitingAgainText, effectiveFailRecord, poiStatus, type PoiStatus } from '../../../features/pois/poi-status'
+import { QuickApproveNarration } from '../../../features/pois/QuickApproveNarration'
+import { RouteScheduledToursList } from '../../../features/tours/route-usage/RouteScheduledTours'
 import { useAuthStore } from '../../../stores/auth-store'
 import { Notice } from '../../../components/ui/Notice'
 import { EmptyState } from '../../../components/ui/EmptyState'
@@ -30,6 +27,10 @@ import { SkeletonRows } from '../../../components/ui/ConsoleTable'
 import type { MapVersionItem } from '../../../features/maps/api/maps'
 import { mapCheckLabel } from '../../../features/maps/map-labels'
 import { useMapVersions } from '../../../features/maps/hooks'
+import { type PoiProposal, poisApi } from '../../../features/pois/api/pois'
+import { narrationStatus, routeUseLine, VERIFICATION } from '../../../features/pois/poi-labels'
+import { useDeletePoiProposal, usePoiProposals, useReactivatePoiProposal, useRetirePoiProposal } from '../../../features/pois/hooks'
+import { poiToursApi } from '../../../features/tours/route-usage/poi-tours-api'
 
 type Status = PoiStatus
 /** A retired POI (ADR-0062) has its own filter and label; the check-state filters leave it out. */
@@ -210,7 +211,7 @@ type Missing = { key: string; text: string; reason?: string; action?: { label: s
 
 /** One line of the FAIL reason in effect, from the same history the POI page reads (shared query cache). */
 function useFailReason(proposal: PoiProposal, enabled: boolean): string {
-  const history = useQuery({ queryKey: ['technical', 'poi-history', proposal.id], queryFn: () => technicalApi.getPoiHistory(proposal.id), enabled })
+  const history = useQuery({ queryKey: ['technical', 'poi-history', proposal.id], queryFn: () => poisApi.getPoiHistory(proposal.id), enabled })
   if (!enabled) return ''
   if (history.isPending) return 'Đang tải lý do…'
   if (history.isError) return 'Không tải được lý do.'
@@ -351,7 +352,7 @@ function RetirePoi({ proposal }: { proposal: PoiProposal }) {
   const [open, setOpen] = useState(false)
   const retire = useRetirePoiProposal()
   // Loaded only while the dialog is open, like "Ngừng sử dụng tuyến" (DeactivateRouteDialog).
-  const tours = useQuery({ queryKey: ['technical', 'poi-scheduled-tours', proposal.id], queryFn: () => technicalApi.poiScheduledTours(proposal.id), enabled: open })
+  const tours = useQuery({ queryKey: ['technical', 'poi-scheduled-tours', proposal.id], queryFn: () => poiToursApi.poiScheduledTours(proposal.id), enabled: open })
   const close = () => { setOpen(false); retire.reset() }
   return <>
     <button type="button" onClick={() => setOpen(true)} className={buttonClass('secondary', 'sm')}><Archive size={14} aria-hidden="true" />Ngưng dùng</button>

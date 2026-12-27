@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, apiClient, apiServerErrorText } from '../../../api/client'
 import type { ApiResponse } from '../../../api/contracts/shared'
-import type { TourShiftBlock, TourShifts } from '../tours/types'
+import type { TourShiftBlock, TourShifts } from '../../tours/types'
 
 /** `shiftCode` null closes the whole campus day (docs/lich-tour-theo-ca.md §5). */
 export type ScheduleBlockInput = { requestId: string; date: string; shiftCode: string | null; reason: string }

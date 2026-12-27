@@ -9,8 +9,8 @@ import {
   type HeadsetAction, type HeadsetPress,
 } from '../../quest-stream/robot-headset'
 import { buttonClass } from '../../../components/ui/ui-classes'
-import type { TourCommand, TourDetails, TourState, TourSummary } from '../../administration/tours/types'
-import { tourStateLabel } from '../../administration/tours/tour-messages'
+import type { TourCommand, TourDetails, TourState, TourSummary } from '../../tours/types'
+import { tourStateLabel } from '../../tours/tour-messages'
 import { formatRelative, formatTime } from '../../../components/ui/date-time'
 import { useNow } from '../../../components/ui/use-now'
 import { telemetryAge, useFleetConnection, useFleetRobot } from './fleet-telemetry'

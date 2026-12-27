@@ -3,14 +3,14 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../../../api/client'
-import type { TourDetails, TourSummary } from '../../../administration/tours/types'
+import type { TourDetails, TourSummary } from '../../../tours/types'
 import { CameraRecorder } from './CameraRecorder'
 import { FakeRecorder, installRecordingFakes, liveVideo, removeRecordingFakes } from './recorder-test-support'
 
 const api = vi.hoisted(() => ({ list: vi.fn(), get: vi.fn(), update: vi.fn(), upload: vi.fn() }))
-vi.mock('../../../administration/tours/api/tours', () => ({ toursApi: { list: api.list, get: api.get, update: api.update } }))
-vi.mock('../../../administration/tours/api/fallback-video', async original => ({
-  ...await original<typeof import('../../../administration/tours/api/fallback-video')>(), uploadFallbackVideo: api.upload }))
+vi.mock('../../../tours/api/tours', () => ({ toursApi: { list: api.list, get: api.get, update: api.update } }))
+vi.mock('../../../tours/api/fallback-video', async original => ({
+  ...await original<typeof import('../../../tours/api/fallback-video')>(), uploadFallbackVideo: api.upload }))
 
 const STORED = 'https://res.cloudinary.com/demo-cloud/video/authenticated/smartcampus/tours/fallback/0123456789abcdef0123456789abcdef.webm'
 

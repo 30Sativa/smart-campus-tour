@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { Modal } from '../../components/ui/Drawer'
 import { buttonClass, inputClass, labelClass } from '../../components/ui/ui-classes'
-import { areaHoldingName, freeAreaKeyFrom } from './poi-labels'
 import { errorText } from '../../api/error-text'
 import { useMapAreas } from '../maps/hooks'
+import { areaHoldingName, freeAreaKeyFrom } from './map-area-names'
 
 export function CreateMapAreaDialog({ onImport, onScan, onClose }: {
   onImport: (name: string) => void

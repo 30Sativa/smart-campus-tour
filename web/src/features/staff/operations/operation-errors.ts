@@ -1,6 +1,6 @@
 import { ApiError } from '../../../api/client'
-import type { TourBlocker, TourStartCheck } from '../../administration/tours/types'
-import { tourError } from '../../administration/tours/tour-messages'
+import type { TourBlocker, TourStartCheck } from '../../tours/types'
+import { tourError } from '../../tours/tour-messages'
 
 /** A refused READY/Reopen/Start/Next/Retry/End Early/Reconcile, with whatever structured reason the server sent. */
 export type OperationRefusal = {

@@ -1,7 +1,8 @@
-import type { PoiProposal, PoiRevision, PoiVerificationQueueItem } from '../../src/features/technical/api/technical'
+import type { PoiVerificationQueueItem } from '../../src/features/technical/api/technical'
 import { at, ok, type Handler } from '../support/mock-api'
 import { MAP_ID, mapHandlers } from './map'
 import type { PhysicalRobotOption } from '../../src/features/robots/api/robots'
+import type { PoiProposal, PoiRevision } from '../../src/features/pois/api/pois'
 
 const revision = (id: string, name: string, x: number, y: number, status: string): PoiRevision => ({
   id, revisionNumber: 1, mapVersionId: MAP_ID, mapKey: 'campus-hcm', name, purpose: 'TOUR_STOP',

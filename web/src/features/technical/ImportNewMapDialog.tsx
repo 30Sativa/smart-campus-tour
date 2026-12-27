@@ -4,13 +4,13 @@ import { Modal } from '../../components/ui/Drawer'
 import { DropOutline } from '../../components/ui/DropOutline'
 import { useFileDrop } from '../../components/ui/file-drop'
 import { buttonClass, inputClass, labelClass } from '../../components/ui/ui-classes'
-import { areaHoldingName, freeAreaKeyFrom } from './poi-labels'
 import { useUploadMap } from './technical-hooks'
 import { mapUploadFieldErrors, mappingText } from './technical-format'
 import { Notice } from '../../components/ui/Notice'
 import { errorText } from '../../api/error-text'
 import type { MapAreaOption } from '../maps/api/maps'
 import { useMapAreas } from '../maps/hooks'
+import { areaHoldingName, freeAreaKeyFrom } from './map-area-names'
 
 export function ImportNewMapDialog({ area, initialAreaName, onClose }: { area?: MapAreaOption; initialAreaName?: string; onClose: () => void }) {
   const upload = useUploadMap()

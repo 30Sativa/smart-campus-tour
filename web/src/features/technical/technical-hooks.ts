@@ -1,8 +1,8 @@
 import { useCallback, useState } from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { notify, type ToastInput } from '../../components/ui/toast-store'
-import { versionedRoutesApi } from '../administration/routes/versioned-api'
-import { tourKeys } from '../administration/tours/hooks'
+import { versionedRoutesApi } from '../tour-routes/versioned-api'
+import { tourKeys } from '../tours/hooks'
 import { technicalApi, type InitialPoseSource, type MapAreaRestoreResult, type RobotCredentialSecret, type ReleaseRobotInspectionInput, type SetRobotDispatchInput } from './api/technical'
 import { routeRobotTestApi, type RouteRobotTestRunStatus, type RouteRobotTestRunView } from './api/technical'
 import { diagnosticsApi } from './api/diagnostics-api'
@@ -13,10 +13,8 @@ import type { PhysicalRobotOption, RobotCredentialView } from '../robots/api/rob
 import { mapShortLabel } from '../maps/map-labels'
 import { robotKeys } from '../robots/hooks'
 import { mapKeys, useDuplicateAreaNames } from '../maps/hooks'
-
-export const poiKeys = {
-  all: ['technical', 'poi-proposals'] as const,
-}
+import { useNotifiedMutation } from '../../components/ui/use-notified-mutation'
+import { poiKeys, poiDetailKeys } from '../pois/hooks'
 
 const keys = {
   poiCheckRuns: ['technical', 'poi-check-runs'] as const,
@@ -77,24 +75,8 @@ export function useRobotAffectedTours(robotId: string, mapVersionId: string | un
   return useQuery({ queryKey: [...robotKeys.all, 'affected-tours', robotId, mapVersionId ?? ''], queryFn: () => technicalApi.listRobotAffectedTours(robotId, mapVersionId), enabled })
 }
 
-export function usePoiProposals() {
-  return useQuery({ queryKey: poiKeys.all, queryFn: () => technicalApi.listPoiProposals() })
-}
-
-/**
- * The POIs whose current revision is on one map. The unfiltered list only returns the 100 most recently
- * updated POIs, so a check about one map asks the server for that map instead. Idle until a map id is given.
- */
-export function useMapPoiProposals(mapVersionId: string | null | undefined) {
-  return useQuery({ queryKey: [...poiKeys.all, 'map', mapVersionId ?? ''], queryFn: () => technicalApi.listPoiProposals(mapVersionId!), enabled: Boolean(mapVersionId) })
-}
-
 export function usePoiVerificationQueue() {
   return useQuery({ queryKey: [...poiKeys.all, 'verification-queue'], queryFn: () => technicalApi.listPoiVerificationQueue() })
-}
-
-export function usePoiHistory(proposalId: string) {
-  return useQuery({ queryKey: [...poiKeys.all, 'history', proposalId], queryFn: () => technicalApi.getPoiHistory(proposalId) })
 }
 
 export function usePoiCheckRuns(poiRevisionId: string | undefined) {
@@ -104,40 +86,6 @@ export function usePoiCheckRuns(poiRevisionId: string | undefined) {
     enabled: Boolean(poiRevisionId),
   })
 }
-
-/** Every narration version of one POI, newest first (ADR-0060). */
-export function usePoiNarrations(proposalId: string | undefined) {
-  return useQuery({ queryKey: [...poiKeys.all, 'narrations', proposalId], queryFn: () => technicalApi.listPoiNarrations(proposalId!), enabled: Boolean(proposalId) })
-}
-
-/**
- * A narration write changes the POI's narration summary as well as its version list. Both live under the POI
- * proposal keys; the detail page reads its proposal under a key of its own. Refusals are refreshed too: a stale
- * version or a self-approval means the page shows data that no longer holds.
- */
-function useNarrationMutation<T, R>(run: (input: T) => Promise<R>, done: (input: T) => ToastInput) {
-  const client = useQueryClient()
-  const refresh = () => Promise.all([
-    client.invalidateQueries({ queryKey: poiKeys.all }),
-    ...poiDetailKeys.map(queryKey => client.invalidateQueries({ queryKey })),
-  ])
-  return useMutation({
-    mutationFn: run,
-    onSuccess: (_result, input) => { notify(done(input)); return refresh() },
-    onError: () => refresh(),
-  })
-}
-
-export const useSavePoiNarrationDraft = () => useNarrationMutation(technicalApi.savePoiNarrationDraft, input => ({
-  title: input.expectedRowVersion ? 'Đã lưu bản đang soạn' : 'Đã tạo bản đang soạn',
-  detail: 'Bản đang soạn cần một Staff khác duyệt trước khi dùng cho tuyến.',
-}))
-export const useApprovePoiNarration = () => useNarrationMutation(technicalApi.approvePoiNarration, () => ({
-  title: 'Đã duyệt thuyết minh', detail: 'Tuyến lưu từ bây giờ dùng bản này. Tuyến và Tour đã có giữ nội dung cũ.',
-}))
-export const useDiscardPoiNarration = () => useNarrationMutation(technicalApi.discardPoiNarration, () => ({
-  tone: 'info', title: 'Đã bỏ bản đang soạn', detail: 'Bản đã duyệt (nếu có) vẫn được dùng.',
-}))
 
 export function useRouteTestQueue() {
   return useQuery({ queryKey: [...keys.routeTests, 'queue'], queryFn: technicalApi.listRouteTestQueue })
@@ -166,28 +114,9 @@ export function useRouteTestParticipants() {
   return useQuery({ queryKey: [...keys.routeTests, 'participants'], queryFn: technicalApi.listRouteTestParticipants })
 }
 
-/**
- * The POI page reads its proposal and its Lịch sử tab (versions, checks, narration) under keys of their own, so every
- * POI write refreshes them as well; otherwise the tab keeps the old list until a reload.
- */
-const poiDetailKeys = [['technical', 'poi-proposal'], ['technical', 'poi-history']] as const
-
-/** Every technical record ends with a notification saying what was written; refusals stay on the form. */
-function useTechnicalMutation<T, R>(run: (input: T) => Promise<R>, invalidate: readonly unknown[], done: (input: T, result: R) => ToastInput,
-  alsoInvalidate: readonly (readonly unknown[])[] = []) {
-  const client = useQueryClient()
-  return useMutation({
-    mutationFn: run,
-    onSuccess: (result, input) => {
-      notify(done(input, result))
-      return Promise.all([invalidate, ...alsoInvalidate].map(queryKey => client.invalidateQueries({ queryKey })))
-    },
-  })
-}
-
 export function useUploadMap() {
   const duplicates = useDuplicateAreaNames()
-  return useTechnicalMutation(technicalApi.uploadMap, mapKeys.all, (input, map) => {
+  return useNotifiedMutation(technicalApi.uploadMap, mapKeys.all, (input, map) => {
     if (map?.replacedVersionNumber != null && map?.reassignedRobotCode) {
       return {
         tone: 'info',
@@ -203,14 +132,14 @@ export function useUploadMap() {
 
 /** ADR-0100: the version's 3D model and its fit; the Student view draws it from the next read. */
 export function useSaveMapVersionModel() {
-  return useTechnicalMutation(technicalApi.saveMapVersionModel, mapKeys.all, () => ({
+  return useNotifiedMutation(technicalApi.saveMapVersionModel, mapKeys.all, () => ({
     title: 'Đã lưu mô hình 3D',
     detail: 'Bản đồ 3D của các tour chạy trên phiên bản này dùng mô hình và cách khớp vừa lưu.',
   }))
 }
 
 export function useRemoveMapVersionModel() {
-  return useTechnicalMutation(technicalApi.removeMapVersionModel, mapKeys.all, (_input, result) => ({
+  return useNotifiedMutation(technicalApi.removeMapVersionModel, mapKeys.all, (_input, result) => ({
     title: result.removed ? 'Đã gỡ mô hình 3D' : 'Phiên bản này không còn mô hình 3D',
     detail: 'Bản đồ 3D của phiên bản này trở lại như trước khi tải mô hình lên.',
   }))
@@ -219,7 +148,7 @@ export function useRemoveMapVersionModel() {
 /** Nothing is deleted: the version leaves every picker and keeps its history (ADR-0041). */
 export function useRetireMap() {
   const duplicates = useDuplicateAreaNames()
-  return useTechnicalMutation(technicalApi.retireMap, mapKeys.all, (_input, map) => ({
+  return useNotifiedMutation(technicalApi.retireMap, mapKeys.all, (_input, map) => ({
     title: `Đã ngừng sử dụng ${mapShortLabel(map, duplicates)}`,
     detail: 'POI, tuyến và kết quả kiểm tra trên phiên bản này vẫn được giữ.',
   }))
@@ -227,14 +156,14 @@ export function useRetireMap() {
 
 export function useReopenMap() {
   const duplicates = useDuplicateAreaNames()
-  return useTechnicalMutation(technicalApi.reopenMap, mapKeys.all, (_input, map) => ({
+  return useNotifiedMutation(technicalApi.reopenMap, mapKeys.all, (_input, map) => ({
     title: `Đã khôi phục ${mapShortLabel(map, duplicates)}`,
     detail: 'Phiên bản này lại dùng được cho việc mới.',
   }), [mapKeys.areas, ['technical', 'dashboard']])
 }
 
 /** ADR-0097: every version of the area still in use stops at once; nothing is deleted. */
-export const useRetireMapArea = () => useTechnicalMutation(technicalApi.retireMapArea, mapKeys.all, (area, result) => ({
+export const useRetireMapArea = () => useNotifiedMutation(technicalApi.retireMapArea, mapKeys.all, (area, result) => ({
   title: `Đã ngừng sử dụng khu vực ${area.displayName}`,
   detail: result.retiredVersionCount > 0
     ? `${result.retiredVersionCount} phiên bản đã ngừng. Khôi phục ở tab Ngừng sử dụng.`
@@ -255,7 +184,7 @@ export function formatMapAreaRestoreSummary(result: MapAreaRestoreResult): strin
   return 'Khu vực không có phiên bản nào đang ngừng.'
 }
 
-export const useRestoreMapArea = () => useTechnicalMutation(technicalApi.restoreMapArea, mapKeys.all, (area, result) => {
+export const useRestoreMapArea = () => useNotifiedMutation(technicalApi.restoreMapArea, mapKeys.all, (area, result) => {
   const restoredCount = result.restoredVersions?.length ?? (result.restoredVersion ? 1 : 0)
   const skippedCount = result.skippedVersions?.length ?? 0
   return {
@@ -266,49 +195,28 @@ export const useRestoreMapArea = () => useTechnicalMutation(technicalApi.restore
   }
 }, [mapKeys.areas, ['technical', 'dashboard']])
 
-export const useDeleteMapArea = () => useTechnicalMutation(technicalApi.deleteMapArea, mapKeys.all, (area, result) => ({
+export const useDeleteMapArea = () => useNotifiedMutation(technicalApi.deleteMapArea, mapKeys.all, (area, result) => ({
   title: `Đã xóa khu vực ${area.displayName}`,
   detail: `Đã xóa ${result.deletedVersionCount} phiên bản cùng tệp bản đồ của khu vực.`,
 }), [mapKeys.areas, ['technical', 'dashboard']])
-
-/** Staff remove a never-passed POI from the list; its history stays on the server (ADR-0051). */
-export const useDiscardPoiProposal = () => useTechnicalMutation(technicalApi.discardPoiProposal, poiKeys.all, input => ({
-  title: `Đã xoá ${input.revision.name} khỏi danh sách`,
-  detail: 'Lịch sử chỉnh sửa và kiểm chứng của điểm này vẫn được lưu.',
-}), poiDetailKeys)
-
-/** ADR-0102: Staff delete a POI no route uses, for good, with its checks and narration. */
-export const useDeletePoiProposal = () => useTechnicalMutation(technicalApi.deletePoiProposal, poiKeys.all, input => ({
-  title: `Đã xóa ${input.revision.name}`,
-  detail: 'Đã xóa POI cùng lịch sử kiểm tra và thuyết minh của nó.',
-}), poiDetailKeys)
-
-export const useRetirePoiProposal = () => useTechnicalMutation(technicalApi.retirePoiProposal, poiKeys.all, input => ({
-  title: `Đã ngưng dùng ${input.revision.name}`,
-  detail: 'Tuyến và Tour đã lưu không đổi. Tuyến mới không chọn được điểm này.',
-}), poiDetailKeys)
-
-export const useReactivatePoiProposal = () => useTechnicalMutation(technicalApi.reactivatePoiProposal, poiKeys.all, input => ({
-  title: `Đã dùng lại ${input.revision.name}`,
-}), poiDetailKeys)
 
 /** Preview changes nothing on the server, so it neither invalidates data nor notifies. */
 export function usePreviewPoiImport() {
   return useMutation({ mutationFn: technicalApi.previewPoiImport })
 }
 
-export const useImportPoiFiles = () => useTechnicalMutation(technicalApi.importPoiFiles, poiKeys.all, (_input, result) => ({
+export const useImportPoiFiles = () => useNotifiedMutation(technicalApi.importPoiFiles, poiKeys.all, (_input, result) => ({
   title: `Đã nhập ${result.files.length} tệp POI`,
   detail: 'Staff cần bổ sung tên và thuyết minh cho POI mới.',
 }))
 
 /** A check changes the robot's readiness as well as the map's, so both lists reload. */
-export const useRecordDeployment = () => useTechnicalMutation(technicalApi.recordDeployment, mapKeys.all, (input, check) => check?.passed
+export const useRecordDeployment = () => useNotifiedMutation(technicalApi.recordDeployment, mapKeys.all, (input, check) => check?.passed
   ? { title: `Đã ghi kiểm tra triển khai trên ${input.robotCode}: đạt`, detail: 'Robot đã sẵn sàng trên bản đồ này.' }
   : { tone: 'info', title: `Đã ghi kiểm tra triển khai trên ${input.robotCode}: không đạt`, detail: 'Robot chưa sẵn sàng trên bản đồ này cho tới khi kiểm tra lại đạt.' },
 [robotKeys.all])
 
-export const useRegisterPhysicalRobot = () => useTechnicalMutation(technicalApi.registerPhysicalRobot, robotKeys.all, (_input, robot) => ({
+export const useRegisterPhysicalRobot = () => useNotifiedMutation(technicalApi.registerPhysicalRobot, robotKeys.all, (_input, robot) => ({
   title: `Đã đăng ký ${robot.robotCode}`,
   detail: 'Đăng ký tạo danh tính robot trong hệ thống. Thiết lập kết nối ROS2 được thực hiện riêng.',
 }))
@@ -317,29 +225,29 @@ export const useRegisterPhysicalRobot = () => useTechnicalMutation(technicalApi.
  * The name shows wherever a robot is listed: the Technical pages, the Staff overview's Robot card (same list key),
  * the Staff robot page and the Tour forms, so all of them reload.
  */
-export const useRenamePhysicalRobot = () => useTechnicalMutation(technicalApi.renamePhysicalRobot, robotKeys.all, (_input, robot) => ({
+export const useRenamePhysicalRobot = () => useNotifiedMutation(technicalApi.renamePhysicalRobot, robotKeys.all, (_input, robot) => ({
   title: `Đã đổi tên ${robot.robotCode}`,
   detail: `Tên mới: ${robot.displayName}. Mã robot không đổi.`,
 }), [['technical', 'dashboard'], ['technical', 'robot-diagnostics'], ['staff', 'physical-robots'], tourKeys.all])
 
-export const useDeactivateRobot = () => useTechnicalMutation(technicalApi.deactivateRobot, robotKeys.all, (_input, result) => ({
+export const useDeactivateRobot = () => useNotifiedMutation(technicalApi.deactivateRobot, robotKeys.all, (_input, result) => ({
     title: `Đã ngừng sử dụng ${result.robotCode}`,
   detail: 'Khóa kết nối đã bị thu hồi và bản đồ đã được gỡ gán.',
 }))
 
-export const useActivateRobot = () => useTechnicalMutation(technicalApi.activateRobot, robotKeys.all, (_input, result) => ({
+export const useActivateRobot = () => useNotifiedMutation(technicalApi.activateRobot, robotKeys.all, (_input, result) => ({
   title: `Đã kích hoạt lại ${result.robotCode}`,
   detail: 'Cần cấp khóa mới và gán lại bản đồ trước khi dùng robot.',
 }))
 
-export const useReleaseRobotInspection = () => useTechnicalMutation(
+export const useReleaseRobotInspection = () => useNotifiedMutation(
   (input: ReleaseRobotInspectionInput & { robotCode: string }) => technicalApi.releaseRobotInspection(input),
   robotKeys.all, input => ({
     title: `Đã trả ${input.robotCode} về sử dụng`,
     detail: 'Robot không còn bị giữ và có thể được xếp cho Tour mới.',
   }))
 
-export const useSetRobotDispatch = () => useTechnicalMutation(
+export const useSetRobotDispatch = () => useNotifiedMutation(
   (input: SetRobotDispatchInput & { robotCode: string }) => technicalApi.setRobotDispatch(input),
   robotKeys.all, input => input.enabled
     ? { title: `Đã cho phép điều phối ${input.robotCode}`, detail: 'Tour bắt đầu trên web giờ có thể gửi lệnh cho robot khi backend bật FleetCommands.' }
@@ -408,7 +316,7 @@ export function useClearRobotMap() {
   })
 }
 
-export const useVerifyPoi = () => useTechnicalMutation(technicalApi.verifyPoi, poiKeys.all, (input) => input.resultCode === 'PASS'
+export const useVerifyPoi = () => useNotifiedMutation(technicalApi.verifyPoi, poiKeys.all, (input) => input.resultCode === 'PASS'
   ? { title: 'Đã ghi POI đạt', detail: `Kiểm chứng cùng robot ${input.robotCode}, gắn với phiên bản POI ${input.revisionNumber}.` }
   : { tone: 'info', title: 'Đã ghi POI không đạt', detail: 'Staff cần chỉnh POI rồi gửi lại để kiểm chứng.' })
 
@@ -592,7 +500,7 @@ export const useCancelMappingSession = () => useMappingMutation(mappingSessionsA
 /** ADR-0092: the edited package becomes the next version of the same area. */
 export function useUploadEditedMapPackage() {
   const duplicates = useDuplicateAreaNames()
-  return useTechnicalMutation(technicalApi.uploadEditedMapPackage, mapKeys.all, (_input, map) => ({
+  return useNotifiedMutation(technicalApi.uploadEditedMapPackage, mapKeys.all, (_input, map) => ({
     title: `Đã lưu ${mapShortLabel(map, duplicates)}`,
     detail: 'Bản chỉnh thành phiên bản mới của cùng khu vực; chưa nạp lên robot.',
   }))

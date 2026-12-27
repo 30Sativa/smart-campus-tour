@@ -6,7 +6,7 @@ import { CountUp } from '../../../components/ui/CountUp'
 import { useGrowIn } from '../../../components/ui/console-motion'
 import { campusDateKey, expectedEndAt, formatDate, formatTime } from '../../../components/ui/date-time'
 import { buttonClass } from '../../../components/ui/ui-classes'
-import type { TourSummary } from '../../administration/tours/types'
+import type { TourSummary } from '../../tours/types'
 import { StatCard, statRowClass } from '../StatCard'
 import { addCampusDays, type useDayTours, type useUpcomingTours } from './hooks'
 

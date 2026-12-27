@@ -8,7 +8,7 @@ import { buttonClass } from '../../components/ui/ui-classes'
 import { useAuthStore } from '../../stores/auth-store'
 import { useToastStore } from '../../components/ui/toast-store'
 import { DEFAULT_POI_MAP } from '../maps/raster/catalog'
-import { PoiPosePicker } from '../administration/pois/map/PoiPosePicker'
+import { PoiPosePicker } from '../pois/PoiPosePicker'
 import { poiVerifyText } from './poi-labels'
 
 // The POI dialogs draw a read-only map; jsdom cannot decode the package, so the raster is given.

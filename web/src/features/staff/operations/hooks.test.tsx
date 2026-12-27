@@ -2,11 +2,11 @@ import type { ReactNode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { renderHook, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { TourDetails, TourExecutionSummary, TourListQuery, TourSummary } from '../../administration/tours/types'
+import type { TourDetails, TourExecutionSummary, TourListQuery, TourSummary } from '../../tours/types'
 import { useRunningTours, useToursNeedingReconcile } from './hooks'
 
 const api = vi.hoisted(() => ({ list: vi.fn(), get: vi.fn() }))
-vi.mock('../../administration/tours/api/tours', () => ({ toursApi: api }))
+vi.mock('../../tours/api/tours', () => ({ toursApi: api }))
 
 const summary = (id: string, state: TourSummary['state'], execution?: TourExecutionSummary | null) =>
   ({ id, name: id, state, scheduledStartAt: '2026-11-05T02:00:00Z', ...(execution === undefined ? {} : { execution }) }) as TourSummary

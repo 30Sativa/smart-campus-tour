@@ -6,7 +6,7 @@ import { RobotMapIcon, RobotMark } from '../maps/raster/RobotMark'
 import { robotMarkLength } from '../maps/raster/robot-footprint'
 import { useMapRaster } from '../maps/raster/use-map-raster'
 import { ZoomableMap } from '../maps/raster/ZoomableMap'
-import type { VersionedRoute } from '../administration/routes/versioned-api'
+import type { VersionedRoute } from '../tour-routes/versioned-api'
 import type { RouteRobotTestRunView } from './api/technical'
 import { useRobotDiagnostics } from './technical-hooks'
 

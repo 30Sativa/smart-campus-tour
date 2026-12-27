@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { PanelHead, panelClass } from '../../components/ui/ConsolePrimitives'
 import { buttonClass, rowClass, tdClass, thClass } from '../../components/ui/ui-classes'
-import type { VersionedRoute } from '../administration/routes/versioned-api'
+import type { VersionedRoute } from '../tour-routes/versioned-api'
 import { classifyMapAreas } from './map-area-visibility'
 import { useRouteRerunQueue } from './technical-hooks'
 import { Notice } from '../../components/ui/Notice'

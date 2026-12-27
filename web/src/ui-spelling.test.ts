@@ -23,7 +23,15 @@ describe('UI spelling', () => {
   })
 
   // Technical area words (spec technical-readiness W8, 23/11/2026): one name per job, so a removed name cannot come back.
-  const TECHNICAL = ['features/technical/', 'routes/technical/', 'features/administration/audit/audit-labels.ts']
+  // The shared map, robot, POI and narration words that Technical Staff also read are held to the same list.
+  const TECHNICAL = ['features/technical/', 'routes/technical/', 'features/maps/', 'features/robots/', 'features/pois/', 'features/narration/',
+    'api/error-text.ts', 'features/administration/audit/audit-labels.ts']
+  // Sentences only Staff read, in those same domains; Staff wording has its own test (staff-status-wording).
+  const STAFF_ONLY = new Set(['features/maps/staff-map-labels.ts', 'features/pois/errors.ts', 'features/pois/poi-status.ts'])
+  it('still finds files under every Technical path, so a moved folder cannot leave the list unnoticed', () => {
+    const files = sourceFiles(root).map(path => relative(root, path).replaceAll('\\', '/'))
+    expect([...TECHNICAL, ...STAFF_ONLY].filter(prefix => !files.some(path => path.startsWith(prefix)))).toEqual([])
+  })
   it.each([
     ['Xác nhận chạy thử', 'the route-test page is Chạy thử tuyến'],
     ['Chạy thử trên robot', 'loading a map on a robot is Kiểm tra triển khai; Chạy thử is a whole route'],
@@ -37,14 +45,14 @@ describe('UI spelling', () => {
   ])('the Technical area no longer writes "%s" (%s)', (word) => {
     const offenders = sourceFiles(root)
       .map(path => relative(root, path).replaceAll('\\', '/'))
-      .filter(path => TECHNICAL.some(prefix => path.startsWith(prefix)))
+      .filter(path => TECHNICAL.some(prefix => path.startsWith(prefix)) && !STAFF_ONLY.has(path))
       .filter(path => readFileSync(join(root, path), 'utf8').toLocaleLowerCase('vi').includes(word.toLocaleLowerCase('vi')))
     expect(offenders).toEqual([])
   })
 
   // C6 (spec 30/11/2026): a route is sent for a test run ("Gửi chạy thử"); "kiểm chứng" stays with POIs.
   const STAFF_ROUTE = ['routes/staff/manage/StaffManageRouteDetailsPage.tsx', 'routes/staff/manage/StaffManageRouteFormPage.tsx',
-    'features/administration/routes/DeactivateRouteDialog.tsx', 'features/administration/routes/RouteFailBanner.tsx']
+    'features/tours/route-usage/DeactivateRouteDialog.tsx', 'features/tour-routes/RouteFailBanner.tsx']
   it('Staff route screens write "gửi chạy thử", not "gửi kiểm chứng"', () => {
     const offenders = STAFF_ROUTE.filter(path => /gửi (được )?kiểm chứng/i.test(readFileSync(join(root, path), 'utf8')))
     expect(offenders).toEqual([])

@@ -1,0 +1,88 @@
+import type { StatusTone } from '../../components/ui/status-tone'
+import { headPresetLabel } from './head-camera-preset'
+import type { PoiNarrationSummary, PoiProposal } from './api/pois'
+
+/** The four states of a POI revision's navigation check ("Kiểm chứng"). */
+export type VerificationState = 'DRAFT' | 'WAIT' | 'PASS' | 'FAIL'
+
+/**
+ * Staff-facing wording for the navigation check, the one source for the POI list, its filter chips and map pins,
+ * the POI page and its history. The API speaks in submit and PASS/FAIL.
+ */
+export const VERIFICATION: Record<VerificationState, { label: string; tone: StatusTone }> = {
+  DRAFT: { label: 'Chưa gửi', tone: 'muted' },
+  WAIT: { label: 'Chờ kỹ thuật', tone: 'warn' },
+  PASS: { label: 'Đạt', tone: 'ok' },
+  FAIL: { label: 'Không đạt', tone: 'danger' },
+}
+
+type StatusInput = { navigationStatus: string; isSubmitted: boolean; awaitingResult?: boolean }
+
+/**
+ * The check result comes first. A PASS belongs to the navigation fingerprint, so a revision that only changed its
+ * name or text keeps the PASS without being submitted again, and a route may use it (SaveRouteRevision). A revision
+ * sent again after a FAIL keeps that FAIL as `navigationStatus` until its own check, but the server marks it
+ * `awaitingResult`, so it reads "Chờ kỹ thuật" like the technical queue does.
+ */
+export const verificationState = (revision: StatusInput): VerificationState =>
+  revision.navigationStatus === 'PASS' ? 'PASS'
+    : revision.isSubmitted && revision.awaitingResult ? 'WAIT'
+    : revision.navigationStatus === 'FAIL' ? 'FAIL' : revision.isSubmitted ? 'WAIT' : 'DRAFT'
+
+export const poiStatus = (revision: StatusInput) => VERIFICATION[verificationState(revision)]
+
+/**
+ * "Kiểm chứng: …" for a whole POI. Retiring takes a submitted revision out of the technical queue (ADR-0062), so a
+ * retired POI is never "Chờ kỹ thuật": nobody will check it until it is used again. A result it already has stays.
+ */
+export function poiCheckBadge(proposal: Pick<PoiProposal, 'revision' | 'retiredAt'>): { label: string; tone: StatusTone } {
+  const state = verificationState(proposal.revision)
+  if (!proposal.retiredAt) return VERIFICATION[state]
+  if (state === 'WAIT') return { label: 'Không kiểm vì đã ngưng dùng', tone: 'muted' }
+  return { label: VERIFICATION[state].label, tone: 'muted' }
+}
+
+export const verificationMethodLabel: Record<string, string> = {
+  POSE_CAPTURE: 'Ghi pose trực tiếp trên robot',
+  MANUAL_CHECK: 'Kiểm tra thủ công',
+  ROBOT_RUN: 'Robot chạy kiểm chứng',
+}
+
+/**
+ * Where a POI's narration stands ("Thuyết minh"), from the proposal's narration summary (ADR-0060), for the POI
+ * list, the POI page and the route picker. Only an approved version can join a new route revision; a draft waits for
+ * a second Staff to approve it. Inside the narration tab a draft is still called "bản đang soạn".
+ */
+export function narrationStatus(summary: PoiNarrationSummary | null | undefined): { label: string; tone: StatusTone; approved: boolean } {
+  if (summary?.approved && summary.draft) return { label: 'Đã duyệt · có bản chờ duyệt', tone: 'ok', approved: true }
+  if (summary?.approved) return { label: 'Đã duyệt', tone: 'ok', approved: true }
+  if (summary?.draft) return { label: 'Chờ duyệt', tone: 'warn', approved: false }
+  return { label: 'Chưa có', tone: 'muted', approved: false }
+}
+
+/** A route revision takes a POI only with both a navigation PASS and an approved narration, and not once retired (ADR-0062). */
+export const usableForRoute = (proposal: PoiProposal) =>
+  proposal.revision.navigationStatus === 'PASS' && Boolean(proposal.narration?.approved) && !proposal.retiredAt && !proposal.discardedAt
+
+/** "Dùng được cho tuyến: …", by the server's rule for SaveRouteRevision (PASS, approved narration, not retired or discarded). */
+export function routeUseLine(proposal: PoiProposal): { usable: boolean; text: string } {
+  if (proposal.discardedAt) return { usable: false, text: 'Không, POI đã bị xoá khỏi danh sách' }
+  if (proposal.retiredAt) return { usable: false, text: 'Chưa, vì POI đã ngưng dùng' }
+  const reasons = [
+    proposal.revision.navigationStatus !== 'PASS' && 'vị trí chưa đạt kiểm chứng',
+    !proposal.narration?.approved && 'chưa có thuyết minh đã duyệt',
+  ].filter(Boolean)
+  return reasons.length ? { usable: false, text: `Chưa, vì ${reasons.join(' và ')}` } : { usable: true, text: 'Có' }
+}
+
+/**
+ * The four on-site observations of a manual POI check, in the order the API stores them
+ * (reached, stopped, localization, camera head). The last one names what the head should do at this POI,
+ * so the checker confirms that action rather than a generic "camera".
+ */
+export const poiObservationLabels = (cameraPreset: string): [string, string, string, string] => [
+  'Robot tới đúng POI',
+  'Robot dừng đúng vị trí',
+  'Định vị đạt',
+  `Đầu camera làm đúng: ${headPresetLabel(cameraPreset)}`,
+]

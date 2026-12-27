@@ -1,4 +1,4 @@
-import type { TourDetails } from '../../administration/tours/types'
+import type { TourDetails } from '../../tours/types'
 
 export type TourPageKind = 'prepare' | 'start' | 'live'
 export type StepStatus = 'done' | 'current' | 'next' | 'skipped'

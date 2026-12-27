@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import type { TourSummary } from '../src/features/administration/tours/types'
+import type { TourSummary } from '../src/features/tours/types'
 import { capturePage } from './support/capture'
 import { at, mockApi, ok, type Handler } from './support/mock-api'
 import { fleet, readyTour, runningTour, staffHandlers } from './fixtures/staff'

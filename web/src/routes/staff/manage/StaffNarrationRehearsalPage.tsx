@@ -1,10 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useQueries } from '@tanstack/react-query'
-import { technicalApi } from '../../../features/technical/api/technical'
 import { Navigation, RotateCcw, SkipForward } from 'lucide-react'
 import { LoadErrorPanel, PageHeader } from '../../../components/ui/ConsolePrimitives'
 import { buttonClass } from '../../../components/ui/ui-classes'
-import { usePoiProposals } from '../../../features/technical/technical-hooks'
 import { StudentLiveView } from '../../../features/student/components/StudentLiveView'
 import { buildLiveSnapshot, type StudentTourStop } from '../../../features/student/invitation/student-tour-view'
 import '../../../features/student/student.css'
@@ -14,6 +12,8 @@ import { errorText } from '../../../api/error-text'
 import { ToneBadge } from '../../../components/ui/ToneBadge'
 import { ConsolePage } from '../../../components/ui/ConsolePage'
 import { SkeletonRows } from '../../../components/ui/ConsoleTable'
+import { poisApi } from '../../../features/pois/api/pois'
+import { usePoiProposals } from '../../../features/pois/hooks'
 
 /** Seconds the simulated robot spends travelling before it "arrives" at the next stop. */
 const TRAVEL_SECONDS = 3
@@ -33,7 +33,7 @@ export default function StaffNarrationRehearsalPage() {
   const candidates = useMemo(() => (proposals.data ?? [])
     .filter(p => !p.discardedAt && (p.narration?.approved || p.narration?.draft)), [proposals.data])
   const versions = useQueries({ queries: candidates.map(p => ({
-    queryKey: ['technical', 'poi-proposals', 'narrations', p.id], queryFn: () => technicalApi.listPoiNarrations(p.id),
+    queryKey: ['technical', 'poi-proposals', 'narrations', p.id], queryFn: () => poisApi.listPoiNarrations(p.id),
   })) })
   const loadingText = versions.some(query => query.isPending)
   const textError = versions.find(query => query.isError)?.error

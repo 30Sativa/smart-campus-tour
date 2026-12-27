@@ -1,4 +1,4 @@
-import type { TourSummary } from '../../administration/tours/types'
+import type { TourSummary } from '../../tours/types'
 import { campusTime } from '../../../components/ui/campus-time'
 import type { RunningTour } from './hooks'
 import { assistanceInfo } from './operation-labels'

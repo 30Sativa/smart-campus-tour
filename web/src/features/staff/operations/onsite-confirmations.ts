@@ -1,4 +1,4 @@
-import type { StartConfirmation } from '../../administration/tours/types'
+import type { StartConfirmation } from '../../tours/types'
 
 /**
  * The four on-site confirmations (SRS §7) the departure of an opened Tour carries; the server records them. They are

@@ -1,7 +1,7 @@
 import type { RouteStop } from '../../../api/contracts/staff'
 import { formatRelative } from '../../../components/ui/date-time'
 import type { StatusTone } from '../../../components/ui/status-tone'
-import type { TourDetails, TourSummary } from '../../administration/tours/types'
+import type { TourDetails, TourSummary } from '../../tours/types'
 import type { CampusModelKey } from '../../digital-twin/campus-model'
 import { mapConfigFor, mapToScenePose } from '../../digital-twin/map-config'
 import { readNextTarget } from '../../tour-vote/vote'

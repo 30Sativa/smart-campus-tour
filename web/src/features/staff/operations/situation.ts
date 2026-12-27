@@ -1,4 +1,4 @@
-import type { TourActionAvailability, TourDetails } from '../../administration/tours/types'
+import type { TourActionAvailability, TourDetails } from '../../tours/types'
 import { STEP_LABEL, assistanceInfo, robotFaultText, robotReasonText } from './operation-labels'
 import { readBallot, readNextTarget, type NextTarget, type TourBallot } from '../../tour-vote/vote'
 

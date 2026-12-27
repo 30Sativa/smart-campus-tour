@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router'
 import { ConfirmationDialog } from '../../components/ui/ConfirmationDialog'
 import { Modal } from '../../components/ui/Drawer'
 import { buttonClass, inputClass, labelClass } from '../../components/ui/ui-classes'
-import { areaHoldingName, freeAreaKeyFrom } from './poi-labels'
 import { useNow } from '../../components/ui/use-now'
 import { pollAgo, scanRobotRow, type ScanReason } from './robot-readiness'
 import { isRobotStartGateCode, MAPPING_START_GATE_CODES, mapCheckStatus, mappingStartBlockText, mappingText } from './technical-format'
@@ -15,6 +14,7 @@ import type { PhysicalRobotOption } from '../robots/api/robots'
 import type { MapAreaOption } from '../maps/api/maps'
 import { usePhysicalRobots } from '../robots/hooks'
 import { useAllMapVersions, useMapAreas, useMapShortLabel } from '../maps/hooks'
+import { areaHoldingName, freeAreaKeyFrom } from './map-area-names'
 
 const SCAN_ROBOTS_REFRESH_MS = 5_000
 

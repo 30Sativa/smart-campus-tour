@@ -1,10 +1,10 @@
-import type { ReviewDetails, ReviewSummary, StaffEmailChange } from '../../src/features/administration/registrations/types'
-import type { VersionedRoute } from '../../src/features/administration/routes/versioned-api'
+import type { ReviewDetails, ReviewSummary, StaffEmailChange } from '../../src/features/staff/registrations/types'
+import type { VersionedRoute } from '../../src/features/tour-routes/versioned-api'
 import type { TourHeadStatus } from '../../src/features/staff/operations/live/head-control'
 import type { StaffNotification } from '../../src/features/staff/notifications/notifications-api'
 import type {
   TourDetails, TourOperator, TourRobotOption, TourShifts, TourStartChecks, TourSummary,
-} from '../../src/features/administration/tours/types'
+} from '../../src/features/tours/types'
 import type { RobotCameraStatus } from '../../src/features/quest-stream/camera-lease'
 import type { FleetRobot } from '../../src/features/staff/operations/fleet-telemetry'
 import { ACCOUNTS, at, NOW, ok, paged, type Handler } from '../support/mock-api'

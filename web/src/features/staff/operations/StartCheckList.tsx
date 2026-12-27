@@ -1,5 +1,5 @@
 import { ArrowRight, Check, ChevronDown, Info, Minus, ShieldAlert, X } from 'lucide-react'
-import type { TourStartCheck } from '../../administration/tours/types'
+import type { TourStartCheck } from '../../tours/types'
 import {
   CHECK_GROUP_LABEL, CHECK_SOURCE_LABEL, blockerOwner, checkCountText, checkCounts, checkDetail, checkFix, checkInfo, checkVerdict,
   groupVerdict, opensAtText, type BlockerOwner, type CheckGroup, type CheckVerdict,

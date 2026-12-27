@@ -1,6 +1,6 @@
 import { useSearchParams } from 'react-router'
 import { useAuthStore } from '../../../stores/auth-store'
-import type { TourSummary } from '../../administration/tours/types'
+import type { TourSummary } from '../../tours/types'
 
 /**
  * "Chỉ Tour tôi vận hành" on the Staff home (`?mine=1`): keeps the Tours whose assigned Operator is the signed-in

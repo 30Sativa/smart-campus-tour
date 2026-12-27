@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
  * (string and JSX text holding Vietnamese), so a raw status inside a sentence fails here.
  */
 const SOURCES = import.meta.glob(['./**/*.{ts,tsx}', '../../features/staff/**/*.{ts,tsx}',
-  '../../features/administration/{tours,registrations,routes,pois}/**/*.{ts,tsx}', '!**/*.test.*'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>
+  '../../features/{tours,tour-routes,pois,narration,maps,robots,registrations}/**/*.{ts,tsx}', '!**/*.test.*'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>
 
 const RAW_STATUS = /\b(SCHEDULED|READY|RUNNING|PENDING|ACCEPTED|PASS|FAIL)\b|snapshot/
 const VIETNAMESE = /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i
@@ -18,6 +18,10 @@ function offending(source: string): string[] {
 
 describe('Staff wording', () => {
   it('scans the Staff screens', () => expect(Object.keys(SOURCES).length).toBeGreaterThan(40))
+
+  it.each(['staff', 'tours', 'tour-routes', 'pois', 'narration', 'maps', 'robots', 'registrations'])('scans features/%s, so a moved folder cannot leave the check unnoticed', (feature) => {
+    expect(Object.keys(SOURCES).some(file => file.startsWith(`../../features/${feature}/`))).toBe(true)
+  })
 
   it('catches a raw status in a sentence', () => {
     expect(offending('note="Tour SCHEDULED cần chốt (READY)"')).toHaveLength(1)
