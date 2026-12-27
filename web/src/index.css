@@ -104,8 +104,8 @@ body {
 }
 
 /* ── Small component motion ──────────────────────────────────────────────────
-   Feedback on one element, never the page: a count that pops when its tab is
-   chosen (`ui-pop`), a figure that slides in when its value changes
+   Feedback on one element, never the page: a count or mark that pops when it
+   changes (`ui-pop`), a figure that slides in when its value changes
    (`ui-value-in`, keyed on the value), an empty state that settles in
    (`ui-fade-in`). Transform and opacity only, under 250ms; `backwards` so no
    transform lingers afterwards. Reduced motion keeps a plain fade. */

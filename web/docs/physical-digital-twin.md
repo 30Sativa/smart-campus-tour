@@ -24,36 +24,16 @@ The long glazing run follows the same measured wall planes as its door frames.
 `web/src/routes/staff/DigitalTwinPage.tsx` renders one read-only 3D scene
 (`features/staff/components/FleetTwin.tsx`): the physical robots from the fleet
 snapshot, plus the local patrol only as an opt-in, dimmed and labelled layer.
-See `web/docs/staff-operations.md`. `PhysicalRobotTwin` is no longer mounted by
-the page. The Staff route guard still applies. The physical surface starts disconnected, without a pose
-or a robot marker. No production Hub is connected and no mock is used as a
-fallback.
-
-`web/src/features/staff/physical-twin/robot-telemetry.ts` defines an internal browser
-observation model and subscription seam. It is not an approved network DTO.
-The eventual operations projection adapter must map into it after its payload
-and reconnect/revision semantics have been agreed. It supplies robot identity,
-map key, map frame, stream identity, sequence, pose capture time and finite
-x/y/yaw values. Connection state is separate from pose freshness.
-
-Invalid samples, duplicates, older capture times, another robot identity, and
-map changes within one stream retain the previous sample. A restarted stream
-needs a later capture time. A new source subscription resets the local view;
-its unsubscribe function owns cleanup. Backend epoch/reset handling remains
-part of the future agreed adapter, not a claim made by this browser seam.
-
-The view recomputes pose age every second using the existing five-second Staff
-presentation threshold. A fresh connection does not freshen the last pose.
-Disconnected/reconnecting or old poses are labelled stale. A placed stale
-robot snaps to its last sample and does not continue interpolating. No motion
-commands, execution state, battery or head measurement are synthesized.
+See `web/docs/staff-operations.md`. The Staff route guard applies and no mock is
+used as a fallback. The first preview (`PhysicalRobotTwin` and its
+`robot-telemetry.ts` seam) was never mounted after that page took over and was
+removed on 2026-12-27.
 
 ## Calibration required before placement
 
-The physical preview defaults to the self-contained NVH floor 6 V3 GLB from
+The self-contained NVH floor 6 V3 GLB is
 `web/public/models/simulator-map/NVHSV_Tang6_V3.glb`, copied from
-`robot/Map3d/NVHSV_Tang6_V3.glb`. The model selector can show the previous OBJ
-for comparison. GLB display preserves Y-up, centers its horizontal bounds,
+`robot/Map3d/NVHSV_Tang6_V3.glb`. GLB display preserves Y-up, centers its horizontal bounds,
 fits its maximum horizontal size to 20 units and places its lowest bound at
 ground level. This is a display fit, not a measured ROS coordinate transform.
 Scene calibration must carry the selected asset's `modelKey` (`nvh-v3` or
@@ -79,7 +59,7 @@ robot calibration or relabel stored POIs.
    harness evidence is blocked and does not authorize a production bridge.
 2. Agree operations projection payload, auth and restart/reconnect rules in
    `docs/architecture.md`; implement the separate fleet and operations paths.
-3. Map operations observations into the browser seam. Read physical pose from
+3. Read physical pose from
    TF `map -> base_footprint`; preserve capture time, map identity and frame.
 4. Apply measured 3D calibration and inspect the Staff page with real samples.
 5. Verify stationary pose, translation, heading, stale TF, silent loss,

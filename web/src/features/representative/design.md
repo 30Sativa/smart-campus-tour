@@ -25,7 +25,7 @@ a menu under the header, opened from a round menu button. Soft console ground, n
 **Tour sample images (user choice, 2026-11-12).** The Tour catalog (`/dai-dien/buoi`) is a grid of
 `TourTile` cards: 16:9 image on top with the state badge on it, name, Route and stop count,
 time and deadline on a tinted strip, one full-width "Xem chi tiết buổi" button. The overview's
-open-Tours rows carry a small thumbnail (`TourCard`), and the Tour page a cover marked "Ảnh minh họa".
+open-Tours rows carry a small thumbnail (`DashboardParts`), and the Tour page a cover marked "Ảnh minh họa".
 The Tour API has no image: `tour-image.ts` picks an illustrative photo from `public/images/tours/`
 (library/lab/gate by keyword, otherwise a campus photo by Tour id; neighbours never repeat). Tokens in `tokens.css` follow
 `components/ui/ui-classes.ts`: blue accent (#2d719e), slate ink (#0f172a / #64748b),

@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { Gauge } from 'lucide-react'
 import { StatTile } from './ConsolePrimitives'
-import { StageTabs } from './StageTabs'
 import { SubmitButton } from './SubmitButton'
 import { CopyButton } from './CopyButton'
 import { useToastStore } from './toast-store'
@@ -25,20 +24,6 @@ describe('component motion', () => {
     const next = screen.getByText('4')
     expect(next).not.toBe(first)
     expect(next).toHaveClass('ui-value-in')
-  })
-
-  it('pops the count of the chosen stage only', () => {
-    const stages = [
-      { key: 'pending', label: 'Chờ duyệt', color: '#2563eb', count: 2 },
-      { key: 'done', label: 'Đã xong', color: '#16a34a', count: 5 },
-    ] as const
-    const { rerender } = render(<StageTabs stages={[...stages]} value="pending" onChange={() => {}} label="Giai đoạn" />)
-    expect(screen.getByText('2')).toHaveClass('ui-pop')
-    expect(screen.getByText('5')).not.toHaveClass('ui-pop')
-
-    rerender(<StageTabs stages={[...stages]} value="done" onChange={() => {}} label="Giai đoạn" />)
-    expect(screen.getByText('5')).toHaveClass('ui-pop')
-    expect(screen.getByText('2')).not.toHaveClass('ui-pop')
   })
 })
 
