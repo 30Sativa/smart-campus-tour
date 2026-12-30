@@ -67,22 +67,26 @@ ai-assistant/
 ├── .env.example        names of required variables, no values
 ├── src/campus_assistant/
 │   ├── api.py          Starlette app: /v1/answer, /health, service-key check, safe logs
+│   ├── composition.py  builds provider, retriever and service from Settings (the scripts use it too)
 │   ├── service.py      orchestration: guard -> cache -> context -> LLM -> parse -> sanitize
-│   ├── content.py      content-pack loader, contentVersion, context selection
-│   ├── retrieval.py    full pack, or chunked BM25 / hybrid RAG (ADR-0093; api.resolve_retrieval picks)
+│   ├── content.py      content-pack loader, pinned POI context, context selection
+│   ├── content_format.py  frontmatter, visible body, contentVersion (shared with scripts/check_content.py)
+│   ├── retrieval.py    full pack, or chunked BM25 / hybrid RAG (ADR-0093; composition.resolve_retrieval picks)
 │   ├── prompting.py    system prompt and prompt assembly
 │   ├── guards.py       normalization, robot-command refusal, answer sanitizing
 │   ├── cache.py        bounded TTL answer cache
 │   ├── resilience.py   circuit breaker, non-queuing concurrency limit
 │   ├── config.py       settings from environment
 │   ├── models.py       request/response schemas
-│   └── providers/      provider protocol, Gemini adapter and embedder, fake providers
+│   ├── evaluation.py   grading and retrieval metrics for the scripts
+│   └── providers/      provider protocol; transport.py (HTTP call and error mapping); Gemini, OpenAI-compatible,
+│                       Anthropic and fake adapters; Gemini embedder
 ├── Dockerfile          production image (content pack baked in)
 ├── deploy/             EC2 Compose project, host/SSH deploy scripts, env template
 ├── content/            approved Markdown content pack (campus/, pois/); rules in content/README.md
 ├── evals/              questions.json; recorded/latest.json (last live run); reports/ (untracked)
-├── tests/
-└── scripts/verify
+├── tests/              test_architecture.py holds the structure rules of §3
+└── scripts/            verify, content checker, evaluation and draft tools (draft_common.py: their shared part)
 ```
 
 Configuration (environment variables, values never committed):
@@ -118,6 +122,14 @@ PYTHONPATH=src .venv/bin/python -m campus_assistant   # listens on 127.0.0.1:809
 - STT, retrieval/dialogue and TTS orchestration stay in this folder and do not
   run on the robot miniPC. Approved, pre-generated narration is played in the
   browser, not by robot-side cached speech playback.
+- Code structure, enforced by `tests/test_architecture.py`: modules import only
+  lower layers (`LAYERS` there; give a new module its place); only
+  `composition.py` names concrete providers; only `providers/transport.py`
+  opens network connections (the Anthropic SDK is the one exception); a new
+  third-party package or setting has to be added to the test or `.env.example`.
+- A question never waits for the vector index longer than
+  `AI_EMBED_TIMEOUT_SECONDS`, and every exit from a provider call must give the
+  circuit breaker a verdict or release it (`service._call`).
 - Do not log raw visitor audio, transcripts or personal data by default.
 - Assistant failure affects private Q&A; approved narration assets remain a
   browser playback path. Assistant failure must not block navigation or safe

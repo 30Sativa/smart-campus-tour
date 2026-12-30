@@ -133,7 +133,7 @@ class AnswerService:
                 return "", attempts
             except BaseException:
                 # Cancelled (caller gave up) or an unexpected error: no verdict about the provider. A trial
-                # slot that is not given back would keep a half-open circuit closed to every later question.
+                # slot that is not given back would make a half-open circuit refuse every later question.
                 self.breaker.release()
                 raise
             self.breaker.record_success()
