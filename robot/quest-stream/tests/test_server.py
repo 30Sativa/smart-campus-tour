@@ -8,6 +8,7 @@ and is skipped when ffmpeg is missing.
 """
 
 import errno
+import http.client
 import importlib.util
 import json
 import os
@@ -817,6 +818,40 @@ class CameraDemandTests(unittest.TestCase):
         d.poll_once()
         self.assertFalse(d.wanted())
         self.assertIsNotNone(d.snapshot()["error"])
+
+    def test_an_answer_that_is_not_an_object_is_not_trusted(self):
+        for answer in (None, [], "no", {"data": ["wanted"]}):
+            with self.subTest(answer=answer):
+                self.answer = answer
+                d = self.demand(control_failsafe=False)
+                d.poll_once()
+                self.assertFalse(d.wanted())
+                self.assertIsNotNone(d.snapshot()["error"])
+
+    def test_a_cut_or_garbled_http_answer_keeps_the_last_one(self):
+        for broken in (http.client.IncompleteRead(b'{"da'), http.client.BadStatusLine("garbage")):
+            with self.subTest(broken=broken):
+                self.answer = {"data": {"wanted": False, "reason": "IDLE"}}
+                d = self.demand()
+                d.poll_once()
+                self.answer = broken
+                d.poll_once()
+                self.assertFalse(d.wanted())
+                self.assertIsNotNone(d.snapshot()["error"])
+
+    def test_the_poll_thread_outlives_any_error(self):
+        self.answer = RuntimeError("nobody expected this")
+        d = self.demand()
+        d._poll = 0.01
+        d.start()
+        self.addCleanup(d.stop)
+        deadline = time.monotonic() + 3
+        while len(self.requests) < 3 and time.monotonic() < deadline:
+            time.sleep(0.01)
+        self.assertIn("nobody expected this", d.snapshot()["error"] or "")
+        self.answer = {"data": {"wanted": False, "reason": "IDLE"}}
+        self.assertTrue(d.changed.wait(3), "the camera follows the backend again")
+        self.assertFalse(d.wanted())
 
     def test_auto_url_comes_from_the_fleet_sync_settings(self):
         env = Path(self.tmp.name) / "fleet-sync.env"

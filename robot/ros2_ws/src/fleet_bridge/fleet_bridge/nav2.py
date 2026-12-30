@@ -17,7 +17,7 @@ from nav2_msgs.action import NavigateToPose
 from rclpy.action import ActionClient
 from unique_identifier_msgs.msg import UUID
 
-CANCELLED_BEFORE_START = 'CANCELLED_BEFORE_START'
+from .commands import CANCELLED_BEFORE_START
 
 
 class Nav2Navigator:

@@ -5,6 +5,7 @@
                   overriding Nav2 and teleop) AND cancel every NavigateToPose goal, in parallel,
                   then CONFIRM: the service said success, emergency_stop_state is true and
                   every cmd_vel in the next 0.5 s is zero. Anything less is NOT CONFIRMED.
+                  Only mode_manager is needed: `robot manual` and `robot map` run without Nav2.
     r + Enter  -> release the software stop (asks "yes"; cancelled goals stay cancelled)
     q + Enter  -> quit without changing anything
 
@@ -30,6 +31,7 @@ from std_srvs.srv import SetBool
 
 CONFIRM_WINDOW_S = 0.5
 MIN_CMD_MESSAGES = 3          # mode_manager publishes cmd_vel at 20 Hz
+CANCEL_WAIT_S = 1.0           # for a Nav2 discovered only just now; the stop itself never waits for it
 
 
 class Watch:
@@ -92,6 +94,14 @@ def call(client, request, label, timeout=3.0, out=None):
     return result
 
 
+def cancel_goals(client):
+    if client.wait_for_service(timeout_sec=CANCEL_WAIT_S):
+        call(client, CancelGoal.Request(), 'cancel all goals')
+    else:
+        print('  Nav2 does not answer: no goal was cancelled. Normal in robot manual / robot map. If Nav2 is running, '
+              'its goal is still active and the robot may move again on release.', flush=True)
+
+
 def main(argv):
     ns = argv[1] if len(argv) > 1 else '/robot_01'
     rclpy.init()
@@ -105,14 +115,14 @@ def main(argv):
     spinner.start()
     t0 = time.time()
     warned = False
-    for name, client in (('emergency_stop', estop), ('cancel_goal', cancel)):
-        while not client.wait_for_service(timeout_sec=1.0):
-            print(f'waiting for {ns}/{name} ...', flush=True)
-            if not warned and time.time() - t0 > 5.0:
-                # No mode_manager (or wrong domain/namespace): this key cannot stop anything.
-                print('SOFTWARE STOP NOT AVAILABLE: mode_manager is not reachable. If the robot moves, '
-                      'PRESS THE HARDWARE E-STOP.', flush=True)
-                warned = True
+    # mode_manager alone stops the robot, so the key is ready without Nav2.
+    while not estop.wait_for_service(timeout_sec=1.0):
+        print(f'waiting for {ns}/emergency_stop ...', flush=True)
+        if not warned and time.time() - t0 > 5.0:
+            # No mode_manager (or wrong domain/namespace): this key cannot stop anything.
+            print('SOFTWARE STOP NOT AVAILABLE: mode_manager is not reachable. If the robot moves, '
+                  'PRESS THE HARDWARE E-STOP.', flush=True)
+            warned = True
     print('READY: Enter = SOFTWARE STOP (cmd_vel forced to 0 + cancel all goals), r = release, q = quit', flush=True)
     print('       This does NOT cut motor power. The hardware E-stop is the physical button.', flush=True)
     while True:
@@ -123,18 +133,18 @@ def main(argv):
         if cmd == '':
             print(f'STOP at {time.strftime("%H:%M:%S")}', flush=True)
             replies = []
-            threads = [threading.Thread(target=call, args=(estop, SetBool.Request(data=True), 'emergency_stop'),
-                                        kwargs={'out': replies}),
-                       threading.Thread(target=call, args=(cancel, CancelGoal.Request(), 'cancel all goals'))]
-            for t in threads:
-                t.start()
-            for t in threads:
-                t.join()
+            stopping = threading.Thread(target=call, args=(estop, SetBool.Request(data=True), 'emergency_stop'),
+                                        kwargs={'out': replies})
+            cancelling = threading.Thread(target=cancel_goals, args=(cancel,))
+            stopping.start()
+            cancelling.start()
+            stopping.join()
             ok, reason = confirm_stop(watch, replies[0] if replies else None)
             if ok:
                 print(f'SOFTWARE STOP CONFIRMED: {reason}. Motor power is NOT cut.', flush=True)
             else:
                 print(f'SOFTWARE STOP NOT CONFIRMED: {reason}. PRESS THE HARDWARE E-STOP.', flush=True)
+            cancelling.join()
         elif cmd == 'r':
             print('release emergency stop? type yes: ', end='', flush=True)
             if sys.stdin.readline().strip() == 'yes':

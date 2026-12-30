@@ -440,7 +440,10 @@ class FleetBridgeNode(Node):
             map_package_sha256=str(self.get_parameter('map_package_sha256').value).strip(),
             map_server_name=str(self.get_parameter('map_server_name').value).strip(),
         )
-        return ReadinessMonitor(self, limits, sources)
+        nudge_max = int(self.get_parameter('localization_nudge_max').value)
+        nudge = LocalizationNudge(float(self.get_parameter('localization_nudge_period_sec').value),
+                                  nudge_max) if nudge_max > 0 else None
+        return ReadinessMonitor(self, limits, sources, nudge=nudge)
 
     def _create_gate_reset(self):
         """A new leg clears a BOOT or PERMIT_LOST latch through mode_manager's own reset (ADR-0049 addendum)."""
@@ -777,6 +780,13 @@ class FleetBridgeNode(Node):
         return snapshot
 
     def _on_map_loaded(self, new_map_key: str, new_frame_id: str) -> None:
+        with self._amcl_condition:
+            # LoadMap stopped Nav2 before calling this. The lifecycle poll notices up to 1 s later, and until then the
+            # old map's AMCL pose would pass for one on the new map (saved as its last pose, or reported on arrival).
+            self._amcl_pose = self._amcl_stamp_ns = self._amcl_received_ns = None
+            self._nav_activity.process_gone()
+            self._nav_was_active = False
+            self._amcl_condition.notify_all()
         if new_frame_id:
             self._map_frame = new_frame_id
         if self._commands is not None:

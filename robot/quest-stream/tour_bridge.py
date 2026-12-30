@@ -46,6 +46,7 @@ log = logging.getLogger("quest-stream")
 END_STOP = "end"
 END_NAME = "điểm kết thúc"
 MAX_WAIT = 55.0
+TLS_HANDSHAKE_TIMEOUT = 10.0
 
 _FRACTION = re.compile(r"\.(\d+)")
 
@@ -260,13 +261,31 @@ def tls_context(cert: str, key: str) -> ssl.SSLContext:
     return context
 
 
+class BridgeServer(ThreadingHTTPServer):
+    """Each client's TLS handshake runs in that client's own thread, so one that connects and stays silent (a port
+    scan, a headset that lost its Wi-Fi) holds up nobody else."""
+
+    def finish_request(self, request, client_address):
+        if isinstance(request, ssl.SSLSocket):
+            try:
+                request.settimeout(TLS_HANDSHAKE_TIMEOUT)
+                request.do_handshake()
+                request.settimeout(None)
+            except OSError as exc:
+                log.debug("bridge %s - no TLS handshake: %s", client_address[0], exc)
+                return
+        super().finish_request(request, client_address)
+
+
 def start_bridge_server(bridge: TourBridge, host: str, port: int, token: str = "", cert: str = "",
                         key: str = "") -> ThreadingHTTPServer:
     """Listens on ``host:port`` (HTTPS when ``cert`` and ``key`` are given) in a daemon thread."""
-    httpd = ThreadingHTTPServer((host, port), make_bridge_handler(bridge, token))
+    httpd = BridgeServer((host, port), make_bridge_handler(bridge, token))
     httpd.daemon_threads = True
     if cert and key:
-        httpd.socket = tls_context(cert, key).wrap_socket(httpd.socket, server_side=True)
+        # Without do_handshake_on_connect=False, accept() would do the handshake in the only accepting thread.
+        httpd.socket = tls_context(cert, key).wrap_socket(httpd.socket, server_side=True,
+                                                          do_handshake_on_connect=False)
     threading.Thread(target=httpd.serve_forever, kwargs={"poll_interval": 0.5}, name="tour-bridge",
                      daemon=True).start()
     return httpd
