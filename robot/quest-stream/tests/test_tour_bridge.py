@@ -3,8 +3,15 @@
     python3 -m unittest discover -s tests -v
 """
 
+import contextlib
+import io
 import json
+import shutil
+import socket
+import ssl
+import subprocess
 import sys
+import tempfile
 import threading
 import time
 import unittest
@@ -12,6 +19,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
@@ -149,6 +157,57 @@ class BridgeHttpTests(unittest.TestCase):
         status, _ = self.call("/quest/narration", {"stop_id": "s1", "state": "started"})
         self.assertEqual(status, 204)
         self.assertEqual(self.bridge.snapshot()["lastNarration"]["state"], "started")
+
+
+@unittest.skipUnless(shutil.which("openssl"), "openssl makes the test certificate")
+class BridgeTlsTests(unittest.TestCase):
+    """HTTPS, as the headset app uses it: one client must never keep the others waiting."""
+
+    @classmethod
+    def setUpClass(cls):
+        folder = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(folder.cleanup)
+        cls.cert, cls.key = str(Path(folder.name) / "cert.pem"), str(Path(folder.name) / "key.pem")
+        subprocess.run(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes",
+                        "-keyout", cls.key, "-out", cls.cert, "-days", "1", "-subj", "/CN=test"],
+                       check=True, capture_output=True)
+
+    def setUp(self):
+        self.httpd = start_bridge_server(TourBridge(), "127.0.0.1", 0, token="secret", cert=self.cert, key=self.key)
+        self.addCleanup(self.httpd.server_close)
+        self.addCleanup(self.httpd.shutdown)
+        self.port = self.httpd.server_address[1]
+
+    def health(self):
+        context = ssl.create_default_context(cafile=self.cert)
+        context.check_hostname = False
+        with urllib.request.urlopen(f"https://127.0.0.1:{self.port}/health", timeout=3, context=context) as response:
+            return json.loads(response.read())
+
+    def connect(self):
+        client = socket.create_connection(("127.0.0.1", self.port), timeout=5)
+        self.addCleanup(client.close)
+        return client
+
+    def test_a_client_that_never_starts_tls_does_not_block_a_headset(self):
+        self.connect()
+        time.sleep(0.2)
+        self.assertEqual(self.health(), {"ok": True})
+
+    def test_a_client_that_never_starts_tls_is_dropped(self):
+        with mock.patch.object(tour_bridge, "TLS_HANDSHAKE_TIMEOUT", 0.2):
+            self.assertEqual(self.connect().recv(1), b"")
+
+    def test_plain_http_on_the_tls_port_is_dropped_without_a_traceback(self):
+        errors = io.StringIO()
+        with contextlib.redirect_stderr(errors):
+            client = self.connect()
+            client.sendall(b"GET /health HTTP/1.0\r\n\r\n")
+            with contextlib.suppress(ConnectionResetError):
+                while client.recv(1024):
+                    pass
+            self.assertEqual(self.health(), {"ok": True})
+        self.assertEqual(errors.getvalue(), "")
 
 
 class CameraPollFeedsTheBridgeTests(unittest.TestCase):

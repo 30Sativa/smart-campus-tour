@@ -192,6 +192,18 @@ else
   fi
 fi
 
+section "Tier 1.11 - Quest stream server and tour bridge (stdlib unittest)"
+if ! command -v python3 >/dev/null 2>&1; then
+  skip "python3 not found" "Quest stream tests"
+else
+  if python3 -B -m unittest discover -s quest-stream/tests -p 'test_server.py' -v &&
+     python3 -B -m unittest discover -s quest-stream/tests -p 'test_tour_bridge.py' -v; then
+    ok
+  else
+    fail
+  fi
+fi
+
 # ---------------------------------------------------------------- TIER 2
 
 section "Tier 2 - colcon build + test"

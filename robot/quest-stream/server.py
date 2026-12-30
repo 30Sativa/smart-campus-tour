@@ -43,6 +43,7 @@ import threading
 import time
 from dataclasses import dataclass, field
 from http import HTTPStatus
+from http.client import HTTPException
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
@@ -838,8 +839,8 @@ class CameraDemand(threading.Thread):
             with self._opener(request, timeout=8) as response:
                 body = json.loads(response.read().decode("utf-8"))
             received_at = self._clock()
-            data = body.get("data") or {}
-            if not isinstance(data.get("wanted"), bool):
+            data = body.get("data") if isinstance(body, dict) else None
+            if not isinstance(data, dict) or not isinstance(data.get("wanted"), bool):
                 raise ValueError("answer without data.wanted")
             with self._lock:
                 self._wanted = data["wanted"]
@@ -855,8 +856,10 @@ class CameraDemand(threading.Thread):
             why = (f"HTTP {exc.code}: the robot credential was refused (check {self.cfg.robot_credential_file})"
                    if exc.code in (401, 403) else f"HTTP {exc.code}")
             self._fail(why)
-        except (URLError, OSError, ValueError) as exc:
+        except (URLError, OSError, ValueError, HTTPException) as exc:
             self._fail(str(getattr(exc, "reason", exc)))
+        except Exception as exc:  # noqa: BLE001 - nothing restarts this thread, and without it the camera stays on
+            self._fail(f"{type(exc).__name__}: {exc}")
         if self.wanted() != before:
             log.info("CAMERA_DEMAND %s (%s)", "on" if self.wanted() else "off", self.reason())
             self.changed.set()
