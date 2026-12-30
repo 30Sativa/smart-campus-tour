@@ -127,7 +127,7 @@ class RunTest(unittest.TestCase):
         text = path.read_text(encoding="utf-8")
         self.assertIn(f'<!-- nguồn: {URL} | "{GOOD["quote"]}" -->', text)
         self.assertIn("- [ĐIỀN] Sinh viên mượn sách tối đa bao lâu?", text)
-        visible = cc.COMMENT.sub("", doc.body)
+        visible = cc.visible(doc.body)
         self.assertNotIn(URL, visible)
         self.assertIn(GOOD["fact"], visible)
 
@@ -194,7 +194,7 @@ class RunTest(unittest.TestCase):
         self.run_tool(w.Target("thu-vien", "Thư viện"), facts=[fact], pages={URL: page})
         doc, errors = self.check(self.content / "campus" / "thu-vien.md")
         self.assertEqual(errors, [])
-        self.assertNotIn("mở 24 giờ trong mùa thi cuối", cc.COMMENT.sub("", doc.body))
+        self.assertNotIn("mở 24 giờ trong mùa thi cuối", cc.visible(doc.body))
 
 
 class FetchTest(unittest.TestCase):

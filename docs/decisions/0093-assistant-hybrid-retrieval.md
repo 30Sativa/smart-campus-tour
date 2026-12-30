@@ -60,7 +60,8 @@ database is not needed until the corpus reaches tens of thousands of chunks.
    call for rewriting.
 7. **Failure behaviour.** An embedding failure never fails a question: the index build is retried after 60 s, and a
    failed or slow query embedding (`AI_EMBED_TIMEOUT_SECONDS`, default 3 s, inside the 18 s request budget) falls
-   back to BM25 for that question. The request log adds `retrieval` = `full | bm25 | hybrid | bm25_fallback`; no
+   back to BM25 for that question. The build is one shared background task: a question waits for it at most
+   `AI_EMBED_TIMEOUT_SECONDS` and never cancels it (2026-12-30). The request log adds `retrieval` = `full | bm25 | hybrid | bm25_fallback`; no
    question text, chunk text or vector is logged.
 8. **Evaluation decides the default.** `scripts/run_eval.py --retrieval bm25|hybrid` runs the same question set and
    labels the report `<model>+rag-<mode>`. Only a `full` run replaces `evals/recorded/latest.json`, so the offline

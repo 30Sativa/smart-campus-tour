@@ -12,8 +12,9 @@ Two strategies share one interface:
   always placed first, as before.
 
 Embedding failures never fail a question: the retriever answers with BM25
-only and tries to build the vector index again after a cool-down. Neither
-logs nor errors contain question text.
+only and tries to build the vector index again after a cool-down. The build
+runs in the background; a question waits for it no longer than for its own
+query embedding. Neither logs nor errors contain question text.
 
 Quality steps (ADR-0093 phase 3): dense candidates below a minimum cosine
 similarity are dropped, so a question with no related chunk gets no context
@@ -230,7 +231,12 @@ class Embedder(Protocol):
 
 
 class Retriever(Protocol):
-    mode: str
+    mode: str  # full | bm25 | hybrid
+    last_path: str  # how the last select() answered; read it before the next await
+
+    async def warm(self) -> bool:
+        """Prepare whatever select() needs. Returns whether it is ready."""
+        ...
 
     async def select(self, poi: PoiSnapshot | None, question: str, recent_turns: list[Turn]) -> list[ContextItem]:
         ...
@@ -245,24 +251,11 @@ class FullPackRetriever:
         self.pack = pack
         self.last_path = "full"
 
+    async def warm(self) -> bool:
+        return True
+
     async def select(self, poi: PoiSnapshot | None, question: str, recent_turns: list[Turn]) -> list[ContextItem]:
         return self.pack.select(poi)
-
-
-def pinned_items(pack: ContentPack, poi: PoiSnapshot | None) -> list[ContextItem]:
-    """Steps 1-2 of content/README.md: the POI snapshot and the current POI's own file."""
-    if poi is None:
-        return []
-    parts = [f"Tên: {poi.name}"]
-    if poi.description:
-        parts.append(f"Mô tả: {poi.description}")
-    if poi.narration_text:
-        parts.append(f"Thuyết minh: {poi.narration_text}")
-    items = [ContextItem(poi.name, "Điểm tham quan hiện tại.\n" + "\n".join(parts))]
-    own = pack.poi_doc(str(poi.id))
-    if own is not None:
-        items.append(ContextItem(own.title, f"Thông tin thêm về điểm hiện tại ({poi.name}):\n{own.body}"))
-    return items
 
 
 class HybridRetriever:
@@ -296,7 +289,7 @@ class HybridRetriever:
         self._bm25 = Bm25([tokenize(c.search_text()) for c in self.chunks])
         self._vectors: list[list[float]] | None = None
         self._index_failed_at: float | None = None
-        self._lock = asyncio.Lock()
+        self._build: asyncio.Task[None] | None = None
         self.last_path = self.mode  # hybrid | bm25 | bm25_fallback; safe to log
 
     @property
@@ -305,30 +298,42 @@ class HybridRetriever:
 
     async def warm(self) -> bool:
         """Build the vector index now (e.g. at startup). Returns whether it is ready."""
-        return await self._ensure_index()
+        if (build := self._index_build()) is not None:
+            await asyncio.shield(build)
+        return self.embedder is None or self.index_ready
 
-    async def _ensure_index(self) -> bool:
-        if self.embedder is None or self._vectors is not None:
-            return self._vectors is not None
-        if self._index_failed_at is not None and self._clock() - self._index_failed_at < self.index_retry_s:
-            return False
-        async with self._lock:
-            if self._vectors is not None:
-                return True
-            texts = [c.search_text() for c in self.chunks]
-            vectors = self._read_cache(texts)
-            if vectors is None:
-                try:
-                    vectors = await self.embedder.embed(texts, "document", self.index_timeout_s) if texts else []
-                    if len(vectors) != len(self.chunks):
-                        raise EmbeddingError("count_mismatch")
-                except (EmbeddingError, TimeoutError):
-                    self._index_failed_at = self._clock()
-                    return False
-                self._write_cache(texts, vectors)
-            self._vectors = vectors
-            self._index_failed_at = None
-            return True
+    def _index_build(self) -> asyncio.Task[None] | None:
+        """The running build, or a new one; None when the index is ready, not wanted or in its cool-down.
+
+        One build is shared by all callers and is never cancelled with one of them. A build tied to a question
+        would die with that question's time budget before the embedder's own timeout, so the failure would never
+        be recorded and every later question would wait again.
+        """
+        if self.embedder is None or self.index_ready:
+            return None
+        if self._build is None or self._build.done():
+            if self._index_failed_at is not None and self._clock() - self._index_failed_at < self.index_retry_s:
+                return None
+            self._build = asyncio.create_task(self._build_index(self.embedder))
+        return self._build
+
+    async def _build_index(self, embedder: Embedder) -> None:
+        texts = [c.search_text() for c in self.chunks]
+        vectors = self._read_cache(texts)
+        if vectors is None:
+            try:
+                vectors = await embedder.embed(texts, "document", self.index_timeout_s) if texts else []
+                if len(vectors) != len(self.chunks):
+                    raise EmbeddingError("count_mismatch")
+            except (EmbeddingError, TimeoutError):
+                self._index_failed_at = self._clock()
+                return
+            except Exception:
+                self._index_failed_at = self._clock()  # unexpected: same cool-down, but warm() reports it
+                raise
+            self._write_cache(texts, vectors)
+        self._vectors = vectors
+        self._index_failed_at = None
 
     def _cache_path(self, texts: list[str]) -> Path | None:
         """One file per (embedding model, dimensions, chunk texts); any content or chunking change is a new key."""
@@ -366,7 +371,9 @@ class HybridRetriever:
 
     async def _dense_ranking(self, query: str) -> list[int] | None:
         """Chunk indices by cosine similarity, without those below ``min_similarity``; None on failure."""
-        if not await self._ensure_index() or self.embedder is None or self._vectors is None:
+        if (build := self._index_build()) is not None:
+            await asyncio.wait({build}, timeout=self.query_timeout_s)  # not ready in time: BM25 for this question
+        if self.embedder is None or self._vectors is None:
             return None
         try:
             (qv,) = await self.embedder.embed([query], "query", self.query_timeout_s)
@@ -377,7 +384,7 @@ class HybridRetriever:
         return [i for i in ranked if sims[i] >= self.min_similarity]
 
     async def select(self, poi: PoiSnapshot | None, question: str, recent_turns: list[Turn]) -> list[ContextItem]:
-        pinned = pinned_items(self.pack, poi)
+        pinned = self.pack.pinned(poi)
         current = str(poi.id).lower() if poi is not None else None
         # A follow-up ("chỗ đó mở cửa lúc nào?") needs the previous question to find its topic.
         query = question if not recent_turns else f"{recent_turns[-1].question}\n{question}"

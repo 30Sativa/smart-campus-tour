@@ -9,19 +9,18 @@ never carry request or response bodies, keys or user text.
 
 from __future__ import annotations
 
-import re
 from typing import Any
 
 import anthropic
 
 from .base import ProviderBadResponse, ProviderTimeout, ProviderUnavailable
+from .transport import strip_fence
 
 DEFAULT_MODEL = "claude-haiku-5-5"
 # Ceiling on billed output per question. The service keeps at most AI_ANSWER_MAX_CHARS (1200) characters,
 # roughly 600 tokens with the JSON around it; the rest leaves room for any thinking the model does under
 # `effort`. A prompt that talks the model into writing more is cut here (stop_reason max_tokens -> fallback).
 DEFAULT_MAX_TOKENS = 2048
-_FENCE = re.compile(r"^\s*```(?:json)?\s*(.*?)\s*```\s*$", re.DOTALL)
 
 # Same shape as prompting.RESPONSE_SCHEMA, in JSON Schema form for structured outputs.
 ANSWER_JSON_SCHEMA = {
@@ -103,8 +102,7 @@ class AnthropicProvider:
         text = "".join(b.text for b in (response.content or []) if getattr(b, "type", None) == "text")
         if not text.strip():
             raise ProviderBadResponse("empty")
-        fenced = _FENCE.match(text)
-        return fenced.group(1) if fenced else text
+        return strip_fence(text)
 
 
 def _retry_after(exc: anthropic.APIStatusError) -> float | None:

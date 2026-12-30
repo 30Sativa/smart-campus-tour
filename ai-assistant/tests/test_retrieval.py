@@ -1,3 +1,4 @@
+import asyncio
 import json
 import tempfile
 import unittest
@@ -5,8 +6,8 @@ import uuid
 from pathlib import Path
 
 from campus_assistant import evaluation as ev
-from campus_assistant.api import build_retriever, resolve_retrieval
 from campus_assistant.cache import AnswerCache
+from campus_assistant.composition import build_retriever, resolve_retrieval
 from campus_assistant.config import ConfigError, Settings
 from campus_assistant.content import ContentPack
 from campus_assistant.guards import fold
@@ -58,6 +59,24 @@ class FakeEmbedder:
         # "tien" (money) is a synonym BM25 cannot see: map it onto the fee dimension.
         return [[float(fold(t).count(k)) + (fold(t).count("tien") if k == "hoc phi" else 0)
                  for k in self.KEYWORDS[:4]] for t in texts]
+
+
+class HangingEmbedder:
+    """Does not answer until ``give_up`` is set, then fails like GeminiEmbedder on a timeout, or uses ``result``."""
+
+    name = "hanging"
+
+    def __init__(self, result: FakeEmbedder | None = None) -> None:
+        self.give_up = asyncio.Event()
+        self.result = result
+        self.calls: list[str] = []
+
+    async def embed(self, texts, task, timeout_s):
+        self.calls.append(task)
+        await self.give_up.wait()
+        if self.result is None:
+            raise EmbeddingError("timeout")
+        return await self.result.embed(texts, task, timeout_s)
 
 
 def snapshot(poi_id: str = POI_A, name: str = "Thư viện") -> PoiSnapshot:
@@ -184,6 +203,50 @@ class HybridRetrieverTest(unittest.IsolatedAsyncioTestCase):
         await r.select(None, "robot", [])
         self.assertTrue(r.index_ready)
         self.assertEqual(r.last_path, "hybrid")
+
+    async def test_hanging_index_build_never_holds_up_questions(self) -> None:
+        """The build outlives the question that started it, so a hanging embedder still reaches the cool-down."""
+        clock = Clock()
+        emb = HangingEmbedder()
+        r = HybridRetriever(self.pack, emb, top_k=1, query_timeout_s=0.02, index_retry_s=60, clock=clock)
+        for _ in range(3):  # each question waits query_timeout_s at most, then uses BM25
+            items = await asyncio.wait_for(r.select(None, "robot", []), 2)
+            self.assertEqual(([i.source for i in items], r.last_path), (["Về robot"], "bm25_fallback"))
+        self.assertEqual(emb.calls, ["document"])  # one shared build, not one per question
+
+        emb.give_up.set()  # the embedder's own timeout, long after the questions were answered
+        self.assertFalse(await r.warm())
+        await r.select(None, "robot", [])
+        self.assertEqual(emb.calls, ["document"])  # cool-down: no new build yet
+        clock.advance(61)
+        self.assertFalse(await r.warm())
+        self.assertEqual(emb.calls, ["document", "document"])
+
+    async def test_unexpected_index_error_also_starts_the_cool_down(self) -> None:
+        class Broken(HangingEmbedder):
+            async def embed(self, texts, task, timeout_s):
+                self.calls.append(task)
+                raise RuntimeError("adapter bug")
+
+        emb = Broken()
+        r = HybridRetriever(self.pack, emb, top_k=1, clock=Clock())
+        with self.assertRaises(RuntimeError):  # reported once, to the startup log
+            await r.warm()
+        items = await r.select(None, "robot", [])
+        self.assertEqual(([i.source for i in items], r.last_path), (["Về robot"], "bm25_fallback"))
+        self.assertEqual(emb.calls, ["document"])
+
+    async def test_cancelled_question_does_not_cancel_the_index_build(self) -> None:
+        emb = HangingEmbedder(result=FakeEmbedder())
+        r = HybridRetriever(self.pack, emb, top_k=1, query_timeout_s=5)
+        question = asyncio.create_task(r.select(None, "robot", []))
+        await asyncio.sleep(0.01)
+        question.cancel()  # the request budget ran out
+        with self.assertRaises(asyncio.CancelledError):
+            await question
+        emb.give_up.set()
+        self.assertTrue(await r.warm())
+        self.assertEqual(emb.calls, ["document"])
 
     async def test_query_embedding_failure_falls_back(self) -> None:
         r = HybridRetriever(self.pack, FakeEmbedder(fail_query=True), top_k=1)

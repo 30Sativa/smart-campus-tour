@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -83,7 +82,7 @@ class AnswerService:
             return Outcome(hit, "cache")
 
         context = await self.retriever.select(req.poi, req.question, req.recent_turns)
-        retrieval = getattr(self.retriever, "last_path", self.retriever.mode)
+        retrieval = self.retriever.last_path
         if not context:
             return Outcome(self._response(NO_CONTENT_ANSWER, True, []), "no_content", retrieval=retrieval)
 
@@ -129,11 +128,13 @@ class AnswerService:
                     continue
                 self.breaker.record_failure()
                 raise AssistantUnavailable(str(exc), exc.retry_after_s) from exc
-            except asyncio.CancelledError:
-                self.breaker.release()  # caller gave up; no verdict about the provider
-                raise
             except ProviderBadResponse:
                 self.breaker.record_success()  # the provider is up; the content was unusable
                 return "", attempts
+            except BaseException:
+                # Cancelled (caller gave up) or an unexpected error: no verdict about the provider. A trial
+                # slot that is not given back would make a half-open circuit refuse every later question.
+                self.breaker.release()
+                raise
             self.breaker.record_success()
             return raw, attempts

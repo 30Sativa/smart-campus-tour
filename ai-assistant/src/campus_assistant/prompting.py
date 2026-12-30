@@ -8,6 +8,7 @@ system text. The model must answer with one JSON object (see LlmAnswer).
 from __future__ import annotations
 
 from .content import ContextItem
+from .guards import neutralize_tags
 from .models import Turn
 
 SYSTEM_PROMPT = """\
@@ -48,24 +49,20 @@ cách nhau bằng một dòng trống ("\\n\\n").
 """
 
 
-def _neutralize(text: str) -> str:
-    return text.replace("<", "‹").replace(">", "›")
-
-
 def build_user_prompt(question: str, context: list[ContextItem], recent_turns: list[Turn]) -> str:
     blocks = ["<context>"]
     if context:
         for item in context:
-            blocks.append(f'<source name="{_neutralize(item.source)}">\n{_neutralize(item.text)}\n</source>')
+            blocks.append(f'<source name="{neutralize_tags(item.source)}">\n{neutralize_tags(item.text)}\n</source>')
     else:
         blocks.append("(trống)")
     blocks.append("</context>")
     if recent_turns:
         blocks.append("<recent_turns>")
         for t in recent_turns:
-            blocks.append(f"Học sinh: {_neutralize(t.question)}\nTrợ lý: {_neutralize(t.answer)}")
+            blocks.append(f"Học sinh: {neutralize_tags(t.question)}\nTrợ lý: {neutralize_tags(t.answer)}")
         blocks.append("</recent_turns>")
-    blocks.append(f"<question>\n{_neutralize(question)}\n</question>")
+    blocks.append(f"<question>\n{neutralize_tags(question)}\n</question>")
     return "\n".join(blocks)
 
 

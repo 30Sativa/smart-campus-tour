@@ -35,13 +35,16 @@ not own visitor audio playback, narration or AI dialogue.
 follow `docs/architecture.md` §7.1 (stack: ADR-0016, Python + Starlette, Gemini
 through a provider adapter). The backend exposes
 `POST /api/student/tours/{tourId}/questions` and the invited Student page shows
-the chat while the Tour is RUNNING. Three campus content files are approved;
-the last live evaluation passed 63 of 64 gradable questions.
+the chat while the Tour is RUNNING. `scripts/check_content.py` prints how much
+content is approved. The recorded live evaluation (`evals/recorded/latest.json`,
+2026-12-09) is older than the current content, so its offline replay is skipped
+until a new full run (`scripts/run_eval.py --retrieval full`).
 
 The POI snapshot is the stop the robot stands at (`OBSERVING`), taken from the
 route revision's stop; it is `null` while the robot drives or before the first
-arrival. Not done yet: POI and school content files are still drafts, STT/TTS are undecided, and there is
-no load test or container image. Local end-to-end run:
+arrival. The container image and its deploy are in `deploy/README.md`. Not done
+yet: the POI content files are still drafts, STT/TTS are undecided, and there is
+no load test. Local end-to-end run:
 `backend/docs/student-ai-local.md`.
 
 ## Verification

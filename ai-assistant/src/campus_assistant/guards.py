@@ -79,6 +79,11 @@ def fold(text: str) -> str:
     return "".join(ch for ch in text if unicodedata.category(ch) != "Mn")
 
 
+def neutralize_tags(text: str) -> str:
+    """Angle brackets replaced, so quoted text cannot close or open a tagged prompt block."""
+    return text.replace("<", "‹").replace(">", "›")
+
+
 def is_robot_command(question: str) -> bool:
     if "?" in question:
         return False

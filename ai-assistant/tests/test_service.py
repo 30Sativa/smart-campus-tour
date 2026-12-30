@@ -137,6 +137,18 @@ class ServiceTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(ctx.exception.reason, "circuit_open")
         self.assertEqual(len(self.provider.calls), 3)
 
+    async def test_unexpected_error_in_the_half_open_trial_does_not_block_the_circuit(self) -> None:
+        clock = Clock()
+        steps = [ProviderUnavailable("x", retryable=False), RuntimeError("adapter bug"), llm("Robot dùng LiDAR.")]
+        svc = self.make(steps, clock=clock, threshold=1)
+        with self.assertRaises(AssistantUnavailable):
+            await svc.answer(request())
+        clock.advance(31)  # half-open: one trial call is allowed
+        with self.assertRaises(RuntimeError):
+            await svc.answer(request())
+        self.assertEqual((await svc.answer(request())).path, "llm")  # the trial slot was given back
+        self.assertEqual((self.breaker.state, svc.limit.in_flight), ("closed", 0))
+
     async def test_overload_is_rejected_immediately(self) -> None:
         svc = self.make([llm("Một."), llm("Hai.")], limit=1, delay=0.05)
         first = asyncio.create_task(svc.answer(request("Câu một?")))
