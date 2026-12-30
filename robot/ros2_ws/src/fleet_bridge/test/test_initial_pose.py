@@ -1,5 +1,6 @@
 import json
 import math
+import threading
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
@@ -109,6 +110,30 @@ class InitialPoseTests(unittest.TestCase):
         self.assertEqual(published[0]['covariance'][7], 0.25)
         self.assertEqual(published[0]['covariance'][35], 0.0685)
         self.assertEqual(res[1]['arrivedPose'], actual_pose)
+
+    def test_the_ros_thread_stays_free_to_deliver_the_amcl_answer(self):
+        # The bridge has one ROS thread: the permit timer asks has_active_leg() on it, and amcl_pose arrives on it.
+        asked, answered = threading.Event(), threading.Event()
+
+        def wait_for_update(_stamp, timeout):
+            asked.set()
+            return {'x': 2.0, 'y': 3.0, 'yawDeg': 0.0, 'frameId': 'map'} if answered.wait(timeout) else None
+
+        pose_exec = InitialPoseExecutor(lambda _data: (10, 0), wait_for_update_fn=wait_for_update, timeout_sec=2.0)
+        executor = CommandExecutor('room-a-v1', 'map', _FakeNavigator(), wall_clock=lambda: NOW,
+                                   initial_pose_publisher=pose_exec.execute)
+
+        def ros_thread():
+            asked.wait(5.0)
+            executor.has_active_leg()
+            answered.set()
+
+        ros = threading.Thread(target=ros_thread, daemon=True)
+        ros.start()
+        executor.handle(SetInitialPoseCommand('90000000-0000-4000-8000-000000000005', 'room-a-v1', 'map', 2, 3, 0), STREAM)
+        ros.join(5.0)
+        self.assertEqual([('ACCEPTED', None, None), ('TERMINAL', 'ARRIVED', None)],
+                         [(r['phase'], r['outcome'], r['reason']) for r in _drain(executor)])
 
     def test_executor_reports_no_amcl_update_after_timeout(self):
         pose_exec = InitialPoseExecutor(lambda _data: (10, 0),

@@ -136,6 +136,7 @@ robot:** the safety work below belongs to M2.3. Test with
 | Nav2 `CANCELED` | | `TERMINAL` `CANCELLED` if the backend asked, else `FAILED` `NAV2_CANCELED` |
 | Cancel for the running leg | cancels that goal | `ACCEPTED` on the Cancel |
 | Cancel for another leg | nothing | `REJECTED` `UNKNOWN_LEG` |
+| GoTo that arrives after such a Cancel named it (its first poll answer was lost) | no goal | `REJECTED` `CANCELLED_BEFORE_START` |
 
 Telemetry reports `IDLE`, or `NAVIGATING` with `legId` while a goal runs. Results are
 kept in order, in memory, until the backend answers `200` or a definitive `4xx`; network

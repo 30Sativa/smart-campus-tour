@@ -207,6 +207,37 @@ class ExecutorTests(unittest.TestCase):
         self.assertEqual(0, navigator.cancels)
         self.assertEqual([('REJECTED', 'UNKNOWN_LEG')], [(r['phase'], r['reason']) for r in results(executor)])
 
+    def test_a_goto_that_arrives_after_its_cancel_never_drives(self):
+        # The poll answer with the GoTo was lost, the Operator paused, and the backend delivers the same GoTo again.
+        executor, navigator = make()
+        executor.handle(CancelCommand('9e8d7c6b-5a49-4382-a1b0-c9d8e7f6a502', goto().leg_id), STREAM)
+        executor.handle(goto(), STREAM)
+        self.assertEqual([], navigator.goals)
+        self.assertFalse(executor.has_active_leg())
+        answer = results(executor)[-1]
+        self.assertEqual((goto().command_id, 'REJECTED', 'CANCELLED_BEFORE_START'),
+                         (answer['commandId'], answer['phase'], answer['reason']))
+
+    def test_a_goto_outside_a_tour_that_arrives_after_its_cancel_never_drives(self):
+        executor, navigator = make()
+        executor.handle(CancelCommand('9e8d7c6b-5a49-4382-a1b0-c9d8e7f6a502', None, goto().command_id), STREAM)
+        executor.handle(goto(leg=None), STREAM)
+        self.assertEqual([], navigator.goals)
+        self.assertEqual('CANCELLED_BEFORE_START', results(executor)[-1]['reason'])
+
+    def test_a_cancel_that_missed_does_not_block_another_leg(self):
+        # Resuming a paused Tour starts a new leg with a new GoTo.
+        executor, navigator = make()
+        executor.handle(CancelCommand('9e8d7c6b-5a49-4382-a1b0-c9d8e7f6a502', goto().leg_id), STREAM)
+        executor.handle(goto(leg='11111111-1111-4111-8111-111111111111', command='22222222-2222-4222-8222-222222222222'), STREAM)
+        self.assertEqual(1, len(navigator.goals))
+
+    def test_a_cancel_without_a_leg_does_not_block_other_gotos_without_a_leg(self):
+        executor, navigator = make()
+        executor.handle(CancelCommand('9e8d7c6b-5a49-4382-a1b0-c9d8e7f6a502', None, goto().command_id), STREAM)
+        executor.handle(goto(leg=None, command='22222222-2222-4222-8222-222222222222'), STREAM)
+        self.assertEqual(1, len(navigator.goals))
+
     def test_an_unrequested_cancel_is_a_failure_never_cancelled(self):
         self.assertEqual(('FAILED', 'NAV2_CANCELED'), outcome_from_nav2('CANCELED', False))
         self.assertEqual(('CANCELLED', None), outcome_from_nav2('CANCELED', True))

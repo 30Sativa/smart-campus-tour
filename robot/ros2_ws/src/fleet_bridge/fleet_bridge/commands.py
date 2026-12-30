@@ -22,6 +22,8 @@ from .protocol import utc_iso
 
 MAX_RESULTS = 32
 MAX_REMEMBERED_COMMANDS = 256
+# The Operator stopped the leg before the robot had a goal for it.
+CANCELLED_BEFORE_START = 'CANCELLED_BEFORE_START'
 _TIMESTAMP = re.compile(r'^(.*T\d\d:\d\d:\d\d)(?:\.(\d{1,9}))?(Z|[+-]\d\d:\d\d)$')
 
 
@@ -301,6 +303,9 @@ class CommandExecutor:
         self._lock = threading.RLock()
         self._active: _ActiveLeg | None = None
         self._seen: OrderedDict[str, None] = OrderedDict()
+        # legId / targetCommandId of a Cancel whose GoTo has not been seen here: its poll answer may have been lost, and
+        # the backend delivers the same GoTo again after the Cancel.
+        self._cancelled_before_start: OrderedDict[str, None] = OrderedDict()
         self._results: deque[CommandResult] = deque()
 
     def update_map_context(self, map_key: str, frame_id: str) -> None:
@@ -341,10 +346,11 @@ class CommandExecutor:
             self._navigator.cancel()
 
     def handle(self, command: AnyCommand, stream_id: str) -> None:
+        set_pose: Callable[[], None] | None = None
         with self._lock:
             if command.command_id in self._seen:
                 return
-            self._remember(command.command_id)
+            _remember(self._seen, command.command_id)
             if isinstance(command, CancelCommand):
                 self._handle_cancel(command, stream_id)
             elif isinstance(command, LoadMapCommand):
@@ -354,24 +360,36 @@ class CommandExecutor:
             elif isinstance(command, (StartNavCommand, StopNavCommand)):
                 self._handle_nav_control(command, stream_id)
             elif isinstance(command, SetInitialPoseCommand):
-                self._handle_set_initial_pose(command, stream_id)
+                set_pose = self._accept_set_initial_pose(command, stream_id)
             else:
                 self._handle_goto(command, stream_id)
+        if set_pose is not None:
+            set_pose()
 
-    def _handle_set_initial_pose(self, command: SetInitialPoseCommand, stream_id: str) -> None:
+    def _accept_set_initial_pose(self, command: SetInitialPoseCommand, stream_id: str) -> Callable[[], None] | None:
+        """The work to run without the lock, or None when refused.
+
+        It waits for AMCL's answer, which arrives on the ROS thread, and the timers there ask this executor for its state.
+        """
         if (self._active is not None or self._mapping_busy() or self._nav_command is not None
                 or len(self._results) >= self._max_results):
             self._add(build_result(command.command_id, None, stream_id, self._now(), 'REJECTED', None, 'BUSY'))
-            return
-        if self._initial_pose_publisher is None:
+            return None
+        publisher = self._initial_pose_publisher
+        if publisher is None:
             self._add(build_result(command.command_id, None, stream_id, self._now(), 'REJECTED', None,
                                    'INITIAL_POSE_UNSUPPORTED'))
-            return
+            return None
         self._add(build_result(command.command_id, None, stream_id, self._now(), 'ACCEPTED'))
-        outcome, reason, payload = self._initial_pose_publisher(command)
-        arrived_pose = payload if outcome == 'ARRIVED' and isinstance(payload, dict) else None
-        self._add(build_result(command.command_id, None, stream_id, self._now(), 'TERMINAL', outcome, reason,
-                               arrived_pose=arrived_pose))
+
+        def work() -> None:
+            outcome, reason, payload = publisher(command)
+            arrived_pose = payload if outcome == 'ARRIVED' and isinstance(payload, dict) else None
+            with self._lock:
+                self._add(build_result(command.command_id, None, stream_id, self._now(), 'TERMINAL', outcome, reason,
+                                       arrived_pose=arrived_pose))
+
+        return work
 
     def _mapping_busy(self) -> bool:
         return self._mapping_command is not None or self._mapping_active()
@@ -475,7 +493,9 @@ class CommandExecutor:
             self._nav_transition_release()
 
     def _handle_goto(self, command: GoToCommand, stream_id: str) -> None:
-        if self._now() > command.accept_by:
+        if command.leg_id in self._cancelled_before_start or command.command_id in self._cancelled_before_start:
+            self._reject(command, stream_id, CANCELLED_BEFORE_START)
+        elif self._now() > command.accept_by:
             self._reject(command, stream_id, 'EXPIRED')
         elif command.map_key != self._map_key or command.frame_id != self._frame_id:
             self._reject(command, stream_id, 'MAP_MISMATCH')
@@ -499,6 +519,9 @@ class CommandExecutor:
         matches_target = (command.target_command_id is not None and active is not None
                           and active.command.command_id == command.target_command_id)
         if active is None or not (matches_leg or matches_target):
+            for target in (command.leg_id, command.target_command_id):
+                if target is not None:
+                    _remember(self._cancelled_before_start, target)
             self._add(build_result(command.command_id, command.leg_id, stream_id, self._now(), 'REJECTED', None, 'UNKNOWN_LEG'))
             return
         active.cancel_requested = True
@@ -545,7 +568,7 @@ class CommandExecutor:
         with self._lock:
             if command_id in self._seen:
                 return False
-            self._remember(command_id)
+            _remember(self._seen, command_id)
             self._log(f'Command {command_id} ({kind}) cannot be parsed: {error}; reported FAILED BAD_COMMAND.')
             self._add(build_result(command_id, None, stream_id, self._now(), 'TERMINAL', 'FAILED', 'BAD_COMMAND'))
             return True
@@ -565,10 +588,11 @@ class CommandExecutor:
             self._results.remove(droppable)
             self._log(f'Result buffer full: dropped ACCEPTED of {droppable.command_id}.')
 
-    def _remember(self, command_id: str) -> None:
-        self._seen[command_id] = None
-        while len(self._seen) > MAX_REMEMBERED_COMMANDS:
-            self._seen.popitem(last=False)
+
+def _remember(ids: OrderedDict[str, None], command_id: str) -> None:
+    ids[command_id] = None
+    while len(ids) > MAX_REMEMBERED_COMMANDS:
+        ids.popitem(last=False)
 
 
 def _start_thread(work: Callable[[], None]) -> None:
