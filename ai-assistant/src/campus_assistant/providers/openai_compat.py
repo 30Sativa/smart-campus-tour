@@ -7,16 +7,8 @@ the Gemini adapter, so the service, breaker and retries behave the same.
 
 from __future__ import annotations
 
-import asyncio
-import json
-import re
-import socket
-import urllib.error
-
-from .base import ProviderBadResponse, ProviderTimeout, ProviderUnavailable
-from .gemini import Transport, urllib_transport
-
-_FENCE = re.compile(r"^\s*```(?:json)?\s*(.*?)\s*```\s*$", re.DOTALL)
+from .base import ProviderBadResponse
+from .transport import Transport, check_status, post_json, read_reply, strip_fence, urllib_transport
 
 
 class OpenAICompatProvider:
@@ -53,43 +45,12 @@ class OpenAICompatProvider:
         }
 
     async def generate(self, system: str, user: str, timeout_s: float) -> str:
-        body = json.dumps(self.build_body(system, user), ensure_ascii=False).encode()
         # Explicit User-Agent: gateways behind Cloudflare commonly answer 403 to the
         # default "Python-urllib/x.y" agent even with a valid key.
-        headers = {
-            "Content-Type": "application/json",
-            "Authorization": f"Bearer {self._api_key}",
-            "User-Agent": "campus-assistant/0.1",
-        }
-        try:
-            status, raw = await asyncio.wait_for(
-                asyncio.to_thread(self._transport, self._url, headers, body, timeout_s),
-                timeout=timeout_s + 1,
-            )
-        except (TimeoutError, socket.timeout) as exc:
-            raise ProviderTimeout("timeout") from exc
-        except urllib.error.URLError as exc:
-            if isinstance(exc.reason, (TimeoutError, socket.timeout)):
-                raise ProviderTimeout("timeout") from exc
-            raise ProviderUnavailable("connection_error") from exc
-        except OSError as exc:
-            raise ProviderUnavailable("connection_error") from exc
-        return self._parse(status, raw)
-
-    @staticmethod
-    def _parse(status: int, raw: bytes) -> str:
-        if status in (401, 403):
-            raise ProviderUnavailable(f"auth_error_{status}", retryable=False)
-        if status == 429:
-            raise ProviderUnavailable("rate_limited", retryable=False)
-        if status >= 500:
-            raise ProviderUnavailable(f"http_{status}")
-        if status != 200:
-            raise ProviderUnavailable(f"http_{status}", retryable=False)
-        try:
-            return _answer_text(json.loads(raw))
-        except (ValueError, TypeError, AttributeError, LookupError) as exc:  # not JSON, or JSON of another shape
-            raise ProviderBadResponse("invalid_json") from exc
+        headers = {"Authorization": f"Bearer {self._api_key}", "User-Agent": "campus-assistant/0.1"}
+        status, raw = await post_json(self._transport, self._url, headers, self.build_body(system, user), timeout_s)
+        check_status(status)
+        return read_reply(raw, _answer_text)
 
 
 def _answer_text(data: dict) -> str:
@@ -101,5 +62,4 @@ def _answer_text(data: dict) -> str:
     text = (first.get("message") or {}).get("content") or ""
     if not isinstance(text, str) or not text.strip():
         raise ProviderBadResponse("empty")
-    fenced = _FENCE.match(text)
-    return fenced.group(1) if fenced else text
+    return strip_fence(text)
