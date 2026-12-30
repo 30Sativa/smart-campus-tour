@@ -6,8 +6,8 @@ import uuid
 from pathlib import Path
 
 from campus_assistant import evaluation as ev
-from campus_assistant.api import build_retriever, resolve_retrieval
 from campus_assistant.cache import AnswerCache
+from campus_assistant.composition import build_retriever, resolve_retrieval
 from campus_assistant.config import ConfigError, Settings
 from campus_assistant.content import ContentPack
 from campus_assistant.guards import fold

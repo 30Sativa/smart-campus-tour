@@ -8,6 +8,7 @@ import sys
 import uvicorn
 
 from .api import create_app
+from .composition import build_service
 from .config import PACKAGE_ROOT, ConfigError, Settings, load_dotenv
 
 
@@ -19,7 +20,7 @@ def main() -> int:
         print(f"Configuration error: {exc}", file=sys.stderr)
         return 2
     logging.getLogger("campus_assistant").info("starting %s", settings)
-    uvicorn.run(create_app(settings), host=settings.host, port=settings.port, access_log=False)
+    uvicorn.run(create_app(settings, build_service(settings)), host=settings.host, port=settings.port, access_log=False)
     return 0
 
 

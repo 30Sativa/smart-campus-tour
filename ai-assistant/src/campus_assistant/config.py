@@ -13,6 +13,15 @@ from pathlib import Path
 PACKAGE_ROOT = Path(__file__).resolve().parents[2]
 
 
+# Variables that must be set before a provider can be called; the Settings field is the lower-case name.
+PROVIDER_ENV = {
+    "gemini": ("GEMINI_API_KEY", "GEMINI_MODEL"),
+    "openai_compat": ("OPENAI_API_KEY", "OPENAI_MODEL", "OPENAI_BASE_URL"),
+    "anthropic": ("ANTHROPIC_API_KEY", "ANTHROPIC_MODEL"),
+    "fake": (),
+}
+
+
 class ConfigError(ValueError):
     """Raised at startup when the configuration is unusable."""
 
@@ -54,18 +63,17 @@ class Settings:
     rag_min_similarity: float = 0.0  # hybrid: dense candidates below this cosine are dropped (0 = keep all)
     embed_cache_dir: Path | None = None  # hybrid: document vectors cached here across restarts (None = off)
 
+    def missing_env(self, provider: str) -> list[str]:
+        """Names of the variables ``provider`` needs that are not set."""
+        return [name for name in PROVIDER_ENV[provider] if not getattr(self, name.lower())]
+
     def validate(self) -> Settings:
         if len(self.service_key) < 16:
             raise ConfigError("AI_SERVICE_KEY must be set (at least 16 characters)")
-        if self.provider not in ("gemini", "openai_compat", "anthropic", "fake"):
-            raise ConfigError("AI_PROVIDER must be 'gemini', 'openai_compat', 'anthropic' or 'fake'")
-        if self.provider == "gemini" and (not self.gemini_api_key or not self.gemini_model):
-            raise ConfigError("GEMINI_API_KEY and GEMINI_MODEL are required when AI_PROVIDER=gemini")
-        openai_ready = self.openai_api_key and self.openai_model and self.openai_base_url
-        if self.provider == "openai_compat" and not openai_ready:
-            raise ConfigError("OPENAI_API_KEY, OPENAI_MODEL and OPENAI_BASE_URL are required for openai_compat")
-        if self.provider == "anthropic" and (not self.anthropic_api_key or not self.anthropic_model):
-            raise ConfigError("ANTHROPIC_API_KEY is required when AI_PROVIDER=anthropic")
+        if self.provider not in PROVIDER_ENV:
+            raise ConfigError(f"AI_PROVIDER must be one of: {', '.join(PROVIDER_ENV)}")
+        if missing := self.missing_env(self.provider):
+            raise ConfigError(f"{', '.join(missing)} must be set when AI_PROVIDER={self.provider}")
         if not self.content_dir.is_dir():
             raise ConfigError(f"AI_CONTENT_DIR does not exist: {self.content_dir}")
         if not 0 < self.llm_attempt_timeout_s <= self.request_budget_s:

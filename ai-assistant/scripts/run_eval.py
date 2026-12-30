@@ -38,14 +38,10 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
 from campus_assistant import evaluation as ev  # noqa: E402
-from campus_assistant.api import build_retriever, resolve_retrieval  # noqa: E402
+from campus_assistant.composition import build_provider, build_retriever, resolve_retrieval  # noqa: E402
 from campus_assistant.config import ConfigError, Settings, load_dotenv  # noqa: E402
 from campus_assistant.content import ContentPack  # noqa: E402
 from campus_assistant.prompting import SYSTEM_PROMPT  # noqa: E402
-from campus_assistant.providers.anthropic_claude import AnthropicProvider  # noqa: E402
-from campus_assistant.providers.fake import ContentEchoProvider  # noqa: E402
-from campus_assistant.providers.gemini import GeminiProvider  # noqa: E402
-from campus_assistant.providers.openai_compat import OpenAICompatProvider  # noqa: E402
 
 FATAL_HINTS = {
     "auth_error_400": "Key không hợp lệ.",
@@ -103,34 +99,13 @@ def main(argv: list[str] | None = None) -> int:
         provider = ev.ReplayProvider(data["records"])
         model = f"replay:{recorded_meta.get('model', '?')}"
     elif provider_name == "fake":
-        provider, model = ContentEchoProvider(), _label("fake", mode)
+        provider, model = build_provider(settings, "fake"), _label("fake", mode)
     else:
-        if provider_name == "anthropic":
-            if not settings.anthropic_api_key or not settings.anthropic_model:
-                print("Thiếu ANTHROPIC_API_KEY hoặc ANTHROPIC_MODEL trong ai-assistant/.env")
-                return 2
-            model = settings.anthropic_model
-            live = AnthropicProvider(
-                settings.anthropic_api_key, settings.anthropic_model, effort=settings.anthropic_effort
-            )
-        elif provider_name == "openai_compat":
-            if not (settings.openai_api_key and settings.openai_model and settings.openai_base_url):
-                print("Thiếu OPENAI_API_KEY, OPENAI_MODEL hoặc OPENAI_BASE_URL trong ai-assistant/.env")
-                return 2
-            model = settings.openai_model
-            live = OpenAICompatProvider(settings.openai_api_key, settings.openai_model, settings.openai_base_url)
-        else:
-            if not settings.gemini_api_key or not settings.gemini_model:
-                print("Thiếu GEMINI_API_KEY hoặc GEMINI_MODEL trong ai-assistant/.env")
-                return 2
-            model = settings.gemini_model
-            live = GeminiProvider(
-                settings.gemini_api_key,
-                settings.gemini_model,
-                settings.gemini_base_url,
-                thinking_level=settings.gemini_thinking_level,
-            )
-        model = _label(model, mode)
+        if missing := settings.missing_env(provider_name):
+            print(f"Thiếu {', '.join(missing)} trong ai-assistant/.env")
+            return 2
+        live = build_provider(settings, provider_name)
+        model = _label(live.model, mode)
         partial_path = args.out / "recorded" / f"partial-{_safe(model)}.json"
         saved: dict[str, str] = {}
         if partial_path.exists() and not args.fresh:
@@ -176,8 +151,7 @@ def main(argv: list[str] | None = None) -> int:
 
     async def run_all() -> list[ev.ItemResult]:
         # One event loop for the index build and the questions (the build is an asyncio task).
-        warm = getattr(retriever, "warm", None)
-        if warm is not None and retriever.mode == "hybrid" and not await warm():
+        if not await retriever.warm():
             print("CHÚ Ý: không tạo được chỉ mục embedding; chạy với BM25 thay thế.")
         return await ev.run(selected, pack, service, delay_s=delay, progress=progress, stop=lambda: bool(fatal))
 

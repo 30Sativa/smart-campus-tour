@@ -27,9 +27,9 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
 from campus_assistant import evaluation as ev  # noqa: E402
+from campus_assistant.composition import build_embedder  # noqa: E402
 from campus_assistant.config import ConfigError, Settings, load_dotenv  # noqa: E402
 from campus_assistant.content import ContentPack  # noqa: E402
-from campus_assistant.providers.gemini_embed import GeminiEmbedder  # noqa: E402
 from campus_assistant.retrieval import FullPackRetriever, HybridRetriever  # noqa: E402
 
 UNLIMITED = 10**9
@@ -60,8 +60,7 @@ def main(argv: list[str] | None = None) -> int:
         if not settings.gemini_api_key:
             print("--retrieval hybrid cần GEMINI_API_KEY trong ai-assistant/.env")
             return 2
-        embedder = GeminiEmbedder(settings.gemini_api_key, settings.gemini_embed_model,
-                                  dimensions=settings.embed_dimensions)
+        embedder = build_embedder(settings)
 
     items = ev.load_items(args.questions)
     retriever = HybridRetriever(pack, embedder, top_k=max(ks), budget=UNLIMITED, query_timeout_s=10.0)
@@ -69,7 +68,7 @@ def main(argv: list[str] | None = None) -> int:
 
     async def measure() -> tuple[list[ev.RetrievalHit], list[ev.RetrievalHit], list[ev.RetrievalHit]]:
         nonlocal fallbacks
-        if embedder is not None and not await retriever.warm():
+        if not await retriever.warm():
             raise ConfigError("không tạo được chỉ mục embedding (kiểm tra key / mạng)")
         ranked = []
         for item in ev.retrieval_items(items, pack):

@@ -231,7 +231,12 @@ class Embedder(Protocol):
 
 
 class Retriever(Protocol):
-    mode: str
+    mode: str  # full | bm25 | hybrid
+    last_path: str  # how the last select() answered; read it before the next await
+
+    async def warm(self) -> bool:
+        """Prepare whatever select() needs. Returns whether it is ready."""
+        ...
 
     async def select(self, poi: PoiSnapshot | None, question: str, recent_turns: list[Turn]) -> list[ContextItem]:
         ...
@@ -245,6 +250,9 @@ class FullPackRetriever:
     def __init__(self, pack: ContentPack) -> None:
         self.pack = pack
         self.last_path = "full"
+
+    async def warm(self) -> bool:
+        return True
 
     async def select(self, poi: PoiSnapshot | None, question: str, recent_turns: list[Turn]) -> list[ContextItem]:
         return self.pack.select(poi)
@@ -308,7 +316,7 @@ class HybridRetriever:
         """Build the vector index now (e.g. at startup). Returns whether it is ready."""
         if (build := self._index_build()) is not None:
             await asyncio.shield(build)
-        return self.index_ready
+        return self.embedder is None or self.index_ready
 
     def _index_build(self) -> asyncio.Task[None] | None:
         """The running build, or a new one; None when the index is ready, not wanted or in its cool-down.

@@ -82,7 +82,7 @@ class AnswerService:
             return Outcome(hit, "cache")
 
         context = await self.retriever.select(req.poi, req.question, req.recent_turns)
-        retrieval = getattr(self.retriever, "last_path", self.retriever.mode)
+        retrieval = self.retriever.last_path
         if not context:
             return Outcome(self._response(NO_CONTENT_ANSWER, True, []), "no_content", retrieval=retrieval)
 
