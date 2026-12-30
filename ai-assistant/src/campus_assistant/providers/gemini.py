@@ -105,22 +105,25 @@ class GeminiProvider:
         if status != 200:
             raise ProviderUnavailable(f"http_{status}", retryable=False)
         try:
-            data = json.loads(raw)
-        except ValueError as exc:
+            return _answer_text(json.loads(raw))
+        except (ValueError, TypeError, AttributeError, LookupError) as exc:  # not JSON, or JSON of another shape
             raise ProviderBadResponse("invalid_json") from exc
-        if data.get("promptFeedback", {}).get("blockReason"):
-            raise ProviderBadResponse("blocked")
-        candidates = data.get("candidates") or []
-        if not candidates:
-            raise ProviderBadResponse("no_candidates")
-        first = candidates[0]
-        if first.get("finishReason") not in (None, "STOP"):
-            raise ProviderBadResponse(f"finish_{str(first.get('finishReason')).lower()}")
-        parts = (first.get("content") or {}).get("parts") or []
-        text = "".join(p.get("text", "") for p in parts if not p.get("thought"))
-        if not text.strip():
-            raise ProviderBadResponse("empty")
-        return text
+
+
+def _answer_text(data: dict) -> str:
+    if data.get("promptFeedback", {}).get("blockReason"):
+        raise ProviderBadResponse("blocked")
+    candidates = data.get("candidates") or []
+    if not candidates:
+        raise ProviderBadResponse("no_candidates")
+    first = candidates[0]
+    if first.get("finishReason") not in (None, "STOP"):
+        raise ProviderBadResponse(f"finish_{str(first.get('finishReason')).lower()}")
+    parts = (first.get("content") or {}).get("parts") or []
+    text = "".join(p.get("text", "") for p in parts if not p.get("thought"))
+    if not text.strip():
+        raise ProviderBadResponse("empty")
+    return text
 
 
 def _quota_details(raw: bytes) -> tuple[bool, float | None]:
@@ -132,8 +135,8 @@ def _quota_details(raw: bytes) -> tuple[bool, float | None]:
     daily = False
     retry_after = None
     for d in details if isinstance(details, list) else []:
-        for v in d.get("violations", []) if isinstance(d, dict) else []:
-            if "perday" in str(v.get("quotaId", "")).lower():
+        for v in (d.get("violations") or []) if isinstance(d, dict) else []:
+            if isinstance(v, dict) and "perday" in str(v.get("quotaId", "")).lower():
                 daily = True
         delay = d.get("retryDelay") if isinstance(d, dict) else None
         if isinstance(delay, str) and delay.endswith("s"):

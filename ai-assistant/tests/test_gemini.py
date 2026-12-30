@@ -90,6 +90,8 @@ class GeminiTest(unittest.TestCase):
             (body("GenerateRequestsPerMinutePerProjectPerModel-FreeTier", "41s"), "rate_limited", 41.0),
             (body("GenerateRequestsPerDayPerProjectPerModel-FreeTier", "3600s"), "rate_limited_daily", 3600.0),
             (b"not json", "rate_limited", None),
+            (b'{"error": {"details": [{"violations": ["x"]}]}}', "rate_limited", None),
+            (b'{"error": {"details": [{"violations": null}]}}', "rate_limited", None),
         ]
         for raw, reason, after in cases:
             with self.subTest(reason=reason, after=after):
@@ -104,6 +106,12 @@ class GeminiTest(unittest.TestCase):
             json.dumps({"candidates": []}).encode(),
             ok_body("{}", finish="MAX_TOKENS"),
             ok_body("   "),
+            # Valid JSON of another shape is an unusable answer too, never an internal error.
+            b"[]",
+            b'"text"',
+            json.dumps({"candidates": {"content": "x"}}).encode(),
+            json.dumps({"candidates": ["x"]}).encode(),
+            json.dumps({"candidates": [{"content": {"parts": ["x"]}}]}).encode(),
         ]
         for body in bodies:
             with self.subTest(body=body[:30]):

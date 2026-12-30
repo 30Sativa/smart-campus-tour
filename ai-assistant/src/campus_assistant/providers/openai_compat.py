@@ -87,16 +87,19 @@ class OpenAICompatProvider:
         if status != 200:
             raise ProviderUnavailable(f"http_{status}", retryable=False)
         try:
-            data = json.loads(raw)
-            first = (data.get("choices") or [None])[0]
-        except (ValueError, AttributeError) as exc:
+            return _answer_text(json.loads(raw))
+        except (ValueError, TypeError, AttributeError, LookupError) as exc:  # not JSON, or JSON of another shape
             raise ProviderBadResponse("invalid_json") from exc
-        if not isinstance(first, dict):
-            raise ProviderBadResponse("no_choices")
-        if first.get("finish_reason") not in (None, "stop"):
-            raise ProviderBadResponse(f"finish_{str(first.get('finish_reason')).lower()}")
-        text = (first.get("message") or {}).get("content") or ""
-        if not isinstance(text, str) or not text.strip():
-            raise ProviderBadResponse("empty")
-        fenced = _FENCE.match(text)
-        return fenced.group(1) if fenced else text
+
+
+def _answer_text(data: dict) -> str:
+    first = (data.get("choices") or [None])[0]
+    if not isinstance(first, dict):
+        raise ProviderBadResponse("no_choices")
+    if first.get("finish_reason") not in (None, "stop"):
+        raise ProviderBadResponse(f"finish_{str(first.get('finish_reason')).lower()}")
+    text = (first.get("message") or {}).get("content") or ""
+    if not isinstance(text, str) or not text.strip():
+        raise ProviderBadResponse("empty")
+    fenced = _FENCE.match(text)
+    return fenced.group(1) if fenced else text

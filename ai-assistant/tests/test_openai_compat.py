@@ -76,6 +76,8 @@ class OpenAICompatTest(unittest.TestCase):
             json.dumps({"choices": []}).encode(),
             ok_body(ANSWER, finish="length"),
             ok_body("   "),
+            json.dumps({"choices": {"message": "x"}}).encode(),
+            json.dumps({"choices": [{"message": "x"}]}).encode(),
         ]
         for body in bodies:
             with self.subTest(body=body[:30]):
