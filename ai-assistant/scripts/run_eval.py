@@ -175,7 +175,7 @@ def main(argv: list[str] | None = None) -> int:
     delay = args.delay if isinstance(provider, ev.RecordingProvider) else 0.0  # no network, no waiting
 
     async def run_all() -> list[ev.ItemResult]:
-        # One event loop for the index build and the questions (the retriever holds an asyncio.Lock).
+        # One event loop for the index build and the questions (the build is an asyncio task).
         warm = getattr(retriever, "warm", None)
         if warm is not None and retriever.mode == "hybrid" and not await warm():
             print("CHÚ Ý: không tạo được chỉ mục embedding; chạy với BM25 thay thế.")
