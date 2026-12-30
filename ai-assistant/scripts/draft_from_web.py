@@ -305,7 +305,7 @@ def render_new(meta: dict[str, str], facts: list[Fact], questions: list[str], or
 
 def append_facts(existing: str, facts: list[Fact], origin: str) -> tuple[str, int]:
     """Existing draft plus the facts it does not already state. Returns (text, facts added)."""
-    known = _norm(cc.COMMENT.sub("", existing))
+    known = _norm(cc.visible(existing))
     new = [f for f in facts if _norm(f.text) not in known]
     if not new:
         return existing, 0

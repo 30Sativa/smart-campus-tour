@@ -258,22 +258,6 @@ class FullPackRetriever:
         return self.pack.select(poi)
 
 
-def pinned_items(pack: ContentPack, poi: PoiSnapshot | None) -> list[ContextItem]:
-    """Steps 1-2 of content/README.md: the POI snapshot and the current POI's own file."""
-    if poi is None:
-        return []
-    parts = [f"Tên: {poi.name}"]
-    if poi.description:
-        parts.append(f"Mô tả: {poi.description}")
-    if poi.narration_text:
-        parts.append(f"Thuyết minh: {poi.narration_text}")
-    items = [ContextItem(poi.name, "Điểm tham quan hiện tại.\n" + "\n".join(parts))]
-    own = pack.poi_doc(str(poi.id))
-    if own is not None:
-        items.append(ContextItem(own.title, f"Thông tin thêm về điểm hiện tại ({poi.name}):\n{own.body}"))
-    return items
-
-
 class HybridRetriever:
     """RAG: BM25 + optional dense embeddings, fused with RRF (ADR-0093)."""
 
@@ -400,7 +384,7 @@ class HybridRetriever:
         return [i for i in ranked if sims[i] >= self.min_similarity]
 
     async def select(self, poi: PoiSnapshot | None, question: str, recent_turns: list[Turn]) -> list[ContextItem]:
-        pinned = pinned_items(self.pack, poi)
+        pinned = self.pack.pinned(poi)
         current = str(poi.id).lower() if poi is not None else None
         # A follow-up ("chỗ đó mở cửa lúc nào?") needs the previous question to find its topic.
         query = question if not recent_turns else f"{recent_turns[-1].question}\n{question}"

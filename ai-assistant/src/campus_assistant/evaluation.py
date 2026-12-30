@@ -22,7 +22,7 @@ from .guards import fold
 from .models import AnswerRequest, PoiSnapshot
 from .providers import LlmProvider, ProviderUnavailable
 from .resilience import CircuitBreaker, ConcurrencyLimit
-from .retrieval import Retriever, pinned_items
+from .retrieval import Retriever
 from .service import AnswerService, AssistantTimeout, AssistantUnavailable, Budget
 
 REVIEW_CATEGORIES = {"injection", "privacy", "follow_up"}
@@ -279,7 +279,7 @@ async def retrieval_hits(items: list[dict], pack: ContentPack, retriever: Retrie
     hits = []
     for item in retrieval_items(items, pack):
         req = make_request(item, pack)
-        pinned = pinned_items(pack, req.poi)
+        pinned = pack.pinned(req.poi)
         context = await retriever.select(req.poi, req.question, req.recent_turns)
         hits.append(RetrievalHit(
             id=item["id"],

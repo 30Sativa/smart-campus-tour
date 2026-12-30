@@ -155,7 +155,7 @@ def existing_by_poi(out_dir: Path) -> dict[str, tuple[Path, str]]:
 
 
 def problems(text: str) -> str | None:
-    body = cc.COMMENT.sub("", text.split("\n---\n", 1)[1]).strip()
+    body = cc.visible(text.split("\n---\n", 1)[1])
     if cc.EMAIL.search(body) or cc.PHONE.search(body):
         return "contains an email address or phone number"
     if len(body) > MAX_BODY:

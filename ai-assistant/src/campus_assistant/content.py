@@ -1,20 +1,16 @@
 """Approved content pack loading and context selection.
 
-Rules and the selection order are documented in content/README.md. The
-contentVersion algorithm matches scripts/check_content.py.
+Rules and the selection order are documented in content/README.md; the file
+format itself is in content_format.py, shared with scripts/check_content.py.
 """
 
 from __future__ import annotations
 
-import hashlib
-import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from .content_format import PACK_BUDGET, PRIORITIES, FormatError, content_version, fields, split_frontmatter, visible
 from .models import PoiSnapshot
-
-DEFAULT_BUDGET = 24_000
-_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
 
 
 @dataclass(frozen=True)
@@ -35,20 +31,14 @@ class ContextItem:
 
 
 def _parse(path: Path, root: Path) -> ContentDoc | None:
-    text = path.read_text(encoding="utf-8")
-    if not text.startswith("---\n"):
+    try:
+        frontmatter, raw_body = split_frontmatter(path.read_text(encoding="utf-8"))
+    except FormatError:
         return None
-    end = text.find("\n---\n", 4)
-    if end < 0:
-        return None
-    meta: dict[str, str] = {}
-    for line in text[4:end].splitlines():
-        key, sep, value = line.partition(":")
-        if sep:
-            meta[key.strip()] = value.split(" #", 1)[0].strip()
+    meta = {key: value for _, key, value, _ in fields(frontmatter) if value is not None}
     if meta.get("status") != "approved" or not meta.get("reviewedBy") or not meta.get("reviewedAt"):
         return None
-    body = _COMMENT.sub("", text[end + 5:]).strip()
+    body = visible(raw_body)
     if not body:
         return None
     priority = meta.get("priority", "")
@@ -58,7 +48,7 @@ def _parse(path: Path, root: Path) -> ContentDoc | None:
         title=meta.get("title", "") or meta.get("id", ""),
         kind=meta.get("kind", ""),
         poi_id=meta.get("poiId", "").lower(),
-        priority=int(priority) if priority in ("1", "2", "3") else 2,
+        priority=int(priority) if priority in PRIORITIES else 2,
         body=body,
     )
 
@@ -66,49 +56,41 @@ def _parse(path: Path, root: Path) -> ContentDoc | None:
 class ContentPack:
     """Approved documents only; drafts are never loaded."""
 
-    def __init__(self, docs: list[ContentDoc], budget: int = DEFAULT_BUDGET) -> None:
+    def __init__(self, docs: list[ContentDoc], budget: int = PACK_BUDGET) -> None:
         self.docs = sorted(docs, key=lambda d: d.rel_path)
         self.budget = budget
-        self.version = self._version()
+        self.version = content_version((d.rel_path, d.body) for d in self.docs)
         self._pois = {d.poi_id: d for d in self.docs if d.kind == "poi" and d.poi_id}
         self._campus = sorted((d for d in self.docs if d.kind == "campus"), key=lambda d: (d.priority, d.rel_path))
 
     @classmethod
-    def load(cls, root: Path, budget: int = DEFAULT_BUDGET) -> ContentPack:
+    def load(cls, root: Path, budget: int = PACK_BUDGET) -> ContentPack:
         files = sorted(p for p in root.rglob("*.md") if p.name != "README.md")
         return cls([d for p in files if (d := _parse(p, root))], budget)
 
-    def _version(self) -> str:
-        h = hashlib.sha256()
-        for d in self.docs:
-            h.update(d.rel_path.encode())
-            h.update(b"\0")
-            h.update(d.body.encode())
-            h.update(b"\0")
-        return h.hexdigest()[:12]
-
     @property
     def chars(self) -> int:
-        """Size of the approved pack, counted like scripts/check_content.py (bodies without comments)."""
+        """Size of the approved pack (visible bodies), the number scripts/check_content.py prints."""
         return sum(len(d.body) for d in self.docs)
 
-    def poi_doc(self, poi_id: str) -> ContentDoc | None:
-        """The approved pois/ file for this POI id, if any."""
-        return self._pois.get(poi_id.lower())
+    def pinned(self, poi: PoiSnapshot | None) -> list[ContextItem]:
+        """What every prompt starts with: the POI snapshot and the current POI's own approved file."""
+        if poi is None:
+            return []
+        parts = [f"Tên: {poi.name}"]
+        if poi.description:
+            parts.append(f"Mô tả: {poi.description}")
+        if poi.narration_text:
+            parts.append(f"Thuyết minh: {poi.narration_text}")
+        items = [ContextItem(poi.name, "Điểm tham quan hiện tại.\n" + "\n".join(parts))]
+        own = self._pois.get(str(poi.id).lower())
+        if own is not None:
+            items.append(ContextItem(own.title, f"Thông tin thêm về điểm hiện tại ({poi.name}):\n{own.body}"))
+        return items
 
     def select(self, poi: PoiSnapshot | None) -> list[ContextItem]:
         """Context in priority order, dropping lowest-priority items over budget."""
-        items: list[ContextItem] = []
-        if poi is not None:
-            parts = [f"Tên: {poi.name}"]
-            if poi.description:
-                parts.append(f"Mô tả: {poi.description}")
-            if poi.narration_text:
-                parts.append(f"Thuyết minh: {poi.narration_text}")
-            items.append(ContextItem(poi.name, "Điểm tham quan hiện tại.\n" + "\n".join(parts)))
-            own = self._pois.get(str(poi.id).lower())
-            if own is not None:
-                items.append(ContextItem(own.title, f"Thông tin thêm về điểm hiện tại ({poi.name}):\n{own.body}"))
+        items = self.pinned(poi)
         current = str(poi.id).lower() if poi is not None else None
         items += [ContextItem(d.title, d.body) for d in self._campus if d.priority == 1]
         items += [

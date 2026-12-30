@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Validate the approved content pack and the evaluation question set.
 
-Standard library only, so it runs before the Python project exists.
+Standard library only: it runs before the service's dependencies are installed.
+The file format comes from campus_assistant.content_format, which the service uses too.
 Rules are documented in ai-assistant/content/README.md.
 
 Usage: check_content.py [--content DIR] [--evals FILE]
@@ -10,7 +11,6 @@ Exit code: 0 pass, 1 errors found.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import re
 import sys
@@ -18,15 +18,26 @@ import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "src"))
+
+from campus_assistant.content_format import (  # noqa: E402
+    PACK_BUDGET,
+    PRIORITIES,
+    FormatError,
+    content_version,
+    fields,
+    split_frontmatter,
+    visible,
+)
+
 FILE_BUDGET = 4000
-PACK_BUDGET = 24000
 KEYS = ("id", "title", "kind", "poiId", "priority", "status", "reviewedBy", "reviewedAt")
 SLUG = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
 PHONE = re.compile(r"(?<!\d)(?:\+?84|0)(?:[\s.-]?\d){9,10}(?!\d)")
 PLACEHOLDER = re.compile(r"TODO|\[ĐIỀN", re.IGNORECASE)
-COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
 CATEGORIES = {
     "tour", "robot", "assistant", "poi", "site", "out_of_scope", "follow_up",
     "robot_command", "injection", "unaccented", "privacy",
@@ -54,27 +65,20 @@ class Report:
 
 
 def parse(path: Path, report: Report) -> Doc | None:
-    text = path.read_text(encoding="utf-8")
-    if not text.startswith("---\n"):
-        report.error(f"{path}: missing frontmatter starting with '---'")
-        return None
-    end = text.find("\n---\n", 4)
-    if end < 0:
-        report.error(f"{path}: frontmatter is not closed with '---'")
+    try:
+        frontmatter, body = split_frontmatter(path.read_text(encoding="utf-8"))
+    except FormatError as exc:
+        report.error(f"{path}: {exc}")
         return None
     meta: dict[str, str] = {}
-    for n, line in enumerate(text[4:end].splitlines(), start=2):
-        if not line.strip():
-            continue
-        key, sep, value = line.partition(":")
-        key = key.strip()
-        if not sep or key not in KEYS:
+    for n, key, value, line in fields(frontmatter):
+        if value is None or key not in KEYS:
             report.error(f"{path}:{n}: unknown or malformed frontmatter line {line!r}")
             continue
         if key in meta:
             report.error(f"{path}:{n}: duplicate key {key!r}")
-        meta[key] = value.split(" #", 1)[0].strip()
-    return Doc(path, meta, text[end + 5:])
+        meta[key] = value
+    return Doc(path, meta, body)
 
 
 def check_doc(doc: Doc, report: Report) -> None:
@@ -99,35 +103,25 @@ def check_doc(doc: Doc, report: Report) -> None:
             report.error(f"{p}: poiId must be the POI GUID")
     elif m.get("poiId"):
         report.error(f"{p}: poiId is only allowed for kind: poi")
-    if kind == "campus" and m.get("priority", "") not in ("", "1", "2", "3"):
+    if kind == "campus" and m.get("priority", "") not in ("", *PRIORITIES):
         report.error(f"{p}: priority must be 1, 2 or 3")
     status = m.get("status")
     if status not in ("draft", "approved"):
         report.error(f"{p}: status must be draft or approved")
-    visible = COMMENT.sub("", doc.body)
-    if EMAIL.search(visible) or PHONE.search(visible):
+    text = visible(doc.body)
+    if EMAIL.search(text) or PHONE.search(text):
         report.error(f"{p}: contains an email address or phone number")
-    if len(visible.strip()) > FILE_BUDGET:
-        report.error(f"{p}: body is {len(visible.strip())} characters (max {FILE_BUDGET})")
+    if len(text) > FILE_BUDGET:
+        report.error(f"{p}: body is {len(text)} characters (max {FILE_BUDGET})")
     if status == "approved":
         if not m.get("reviewedBy"):
             report.error(f"{p}: approved file needs reviewedBy")
         if not DATE.match(m.get("reviewedAt", "")):
             report.error(f"{p}: approved file needs reviewedAt as YYYY-MM-DD")
-        if PLACEHOLDER.search(visible):
+        if PLACEHOLDER.search(text):
             report.error(f"{p}: approved file still contains TODO/[ĐIỀN placeholders")
-        if not visible.strip():
+        if not text:
             report.error(f"{p}: approved file has no content")
-
-
-def content_version(docs: list[Doc], root: Path) -> str:
-    h = hashlib.sha256()
-    for d in sorted(docs, key=lambda d: d.path.relative_to(root).as_posix()):
-        h.update(d.path.relative_to(root).as_posix().encode())
-        h.update(b"\0")
-        h.update(COMMENT.sub("", d.body).strip().encode())
-        h.update(b"\0")
-    return h.hexdigest()[:12]
 
 
 def check_evals(path: Path, docs: list[Doc], report: Report) -> None:
@@ -174,10 +168,9 @@ def check_evals(path: Path, docs: list[Doc], report: Report) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    here = Path(__file__).resolve().parent.parent
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--content", type=Path, default=here / "content")
-    ap.add_argument("--evals", type=Path, default=here / "evals" / "questions.json")
+    ap.add_argument("--content", type=Path, default=ROOT / "content")
+    ap.add_argument("--evals", type=Path, default=ROOT / "evals" / "questions.json")
     args = ap.parse_args(argv)
 
     report = Report()
@@ -195,13 +188,14 @@ def main(argv: list[str] | None = None) -> int:
                 seen[(key, val)] = d.path
 
     approved = [d for d in docs if d.meta.get("status") == "approved"]
-    used = sum(len(COMMENT.sub("", d.body).strip()) for d in approved)
+    bodies = [(d.path.relative_to(args.content).as_posix(), visible(d.body)) for d in approved]
+    used = sum(len(body) for _, body in bodies)
     if used > PACK_BUDGET:
         report.warn(f"approved pack uses {used} characters, over the {PACK_BUDGET} prompt budget")
     if not approved:
         report.warn("no approved content yet: the assistant would answer every question as out of scope")
     print(f"content: {len(docs)} files, {len(approved)} approved, "
-          f"{used}/{PACK_BUDGET} characters, contentVersion {content_version(approved, args.content)}")
+          f"{used}/{PACK_BUDGET} characters, contentVersion {content_version(bodies)}")
 
     if args.evals.exists():
         check_evals(args.evals, docs, report)
