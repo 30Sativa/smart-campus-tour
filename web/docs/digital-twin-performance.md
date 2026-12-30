@@ -53,8 +53,6 @@ and FPS need a real GPU, so measure them with `?perf=1` as described below.
   six robots.
 - **Stable props.** The robot list passed to `TwinScene` keeps its identity
   while nothing drawn changes, and `TwinScene` is memoised.
-- **Camera point feed** (`FleetCamera`, workbench only): no shadows, drawn on
-  demand when its view or the patrol snapshot changes, at most 4 times a second.
 
 ## Measuring
 
