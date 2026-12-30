@@ -17,7 +17,7 @@ from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 from std_msgs.msg import Bool
 from std_srvs.srv import SetBool
 rclpy.init(); n = rclpy.create_node('fake_mode_manager')
-log = open(sys.argv[1], 'a'); behaviour = sys.argv[2]          # good | silent | moving
+log = open(sys.argv[1], 'a'); behaviour = sys.argv[2]          # good | silent | moving | no_nav2
 latched = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE, durability=DurabilityPolicy.TRANSIENT_LOCAL)
 state_pub = n.create_publisher(Bool, '/robot_01/emergency_stop_state', latched)
 cmd_pub = n.create_publisher(Twist, '/robot_01/cmd_vel', 10)
@@ -31,9 +31,10 @@ def cancel(req, res):
 def tick():
     if behaviour == 'silent':
         return
-    t = Twist(); t.linear.x = 0.0 if (stopped[0] and behaviour == 'good') else 0.1; cmd_pub.publish(t)
+    t = Twist(); t.linear.x = 0.0 if (stopped[0] and behaviour != 'moving') else 0.1; cmd_pub.publish(t)
 n.create_service(SetBool, '/robot_01/emergency_stop', estop)
-n.create_service(CancelGoal, '/robot_01/navigate_to_pose/_action/cancel_goal', cancel)
+if behaviour != 'no_nav2':
+    n.create_service(CancelGoal, '/robot_01/navigate_to_pose/_action/cancel_goal', cancel)
 n.create_timer(0.05, tick)
 end = time.time() + 25
 while time.time() < end: rclpy.spin_once(n, timeout_sec=0.02)
@@ -71,6 +72,12 @@ def test_stopkey_stops_confirms_and_releases_only_on_yes(tmp_path):
     # one stop + cancel-all (zero goal id), then a release only after "yes"
     assert sorted(calls[:2]) == ['cancel True', 'estop True'], calls
     assert calls[2:] == ['estop False', ''], calls
+
+
+def test_stopkey_stops_without_nav2_as_in_manual_and_mapping(tmp_path):
+    out, calls = run_stopkey(tmp_path, 'no_nav2', '\nq\n')
+    assert 'SOFTWARE STOP CONFIRMED' in out and 'no goal was cancelled' in out, out
+    assert calls == ['estop True', ''], calls
 
 
 def test_stopkey_never_claims_a_stop_it_cannot_see(tmp_path):
